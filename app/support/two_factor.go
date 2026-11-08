@@ -44,7 +44,6 @@ func TwoFactorChallenge(ctx http.Context) (string, uint, bool) {
 	at, err := strconv.ParseInt(parts[2], 10, 64)
 	if err != nil || time.Since(time.Unix(at, 0)) > TwoFactorTTL {
 		session.Forget("pending_2fa")
-
 		return "", 0, false
 	}
 

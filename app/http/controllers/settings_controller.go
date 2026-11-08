@@ -133,7 +133,6 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 		codes, err := twoFactor.Confirm(user, code)
 		if err != nil {
 			support.FlashError(ctx, err.Error())
-
 			return ctx.Response().Redirect(http.StatusFound, page)
 		}
 
@@ -150,12 +149,10 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 	secret, qr, err := twoFactor.Setup(user, user.Email)
 	if err != nil {
 		support.FlashError(ctx, "app.errors.server")
-
 		return ctx.Response().Redirect(http.StatusFound, page)
 	}
 
 	support.FlashTwoFactorSetup(ctx, qr, secret)
-
 	return ctx.Response().Redirect(http.StatusFound, page)
 }
 
@@ -169,7 +166,6 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 
 	if err := services.NewTwoFactorService().Disable(user, ctx.Request().Input("code")); err != nil {
 		support.FlashError(ctx, err.Error())
-
 		return ctx.Response().Redirect(http.StatusFound, "/settings/two-factor")
 	}
 
@@ -178,7 +174,6 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "settings.two_factor.disabled")
-
 	return ctx.Response().Redirect(http.StatusFound, "/settings/two-factor")
 }
 
@@ -193,13 +188,11 @@ func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Resp
 	codes, err := services.NewTwoFactorService().RegenerateRecovery(user)
 	if err != nil {
 		support.FlashError(ctx, err.Error())
-
 		return ctx.Response().Redirect(http.StatusFound, "/settings/two-factor")
 	}
 
 	support.FlashRecoveryCodes(ctx, codes)
 	support.FlashSuccess(ctx, "settings.two_factor.recovery_generated")
-
 	return ctx.Response().Redirect(http.StatusFound, "/settings/two-factor")
 }
 

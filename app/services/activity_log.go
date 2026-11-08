@@ -51,17 +51,14 @@ func activityActor(ctx http.Context) (string, *uint) {
 
 	if id := session.Get("impersonator_admin_id"); id != nil {
 		actorID := toUint(id)
-
 		return "admin", &actorID
 	}
 	if id := session.Get("admin_id"); id != nil {
 		actorID := toUint(id)
-
 		return "admin", &actorID
 	}
 	if id := session.Get("user_id"); id != nil {
 		actorID := toUint(id)
-
 		return "user", &actorID
 	}
 

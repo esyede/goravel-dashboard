@@ -421,7 +421,6 @@ func (r *TeamController) DestroyApiToken(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "team.api.revoked")
-
 	return ctx.Response().Redirect(http.StatusFound, page)
 }
 

@@ -83,7 +83,6 @@ func (r *TwoFactorService) Confirm(account TwoFactorAccount, code string) ([]str
 	}
 
 	raws, hashes := mintRecoveryCodes()
-
 	encrypted, err := facades.Crypt().EncryptString(raw)
 	if err != nil {
 		return nil, fmt.Errorf("encrypt totp secret: %w", err)

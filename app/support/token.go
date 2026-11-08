@@ -17,14 +17,12 @@ func GenerateToken() (string, string, error) {
 	}
 
 	raw := hex.EncodeToString(buf)
-
 	return raw, HashToken(raw), nil
 }
 
 // HashToken returns the SHA-256 hex digest that is stored at rest (I5).
 func HashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
-
 	return hex.EncodeToString(sum[:])
 }
 

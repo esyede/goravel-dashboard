@@ -152,13 +152,11 @@ func fill(key, text string, data map[string]string, escape bool) string {
 		for _, whitelist := range templatePlaceholders[key] {
 			if whitelist == name {
 				allowed = true
-
 				break
 			}
 		}
 		if !allowed {
 			facades.Log().Warning(fmt.Sprintf("mail template %s: unknown placeholder %q", key, name))
-
 			return ""
 		}
 

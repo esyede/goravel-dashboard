@@ -45,6 +45,5 @@ func (r *requireAdminTwoFactor) Handle(ctx http.Context) {
 	}
 
 	support.FlashError(ctx, "admin.two_factor.required")
-
 	ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor").Render()
 }
