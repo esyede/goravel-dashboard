@@ -1,0 +1,26 @@
+{
+  "two_factor": {
+    "title": "Autentikasi dua faktor",
+    "subtitle": "Tambahkan langkah kedua saat masuk dengan aplikasi autentikator.",
+    "status_title": "Status",
+    "status_on": "Aktif",
+    "status_off": "Nonaktif",
+    "enable": "Aktifkan 2FA",
+    "enable_hint": "Kode berasal dari aplikasi autentikator seperti Google Authenticator atau 1Password.",
+    "enable_title": "Pindai kode QR",
+    "scan_hint": "Pindai dengan aplikasi autentikator Anda, atau ketik rahasia secara manual, lalu masukkan kode 6 digit untuk konfirmasi.",
+    "manual_secret": "Rahasia manual",
+    "confirm_label": "Kode konfirmasi",
+    "confirm": "Konfirmasi dan aktifkan",
+    "recovery_title": "Kode pemulihan",
+    "recovery_warning": "Simpan kode-kode ini di tempat aman. Hanya ditampilkan sekali dan masing-masing berlaku satu kali.",
+    "recovery_hint": "Kehilangan aplikasi? Gunakan kode pemulihan sebagai gantinya.",
+    "regenerate": "Buat kode baru",
+    "disable": "Nonaktifkan 2FA",
+    "disable_label": "Kode saat ini",
+    "disable_hint": "Masukkan kode aplikasi atau satu kode pemulihan untuk konfirmasi.",
+    "enabled": "Autentikasi dua faktor diaktifkan.",
+    "disabled": "Autentikasi dua faktor dinonaktifkan.",
+    "recovery_generated": "Kode pemulihan baru dibuat."
+  }
+}

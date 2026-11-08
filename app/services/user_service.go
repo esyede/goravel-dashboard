@@ -1,0 +1,223 @@
+package services
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/models"
+)
+
+// ErrUserOwnsTeams blocks deletion while the user is a team head user (I9).
+var ErrUserOwnsTeams = errors.New("admin.users.delete_owns_teams")
+
+type UserService struct {
+}
+
+func NewUserService() *UserService {
+	return &UserService{}
+}
+
+// Update applies an admin edit (M7-2). A direct email change sets
+// email_verified_at immediately (I6 exception: an admin action is trusted).
+func (r *UserService) Update(user *models.User, name, email, locale string) error {
+	email = NormalizeEmail(email)
+
+	if email != user.Email {
+		var existing models.User
+		if err := facades.Orm().Query().Where("email", email).Where("id <> ?", user.ID).FirstOrFail(&existing); err == nil {
+			return ErrEmailTaken
+		}
+
+		user.Email = email
+		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
+	}
+
+	user.Name = strings.TrimSpace(name)
+	user.Locale = locale
+
+	if err := facades.Orm().Query().Save(user); err != nil {
+		return fmt.Errorf("update user: %w", err)
+	}
+
+	return nil
+}
+
+// Suspend blocks the account immediately and revokes outstanding tokens (I9).
+func (r *UserService) Suspend(user *models.User) error {
+	user.SuspendedAt = carbon.NewDateTime(carbon.Now())
+	if err := facades.Orm().Query().Save(user); err != nil {
+		return fmt.Errorf("suspend user: %w", err)
+	}
+
+	if _, err := facades.Orm().Query().Where("email", user.Email).WhereNull("used_at").Delete(&models.AuthToken{}); err != nil {
+		return fmt.Errorf("revoke tokens on suspend: %w", err)
+	}
+
+	return nil
+}
+
+// Unsuspend clears the suspension block.
+func (r *UserService) Unsuspend(user *models.User) error {
+	user.SuspendedAt = nil
+	if err := facades.Orm().Query().Save(user); err != nil {
+		return fmt.Errorf("unsuspend user: %w", err)
+	}
+
+	return nil
+}
+
+// Delete hard-deletes the user with cascades (I9) and anonymizes their
+// activity rows to keep the audit trail intact (I17).
+func (r *UserService) Delete(user *models.User) error {
+	owns, err := facades.Orm().Query().Model(&models.Team{}).Where("owner_id", user.ID).Count()
+	if err != nil {
+		return fmt.Errorf("count owned teams: %w", err)
+	}
+	if owns > 0 {
+		return ErrUserOwnsTeams
+	}
+
+	if err := r.anonymizeActivity(user); err != nil {
+		return err
+	}
+
+	// Invitations carry the email address — personal data that must not survive (I17).
+	if _, err := facades.Orm().Query().Where("email", user.Email).Delete(&models.TeamInvitation{}); err != nil {
+		return fmt.Errorf("delete invitations: %w", err)
+	}
+
+	if _, err := facades.Orm().Query().Where("id", user.ID).Delete(&models.User{}); err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+
+	return nil
+}
+
+// Export assembles the JSON data bundle of the user's own data (I17, D15).
+func (r *UserService) Export(user *models.User) (map[string]any, error) {
+	var memberships []models.TeamUser
+	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&memberships); err != nil {
+		return nil, fmt.Errorf("export memberships: %w", err)
+	}
+
+	memberRows := make([]map[string]any, 0, len(memberships))
+	for _, membership := range memberships {
+		var team models.Team
+		if err := facades.Orm().Query().Where("id", membership.TeamID).FirstOrFail(&team); err != nil {
+			continue
+		}
+
+		memberRows = append(memberRows, map[string]any{
+			"team_id":     membership.TeamID,
+			"team_name":   team.Name,
+			"permissions": rawJSON(membership.Permissions),
+			"joined_at":   membership.CreatedAt,
+		})
+	}
+
+	var invitations []models.TeamInvitation
+	if err := facades.Orm().Query().Where("email", user.Email).OrderByDesc("id").Get(&invitations); err != nil {
+		return nil, fmt.Errorf("export invitations: %w", err)
+	}
+
+	inviteRows := make([]map[string]any, 0, len(invitations))
+	for _, invitation := range invitations {
+		inviteRows = append(inviteRows, map[string]any{
+			"team_id":     invitation.TeamID,
+			"email":       invitation.Email,
+			"permissions": rawJSON(invitation.Permissions),
+			"invited_by":  invitation.InvitedBy,
+			"expires_at":  invitation.ExpiresAt,
+			"accepted_at": invitation.AcceptedAt,
+			"created_at":  invitation.CreatedAt,
+		})
+	}
+
+	var notifications []models.Notification
+	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&notifications); err != nil {
+		return nil, fmt.Errorf("export notifications: %w", err)
+	}
+
+	notificationRows := make([]map[string]any, 0, len(notifications))
+	for _, notification := range notifications {
+		notificationRows = append(notificationRows, map[string]any{
+			"id":         notification.ID,
+			"type":       notification.Type,
+			"title":      notification.Title,
+			"body":       notification.Body,
+			"data":       rawJSON(notification.Data),
+			"read_at":    notification.ReadAt,
+			"created_at": notification.CreatedAt,
+		})
+	}
+
+	var activity []models.ActivityLog
+	if err := facades.Orm().Query().Where("actor_type", "user").Where("actor_id", user.ID).OrderByDesc("id").Get(&activity); err != nil {
+		return nil, fmt.Errorf("export activity rows: %w", err)
+	}
+
+	activityRows := make([]map[string]any, 0, len(activity))
+	for _, row := range activity {
+		activityRows = append(activityRows, map[string]any{
+			"id":           row.ID,
+			"action":       row.Action,
+			"subject_type": row.SubjectType,
+			"subject_id":   row.SubjectID,
+			"team_id":      row.TeamID,
+			"properties":   rawJSON(row.Properties),
+			"ip":           row.IP,
+			"user_agent":   row.UserAgent,
+			"created_at":   row.CreatedAt,
+		})
+	}
+
+	return map[string]any{
+		"profile": map[string]any{
+			"id":                user.ID,
+			"name":              user.Name,
+			"email":             user.Email,
+			"locale":            user.Locale,
+			"current_team_id":   user.CurrentTeamID,
+			"email_verified_at": user.EmailVerifiedAt,
+			"last_login_at":     user.LastLoginAt,
+			"created_at":        user.CreatedAt,
+			"updated_at":        user.UpdatedAt,
+		},
+		"consents":      map[string]any{"terms_accepted_at": user.TermsAcceptedAt},
+		"memberships":   memberRows,
+		"invitations":   inviteRows,
+		"notifications": notificationRows,
+		// API token metadata (I17): the table arrives with the public API (M14).
+		"api_tokens":    []any{},
+		"activity_logs": activityRows,
+	}, nil
+}
+
+// rawJSON keeps a models.JSON column embedded as JSON in the export bundle.
+func rawJSON(raw models.JSON) json.RawMessage {
+	if raw == "" {
+		return json.RawMessage("null")
+	}
+
+	return json.RawMessage(raw)
+}
+
+// anonymizeActivity strips the deleted user from their activity rows (I17).
+func (r *UserService) anonymizeActivity(user *models.User) error {
+	_, err := facades.Orm().Query().Exec(
+		`UPDATE activity_logs SET actor_id = NULL, actor_type = 'system',
+			properties = COALESCE(properties, '{}'::jsonb) || '{"anonymized": true}'::jsonb
+		WHERE actor_id = ? AND actor_type = 'user'`,
+		user.ID,
+	)
+	if err != nil {
+		return fmt.Errorf("anonymize activity rows: %w", err)
+	}
+
+	return nil
+}

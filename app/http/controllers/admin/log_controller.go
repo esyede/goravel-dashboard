@@ -1,0 +1,113 @@
+package admin
+
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	inertia "github.com/romsar/gonertia/v3"
+
+	app "goravel/app/http"
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+type LogController struct {
+	logs *services.LogFileService
+}
+
+func NewLogController() *LogController {
+	return &LogController{
+		logs: services.NewLogFileService(),
+	}
+}
+
+// Index lists storage/logs/*.log (I11, M8-3).
+func (r *LogController) Index(ctx http.Context) http.Response {
+	files, err := r.logs.List()
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{"files": []any{}})
+	}
+
+	return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{"files": files})
+}
+
+// Show renders the tail viewer with optional in-file search (I11, M8-3).
+func (r *LogController) Show(ctx http.Context) http.Response {
+	name := ctx.Request().Route("file")
+
+	content, err := r.logs.Tail(name)
+	if err != nil {
+		return r.notFound(ctx)
+	}
+
+	matches, _ := r.logs.Search(name, ctx.Request().Query("q"))
+	return app.NewInertiaResponse(ctx, "admin/logs/show", inertia.Props{
+		"file":    name,
+		"content": content,
+		"query":   ctx.Request().Query("q"),
+		"matches": matches,
+	})
+}
+
+// Download streams the file as an attachment (I11, M8-3).
+func (r *LogController) Download(ctx http.Context) http.Response {
+	name := ctx.Request().Route("file")
+
+	path, err := r.logs.Path(name)
+	if err != nil {
+		return r.notFound(ctx)
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return r.notFound(ctx)
+	}
+
+	return ctx.Response().
+		Header("Content-Type", "text/plain; charset=utf-8").
+		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
+		Stream(http.StatusOK, func(w http.StreamWriter) error {
+			defer file.Close()
+			buf := make([]byte, 32*1024)
+			for {
+				n, err := file.Read(buf)
+				if n > 0 {
+					if _, werr := w.Write(buf[:n]); werr != nil {
+						return werr
+					}
+				}
+				if err != nil {
+					return nil
+				}
+			}
+		})
+}
+
+// Destroy deletes a log file and records it (M8-1, M8-3).
+func (r *LogController) Destroy(ctx http.Context) http.Response {
+	name := ctx.Request().Route("file")
+
+	if err := r.logs.Delete(name); err != nil {
+		if errors.Is(err, services.ErrLogFileNotFound) {
+			return r.notFound(ctx)
+		}
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/logs")
+	}
+
+	if err := services.Log(ctx, "admin.log_file_deleted", "", nil, nil, map[string]any{"file": name}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.logs.deleted")
+	return ctx.Response().Redirect(http.StatusFound, "/admin/logs")
+}
+
+// notFound answers with the branded 404 page (I11).
+func (r *LogController) notFound(ctx http.Context) http.Response {
+	return app.NewInertiaError(ctx, http.StatusNotFound)
+}

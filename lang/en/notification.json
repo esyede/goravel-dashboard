@@ -1,0 +1,52 @@
+{
+  "invite": {
+    "received": {
+      "title": "Team invitation",
+      "body": ":team invited you to join."
+    },
+    "accepted": {
+      "title": "Invitation accepted",
+      "body": ":name accepted your invitation to :team."
+    }
+  },
+  "member": {
+    "joined": {
+      "title": "New team member",
+      "body": ":name joined :team."
+    },
+    "removed": {
+      "title": "Removed from team",
+      "body": "You were removed from :team."
+    },
+    "left": {
+      "title": "Member left",
+      "body": ":name left :team."
+    }
+  },
+  "permissions": {
+    "changed": {
+      "title": "Permissions changed",
+      "body": "Your permissions for :team were updated."
+    }
+  },
+  "team": {
+    "deleted": {
+      "title": "Team deleted",
+      "body": ":team was deleted."
+    }
+  },
+  "security": {
+    "email_changed": {
+      "title": "Sign-in email changed",
+      "body": "Your sign-in email is now :email."
+    },
+    "2fa_disabled": {
+      "title": "Two-factor disabled",
+      "body": "Two-factor authentication was turned off for your account."
+    },
+    "api_token_created": {
+      "title": "API token created",
+      "body": "A new API token ':name' was created for :team."
+    }
+  }
+}

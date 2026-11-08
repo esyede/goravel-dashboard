@@ -1,0 +1,232 @@
+package feature
+
+import (
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	testinghttp "github.com/goravel/framework/contracts/testing/http"
+	"github.com/goravel/framework/facades"
+	"github.com/pquerna/otp/totp"
+	"github.com/stretchr/testify/suite"
+
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/tests"
+)
+
+type TwoFactorAdminTestSuite struct {
+	suite.Suite
+	tests.TestCase
+	auth      *services.AdminAuthService
+	twoFactor *services.TwoFactorService
+	settings  *services.SettingsService
+}
+
+func TestTwoFactorAdminTestSuite(t *testing.T) {
+	suite.Run(t, new(TwoFactorAdminTestSuite))
+}
+
+func (s *TwoFactorAdminTestSuite) SetupTest() {
+	s.TruncateAllTables()
+	s.auth = services.NewAdminAuthService()
+	s.twoFactor = services.NewTwoFactorService()
+	s.settings = services.NewSettingsService()
+	s.Empty(s.settings.Update(map[string]string{"security.two_factor_enabled": "true"}))
+}
+
+// Acceptance M12-3: with the setting on, a fresh admin must set up 2FA before
+// any panel page.
+func (s *TwoFactorAdminTestSuite) TestRequireAdminTwoFactorEnforcement() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	// Setting off: the panel works without 2FA.
+	s.get(cookie, "/admin/dashboard").AssertOk()
+
+	s.Empty(s.settings.Update(map[string]string{"security.require_admin_2fa": "true"}))
+
+	// On: every panel page bounces to the setup route (I16).
+	for _, path := range []string{"/admin/dashboard", "/admin/users", "/admin/settings", "/admin/logs"} {
+		res := s.get(cookie, path)
+		res.AssertFound()
+		s.Equal("/admin/settings/two-factor", res.Headers().Get("Location"))
+	}
+
+	// Setup + logout stay reachable.
+	s.get(cookie, "/admin/settings/two-factor").AssertOk()
+	s.post(cookie, "/admin/logout", "").AssertFound()
+
+	// With 2FA armed the panel opens again (through the shared challenge).
+	secret := s.enable(s.adminByID("admin@saas.test"))
+	cookie = s.loginWithCode("admin@saas.test", secret)
+	s.get(cookie, "/admin/dashboard").AssertOk()
+}
+
+// Acceptance M12-3: the shared challenge serves admins and lands in the panel.
+func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
+	admin := s.admin("Root", "admin@saas.test")
+	secret := s.enable(admin)
+
+	raw, err := s.auth.RequestMagicLink("admin@saas.test")
+	s.Nil(err)
+
+	res := s.mustGet(nil, "/admin/login/magic/"+raw)
+	res.AssertFound()
+	s.Equal("/login/2fa", res.Headers().Get("Location"))
+
+	pending := s.session(res)
+	good := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
+	good.AssertFound()
+	s.Equal("/admin/dashboard", good.Headers().Get("Location"))
+
+	s.get(pending, "/admin/dashboard").AssertOk()
+}
+
+// M12-3: enable/disable log for admins too; admins get no notifications (D12).
+func (s *TwoFactorAdminTestSuite) TestAdminEnableDisableLogs() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.content(s.get(cookie, "/admin/settings/two-factor")))
+	s.post(cookie, "/admin/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
+
+	var enabled models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "2fa.enabled").FirstOrFail(&enabled))
+	s.Equal("admin", enabled.ActorType)
+
+	s.post(cookie, "/admin/settings/two-factor/disable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
+
+	var disabled models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "2fa.disabled").FirstOrFail(&disabled))
+	s.Equal("admin", disabled.ActorType)
+
+	// D12: notifications are for users only.
+	count, err := facades.Orm().Query().Model(&models.Notification{}).Count()
+	s.Nil(err)
+	s.Equal(int64(0), count)
+}
+
+func (s *TwoFactorAdminTestSuite) enable(admin *models.Admin) string {
+	secret, _, err := s.twoFactor.Setup(admin, admin.Email)
+	s.Nil(err)
+
+	codes, err := s.twoFactor.Confirm(admin, s.code(secret, time.Now()))
+	s.Nil(err)
+	s.Len(codes, 8)
+
+	return secret
+}
+
+func (s *TwoFactorAdminTestSuite) code(secret string, at time.Time) string {
+	value, err := totp.GenerateCode(secret, at)
+	s.Nil(err)
+
+	return value
+}
+
+func (s *TwoFactorAdminTestSuite) extractSecret(body string) string {
+	match := regexp.MustCompile(`"secret":"([A-Z2-7]{16,})"`).FindStringSubmatch(body)
+	s.Require().NotNil(match)
+
+	return match[1]
+}
+
+func (s *TwoFactorAdminTestSuite) adminByID(email string) *models.Admin {
+	var admin models.Admin
+	s.Nil(facades.Orm().Query().Where("email", email).FirstOrFail(&admin))
+
+	return &admin
+}
+
+func (s *TwoFactorAdminTestSuite) admin(name, email string) *models.Admin {
+	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(admin))
+
+	return admin
+}
+
+func (s *TwoFactorAdminTestSuite) login(email string) *http.Cookie {
+	raw, err := s.auth.RequestMagicLink(email)
+	s.Nil(err)
+
+	res := s.mustGet(nil, "/admin/login/magic/"+raw)
+	res.AssertFound()
+
+	return s.session(res)
+}
+
+func (s *TwoFactorAdminTestSuite) loginWithCode(email, secret string) *http.Cookie {
+	raw, err := s.auth.RequestMagicLink(email)
+	s.Nil(err)
+
+	res := s.mustGet(nil, "/admin/login/magic/"+raw)
+	res.AssertFound()
+	s.Equal("/login/2fa", res.Headers().Get("Location"))
+
+	challenge := s.postWith(s.session(res), "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
+	challenge.AssertFound()
+	s.Equal("/admin/dashboard", challenge.Headers().Get("Location"))
+
+	return s.session(challenge)
+}
+
+func (s *TwoFactorAdminTestSuite) session(res testinghttp.Response) *http.Cookie {
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == facades.Config().GetString("session.cookie") {
+			return cookie
+		}
+	}
+
+	s.FailNow("session cookie missing")
+
+	return nil
+}
+
+func (s *TwoFactorAdminTestSuite) mustGet(cookie *http.Cookie, uri string) testinghttp.Response {
+	if cookie == nil {
+		res, err := s.Http(s.T()).Get(uri)
+		s.Nil(err)
+
+		return res
+	}
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
+	s.Nil(err)
+
+	return res
+}
+
+func (s *TwoFactorAdminTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
+	return s.mustGet(cookie, uri)
+}
+
+func (s *TwoFactorAdminTestSuite) post(cookie *http.Cookie, uri, form string) testinghttp.Response {
+	return s.postWith(cookie, uri, form)
+}
+
+func (s *TwoFactorAdminTestSuite) postWith(cookie *http.Cookie, uri, form string) testinghttp.Response {
+	request := s.Http(s.T())
+	if cookie != nil {
+		request = request.WithCookie(cookie)
+	}
+
+	res, err := request.
+		WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		Post(uri, strings.NewReader(form))
+	s.Nil(err)
+
+	return res
+}
+
+func (s *TwoFactorAdminTestSuite) content(res testinghttp.Response) string {
+	body, err := res.Content()
+	s.Nil(err)
+
+	// Inertia escapes forward slashes in its JSON payload.
+	return strings.ReplaceAll(body, `\/`, "/")
+}

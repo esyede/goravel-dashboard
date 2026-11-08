@@ -1,0 +1,12 @@
+{
+  "not_found": "Tautan undangan ini tidak valid.",
+  "expired": "Undangan ini sudah kedaluwarsa.",
+  "used": "Undangan ini sudah pernah digunakan.",
+  "email_mismatch": "Undangan ini ditujukan untuk alamat email yang berbeda.",
+  "pending": "Undangan untuk email ini masih menunggu.",
+  "already_member": "Orang tersebut sudah menjadi anggota tim.",
+  "sent": "Undangan dikirim.",
+  "resent": "Undangan dikirim ulang.",
+  "revoked": "Undangan dicabut.",
+  "accepted": "Undangan diterima."
+}

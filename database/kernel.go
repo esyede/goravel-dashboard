@@ -1,0 +1,38 @@
+package database
+
+import (
+	"github.com/goravel/framework/contracts/database/schema"
+	"github.com/goravel/framework/contracts/database/seeder"
+
+	"goravel/database/migrations"
+	"goravel/database/seeders"
+)
+
+type Kernel struct {
+}
+
+func (kernel Kernel) Migrations() []schema.Migration {
+	return []schema.Migration{
+		&migrations.M20210101000001CreateUsersTable{},
+		&migrations.M20210101000002CreateJobsTable{},
+		&migrations.M20210101000003CreateAuthTokensTable{},
+		&migrations.M20210101000004CreateTeamsTable{},
+		&migrations.M20210101000005CreateTeamUserTable{},
+		&migrations.M20210101000006CreateTeamInvitationsTable{},
+		&migrations.M20210101000007CreateProjectsTable{},
+		&migrations.M20210101000008CreateAdminsTable{},
+		&migrations.M20210101000009CreateAdminAuthTokensTable{},
+		&migrations.M20210101000010CreateActivityLogsTable{},
+		&migrations.M20210101000011CreateSettingsTable{},
+		&migrations.M20210101000012CreateEmailTemplatesTable{},
+		&migrations.M20210101000013SeedEmailTemplatesTable{},
+		&migrations.M20210101000014CreateNotificationsTable{},
+		&migrations.M20210101000015CreateApiTokensTable{},
+	}
+}
+
+func (kernel Kernel) Seeders() []seeder.Seeder {
+	return []seeder.Seeder{
+		&seeders.DatabaseSeeder{},
+	}
+}

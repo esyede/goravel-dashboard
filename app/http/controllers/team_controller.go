@@ -1,0 +1,446 @@
+package controllers
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+	inertia "github.com/romsar/gonertia/v3"
+
+	app "goravel/app/http"
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+type TeamController struct {
+	teams       *services.TeamService
+	invitations *services.InvitationService
+	projects    *services.ProjectService
+	apiTokens   *services.ApiTokenService
+}
+
+func NewTeamController() *TeamController {
+	return &TeamController{
+		teams:       services.NewTeamService(),
+		invitations: services.NewInvitationService(),
+		projects:    services.NewProjectService(),
+		apiTokens:   services.NewApiTokenService(),
+	}
+}
+
+// ShowCreate renders the create-team page (§6).
+func (r *TeamController) ShowCreate(ctx http.Context) http.Response {
+	return app.NewInertiaResponse(ctx, "teams/create")
+}
+
+// Store creates a team with the actor as head user (§6, D11).
+func (r *TeamController) Store(ctx http.Context) http.Response {
+	validator, err := ctx.Request().Validate(map[string]any{
+		"name": "required",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/teams/create")
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, "/teams/create")
+	}
+
+	user := support.User(ctx)
+	team, err := r.teams.CreateTeam(user, strings.TrimSpace(ctx.Request().Input("name")))
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/teams/create")
+	}
+
+	if err := services.Log(ctx, "team.create", "team", &team.ID, &team.ID, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.created")
+	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/dashboard", team.ID))
+}
+
+// Dashboard renders the team dashboard placeholder (M5-3 fills it in).
+// Dashboard renders the team overview (§6, M5-3).
+func (r *TeamController) Dashboard(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+
+	members := r.memberRows(team)
+	pending := r.pendingRows(team)
+	projects := r.projects.Projects(team)
+	slotsUsed := r.invitations.SlotsUsed(team)
+
+	return app.NewInertiaResponse(ctx, "teams/dashboard", inertia.Props{
+		"members":     len(members),
+		"memberLimit": services.TeamMemberLimit,
+		"projects":    len(projects),
+		"pending":     len(pending),
+		"slotsUsed":   slotsUsed,
+		"activity":    r.activityRows(team),
+		"checklist": map[string]any{
+			"project": len(projects) > 0,
+			"invite":  slotsUsed > 1,
+			"rename":  teamRenamed(team),
+		},
+	})
+}
+
+// activityRows lists the team's 10 latest audit entries (M8-4).
+func (r *TeamController) activityRows(team *models.Team) []any {
+	var entries []struct {
+		ID          uint
+		Action      string
+		ActorName   string
+		SubjectType string
+		SubjectID   uint64
+		CreatedAt   string
+	}
+	_ = facades.Orm().Query().Raw(`SELECT al.id, al.action,
+		to_char(al.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
+		COALESCE(al.subject_type, '') AS subject_type, COALESCE(al.subject_id, 0) AS subject_id,
+		COALESCE(u.name, '') AS actor_name
+	FROM activity_logs al
+	LEFT JOIN users u ON al.actor_type = 'user' AND u.id = al.actor_id
+	WHERE al.team_id = ?
+	ORDER BY al.id DESC LIMIT 10`, team.ID).Get(&entries)
+
+	rows := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		rows = append(rows, map[string]any{
+			"id": entry.ID, "action": entry.Action, "actorName": entry.ActorName,
+			"subjectType": entry.SubjectType, "subjectId": entry.SubjectID,
+			"createdAt": entry.CreatedAt,
+		})
+	}
+
+	return rows
+}
+
+// teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).
+func teamRenamed(team *models.Team) bool {
+	var row struct {
+		Changed bool
+	}
+	if err := facades.Orm().Query().Raw("SELECT updated_at > created_at AS changed FROM teams WHERE id = ?", team.ID).FirstOrFail(&row); err != nil {
+		return false
+	}
+
+	return row.Changed
+}
+
+// SettingsGeneral renders rename/delete controls (§6).
+func (r *TeamController) SettingsGeneral(ctx http.Context) http.Response {
+	return app.NewInertiaResponse(ctx, "teams/settings/general")
+}
+
+// Update renames the team (manage_settings, §5 matrix).
+func (r *TeamController) Update(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+
+	validator, err := ctx.Request().Validate(map[string]any{
+		"name": "required",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
+	}
+
+	if err := r.teams.RenameTeam(support.User(ctx), team, strings.TrimSpace(ctx.Request().Input("name"))); err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
+	}
+
+	if err := services.Log(ctx, "team.rename", "team", &team.ID, &team.ID, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.renamed")
+	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
+}
+
+// Destroy deletes the team (owner only, I1).
+func (r *TeamController) Destroy(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+
+	if err := r.teams.DeleteTeam(support.User(ctx), team); err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
+	}
+
+	if err := services.Log(ctx, "team.delete", "team", &team.ID, &team.ID, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.deleted")
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// Members renders the member & permissions table plus pending invitations (§6, M3-3).
+func (r *TeamController) Members(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+
+	return app.NewInertiaResponse(ctx, "teams/settings/members", inertia.Props{
+		"members":     r.memberRows(team),
+		"pending":     r.pendingRows(team),
+		"slotsUsed":   r.invitations.SlotsUsed(team),
+		"memberLimit": services.TeamMemberLimit,
+	})
+}
+
+// pendingRows lists outstanding invitations for the members page (M3-3).
+func (r *TeamController) pendingRows(team *models.Team) []any {
+	var invitations []models.TeamInvitation
+	if err := facades.Orm().Query().
+		Where("team_id", team.ID).
+		WhereNull("accepted_at").
+		OrderBy("id").
+		Get(&invitations); err != nil {
+		return []any{}
+	}
+
+	rows := make([]any, 0, len(invitations))
+	for _, invitation := range invitations {
+		rows = append(rows, map[string]any{
+			"id":    invitation.ID,
+			"email": invitation.Email,
+		})
+	}
+
+	return rows
+}
+
+// UpdateMember sets a member's flags — owner only (I1).
+func (r *TeamController) UpdateMember(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	member := r.routeMember(ctx, team)
+	if member == nil {
+		support.FlashError(ctx, "team.not_found")
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+	}
+
+	permissions := services.Permissions{
+		ManageProjects: ctx.Request().InputBool("manage_projects"),
+		ManageMembers:  ctx.Request().InputBool("manage_members"),
+		ManageSettings: ctx.Request().InputBool("manage_settings"),
+	}
+
+	if err := r.teams.SetPermissions(support.User(ctx), team, member, permissions); err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+	}
+
+	props := map[string]any{
+		"manage_projects": permissions.ManageProjects,
+		"manage_members":  permissions.ManageMembers,
+		"manage_settings": permissions.ManageSettings,
+	}
+	if err := services.Log(ctx, "member.permissions_changed", "user", &member.ID, &team.ID, props); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.permissions_updated")
+	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+}
+
+// DestroyMember removes a member (manage_members) or lets the actor leave (self, I2).
+func (r *TeamController) DestroyMember(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	user := support.User(ctx)
+	member := r.routeMember(ctx, team)
+	if member == nil {
+		support.FlashError(ctx, "team.not_found")
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+	}
+
+	var err error
+	if member.ID == user.ID {
+		err = r.teams.LeaveTeam(user, team)
+	} else {
+		err = r.teams.RemoveMember(user, team, member)
+	}
+	if err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+	}
+
+	action := "member.remove"
+	if member.ID == user.ID {
+		action = "member.left"
+	}
+	if err := services.Log(ctx, action, "user", &member.ID, &team.ID, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.member_removed")
+
+	if member.ID == user.ID {
+		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
+}
+
+// routeMember resolves {user} to a member of the team, nil otherwise.
+func (r *TeamController) routeMember(ctx http.Context, team *models.Team) *models.User {
+	var member models.User
+	if err := facades.Orm().Query().Where("id", ctx.Request().Route("user")).FirstOrFail(&member); err != nil {
+		return nil
+	}
+
+	if !services.IsMember(team, &member) {
+		return nil
+	}
+
+	return &member
+}
+
+// memberRows lists team members with their flags for the members table.
+func (r *TeamController) memberRows(team *models.Team) []any {
+	var memberships []models.TeamUser
+	if err := facades.Orm().Query().Where("team_id", team.ID).OrderBy("id").Get(&memberships); err != nil {
+		return []any{}
+	}
+
+	rows := make([]any, 0, len(memberships))
+	for _, membership := range memberships {
+		var member models.User
+		if err := facades.Orm().Query().Where("id", membership.UserID).FirstOrFail(&member); err != nil {
+			continue
+		}
+
+		owner := team.OwnerID == member.ID
+		rows = append(rows, map[string]any{
+			"id":          member.ID,
+			"name":        member.Name,
+			"email":       member.Email,
+			"isOwner":     owner,
+			"permissions": services.ParsePermissions(membership.Permissions).Map(),
+		})
+	}
+
+	return rows
+}
+
+// SettingsApi renders the team's API token page (§6, I15, M14-3) — owner or
+// manage_settings only.
+func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
+	if !r.canManageTokens(ctx) {
+		return app.NewInertiaError(ctx, http.StatusForbidden)
+	}
+
+	tokens := r.apiTokens.List(support.Team(ctx))
+	rows := make([]map[string]any, 0, len(tokens))
+	for index := range tokens {
+		rows = append(rows, apiTokenRow(&tokens[index]))
+	}
+
+	return app.NewInertiaResponse(ctx, "teams/settings/api", inertia.Props{
+		"tokens": rows,
+	})
+}
+
+// StoreApiToken mints a token; the raw value flashes exactly once (I15, M14-3).
+func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	user := support.User(ctx)
+	page := fmt.Sprintf("/teams/%d/settings/api", team.ID)
+
+	validator, err := ctx.Request().Validate(map[string]any{
+		"name": "required|string|max:100",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
+
+	var expiresAt *carbon.DateTime
+	if value := strings.TrimSpace(ctx.Request().Input("expires_at")); value != "" {
+		parsed := carbon.Parse(value)
+		if parsed.IsZero() {
+			support.FlashErrors(ctx, map[string]string{"expires_at": "The expires at field must be a valid date."})
+			return ctx.Response().Redirect(http.StatusFound, page)
+		}
+
+		expiresAt = carbon.NewDateTime(parsed)
+	}
+
+	raw, token, err := r.apiTokens.Create(user, team, strings.TrimSpace(ctx.Request().Input("name")), expiresAt)
+	if err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
+
+	if err := services.Log(ctx, "api_token.created", "api_token", &token.ID, &team.ID, map[string]any{"name": token.Name}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashApiToken(ctx, raw)
+	support.FlashSuccess(ctx, "team.api.created")
+
+	return ctx.Response().Redirect(http.StatusFound, page)
+}
+
+// DestroyApiToken revokes one token (I15, M14-3).
+func (r *TeamController) DestroyApiToken(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	user := support.User(ctx)
+	page := fmt.Sprintf("/teams/%d/settings/api", team.ID)
+
+	var token models.ApiToken
+	if err := facades.Orm().Query().
+		Where("team_id", team.ID).
+		Where("id", ctx.Request().Route("token")).
+		FirstOrFail(&token); err != nil {
+		support.FlashError(ctx, "team.api.not_found")
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
+
+	if err := r.apiTokens.Revoke(user, team, &token); err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
+
+	if err := services.Log(ctx, "api_token.revoked", "api_token", &token.ID, &team.ID, map[string]any{"name": token.Name}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "team.api.revoked")
+
+	return ctx.Response().Redirect(http.StatusFound, page)
+}
+
+// canManageTokens reports owner or manage_settings (I15).
+func (r *TeamController) canManageTokens(ctx http.Context) bool {
+	team := support.Team(ctx)
+	user := support.User(ctx)
+
+	return services.IsOwner(team, user) || services.PermissionsFor(team, user).Can("manage_settings")
+}
+
+// apiTokenRow shapes one token for the settings table (M14-3).
+func apiTokenRow(token *models.ApiToken) map[string]any {
+	return map[string]any{
+		"id":           token.ID,
+		"name":         token.Name,
+		"created_at":   token.CreatedAt,
+		"last_used_at": token.LastUsedAt,
+		"expires_at":   token.ExpiresAt,
+		"revoked_at":   token.RevokedAt,
+	}
+}

@@ -1,0 +1,12 @@
+{
+  "not_found": "This invitation link is invalid.",
+  "expired": "This invitation has expired.",
+  "used": "This invitation has already been used.",
+  "email_mismatch": "This invitation is for a different email address.",
+  "pending": "An invitation for this email is already pending.",
+  "already_member": "That person is already a team member.",
+  "sent": "Invitation sent.",
+  "resent": "Invitation sent again.",
+  "revoked": "Invitation revoked.",
+  "accepted": "Invitation accepted."
+}

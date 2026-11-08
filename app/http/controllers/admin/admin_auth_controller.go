@@ -1,0 +1,105 @@
+package admin
+
+import (
+	"fmt"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+
+	app "goravel/app/http"
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+type AuthController struct {
+	auth *services.AdminAuthService
+}
+
+func NewAuthController() *AuthController {
+	return &AuthController{
+		auth: services.NewAdminAuthService(),
+	}
+}
+
+// ShowLogin renders the admin magic-link login page (§6, M6-2).
+func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
+	return app.NewInertiaResponse(ctx, "admin/login")
+}
+
+// MagicLink sends a single-use admin login link (D1, I5, M6-2).
+func (r *AuthController) MagicLink(ctx http.Context) http.Response {
+	validator, err := ctx.Request().Validate(map[string]any{
+		"email": "required|email",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+	}
+
+	email := services.NormalizeEmail(ctx.Request().Input("email"))
+
+	raw, err := r.auth.RequestMagicLink(email)
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+	}
+
+	if err := r.sendMagicLinkMail(email, raw); err != nil {
+		facades.Log().Error(fmt.Sprintf("send admin magic link mail: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.magic_link_sent")
+	return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+}
+
+// ConsumeMagic logs the admin in through a magic link (D1, I5, M6-2).
+func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
+	admin, err := r.auth.ConsumeMagicLink(ctx.Request().Route("token"))
+	if err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+	}
+
+	// 2FA accounts pass a second factor before the session starts (I16, M12-3).
+	if admin.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+		support.StartTwoFactorChallenge(ctx, "admin", admin.ID)
+		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
+	}
+
+	ctx.Request().Session().Put("admin_id", admin.ID)
+
+	if err := services.Log(ctx, "admin.login", "admin", &admin.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")
+}
+
+// Logout ends the admin session (§6, M6-2).
+func (r *AuthController) Logout(ctx http.Context) http.Response {
+	if err := ctx.Request().Session().Invalidate(); err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+}
+
+// sendMagicLinkMail sends the link mail through the template engine (§4.5, M10-2).
+func (r *AuthController) sendMagicLinkMail(email, raw string) error {
+	locale := "en"
+	var admin models.Admin
+	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&admin); err == nil && admin.Locale != "" {
+		locale = admin.Locale
+	}
+
+	return services.NewMailService().Send("admin.magic_link", locale, email, map[string]string{
+		"link": support.Link("/admin/login/magic/", raw),
+	})
+}

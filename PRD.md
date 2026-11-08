@@ -1,0 +1,658 @@
+# PRD — Minimal SaaS Starter Kit (Goravel + Inertia + Svelte)
+
+> Status: ready for implementation · Language: English (UI ships in **English + Indonesian** only)
+> Ringkasan singkat (ID): Starter kit SaaS lengkap: Goravel 1.18, Postgres, Inertia v3, Svelte 5, Tailwind 4, shadcn-svelte. Dua tipe akun terpisah — **user** (magic link, Teams dengan permission flag per member, undangan email, maks 5 anggota/tim) dan **admin** (user list/edit/impersonate, activity log, server log viewer, system settings, kelola admin). Plus: **notifikasi in-app**, **public API + API tokens**, **2FA TOTP**, **compliance GDPR** (export/hapus data, terms & privacy), **email template system**. Tanpa billing. Dikerjakan berurutan M0–M15; setiap issue unit kecil untuk AI. Kode best practice Goravel, ramah pemula, komentar minimal.
+
+---
+
+## 0. Execution rules for the implementing AI
+
+1. Work **strictly in order**: M0 → M15, and top-to-bottom inside a milestone. Do not start an issue whose dependencies are unchecked.
+2. One issue = one focused change. Do not mix two issues in one commit.
+3. Before marking `[x]`, run `./qa.sh` and verify the issue's *Acceptance* line.
+4. Never contradict a **Decision** (§2) or an **Invariant** (§5). If an issue seems to conflict with them, stop and write the conflict in §9 instead of guessing.
+5. If an issue is ambiguous, pick the **simplest** option that satisfies the acceptance line, then record what you chose in §9.
+6. After finishing an issue, tick its checkboxes in this file in the same change.
+7. Forbidden without explicit mention in an issue: new npm/go dependencies, new tables/fields beyond §5, new routes beyond §6, config keys beyond what issues list.
+
+## 1. Goal
+
+A **reusable SaaS starter kit** with two faces plus platform services:
+
+- **Member app** — passwordless auth (+2FA), team workspace with per-member permissions (max 5 members/team), invitations, in-app notifications, example module, dashboards, self-service data export/delete.
+- **Admin panel** — user management, impersonation, activity log, server log viewer, system settings, email templates, admins management.
+- **Platform services** — public REST API with tokens, transactional email templates, GDPR tooling.
+
+Code a beginner can read (small files, clear names, Goravel idioms, almost no comments), issues small enough for an AI agent to execute independently.
+
+## 2. Stack (locked) & decisions
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Backend | Goravel v1.18 (Go 1.27) | facades, service providers, migrations, seeders, tests |
+| HTTP | goravel/fiber | existing |
+| DB | PostgreSQL (local via Flock, `127.0.0.1:5432`) | `database/` migrations + seeders |
+| Frontend | Svelte 5 (runes) + Inertia v3 (`@inertiajs/svelte`) | existing |
+| Build | Vite 8 + laravel-vite-plugin 3 | existing |
+| CSS | Tailwind CSS 4 | existing |
+| UI kit | shadcn-svelte (new) | generated into `resources/js/components/ui`; icons via `lucide-svelte` |
+| i18n | `facades.Lang(ctx)` (server) + `svelte-i18n` (client) | locales: `en`, `id` |
+| Email | `facades.Mail()` SMTP via `MailService` templates | local: Flock catcher `127.0.0.1:2525` |
+| Auth | Goravel session (cookie) + Bearer tokens for API — **not JWT** | session API: `ctx.Request().Session()` |
+| 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) | only new Go deps allowed |
+| Tests | Go `tests/` + `./qa.sh` | JS: `svelte-check` + `npm run build` |
+
+### Decisions (fixed — do not change)
+- **D1 — Passwordless only.** No password columns anywhere. Login = email + magic link (users and admins alike).
+- **D2 — Registration is implicit (users).** No register page. A magic link requested with an unknown email creates the account on first link click (auto-register), then a one-time onboarding (name + locale + terms consent) blocks everything until completed.
+- **D3 — No billing, no plans.** Fixed hard cap: **a team has at most 5 members total** (head user + accepted members + pending invitations counted together), enforced at invite time. Nothing else is metered.
+- **D4 — Invitations are email + link.** Manual link copy also possible (raw link shown to the inviter once).
+- **D5 — UI in English + Indonesian.** Language switcher in the app header; persisted per user (admins too).
+- **D6 — Team context comes from the URL.** Team-scoped pages live under `/teams/{team}/…` where `{team}` is the numeric team **id**. `users.current_team_id` only remembers the last team for redirects.
+- **D7 — Two account types, fully separated.** `users` (member app) and `admins` (platform panel): separate tables, separate logins, separate sessions (`user_id` vs `admin_id`), separate dashboards/layouts. Admins never appear in member lists and never belong to teams.
+- **D8 — Admin accounts are never self-registered.** Created only by: seeder, `admin:create` artisan command, or another admin in `/admin/admins`.
+- **D9 — Impersonation is first-class.** Session-based user switch with a permanent visible banner, one-click exit, and mandatory activity logging of start/end.
+- **D10 — Runtime settings live in DB.** Only safe, runtime-editable values go to the `settings` table (strict key whitelist). Infrastructure config (DB, mail, `APP_KEY`) stays in env.
+- **D11 — Per-member permission flags.** The **head user** (= team owner, `teams.owner_id`) sets flags per member — at invite time or later. Flags: `manage_projects`, `manage_members`, `manage_settings`. The owner always has every permission; their flags cannot be edited. There is no `admin` role inside teams.
+- **D12 — In-app notifications for users only.** Bell + inbox page; delivered on events (§M11); no websockets/polling — counts and lists load with the page. Admins rely on the activity log, not an inbox.
+- **D13 — Public API is versioned REST `/api/v1` with Bearer tokens.** Token = the creator's *current* effective permissions within one team. No scopes/abilities field in v1. JSON in/out, token rate limited.
+- **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
+- **D15 — Compliance is self-service.** Users download their own data (JSON) and delete their own account; admins can export/delete for a user; terms & privacy pages are public and consent is recorded at onboarding (`terms_accepted_at`). Terms version history is out of scope.
+- **D16 — Email template system.** `email_templates` DB rows override file defaults; `{{placeholder}}` syntax; editable + resettable in the admin panel; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` in features).
+
+### Assumptions
+- Dev mail = Flock catcher (`127.0.0.1:2525`); prod = SMTP via `MAIL_*` env. Mail sent synchronously (no queue).
+- Session driver `file` in dev. DB/cookie session driver is out of scope.
+- One database, team-scoped rows (no schema-per-tenant, no subdomains).
+- Single admin role (no RBAC inside the admin panel).
+- Charts are plain HTML/CSS bars — **no chart library** (dependency rule).
+
+## 3. Scope
+
+**In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · teams (create, rename, delete, switch) · head user + per-member permission flags · team cap of 5 members · invitations (email + link) · API token management · example team-scoped module "Projects" · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
+
+**In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filter, pagination, CSV export), user edit, suspend/unsuspend, delete, data export · impersonate user with banner + exit · activity log · server log viewer · system settings · email template editor · admins management.
+
+**In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (DB-overridable) · terms & privacy pages · GDPR export/delete flows.
+
+**Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, queues/jobs, subdomains, file uploads, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
+
+## 4. Architecture & conventions
+
+### 4.1 Backend (Goravel)
+- Layers: `routes/` → `app/http/controllers/` (member), `app/http/controllers/admin/` (panel), `app/http/controllers/api/` (REST) → `app/services/` (logic spanning multiple models or reused) → `app/models/` (Goravel ORM). No repository pattern, no interfaces "just in case".
+- Wiring the Goravel way: providers in `config/app.go`, middleware in `app/http/kernel.go`, console commands in `app/console/kernel.go`, config files in `config/`. Member routes in `routes/web.go`, admin routes in `routes/admin.go`, API routes in `routes/api.go`.
+- Validation via `facades.Validation()` in controllers. Failed validation → redirect back with error bag (§4.4) for web, 422 JSON for API (§4.7).
+- Authorization = plain capability functions in `app/services/team_permission.go` (e.g. `Can(p Permissions, flag string) bool`, `IsOwner(team, user)`). No policy framework. Admin authorization = the `AuthenticateAdmin` middleware only (single role).
+- **Every** team-scoped query filters `team_id` from the URL-resolved team — never from client input. Permission checks happen in services, not only in the UI.
+- Naming: migrations `M20210101000001CreateUsersTable` (pattern `M<YYYYMMDDHHMMSS><PascalCase>`), providers `x_service_provider.go`, snake_case tables, singular model names, exported functions PascalCase.
+- Errors: `fmt.Errorf("context: %w", err)`; user-facing text via `facades.Lang(ctx).Get("group.key")` only — never hardcode display strings. Secrets (TOTP) encrypted with `facades.Crypt()`.
+
+### 4.2 Frontend (Svelte + Inertia + shadcn-svelte)
+- Svelte 5 runes only (`$props()`, `$state()`, `$derived()`). No `export let`, no `$:`, no `on:click` (use `onclick`).
+- shadcn-svelte generated primitives → `resources/js/components/ui/` (**never hand-edit**). App components → `resources/js/components/app/`. Layouts → `resources/js/layouts/` (`app.svelte` member shell, `admin.svelte` panel shell, `guest.svelte` auth pages).
+- Pages: `resources/js/pages/<feature>/<page>.svelte` (member) and `resources/js/pages/admin/<feature>/<page>.svelte` (panel). One concept per file.
+- Every display string goes through `svelte-i18n` (`$t('auth.login.title')`). Keys are `group.name` and must exist in **both** `resources/js/lib/i18n/en.json` and `id.json`.
+- Forms: plain `<form onsubmit>` + `router.post/patch` from `@inertiajs/svelte`; server errors render under the field from the shared `errors` object.
+- UI hides actions the user cannot do (`currentTeam.isOwner` / `currentTeam.permissions`) — but the server enforces the same rules again (§4.1).
+
+### 4.3 Auth mechanics (implement once, reuse everywhere)
+- Session keys: `user_id`, `admin_id`, `impersonator_admin_id`, `pending_2fa` (see I16), `locale` (guests only).
+- Login = `Session().Put("<role>_id", …)`; logout = `Forget`. All guards load the account from DB **on every request** (so suspension applies immediately).
+- Middleware (all in `app/http/middleware/`):
+  - `Authenticate` — requires `user_id`; blocks suspended users (I9); sets `ctx` user via `ctx.WithValue("user", …)`.
+  - `NeedsOnboarding` — a user with empty `name` (and, from M13 on, also without `terms_accepted_at`) may only reach `/onboarding` (+ `/terms`, `/privacy`, logout).
+  - `AuthenticateAdmin` — requires `admin_id`; blocked while impersonating (there is no `admin_id` then).
+  - `TeamAccess` — resolves `{team}` to a membership-checked current team (M2).
+  - `MaintenanceMode` — 503 for member app when maintenance is on (I13).
+  - `AuthenticateToken` — Bearer API token auth (M14).
+- Tiny shared helpers in `app/support/auth.go`: `User(ctx)`, `Admin(ctx)`, `Team(ctx)` — the only way controllers read the current identity.
+- Magic-link tokens (users and admins alike): raw = 32 random bytes hex (`crypto/rand`); DB stores **SHA-256 hash only**; single-use (`used_at`); user links expire in 30 minutes. Multiple unused tokens may exist; older links stay valid until used or expired. Share hashing/expiry helpers in `app/support/token.go` for all token tables (magic links, invitations, API tokens, recovery codes).
+- **Impersonation** (D9): `POST /admin/users/{user}/impersonate` moves the admin session to `user_id = target`, stores `impersonator_admin_id`, forgets `admin_id`. `POST /impersonation/exit` reverses it. While impersonating, the member app shows a fixed banner "Viewing as {user} — {admin}" with an Exit button (M7-3).
+
+### 4.4 Inertia shared shape & error/flash flow
+`app/providers/inertia_service_provider.go` shares exactly this (extend only by recording in §9):
+
+```json
+{
+  "auth": {
+    "user": { "id": 1, "name": "Ayu", "email": "a@b.c", "locale": "en" },
+    "admin": { "id": 1, "name": "Root", "email": "root@saas.test", "locale": "en" },
+    "teams": [{ "id": 1, "name": "Personal", "isOwner": true }]
+  },
+  "currentTeam": { "id": 1, "name": "Personal", "isOwner": true,
+                   "permissions": { "manage_projects": true, "manage_members": true, "manage_settings": true } },
+  "impersonation": { "adminName": "Root" },
+  "notifications": { "unread": 0 },
+  "locale": "en",
+  "flash": { "success": null, "error": null },
+  "errors": {}
+}
+```
+- `auth.user` / `auth.admin` are `null` when absent. `auth.teams` is `[]` on admin pages. `currentTeam` is `null` outside `/teams/{team}/…`. `impersonation` is `null` unless active. `notifications.unread` is 0 for guests/admins.
+- For the owner, `permissions` is all-true and read-only. Permission flags always come from the server (never trusted from the client).
+- Validation failure → redirect back + `errors: { field: message }`.
+- Action success → redirect + `flash.success` (lang key). Action refused (cap, permission) → redirect back + `flash.error` (lang key). Toasts (`sonner`) read `flash` once in each layout.
+- Hard failures → HTTP error pages (403/404/500), see M5-2.
+
+### 4.5 i18n
+- Server translations: JSON files under **`lang/{locale}/{group}.json`** (Goravel default `lang_path: "lang"` in `config/app.go`). Groups: `auth`, `team`, `invite`, `app`, `admin`, `activity`, `settings`, `notification`, `api`.
+- Client translations: `resources/js/lib/i18n/en.json`, `id.json` (mirroring server groups).
+- Locale resolution order: `users.locale`/`admins.locale` (logged in) → session `locale` → `settings[app.default_locale]` (M9) → `APP_LOCALE` env (default `en`).
+- Emails render in the recipient's locale (default `en` for unknown addresses); email template rows exist per locale (D16).
+
+### 4.6 Testing & QA
+- `./qa.sh` (created in M0-5): 1) ensure DB `goravel_test` exists on local Postgres; 2) `APP_ENV=testing DB_DATABASE=goravel_test go test ./...` (migrations run fresh in test bootstrap); 3) `npm run check`; 4) `npm run build`.
+- Prefer **service-level unit tests** for business rules (permissions, tokens, cap, settings, log paths, TOTP); add **feature tests** (HTTP through `facades.Route()`) only for critical flows (magic link, invite accept, impersonation, API auth).
+- Every issue that changes logic adds or updates tests in the same change.
+
+### 4.7 Public API conventions (`/api/v1`)
+- Auth: `Authorization: Bearer sk_…` (D13). No session cookies on API routes.
+- Lists return `{ "data": [...], "meta": { "page": 1, "per_page": 20, "total": 57 } }`; single items return `{ "data": {...} }`.
+- Errors return `{ "error": { "message": "human text", "code": "machine_key" } }` with proper status: 401 (bad/revoked token), 403 (permission), 404 (not found / other team), 422 (validation), 429 (rate limit), 500.
+- Rate limit: 60 requests / minute / token via `facades.RateLimiter()`.
+- Controllers in `app/http/controllers/api/`; business rules always delegated to the same services the web app uses (no duplicated logic).
+
+## 5. Data model & invariants
+
+```
+users              id, name, email (unique), locale (en|id, default en), current_team_id → teams (nullable),
+                   email_verified_at (nullable), last_login_at (nullable), suspended_at (nullable),
+                   terms_accepted_at (nullable), totp_secret (nullable, encrypted), totp_confirmed_at (nullable),
+                   recovery_codes (jsonb, nullable), timestamps
+auth_tokens        id, user_id → users (nullable), email, purpose (login|email_change), token_hash (unique),
+                   expires_at, used_at (nullable), created_at
+teams              id, name, owner_id → users, timestamps
+team_user          id, team_id, user_id, permissions (jsonb), timestamps, unique(team_id, user_id)
+team_invitations   id, team_id, email, permissions (jsonb), token_hash (unique), invited_by → users,
+                   expires_at, accepted_at (nullable), timestamps
+projects           id, team_id, name, description (nullable), timestamps   -- example module
+notifications      id, user_id → users, type, title, body, data (jsonb), read_at (nullable), created_at
+                   index (user_id, read_at), index (created_at)
+api_tokens         id, user_id → users, team_id → teams, name, token_hash (unique),
+                   last_used_at (nullable), expires_at (nullable), revoked_at (nullable), created_at
+email_templates    id, key, locale (en|id), subject, body_html, is_customized (bool), timestamps,
+                   unique(key, locale)
+admins             id, name, email (unique), locale (en|id), email_verified_at (nullable),
+                   last_login_at (nullable), suspended_at (nullable),
+                   totp_secret (nullable, encrypted), totp_confirmed_at (nullable),
+                   recovery_codes (jsonb, nullable), timestamps
+admin_auth_tokens  id, admin_id → admins (nullable), email, token_hash (unique),
+                   expires_at, used_at (nullable), created_at
+activity_logs      id, actor_type (user|admin|system), actor_id (nullable), team_id (nullable),
+                   action, subject_type (nullable), subject_id (nullable), properties (jsonb),
+                   ip, user_agent, created_at
+settings           id, key (unique), value (jsonb), group, timestamps
+```
+
+- `team_user.permissions` and `team_invitations.permissions` JSON shape (all keys always present):
+  `{ "manage_projects": bool, "manage_members": bool, "manage_settings": bool }`
+  Default for a new member: `{ "manage_projects": true, "manage_members": false, "manage_settings": false }`. Owner rows store all-true.
+- Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations, projects → teams; auth_tokens, notifications, api_tokens → users; admin_auth_tokens → admins).
+- `activity_logs` indexes: `(actor_type, actor_id)`, `(action)`, `(team_id)`, `(created_at)`. Append-only (no updates).
+- `users.current_team_id` may dangle after team deletion → resolve lazely: invalid id falls back to the user's first team, else `/teams/create`.
+- Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.require_admin_2fa`.
+
+Permission flags (team-level; unrelated to platform admins):
+
+| Capability | head user (owner) | member needs flag |
+|---|---|---|
+| View team & projects | ✓ | – (all members) |
+| Create/edit/delete projects | ✓ | `manage_projects` |
+| Invite members, resend/revoke invites | ✓ | `manage_members` |
+| Remove members (never the owner) | ✓ | `manage_members` |
+| Set/change a member's permissions | ✓ only | – |
+| Rename team | ✓ | `manage_settings` |
+| Manage API tokens | ✓ | `manage_settings` |
+| Delete team | ✓ | – |
+| Leave team | – | ✓ (non-owner) |
+
+### Invariants (enforce in services, cover with tests)
+- **I1** The head user (owner) cannot leave, cannot be removed, and their permissions cannot be changed. Only the owner deletes the team and changes member permissions (`manage_members` holders may invite/remove members but never touch permissions).
+- **I2** Removing members requires `manage_members` (or ownership); the owner is never removable. A member can always leave a team themselves.
+- **I3** Invitations expire after **7 days**, are single-use, and are for one exact email (compare case-insensitively). Accepting requires the logged-in user's email to match. Unknown email → auto-register that account first (D2 rules), then accept. The invited member joins with the `permissions` captured in the invitation.
+- **I4** Team cap (D3): `accepted members + pending invitations ≤ 5` per team (the owner occupies one slot). The check runs at invite time; removing a member or revoking an invite frees a slot. Over-cap attempts return `flash.error` key `team.member_limit`.
+- **I5** Magic links (users and admins), invitations, API tokens and recovery codes: hashed at rest (SHA-256), single-use where applicable, expiry per D1/I3/I15/I16. Raw values appear only once (email, "copy link", or token-creation screen).
+- **I6** Emails are stored lowercase. `email_verified_at` is set on every successful magic-link consume; an email-change request leaves `email` untouched and clears `email_verified_at` only after the new address is confirmed (M5-1).
+- **I7** A user's "Personal" team is created exactly once, at account auto-registration (idempotent). Team name = user's name + "Personal" fallback while name is empty.
+- **I8** Admin accounts never self-register (D8). Admins never belong to teams and never appear in `auth.teams` or member pages. Admin magic links expire in 30 minutes like user links.
+- **I9** Suspension is enforced everywhere: a suspended user/admin cannot consume a magic link ("account suspended" flash) and every guarded request rejects them (guards reload the account each request, §4.3). Suspending a user also makes their outstanding tokens unusable. Deleting a user cascades their tokens and memberships but is **blocked while the user owns teams** (admin must delete those teams first).
+- **I10** Impersonation rules: only `users` (never admins, never suspended users); the panel is unreachable while impersonating (no `admin_id` in session); start, end, and **every write action** performed during impersonation is logged to `activity_logs` with `actor_type: admin`.
+- **I11** Server log viewer safety: only files directly in `storage/logs` matching `^[a-zA-Z0-9_\-\.]+\.log$`; never resolve symlinks outside; viewing shows at most the last 512 KB of a file; download/delete accept the same whitelist.
+- **I12** Settings keys are whitelisted and typed (list in §5). Unknown keys are rejected. Reads go through `SettingsService` (cached per request). Env remains authoritative for infrastructure (D10).
+- **I13** Maintenance mode returns a friendly 503 page for all member routes but never blocks `/admin/*`, `/api/v1`, `/impersonation/exit`, locale switching, or Vite/asset/HMR paths.
+- **I14** Notifications are created server-side only and are strictly user-scoped (users read their own rows; unread count shared per request). No websockets (D12).
+- **I15** API tokens: `sk_` + 32 random bytes hex, SHA-256 at rest, raw shown once on creation; the token acts with the creator's **current** effective permissions inside its `team_id` only; 401 for missing/revoked/expired tokens; 60 req/min/token; removing a member auto-revokes their API tokens for that team; token create/manage requires owner or `manage_settings`.
+- **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
+- **I17** Compliance: export = JSON of the user's own data only (profile, consents, memberships + permissions, invitations sent to their email, notifications, API token metadata, their `activity_logs` rows). Delete = hard delete user + cascades; their `activity_logs` rows are **anonymized** (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`) to keep the audit trail intact. Same owner-block rule as I9. Consent `terms_accepted_at` is required at onboarding.
+- **I18** Email templates resolve DB (`is_customized = true`) → file default (`resources/views/mail/templates/{key}.{locale}.tmpl`); placeholders are `{{name}}` and whitelisted per template key (unknown placeholder → empty + `Log().Warning`); features never call `facades.Mail()` directly — only `MailService.Send`.
+
+## 6. Route map (canonical — routes outside this table are forbidden)
+
+Public (guest):
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | redirect → `/dashboard` |
+| GET | `/login` | login page (email field) |
+| POST | `/login/magic-link` | send magic link (rate limited) |
+| GET | `/login/magic/{token}` | consume link → 2FA challenge (if enabled) → `/onboarding` or `/dashboard` |
+| GET/POST | `/login/2fa` | TOTP/recovery-code challenge (I16) |
+| GET | `/invitations/{token}` | invitation landing page (works logged-out) |
+| GET | `/terms` · GET `/privacy` | legal pages (M13) |
+| GET | `/locale/{locale}` | switch locale (`en`/`id`) → redirect back |
+
+Member app (`Authenticate`):
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/logout` | kill session → `/login` |
+| GET/POST | `/onboarding` | first-login form (name, locale, terms consent) — see M1-6/M13 |
+| POST | `/invitations/{token}/accept` | accept invite (logged-in) |
+| GET | `/dashboard` | redirect to current team's dashboard, else `/teams/create` |
+| GET | `/teams/create` · POST `/teams` | create team (creator = head user) |
+| GET | `/teams/{team}/dashboard` | team dashboard (§7 M5-3) |
+| GET | `/teams/{team}/settings/general` · PATCH `/teams/{team}` · DELETE `/teams/{team}` | rename (`manage_settings`) / delete (owner) |
+| GET | `/teams/{team}/settings/members` | members + permissions + pending invitations |
+| PATCH | `/teams/{team}/members/{user}` | set member permissions (owner only) |
+| DELETE | `/teams/{team}/members/{user}` | remove member (`manage_members`) or leave team (self, non-owner) |
+| POST | `/teams/{team}/invitations` · DELETE `/teams/{team}/invitations/{invitation}` · POST `/teams/{team}/invitations/{invitation}/resend` | invites (`manage_members`) |
+| GET | `/teams/{team}/settings/api` · POST `/teams/{team}/settings/api` · DELETE `/teams/{team}/settings/api/{token}` | API tokens (owner/`manage_settings`) |
+| GET | `/teams/{team}/projects` · GET/POST `…/projects/create` · GET/PATCH/DELETE `…/projects/{project}` (+ `/edit`) | example CRUD (`manage_projects` to write) |
+| GET | `/notifications` · POST `/notifications/{notification}/read` · POST `/notifications/read-all` | inbox (M11) |
+| GET | `/settings/profile` · PATCH `/settings/profile` · POST `/settings/email` | account settings + email change request |
+| GET | `/settings/two-factor` · POST `/settings/two-factor/enable` · POST `/settings/two-factor/disable` · POST `/settings/two-factor/recovery-codes` | 2FA management (M12) |
+| GET | `/settings/export` · DELETE `/settings/profile` | GDPR export / delete account (M13) |
+| POST | `/impersonation/exit` | exit impersonation (only when `impersonator_admin_id` set) |
+
+Admin panel (`AuthenticateAdmin` unless noted):
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin` | redirect → `/admin/dashboard` |
+| GET/POST | `/admin/login` · `/admin/login/magic-link` · GET `/admin/login/magic/{token}` · POST `/admin/logout` | admin auth (guest only) |
+| GET | `/admin/dashboard` | KPI + signup chart + widgets + status strip |
+| GET | `/admin/users` | user list: search (name/email), filter (all/active/suspended), pagination (25) |
+| GET | `/admin/users/export` | CSV export with current filters |
+| GET | `/admin/users/{user}` · PATCH `/admin/users/{user}` | user detail + edit (name, email, locale) |
+| POST | `/admin/users/{user}/suspend` · POST `/admin/users/{user}/unsuspend` · DELETE `/admin/users/{user}` | suspension / delete |
+| POST | `/admin/users/{user}/impersonate` · POST `/admin/users/{user}/export` | impersonate / GDPR data export |
+| GET | `/admin/activity-logs` | activity log: filter by action/actor/date, pagination (50) |
+| GET | `/admin/logs` | list `storage/logs/*.log` (size, modified) |
+| GET | `/admin/logs/{file}` · GET `/admin/logs/{file}/download` · DELETE `/admin/logs/{file}` | view tail / download / delete |
+| GET | `/admin/settings` · PATCH `/admin/settings` | system settings form |
+| GET | `/admin/settings/two-factor` · POST `/admin/settings/two-factor/{enable,disable,recovery-codes}` | admin 2FA (M12) |
+| GET | `/admin/email-templates` · GET/PATCH `/admin/email-templates/{template}` · POST `/admin/email-templates/{template}/reset` | email template editor (M10) |
+| GET | `/admin/admins` · POST `/admin/admins` · PATCH `/admin/admins/{admin}` · POST `/admin/admins/{admin}/deactivate` | admins management |
+
+Public API (`AuthenticateToken`, JSON — §4.7):
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/me` | token owner profile + the token's team |
+| GET | `/api/v1/teams/{team}` | token's team detail (`{team}` must equal the token's `team_id`, else 404) |
+| GET | `/api/v1/teams/{team}/members` | members + permissions |
+| GET | `/api/v1/teams/{team}/projects` · POST | list / create (`manage_projects` to write) |
+| GET/PATCH/DELETE | `/api/v1/teams/{team}/projects/{project}` | show / update / delete (`manage_projects` to write) |
+
+- `/teams/{team}/…` routes additionally use `TeamAccess` middleware (403 for non-members).
+- `/admin/*` (except login) uses `AuthenticateAdmin`; the whole member app sits behind `MaintenanceMode` + `Authenticate`.
+- Team-scoped redirects (after login, logout, `/dashboard`) go to `users.current_team_id` valid team → first team → `/teams/create`.
+- Admin pages that edit data use the same redirect + `flash`/`errors` conventions as §4.4.
+
+## 7. Milestones & issues
+
+Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ← M1; M7 ← M2+M6; M8 ← M6 (+M2); M9 ← M6 (status strip ← M8-3); M10 ← M1 (migrates existing mails); M11 ← M3 (events) + M10 (notify mails optional); M12 ← M1 (+M9 for `require_admin_2fa`); M13 ← M5; M14 ← M4+M10; M15 ← all.
+
+---
+
+### M0 — Foundation (UI kit, i18n, mail, conventions)
+
+- [x] **M0-1 — shadcn-svelte bootstrap**
+  - [x] Run `npx shadcn-svelte@latest init` for Svelte 5 + Tailwind 4 (creates `components.json`; add `svelte.config.js` with `vitePreprocess` only if the CLI requires it)
+  - [x] Add alias `@` → `resources/js` in `jsconfig.json` and `vite.config.js`
+  - [x] Add components: `button card input label select textarea badge avatar dropdown-menu dialog separator table skeleton switch sonner form`
+  - [x] Add dep `mode-watcher` (theme) as listed by shadcn-svelte docs
+  - [x] Demo page renders Button + Card; `npm run build` green
+  - Acceptance: generated components live untouched in `resources/js/components/ui`
+- [x] **M0-2 — App shell + landing cleanup**
+  - [x] `layouts/app.svelte`: top nav (app name, team switcher placeholder, locale switcher placeholder, theme toggle (`mode-watcher`), user dropdown placeholder) + page slot; `sonner` toaster mounted once
+  - [x] `layouts/guest.svelte`: centered `Card` for auth pages
+  - [x] Remove demo content: `resources/js/pages/welcome.svelte`, `resources/views/welcome.tmpl`, demo props in `routes/web.go` (replace `/` with redirect to `/dashboard`)
+  - Acceptance: `/` redirects to `/dashboard`, which renders a placeholder page inside `layouts/app.svelte` (guard arrives in M1)
+- [x] **M0-3 — i18n EN/ID**
+  - [x] Server: `lang/en/*.json`, `lang/id/*.json` (groups per §4.5); confirm `config/app.go` keys `locale`/`fallback_locale`/`lang_path: "lang"`; `APP_LOCALE` env drives default
+  - [x] Client: `svelte-i18n` (new dep) + `resources/js/lib/i18n/{en,id}.json`; locale from shared `locale` prop
+  - [x] `GET /locale/{locale}` (§6) persists to session + account `locale` when logged in (user or admin)
+  - Acceptance: switching locale translates the placeholder page both directions
+- [x] **M0-4 — Mail setup**
+  - [x] `config/mail.go` + `MAIL_*` in `.env.example` (defaults: host `127.0.0.1`, port `2525`, from `noreply@saas.test`)
+  - [x] HTML mail layout `resources/views/mail/layout.tmpl` + console command `mail:preview` (registered in `app/console/kernel.go`)
+  - Acceptance: sample mail visible in Flock mail catcher
+- [x] **M0-5 — QA harness**
+  - [x] `tests/` bootstrap: helper for HTTP tests + per-test DB cleanup against `goravel_test`
+  - [x] `./qa.sh` per §4.6 (chmod +x)
+  - Acceptance: `./qa.sh` green on the empty feature set
+
+---
+
+### M1 — Passwordless auth (magic link + auto-register)
+
+- [x] **M1-1 — Models & migrations**
+  - [x] `users` + `auth_tokens` migrations & models exactly per §5; drop `password` column from the existing users table
+  - Acceptance: `go run . artisan migrate:fresh` green
+- [x] **M1-2 — Magic link service**
+  - [x] `app/services/auth_service.go`: `RequestMagicLink(email)`, `ConsumeMagicLink(rawToken) (user, isNew, error)` per §4.3 + I5 + I6; auto-register unknown emails (empty `name`, `locale: en`, `email_verified_at` set)
+  - [x] Rate limit `POST /login/magic-link`: 5 / email / 10 min and 20 / IP / 10 min via `facades.RateLimiter()`
+  - Acceptance: unit tests — valid, expired, reused, unknown token; unknown email creates account exactly once
+- [x] **M1-3 — Auth routes & pages**
+  - [x] Routes per §6 guest block; `AuthController` + `RedirectIfAuthenticated` middleware
+  - [x] `pages/auth/login.svelte` (guest layout): email input, submit → success state "check your email"; language switcher available on guest layout too
+  - Acceptance: full flow in browser; bad/expired link flashes `flash.error` and returns to `/login`
+- [x] **M1-4 — Session guard + shared auth**
+  - [x] `Authenticate` middleware + `app/support/auth.go` helpers (§4.3); share `auth.user`, `locale` per §4.4
+  - [x] Wire the app-shell user dropdown: name, "Profile" (disabled until M5), **Logout** (works now)
+  - Acceptance: `/dashboard` redirects guests; login → dashboard; logout kills session
+- [x] **M1-5 — Auth emails (EN/ID)**
+  - [x] Magic-link mail in recipient locale, button + raw-text fallback link
+  - Acceptance: mail received in Flock catcher; link works from the email
+- [x] **M1-6 — First-login onboarding**
+  - [x] `pages/auth/onboarding.svelte` (name required, locale select); `POST /onboarding`; `NeedsOnboarding` middleware blocks every auth route until `name != ""`
+  - Acceptance: fresh account cannot reach any page but `/onboarding`; completing it lands on `/dashboard`; later logins skip it
+
+---
+
+### M2 — Teams & per-member permissions
+
+- [x] **M2-1 — Models & migrations**
+  - [x] `teams`, `team_user` per §5 (with `permissions` jsonb + cascade); relations `Members`, `Owner`
+  - Acceptance: `migrate:fresh` green; I7 wired into auto-registration (idempotent "Personal" team, owner = user)
+- [x] **M2-2 — Team service & permission checks**
+  - [x] `app/services/team_service.go`: `CreateTeam`, `RenameTeam`, `DeleteTeam`, `SwitchTeam`, `RemoveMember`, `LeaveTeam`, `SetPermissions`
+  - [x] `app/services/team_permission.go`: `Permissions` struct, defaults (§5), `Can(p, flag)`, `IsOwner(team, user)`; services enforce I1–I2 in one place
+  - Acceptance: unit tests — owner immutable/undeletable, permission flags gate each action, `SetPermissions` owner-only, leave removes membership, `current_team_id` fallback
+- [x] **M2-3 — Team middleware & shared props**
+  - [x] `TeamAccess` middleware: resolve `{team}` → membership check → `currentTeam` shared per §4.4 (`isOwner` + server-side `permissions`); `/dashboard` redirect chain per §6
+  - Acceptance: accessing another team's URL as non-member → 403 error page (temporary plain page ok until M5-2)
+- [x] **M2-4 — Team UI**
+  - [x] `pages/teams/create.svelte`, `pages/teams/settings/general.svelte` (rename form gated by `manage_settings`, delete with `Dialog` confirm — owner only)
+  - [x] Team switcher in app shell: dropdown of `auth.teams`, checkmark on current, "Create team" entry
+  - Acceptance: create → switch → rename → delete works in browser; buttons hide/show per permissions; deleting current team lands on another team or `/teams/create`
+- [x] **M2-5 — Member management UI**
+  - [x] `pages/teams/settings/members.svelte`: members table (avatar, name, email, three permission `Switch`es, remove button) + own row locked
+  - [x] Permission switches editable only for the owner (I1); `manage_members` holders see remove buttons but read-only switches; plain members see read-only table + "Leave team"
+  - Acceptance: permission matrix visually enforced; server rejects the same actions when forced (curl/feature test)
+
+---
+
+### M3 — Team invitations (email + link, permissions on invite)
+
+- [x] **M3-1 — Invitation model & service**
+  - [x] `team_invitations` migration + model (with `permissions` jsonb); `app/services/invitation_service.go`: `Invite`, `Revoke`, `Resend`, `Accept` per I3 + I5
+  - [x] Enforce team cap at invite time (I4: members + pending ≤ 5)
+  - Acceptance: unit tests — expiry 7d, single-use, revoked, duplicate pending invite, email mismatch on accept, cap counted with pending invites, permissions copied from invitation on accept
+- [x] **M3-2 — Invite endpoints & mail**
+  - [x] Routes per §6 (invite, revoke, resend, accept); invitation landing `pages/invitations/show.svelte` (guest layout: shows team + email + granted permissions, CTA "Log in to accept")
+  - [x] Unauthenticated visit → login first → auto-accept after login (route intent preserved); unknown email accepts auto-register (D2/I3)
+  - [x] Invite mail EN/ID with join link
+  - Acceptance: end-to-end — invite with flags → email → login → accept → membership created with those flags
+- [x] **M3-3 — Invitations UI**
+  - [x] Invite `Dialog` (email + permission switches, defaults per §5) + pending invitations table on members page (resend, revoke, **copy link once** on creation)
+  - [x] Cap indicator "x / 5 members" near the invite button; invite disabled at cap
+  - Acceptance: only `manage_members` holders/owner see invite controls; copy link equals the emailed link
+
+---
+
+### M4 — Example module: Projects (team-scoped CRUD)
+
+- [x] **M4-1 — Project backend**
+  - [x] `projects` migration + model + `app/services/project_service.go` (all queries filter `team_id`, D6)
+  - [x] `ProjectController` + routes per §6; validation: name required ≤120 chars, description optional ≤2000
+  - [x] Writes require `manage_projects` (§5 matrix); reads allowed for all members
+  - Acceptance: tests — CRUD, cross-team isolation (team A's project invisible/editable from team B → 404), write denied without `manage_projects`
+- [x] **M4-2 — Project UI**
+  - [x] `pages/projects/index.svelte` (table + empty state + "New project" gated by `manage_projects`), `create.svelte`, `edit.svelte`, delete `Dialog`, breadcrumbs (Team › Projects)
+  - Acceptance: full CRUD in browser; styling only from `components/ui` + Tailwind utilities
+
+---
+
+### M5 — Member settings, dashboard & polish
+
+- [x] **M5-1 — Account settings & email change**
+  - [x] `pages/settings/profile.svelte`: name, locale, theme toggle, email + "Change email" flow
+  - [x] Email change: `POST /settings/email` creates `auth_tokens` (`purpose: email_change`, `user_id` set, I6) + mail to the **new** address; `GET /login/magic/{token}` consumes it: if a session matches `user_id` → update email, set `email_verified_at`, flash success; if not logged in → error "open this link from the same browser"
+  - Acceptance: change email end-to-end; wrong-browser link shows the documented error
+- [x] **M5-2 — Error pages & flash wiring**
+  - [x] `pages/errors/{403,404,500}.svelte` in both shells; wire Inertia error responses from Goravel error handling
+  - [x] `flash.success` / `flash.error` → `sonner` toasts exactly once in `layouts/app.svelte` and `layouts/admin.svelte`
+  - Acceptance: forced 403/404/500 render branded pages; flash messages toast and clear on navigation
+- [x] **M5-3 — Team dashboard content**
+  - [x] `pages/teams/dashboard.svelte` (route `/teams/{team}/dashboard`) with:
+  - [x] Summary cards: members **x / 5** (I4), projects count, pending invitations count
+  - [x] Usage bar for the team cap with a warning tone at 4/5 and 5/5
+  - [x] Quick actions: "New project" (`manage_projects`), "Invite member" (`manage_members`) — hidden without the flag
+  - [x] Empty-state checklist for new teams: 1) create first project → 2) invite teammates → 3) rename team (links to the right screens; items auto-tick as done)
+  - [x] Activity feed slot renders "Coming soon" until M8-4 fills it
+  - Acceptance: cards match seeded data; checklist ticks correctly; no action visible without its flag
+- [x] **M5-4 — Seeders, demo & README**
+  - [x] `database/seeders`: demo user `demo@saas.test` (name "Demo"), 2 teams (owner + members with varied permission flags, one pending invite), 3 sample projects
+  - [x] `README.md`: prerequisites (Flock DB + mail), setup steps, run commands (`npm run dev` + `go run .`, optional SSR `node resources/bootstrap/assets/ssr.js`, `./air.sh`, `./qa.sh`), architecture map of folders, **"how to add a team-scoped module"** 5-step guide mirroring M4
+  - Acceptance: fresh clone + seed is demo-ready in <5 min following the README only
+- [x] **M5-5 — Member-app QA gate**
+  - [x] `./qa.sh` green · no TODO/FIXME · every UI string in both locales · `npm run check` clean
+  - Acceptance: click-through of every non-admin §6 route works with seeded data
+
+---
+
+### M6 — Admin foundation (accounts, auth, shell)
+
+- [x] **M6-1 — Admin models & creation**
+  - [x] `admins` + `admin_auth_tokens` migrations & models per §5; token helpers shared with user auth in `app/support/token.go` (I5, I8)
+  - [x] Seeder: initial admin `admin@saas.test` (name "Root"); artisan command `admin:create {email} {name}` (registered in `app/console/kernel.go`)
+  - Acceptance: `migrate:fresh && db:seed` produces one admin; `admin:create` works
+- [x] **M6-2 — Admin magic-link auth**
+  - [x] `app/services/admin_auth_service.go` + `AdminAuthController` + routes `/admin/login*` per §6 (30-min single-use links, rate limits as M1-2)
+  - [x] `AuthenticateAdmin` guard (§4.3) + `app/support/auth.go` `Admin(ctx)`; session key `admin_id`; suspended admins blocked (I9)
+  - [x] Admin login mail EN/ID (`admin.*` lang keys)
+  - Acceptance: admin login/logout flow in browser; `/admin/dashboard` redirects guests; `/admin` routes unreachable as a logged-in member
+- [x] **M6-3 — Admin shell & dashboard core**
+  - [x] `layouts/admin.svelte`: sidebar (Dashboard, Users, Activity log, Server logs, Email templates, Settings, Admins — later items render as placeholder links until their milestone) + header (locale switcher, theme toggle, admin dropdown with Logout)
+  - [x] `pages/admin/dashboard.svelte` core:
+    - [x] KPI cards: total users, new users last 30 days **+ delta %** vs previous 30 days, total teams, total projects, suspended users
+    - [x] Signup chart: daily user counts for the last 30 days as plain CSS bars (single `GROUP BY date` query, **no chart library**), hover tooltip with count
+  - [x] `/admin` → `/admin/dashboard`; nav skeleton renders with placeholder pages
+  - Acceptance: numbers/chart match seeded data; delta % correct for empty previous period (show "new")
+
+---
+
+### M7 — User management & impersonation
+
+- [x] **M7-1 — User list**
+  - [x] `pages/admin/users/index.svelte`: table (avatar, name, email, teams count, status badge, last login), search box (name/email, case-insensitive), filter (all/active/suspended), pagination (25/page)
+  - [x] `GET /admin/users/export` streams CSV of the current filtered set (all rows, no pagination)
+  - Acceptance: search + filter + export verified against seeded data
+- [x] **M7-2 — User detail, edit, suspend, delete**
+  - [x] `pages/admin/users/show.svelte`: profile fields + memberships list (team, permissions flags) + recent activity (from `activity_logs` — if M8-1 not yet done, wire after it)
+  - [x] Edit (name, email, locale) — direct admin email change sets `email_verified_at` and logs it (I6 exception is an admin action)
+  - [x] Suspend/unsuspend + delete with `Dialog` confirm; delete blocked with explanatory flash while the user owns teams (I9); suspend writes `suspended_at` + logs
+  - Acceptance: suspended user's magic link and session are rejected immediately; delete blocked for team owners, works otherwise
+- [x] **M7-3 — Impersonation**
+  - [x] `POST /admin/users/{user}/impersonate` → session swap per §4.3 (never admins, never suspended — I10) → land on `/dashboard`
+  - [x] Fixed banner component `components/app/impersonation-banner.svelte` in `layouts/app.svelte` ("Viewing as {user} (via {admin})" + Exit button) + `POST /impersonation/exit` restoring the admin session
+  - [x] Log `impersonation.start`, `impersonation.stop`, and all writes during impersonation (`actor_type: admin`)
+  - Acceptance: impersonate → browse member app with banner → write action appears in activity log as admin → exit returns to `/admin/dashboard`
+
+---
+
+### M8 — Activity log & server logs
+
+- [x] **M8-1 — Activity log service & instrumentation**
+  - [x] `activity_logs` migration + model; `app/services/activity_log.go`: `Log(actor, action, subject, props)` capturing ip + user agent (append-only)
+  - [x] Instrument member actions: `auth.login`, `auth.logout`, `user.onboarding_completed`, `user.email_change_requested`, `team.create`, `team.rename`, `team.delete`, `invite.create`, `invite.revoke`, `invite.accept`, `member.remove`, `member.left`, `member.permissions_changed`, `project.create`, `project.update`, `project.delete`
+  - [x] Instrument admin actions: `admin.login`, `admin.user_edited`, `admin.user_suspended`, `admin.user_unsuspended`, `admin.user_deleted`, `impersonation.start`, `impersonation.stop`, `admin.settings_changed`, `admin.admin_created`, `admin.admin_deactivated`, `admin.log_file_deleted`
+  - Acceptance: clicking through the app populates `activity_logs` with correct actor/team/subject columns
+- [x] **M8-2 — Activity log UI**
+  - [x] `pages/admin/activity-logs/index.svelte`: table (time, actor badge user/admin/system, action, subject, team), filters (action select, actor type, date range), pagination (50/page), detail `Dialog` with `properties` JSON
+  - Acceptance: filters compose; rows render safely (escaped) for arbitrary JSON
+- [x] **M8-3 — Server log viewer**
+  - [x] `app/services/log_file_service.go`: list `storage/logs/*.log` (name, size, modified — I11), read tail (last 512 KB), search string within a file (line-numbered results), delete, download
+  - [x] `pages/admin/logs/index.svelte` (table + delete confirm) and `pages/admin/logs/show.svelte` (monospace viewer, search box, download button, "follow" = manual refresh button)
+  - Acceptance: path-traversal attempts (`../`, absolute paths, `.env`) all rejected with 404; tests cover the filename whitelist
+- [x] **M8-4 — Dashboard widgets (admin + member)**
+  - [x] Admin dashboard adds: latest 5 signups (link to user detail), latest 10 activity entries (link to activity log)
+  - [x] Team dashboard (M5-3) activity feed fills in: latest 10 entries filtered by `team_id` (actor + action + time, link to subject when useful)
+  - Acceptance: widgets render with seeded data; feed shows only the current team's rows
+
+---
+
+### M9 — System settings, admins management, admin QA
+
+- [x] **M9-1 — System settings**
+  - [x] `settings` migration + model + `app/services/settings_service.go` (typed getters, whitelist + validation per I12, per-request cache, defaults when row missing)
+  - [x] `pages/admin/settings/index.svelte` grouped form (App: name, support email, default locale; Access: signup enabled; Maintenance: maintenance mode; Security: `require_admin_2fa` placeholder toggle stored but enforced in M12) + save with flash
+  - [x] Enforcement hooks: `auth.signup_enabled = false` blocks auto-register with lang message (M1-2 hook); `app.maintenance = true` activates `MaintenanceMode` middleware (I13); `app.name` used in layouts + mail; `app.default_locale` in locale resolution (§4.5)
+  - Acceptance: toggling signup blocks new magic-link registrations but not existing logins; maintenance shows 503 to members while `/admin/*` still works
+- [x] **M9-2 — Admin dashboard status strip**
+  - [x] On `pages/admin/dashboard.svelte` add a status strip: maintenance on/off, signup on/off, `storage/logs` total size (via `log_file_service`), app version (`support.Version`)
+  - Acceptance: toggles in M9-1 reflect on the dashboard without reload after navigation
+- [x] **M9-3 — Admins management**
+  - [x] `pages/admin/admins/` index + create (name, email) + edit + deactivate (suspends — I9); first login uses admin magic link (D8)
+  - [x] Guard rails: an admin cannot deactivate themselves; the last active admin cannot be deactivated
+  - Acceptance: new admin created in panel can log in via email; last-admin protection tested
+- [x] **M9-4 — Admin panel QA gate**
+  - [x] `./qa.sh` green · no TODO/FIXME · admin UI strings in both locales · every `/admin/*` §6 route click-through tested
+  - Acceptance: admin flows verified with seeded data
+
+---
+
+### M10 — Email template system
+
+- [x] **M10-1 — Template engine & storage**
+  - [x] `email_templates` migration + model per §5; `app/services/mail_service.go`: `Send(key, locale, to, data)` resolving DB (`is_customized`) → file default `resources/views/mail/templates/{key}.{locale}.tmpl` (I18); `{{placeholder}}` replacement with per-key whitelist + warning on unknown
+  - [x] Seed file defaults for keys: `auth.magic_link`, `auth.email_change`, `admin.magic_link`, `invite.member` × 2 locales = 8 rows (`is_customized = false`)
+  - Acceptance: unit tests — DB override wins, fallback to file, unknown placeholder empty + logged, missing key errors loudly in tests
+- [x] **M10-2 — Migrate existing mails**
+  - [x] Convert M1/M3/M6 mails (magic link, email change, admin magic link, invite) to template keys; features now call `MailService.Send` only (remove direct `facades.Mail()` usage)
+  - Acceptance: existing mail flows still work end-to-end in both locales
+- [x] **M10-3 — Template editor UI**
+  - [x] `pages/admin/email-templates/index.svelte` (list keys × locale, customized badge) + `show.svelte` (subject + HTML body editors, placeholder help list, "Preview" with sample data, "Reset to default")
+  - [x] Preview renders the real layout (`resources/views/mail/layout.tmpl`)
+  - Acceptance: edit → send test mail to `app.support_email` → received with changes; reset restores file default
+
+---
+
+### M11 — In-app notifications
+
+- [x] **M11-1 — Notification model & service**
+  - [x] `notifications` migration + model per §5; `app/services/notification_service.go`: `Notify(user, type, title, body, data)`, `MarkRead`, `MarkAllRead`, `UnreadCount`
+  - [x] Triggers (I14): `invite.received` (existing user), `invite.accepted` (inviter), `member.joined` (owner), `member.removed` (removed user), `member.left` (owner), `permissions.changed` (member), `team.deleted` (all members), `security.email_changed` (self)
+  - [x] Catalog reserved keys `security.2fa_disabled` and `security.api_token_created` but **do not wire them here** — they are wired by M12-2 and M14-3 when those features exist
+  - Acceptance: unit tests per trigger; unread count correct after mark-read
+- [x] **M11-2 — Bell & inbox UI**
+  - [x] `components/app/notification-bell.svelte` in `layouts/app.svelte` (unread badge from shared `notifications.unread`, dropdown preview of latest 5, "View all")
+  - [x] `pages/notifications/index.svelte`: list with read/unread state, "Mark all read", per-item read on click (deep link via `data.url` when present)
+  - Acceptance: receiving an invite shows the bell badge; clicking through marks read; notifications of other users never visible
+
+---
+
+### M12 — 2FA (TOTP + recovery codes)
+
+- [x] **M12-1 — 2FA service & columns**
+  - [x] Add `totp_secret`, `totp_confirmed_at`, `recovery_codes` to `users` + `admins` (§5); `app/services/two_factor_service.go`: `Setup`, `Confirm(code)`, `Verify(code)`, `VerifyRecovery(code)`, `RegenerateRecovery`, `Disable` (I16)
+  - [x] Deps: `github.com/pquerna/otp`, `github.com/skip2/go-qrcode` (Go, render QR as data-URI)
+  - Acceptance: unit tests — TOTP window ±1, recovery code single-use, secret encrypted (round-trip), disable requires valid code
+- [x] **M12-2 — Login challenge & setup UI**
+  - [x] `GET/POST /login/2fa` challenge page (`pages/auth/two-factor.svelte`: 6-digit input + "use recovery code" toggle); `auth_service.ConsumeMagicLink` routes to challenge when `totp_confirmed_at` set (10-min `pending_2fa` session — I16)
+  - [x] `pages/settings/two-factor.svelte`: enable flow (QR image + manual secret + confirm code), recovery codes panel (show once, regenerate), disable flow
+  - Acceptance: enable → logout → login requires code; recovery code works once; disabling logs `2fa.disabled`
+- [x] **M12-3 — Admin 2FA + enforcement**
+  - [x] `pages/admin/settings/two-factor.svelte` (same flows for admins); `security.require_admin_2fa` enforcement: admins without 2FA are redirected to setup and blocked from the panel (logout always allowed)
+  - [x] Shared `/login/2fa` challenge also serves admins: `pending_2fa` carries the account type; success redirects to `/admin/dashboard` for admins (I16)
+  - [x] Fire notification `security.2fa_disabled` on disable (M11 catalog)
+  - [x] Log `2fa.enabled`, `2fa.disabled` for both account types
+  - Acceptance: with the setting on, fresh admin must set up 2FA before any panel page; with it off, 2FA stays optional
+
+---
+
+### M13 — Compliance (legal, export, delete)
+
+- [x] **M13-1 — Legal pages & consent**
+  - [x] Public `pages/legal/terms.svelte` + `privacy.svelte` (content from `resources/views/legal/*.{en,id}.tmpl` per locale) with footer links in both shells
+  - [x] Onboarding gains a required consent checkbox → `users.terms_accepted_at` (D2/D15); `NeedsOnboarding` checks it (§4.3)
+  - Acceptance: fresh account cannot skip consent; pages render EN/ID; footer links work logged-out
+- [x] **M13-2 — Self-service export & delete**
+  - [x] `GET /settings/export` streams the user's JSON data bundle (I17); `pages/settings/profile.svelte` gains "Your data" section (download + "Delete account" `Dialog` requiring typed confirmation)
+  - [x] `DELETE /settings/profile` hard-deletes (I9 owner-block applies, I17 anonymization of activity rows); notify via mail `account.deleted` to the address (this issue adds the file default + seeded row for that key, per D16)
+  - Acceptance: export JSON contains exactly the I17 scope; delete leaves anonymized activity rows and no personal data
+- [x] **M13-3 — Admin export**
+  - [x] `POST /admin/users/{user}/export` downloads the same bundle as a file attachment; button on user detail page
+  - [x] Log `user.exported`, `user.deleted` (both self and admin paths)
+  - Acceptance: admin export matches self export schema; actions appear in activity log
+
+---
+
+### M14 — Public API + API tokens
+
+- [x] **M14-1 — Tokens & auth middleware**
+  - [x] `api_tokens` migration + model per §5; `app/services/api_token_service.go`: `Create`, `Revoke`, `Touch` (last_used_at), hash rules (I15); `AuthenticateToken` middleware + rate limit 60/min
+  - [x] Auto-revoke on member removal / team deletion (hooks in `team_service`)
+  - Acceptance: unit tests — valid/revoked/expired token, 401 body shape, revoke-on-removal
+- [x] **M14-2 — REST endpoints**
+  - [x] `routes/api.go` + `app/http/controllers/api/` for the §6 API table (me, teams, members, projects CRUD); delegates to existing services (D13: no duplicated logic; writes respect `manage_projects`)
+  - [x] JSON shapes per §4.7; validation errors → 422 with field map in `error.details`
+  - Acceptance: feature tests per endpoint incl. cross-team 404 and permission 403
+- [x] **M14-3 — Token management UI**
+  - [x] `pages/teams/settings/api.svelte`: token table (name, last used, expires, revoked badge), create `Dialog` (name + optional expiry), raw token shown once with copy button + warning, revoke confirm
+  - [x] Log `api_token.created`, `api_token.revoked` + fire notification `security.api_token_created` (M11 catalog)
+  - Acceptance: token created in UI works against `/api/v1`; page gated to owner/`manage_settings`
+- [x] **M14-4 — API docs**
+  - [x] `docs/api.md`: auth, error format, rate limits, endpoint reference with curl examples; README links to it
+  - Acceptance: every §6 API route documented; examples copy-pasteable
+
+---
+
+### M15 — Final QA gate (whole kit)
+
+- [x] **M15-1 — Final QA gate**
+  - [x] `./qa.sh` green · no TODO/FIXME · all UI strings in both locales · every §6 route (web + admin + API) click-through tested with seeded data
+  - [x] Security spot-check: suspended user rejected everywhere, path traversal rejected, token/secret never logged, permission flags enforced server-side on every write route
+  - Acceptance: all milestone checklists ticked; §9 deviations resolved or documented
+
+## 8. Definition of Done (every issue)
+
+1. Code follows §4 and never breaks §2/§5; comments only for non-obvious *why*.
+2. Logic changes ship with tests (service-level minimum); critical flows also get feature tests.
+3. `./qa.sh` green.
+4. New UI strings exist in both `en.json` and `id.json` (client) and `lang/{en,id}` (server, when used server-side).
+5. All checkboxes of the issue ticked and its Acceptance line verified.
+
+## 9. Open questions & deviation log (AI: append here, never silently deviate)
+
+| Date | Issue | Question / deviation | Resolution |
+|---|---|---|---|
+| 2026-11-07 | M0-3 | Account-locale persistence in `GET /locale/{locale}` uses raw SQL on `users`/`admins` so it needs no model; those branches are unreachable until login exists (columns/tables arrive in M1-1/M6-1). | Accepted — no schema invented. |
+| 2026-11-07 | M0-4 | `.env(.example)` got `APP_URL=http://localhost:3000` (was `http://localhost`) so magic-link emails work against the dev server. | Accepted. |
+| 2026-11-07 | M0-5 | `qa.sh` runs `go test -p 1 ./...` so test packages don't race each other on the shared `goravel_test` DB. | Accepted. |
+| 2026-11-07 | M1-5 | A magic-link mail send failure is logged and still shows the "check your email" state (no address-existence leak). | Accepted. |
+| 2026-11-07 | M1-1 | `users.current_team_id` is a plain nullable bigint (no FK) and `AuthToken.UserID` is nullable `*uint`; jsonb columns use `models.JSON` (Valuer/Scanner, empty = NULL). | Accepted — matches §5 "may dangle" note. |
+| 2026-11-07 | M2-1 | `team_user` uses `TableName()` (GORM would pluralize to `team_users`). | Accepted — keeps §5 name exact. |
+| 2026-11-07 | M2-3 | `TeamAccess` calls `SwitchTeam` when the URL's team differs from `users.current_team_id` (D6 "URL is the team context"); `/teams/create` lives outside `TeamAccess` since it has no `{team}`. | Accepted. |
+| 2026-11-07 | M2-5 | `DELETE /teams/{team}/members/{user}` with `{user}` = self routes to `LeaveTeam` (§6 "or leave team (self, non-owner)"); the members table renders "Leave team" on the own row instead of "Remove". | Accepted. |
+| 2026-11-07 | M3-1 | `team_invitations.invited_by` cascades on user delete; I4 "pending" counts unaccepted **and unexpired** invitations (expired ones stop holding a slot); `Resend` rotates the token (raw is unrecoverable, I5) and refreshes the 7-day expiry. | Accepted — keeps dead invites from permanently blocking the cap. |
+| 2026-11-07 | M3-2 | New session key `login.intent` (outside §4.3 list) preserves the invitation route across magic-link login and is cleared on auto-accept; §4.4 `flash` gains `inviteLink` (`{success, error, inviteLink}`) for the one-time copy link. | Accepted — recorded as §4.4 extension per its own rule. |
+| 2026-11-07 | M5-2 | Flash sonner toasts wired in `layouts/app.svelte` only; `layouts/admin.svelte` does not exist until M6-1, which will carry the identical toast block. | Accepted — deferred to M6-1. |
+| 2026-11-07 | M5-3 | Checklist "rename team" is detected via `teams.updated_at > created_at` (renames are the only writes to that row). `TimestampsTz` columns are second-precision, so a rename within the same second as creation never ticks. | Accepted — documented heuristic; negligible edge. |
+| 2026-11-07 | M6-1 | Goravel `command.Extend().Arguments` are consumed by urfave/cli's arg parser, so `ctx.Argument(i)` (which reads leftover positionals) always returns empty. Commands read args as plain positionals + `ArgsUsage` for help (`admin:create`, `mail:preview` fixed). | Accepted — framework quirk; positional convention for all future commands. |
+| 2026-11-08 | M7-1 | Calendar math (chart buckets, day strings) must use `carbon.Now()` (follows `app.timezone`), **not** `time.Now()`: the Postgres driver pins the connection session to `app.timezone` (UTC) via the DSN, so SQL `CURRENT_DATE`/`to_char` see UTC days while the machine TZ is Asia/Jakarta — mixing the two shifts buckets by one day around local midnight. | Accepted — M6-3 code fixed in passing; `time.Now()` banned for calendar-day math. |
+| 2026-11-08 | M7-2 | `activity_logs` migration + model + `services.Log` pulled forward from M8-1 (M7-2 "logs it" and M7-3 impersonation logging need the table). `Log(ctx, action, subject, …)` resolves the actor from the session (`impersonator_admin_id` → admin, I10) instead of an explicit `actor` argument. M8-1 keeps the remaining instrumentation + UI. | Accepted — table lands early; M8-1 scope shrinks accordingly. |
+| 2026-11-08 | M7-2 | `services.UserService.Delete` also anonymizes `activity_logs` rows (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`, I17) — done here rather than M13-2 so both delete paths share one helper. | Accepted — root-cause fix in shared service. |
+| 2026-11-08 | M7-3 | "All writes during impersonation" is captured by a global `ImpersonationAudit` middleware (non-GET/HEAD requests while `impersonator_admin_id` set → `impersonation.write` row with method/path) rather than instrumenting every write endpoint; generic middleware went in `route_service_provider.go` because `app/http/kernel.go` cannot import `app/http/middleware` (cycle). M8-1 semantic actions will attribute via the same session-aware `services.Log`. | Accepted — complete coverage at one choke point. |
+| 2026-11-08 | M7-3 | `POST /impersonation/exit` is registered without auth guards (I13: never blocked) and no-ops with redirect `/` when not impersonating; `impersonation` shared prop shape is `{adminName}` exactly per §4.4. | Accepted — matches §4.4/I13. |
+| 2026-11-08 | M8-1 | Of the M8-1 admin action list, `admin.settings_changed`, `admin.admin_created`, `admin.admin_deactivated` have no endpoints until M9-1/M9-3 — their `services.Log` calls land with those features (tracked here so nothing is silently dropped). `admin.log_file_deleted` lands in M8-3. All other listed actions are instrumented and verified. All deferred actions landed in M9-1/M9-3. | Accepted — actions can only be logged where they occur. |
+| 2026-11-08 | M9-1 | `appName` added as a top-level shared prop (§4.4 extension) so layouts can render the runtime `app.name`; `SendLinkMail`/`ResolveLocale`/`SharedProps` take the setting values as parameters (`app/support` cannot import `app/services` — dependency direction). `MaintenanceMode` runs globally with the I13 exemption prefixes. | Accepted — §4.4 extension recorded per its own rule. |
+| 2026-11-08 | M9-3 | `PATCH /admin/admins/{admin}` accepts an `active` flag so a deactivated admin can be reactivated (the §6 route map has no dedicated activate route); `Deactivate` guard order is last-active first, then self — so the sole admin sees `last_active` and any other self-attempt sees `self_deactivate`. | Accepted — reactivation without inventing routes. |
+| 2026-11-08 | M10-1 | The 8 file-default seeds land in their own migration `20210101000013_seed_email_templates_table` (not inside the create-table migration): goravel runs each migration in a transaction and the seeding connection cannot see the uncommitted table (`migrate:fresh` failed; plain `migrate` did not). Template file format: first line `Subject: …`, rest body HTML. | Accepted — split keeps migrations deterministic. |
+| 2026-11-08 | M10-2 | The mail copy now lives only in the template files; the dead lang groups (`auth.magic_link`, `auth.email_change` mail keys, `admin.magic_link`, `invitation.invite`) were removed from `lang/{en,id}` — flash keys in those areas are untouched. `support.SendLinkMail` replaced by `support.Link` + `MailService.Send`; `mail:preview` sends a sample template mail instead of hand-built layout content. | Accepted — single source of truth for mail copy (D16). |
+| 2026-11-08 | M10-3 | `POST /admin/email-templates/{template}/test` added beyond the §6 route map to satisfy the M10-3 acceptance ("send test mail to `app.support_email`"); the recipient is the `app.support_email` setting (refused with a lang message when empty). | Accepted — acceptance requires a test send; §6 has no route for it. |
+| 2026-11-08 | M11 | The shared `notifications` block carries `latest` (5 newest rows) besides `unread` — §4.4 listed only `{"unread": 0}`, but the M11-2 bell preview needs the list and D12 loads lists with the page. The inbox page prop is named `inbox` so it cannot override the shared block. Triggers fire inside the service methods (unit-testable per M11-1 acceptance). | Accepted — §4.4 extension recorded per its own rule. |
+| 2026-11-08 | M12 | The 2FA columns already existed in the `users`/`admins` base migrations (schema created with §5 shape), so M12-1 needed no ALTER. The §4.4 flash block gained `recoveryCodes` + `twoFactorSetup` as one-time show channels in the `inviteLink` tradition (I5). `POST …/two-factor/enable` serves both phases (setup without code, confirm with code) exactly as the §6 route map shapes it. `RequireAdminTwoFactor` runs on the whole admin chain with the I16 allowlist (setup + logout). | Accepted — §4.4 extension recorded; no new routes. |
+| 2026-11-08 | M13 | Legal pages render in the decided `legal/` → guest layout, widened to `max-w-2xl` through Inertia's layout-props export (`export const layout = { wide: true }`) — the layout mapping itself is unchanged. `UserService.Export` emits `api_tokens: []` until M14 creates that table (I17 lists token metadata). `UserService.Delete` also purges `team_invitations` rows carrying the user's email so no personal data survives (I17 acceptance). The self-delete audit row is written after `Forget("user_id")` so it lands with `actor_type: system` exactly like the anonymized rows. The admin delete action was renamed `admin.user_deleted` → `user.deleted` so both paths log the M13-3 action name. The `account.deleted` seed row comes from the existing seed migration through `services.TemplateKeys` — no new migration. | Accepted — §4.4/layout decisions untouched; no new routes beyond §6. |
+| 2026-11-08 | M14 | `api_tokens.team_id` is a plain FK without cascade (§5 lists cascades only for `api_tokens → users`), so `TeamService.DeleteTeam` removes the team's token rows first (`ApiTokenService.RevokeForTeam`) while member removal/leave sets `revoked_at` (`RevokeForUser` inside the shared `dropMembership`). The `security.api_token_created` trigger fires inside `ApiTokenService.Create` (M11 convention: triggers live in services). The scaffold `GET /users/{id}` demo route in `routes/api.go` was removed — it is not a §6 route. §4.4 flash gains `apiToken` as a one-time raw-credential channel (`inviteLink` tradition). §4.7 fixes only error statuses; success statuses are `201` (create) and `204` (delete), documented in `docs/api.md`. API error messages resolve through `facades.Lang` (`api.errors.*` in `lang/{en,id}/api.json`); rate-limit keys hash the presented token — the raw secret is never stored in memory or logs. | Accepted — §6 routes complete; no new tables beyond §5. |
+| 2026-11-08 | M15 | Final QA gate: `tests/feature/final_qa_test.go` click-throughs every web + API §6 route and the admin routes added after the M9 QA gate (email-template editor/test-send, admin 2FA settings, user export/suspend/impersonate), plus the security spot-checks (suspended user/admin rejected everywhere incl. API and magic consume, log-viewer path traversal 404, no `sk_` secret ever reaches `storage/logs`, permission flags refused on all nine team write routes with DB unchanged). New `tests/unit/i18n_parity_test.go` enforces EN/ID key parity (client + `lang/`) and that every `$t("...")` key exists — it caught two pre-existing missing keys (`admin.dashboard.title`/`welcome`, M6-3) and, during the fix, the `admin.dashboard` object was accidentally overwritten; the full object was restored from page usage in both locales (values re-worded, keys exact). | Accepted — gate green, 201 subtests. |
+| 2026-11-08 | post-M15 | 2FA ships disabled by default (user request): new whitelisted setting `security.two_factor_enabled` (bool, default `false`, I12 whitelist + admin Settings → Security toggle). While off: `/settings/two-factor*` and `/admin/settings/two-factor*` answer 404, `/login/2fa` bounces to `/login`, both `ConsumeMagic` flows skip the challenge even for armed accounts, the profile/admin entry links are hidden and `RequireAdminTwoFactor` never fires (`require_admin_2fa` becomes subordinate). Flip it on and everything behaves exactly as M12. D14 amended accordingly. | Accepted — user-directed product change; §6 route map unchanged (routes stay, they gate). |

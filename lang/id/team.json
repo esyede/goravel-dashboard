@@ -1,0 +1,11 @@
+{
+  "created": "Tim dibuat.",
+  "renamed": "Nama tim diubah.",
+  "deleted": "Tim dihapus.",
+  "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
+  "owner_protected": "Pemilik tim tidak dapat diubah atau dihapus.",
+  "not_found": "Tim tidak ditemukan.",
+  "member_limit": "Tim ini telah mencapai batas anggota.",
+  "permissions_updated": "Izin diperbarui.",
+  "member_removed": "Anggota dihapus."
+}

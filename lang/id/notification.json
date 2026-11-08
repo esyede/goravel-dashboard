@@ -1,0 +1,52 @@
+{
+  "invite": {
+    "received": {
+      "title": "Undangan tim",
+      "body": ":team mengundang Anda untuk bergabung."
+    },
+    "accepted": {
+      "title": "Undangan diterima",
+      "body": ":name menerima undangan Anda ke :team."
+    }
+  },
+  "member": {
+    "joined": {
+      "title": "Anggota baru",
+      "body": ":name bergabung dengan :team."
+    },
+    "removed": {
+      "title": "Dihapus dari tim",
+      "body": "Anda dihapus dari :team."
+    },
+    "left": {
+      "title": "Anggota keluar",
+      "body": ":name keluar dari :team."
+    }
+  },
+  "permissions": {
+    "changed": {
+      "title": "Izin diubah",
+      "body": "Izin Anda untuk :team diperbarui."
+    }
+  },
+  "team": {
+    "deleted": {
+      "title": "Tim dihapus",
+      "body": ":team telah dihapus."
+    }
+  },
+  "security": {
+    "email_changed": {
+      "title": "Email masuk diubah",
+      "body": "Email masuk Anda kini :email."
+    },
+    "2fa_disabled": {
+      "title": "Dua faktor dinonaktifkan",
+      "body": "Autentikasi dua faktor dimatikan untuk akun Anda."
+    },
+    "api_token_created": {
+      "title": "Token API dibuat",
+      "body": "Token API baru ':name' dibuat untuk :team."
+    }
+  }
+}

@@ -1,0 +1,13 @@
+.idea
+.DS_Store
+.env
+.env.*
+!.env.example
+storage/framework
+node_modules
+bun.lock
+package-lock.json
+resources/bootstrap
+public/hot
+public/build
+tests/*/storage

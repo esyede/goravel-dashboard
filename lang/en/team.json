@@ -1,0 +1,11 @@
+{
+  "created": "Team created.",
+  "renamed": "Team renamed.",
+  "deleted": "Team deleted.",
+  "forbidden": "You do not have permission to do that.",
+  "owner_protected": "The team owner cannot be changed or removed.",
+  "not_found": "Team not found.",
+  "member_limit": "This team has reached its member limit.",
+  "permissions_updated": "Permissions updated.",
+  "member_removed": "Member removed."
+}

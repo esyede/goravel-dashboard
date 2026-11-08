@@ -1,0 +1,479 @@
+package admin
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	inertia "github.com/romsar/gonertia/v3"
+
+	app "goravel/app/http"
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+const usersPerPage = 25
+
+type UserController struct {
+	users *services.UserService
+}
+
+func NewUserController() *UserController {
+	return &UserController{
+		users: services.NewUserService(),
+	}
+}
+
+// userFilters are the query-string filters shared by the list and the CSV export (M7-1).
+type userFilters struct {
+	Query  string
+	Status string
+}
+
+// userRow is one rendered row of the user list (M7-1).
+type userRow struct {
+	ID        uint   `json:"id"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	Teams     int64  `json:"teams"`
+	Status    string `json:"status"`
+	LastLogin string `json:"lastLogin"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type userPagination struct {
+	Page     int   `json:"page"`
+	PerPage  int   `json:"perPage"`
+	Total    int64 `json:"total"`
+	LastPage int   `json:"lastPage"`
+}
+
+type userFilterProps struct {
+	Query  string `json:"q"`
+	Status string `json:"status"`
+}
+
+// Index renders the searchable, filterable user list (§6, M7-1).
+func (r *UserController) Index(ctx http.Context) http.Response {
+	filters := r.filters(ctx)
+	where, args := filters.where()
+
+	var count struct {
+		Count int64
+	}
+	_ = facades.Orm().Query().Raw("SELECT count(*) AS count FROM users u WHERE "+where, args...).FirstOrFail(&count)
+
+	lastPage := int((count.Count + usersPerPage - 1) / usersPerPage)
+	if lastPage < 1 {
+		lastPage = 1
+	}
+	page := r.page(ctx)
+	if page > lastPage {
+		page = lastPage
+	}
+
+	return app.NewInertiaResponse(ctx, "admin/users/index", inertia.Props{
+		"users": r.rows(where, args, usersPerPage, (page-1)*usersPerPage),
+		"pagination": userPagination{
+			Page:     page,
+			PerPage:  usersPerPage,
+			Total:    count.Count,
+			LastPage: lastPage,
+		},
+		"filters": userFilterProps{Query: filters.Query, Status: filters.Status},
+	})
+}
+
+// Export streams the whole filtered set as CSV (all rows, no pagination, M7-1).
+func (r *UserController) Export(ctx http.Context) http.Response {
+	filters := r.filters(ctx)
+	where, args := filters.where()
+	rows := r.rows(where, args, 0, 0)
+
+	return ctx.Response().
+		Header("Content-Type", "text/csv; charset=utf-8").
+		Header("Content-Disposition", `attachment; filename="users.csv"`).
+		Stream(http.StatusOK, func(w http.StreamWriter) error {
+			writer := csv.NewWriter(w)
+			defer writer.Flush()
+
+			if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at", "created_at"}); err != nil {
+				return err
+			}
+			for _, row := range rows {
+				if err := writer.Write([]string{
+					strconv.FormatUint(uint64(row.ID), 10), row.Name, row.Email, row.Status,
+					strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
+				}); err != nil {
+					return err
+				}
+			}
+
+			return nil
+		})
+}
+
+// ExportData downloads the user's data bundle as a file attachment (I17, D15, M13-3).
+func (r *UserController) ExportData(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	bundle, err := r.users.Export(user)
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
+	}
+
+	if err := services.Log(ctx, "user.exported", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	payload, err := json.MarshalIndent(bundle, "", "  ")
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
+	}
+
+	return ctx.Response().
+		Header("Content-Type", "application/json; charset=utf-8").
+		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="user-%d-data.json"`, user.ID)).
+		Stream(http.StatusOK, func(w http.StreamWriter) error {
+			_, err := w.Write(payload)
+			return err
+		})
+}
+
+// rows queries the user list with teams count; limit 0 returns all rows (M7-1).
+func (r *UserController) rows(where string, args []any, limit, offset int) []userRow {
+	query := `SELECT u.id, u.name, u.email, u.suspended_at IS NOT NULL AS suspended,
+		to_char(u.last_login_at, 'YYYY-MM-DD HH24:MI') AS last_login,
+		to_char(u.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
+		(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams
+	FROM users u WHERE ` + where + ` ORDER BY u.id`
+	if limit > 0 {
+		query += " LIMIT " + strconv.Itoa(limit) + " OFFSET " + strconv.Itoa(offset)
+	}
+
+	var found []struct {
+		ID        uint
+		Name      string
+		Email     string
+		Suspended bool
+		Teams     int64
+		LastLogin *string
+		CreatedAt *string
+	}
+	_ = facades.Orm().Query().Raw(query, args...).Get(&found)
+
+	rows := make([]userRow, 0, len(found))
+	for _, user := range found {
+		row := userRow{ID: user.ID, Name: user.Name, Email: user.Email, Teams: user.Teams, Status: "active"}
+		if user.Suspended {
+			row.Status = "suspended"
+		}
+		if user.LastLogin != nil {
+			row.LastLogin = *user.LastLogin
+		}
+		if user.CreatedAt != nil {
+			row.CreatedAt = *user.CreatedAt
+		}
+		rows = append(rows, row)
+	}
+
+	return rows
+}
+
+// Show renders the user detail page: profile, memberships, recent activity (§6, M7-2).
+func (r *UserController) Show(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	return app.NewInertiaResponse(ctx, "admin/users/show", inertia.Props{
+		"user":        r.detailProps(user),
+		"memberships": r.membershipRows(user),
+		"activity":    r.activityRows(user),
+	})
+}
+
+// Update edits name, email and locale (M7-2). A direct email change sets
+// email_verified_at (I6 exception: an admin action is trusted) and is logged.
+func (r *UserController) Update(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	back := fmt.Sprintf("/admin/users/%d", user.ID)
+
+	validator, err := ctx.Request().Validate(map[string]any{
+		"name":   "required|string|max:255",
+		"email":  "required|email|max:255",
+		"locale": "required|in:en,id",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	emailChanged := services.NormalizeEmail(ctx.Request().Input("email")) != user.Email
+
+	if err := r.users.Update(user, ctx.Request().Input("name"), ctx.Request().Input("email"), ctx.Request().Input("locale")); err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	props := map[string]any{"email_changed": emailChanged}
+	if err := services.Log(ctx, "admin.user_edited", "user", &user.ID, nil, props); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.users.updated")
+	return ctx.Response().Redirect(http.StatusFound, back)
+}
+
+// Suspend blocks the account and revokes outstanding tokens (I9, M7-2).
+func (r *UserController) Suspend(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	back := fmt.Sprintf("/admin/users/%d", user.ID)
+
+	if err := r.users.Suspend(user); err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	if err := services.Log(ctx, "admin.user_suspended", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.users.suspended")
+	return ctx.Response().Redirect(http.StatusFound, back)
+}
+
+// Unsuspend clears the suspension block (M7-2).
+func (r *UserController) Unsuspend(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	back := fmt.Sprintf("/admin/users/%d", user.ID)
+
+	if err := r.users.Unsuspend(user); err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	if err := services.Log(ctx, "admin.user_unsuspended", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.users.unsuspended")
+	return ctx.Response().Redirect(http.StatusFound, back)
+}
+
+// Destroy deletes the user; blocked while they own teams (I9, M7-2).
+func (r *UserController) Destroy(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	if err := r.users.Delete(user); err != nil {
+		if errors.Is(err, services.ErrUserOwnsTeams) {
+			support.FlashError(ctx, err.Error())
+			return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
+		}
+
+		support.FlashError(ctx, "app.errors.server")
+
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
+	}
+
+	if err := services.Log(ctx, "user.deleted", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "admin.users.deleted")
+	return ctx.Response().Redirect(http.StatusFound, "/admin/users")
+}
+
+// Impersonate swaps the admin session onto the target user (§4.3, D9, I10, M7-3).
+func (r *UserController) Impersonate(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return app.NewInertiaError(ctx, http.StatusNotFound)
+	}
+
+	back := fmt.Sprintf("/admin/users/%d", user.ID)
+
+	// I10: only users, never suspended.
+	if user.SuspendedAt != nil {
+		support.FlashError(ctx, "admin.users.impersonate_suspended")
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	session := ctx.Request().Session()
+	session.Put("user_id", user.ID)
+	session.Put("impersonator_admin_id", support.Admin(ctx).ID)
+	session.Forget("admin_id")
+
+	if err := services.Log(ctx, "impersonation.start", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// findUser resolves the {user} route parameter (M7-2).
+func (r *UserController) findUser(ctx http.Context) (*models.User, bool) {
+	id, _ := strconv.Atoi(ctx.Request().Route("user"))
+
+	var user models.User
+	if id < 1 || facades.Orm().Query().Where("id", id).FirstOrFail(&user) != nil {
+		return nil, false
+	}
+
+	return &user, true
+}
+
+// detailProps shapes the user block for the detail page (M7-2).
+func (r *UserController) detailProps(user *models.User) map[string]any {
+	props := map[string]any{
+		"id":        user.ID,
+		"name":      user.Name,
+		"email":     user.Email,
+		"locale":    user.Locale,
+		"suspended": user.SuspendedAt != nil,
+	}
+	if user.EmailVerifiedAt != nil {
+		props["emailVerifiedAt"] = user.EmailVerifiedAt.ToDateTimeString()
+	}
+	if user.LastLoginAt != nil {
+		props["lastLoginAt"] = user.LastLoginAt.ToDateTimeString()
+	}
+
+	return props
+}
+
+// membershipRows lists the user's teams with permission flags (M7-2).
+func (r *UserController) membershipRows(user *models.User) []any {
+	var rows []struct {
+		TeamID      uint
+		TeamName    string
+		OwnerID     uint
+		Permissions models.JSON
+	}
+	_ = facades.Orm().Query().Raw(
+		`SELECT t.id AS team_id, t.name AS team_name, t.owner_id, tu.permissions
+		FROM team_user tu JOIN teams t ON t.id = tu.team_id
+		WHERE tu.user_id = ? ORDER BY t.id`, user.ID,
+	).Get(&rows)
+
+	memberships := make([]any, 0, len(rows))
+	for _, row := range rows {
+		var permissions services.Permissions
+		_ = json.Unmarshal([]byte(row.Permissions), &permissions)
+
+		memberships = append(memberships, map[string]any{
+			"teamId":      row.TeamID,
+			"teamName":    row.TeamName,
+			"isOwner":     row.OwnerID == user.ID,
+			"permissions": permissions,
+		})
+	}
+
+	return memberships
+}
+
+// activityRows lists the user's latest activity entries (M7-2).
+func (r *UserController) activityRows(user *models.User) []any {
+	var rows []struct {
+		ID        uint
+		Action    string
+		ActorType string
+		CreatedAt string
+	}
+	_ = facades.Orm().Query().Raw(
+		`SELECT id, action, actor_type, to_char(created_at, 'YYYY-MM-DD HH24:MI') AS created_at
+		FROM activity_logs
+		WHERE (actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)
+		ORDER BY id DESC LIMIT 10`, user.ID, user.ID,
+	).Get(&rows)
+
+	activity := make([]any, 0, len(rows))
+	for _, row := range rows {
+		activity = append(activity, map[string]any{
+			"id":        row.ID,
+			"action":    row.Action,
+			"actorType": row.ActorType,
+			"createdAt": row.CreatedAt,
+		})
+	}
+
+	return activity
+}
+
+func (r *UserController) filters(ctx http.Context) userFilters {
+	status := ctx.Request().Query("status")
+	if status != "active" && status != "suspended" {
+		status = "all"
+	}
+
+	return userFilters{
+		Query:  strings.TrimSpace(ctx.Request().Query("q")),
+		Status: status,
+	}
+}
+
+func (r *UserController) page(ctx http.Context) int {
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	if page < 1 {
+		page = 1
+	}
+
+	return page
+}
+
+// where builds the filter clause; LIKE wildcards in the query are escaped (M7-1).
+func (r userFilters) where() (string, []any) {
+	clauses := []string{"1 = 1"}
+	args := []any{}
+
+	if r.Query != "" {
+		pattern := "%" + escapeLike(r.Query) + "%"
+		clauses = append(clauses, `(u.name ILIKE ? ESCAPE '\' OR u.email ILIKE ? ESCAPE '\')`)
+		args = append(args, pattern, pattern)
+	}
+
+	switch r.Status {
+	case "active":
+		clauses = append(clauses, "u.suspended_at IS NULL")
+	case "suspended":
+		clauses = append(clauses, "u.suspended_at IS NOT NULL")
+	}
+
+	return strings.Join(clauses, " AND "), args
+}
+
+// escapeLike neutralizes ILIKE wildcards typed by the admin (M7-1).
+func escapeLike(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}

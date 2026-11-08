@@ -1,0 +1,40 @@
+{
+  "magic_link_sent": "If that email address is in our system, you will receive a login link shortly.",
+  "invalid_link": "This login link is invalid or has expired.",
+  "suspended": "This admin account is suspended.",
+  "settings": {
+    "updated": "Settings saved.",
+    "errors": {
+      "unknown_key": "Unknown setting.",
+      "invalid": "Invalid value.",
+      "name_required": "App name is required.",
+      "name_too_long": "App name is too long.",
+      "support_email_invalid": "Enter a valid email address.",
+      "default_locale_invalid": "Choose a supported locale."
+    }
+  },
+  "admins": {
+    "created": "Admin created. They can log in with an emailed magic link.",
+    "updated": "Admin updated.",
+    "deactivated": "Admin deactivated.",
+    "self_deactivate": "You cannot deactivate yourself.",
+    "last_active": "The last active admin cannot be deactivated.",
+    "email_taken": "That email address is already in use."
+  },
+  "emailTemplates": {
+    "updated": "Template saved.",
+    "test_sent": "Test mail sent to the support email.",
+    "test_no_recipient": "Set a support email in system settings first.",
+    "reset_done": "Template reset to the file default.",
+    "cancel": "Cancel",
+    "reset": "Reset to default",
+    "test": "Send test mail",
+    "errors": {
+      "subject_required": "Subject is required.",
+      "body_required": "HTML body is required."
+    }
+  },
+  "two_factor": {
+    "required": "Set up two-factor authentication to continue using the admin panel."
+  }
+}

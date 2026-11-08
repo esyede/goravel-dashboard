@@ -1,0 +1,119 @@
+package http
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	origin "net/http"
+
+	"github.com/goravel/framework/contracts/http"
+	sessionmiddleware "github.com/goravel/framework/session/middleware"
+	inertia "github.com/romsar/gonertia/v3"
+
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+type Kernel struct {
+}
+
+// The application's global HTTP middleware stack.
+// These middleware are run during every request to your application.
+func (kernel Kernel) Middleware() []http.Middleware {
+	return []http.Middleware{
+		sessionmiddleware.StartSession(),
+	}
+}
+
+type InertiaResponse struct {
+	ctx    http.Context
+	path   string
+	props  []inertia.Props
+	status int
+}
+
+func NewInertiaResponse(ctx http.Context, path string, props ...inertia.Props) *InertiaResponse {
+	return &InertiaResponse{
+		ctx:   ctx,
+		path:  path,
+		props: props,
+	}
+}
+
+// NewInertiaError renders errors/{status} with the matching HTTP status (M5-2).
+func NewInertiaError(ctx http.Context, status int) *InertiaResponse {
+	return &InertiaResponse{
+		ctx:    ctx,
+		path:   fmt.Sprintf("errors/%d", status),
+		status: status,
+	}
+}
+
+func (receiver *InertiaResponse) Render() error {
+	i := receiver.ctx.Context().Value("inertia").(*inertia.Inertia)
+
+	// Origin() carries the original headers so gonertia can detect X-Inertia requests.
+	req := receiver.ctx.Request().Origin()
+	req.RequestURI = receiver.ctx.Request().Url()
+
+	settings := services.NewSettingsService()
+	props := support.SharedProps(
+		receiver.ctx,
+		settings.String(receiver.ctx, "app.name"),
+		settings.String(receiver.ctx, "app.default_locale"),
+	)
+	for _, p := range receiver.props {
+		maps.Copy(props, p)
+	}
+
+	writer := &inertiaWriter{forced: receiver.status}
+	if writer.forced == 0 {
+		writer.status = origin.StatusOK
+	} else {
+		writer.status = writer.forced
+	}
+
+	if err := i.Render(writer, req, receiver.path, inertia.Props(props)); err != nil {
+		return err
+	}
+
+	contentType := writer.header.Get("Content-Type")
+	for key, values := range writer.header {
+		if key == "Content-Type" || key == "Content-Length" {
+			continue
+		}
+		for _, value := range values {
+			receiver.ctx.Response().Header(key, value)
+		}
+	}
+
+	return receiver.ctx.Response().Status(writer.status).Data(contentType, writer.buf.Bytes()).Render()
+}
+
+// inertiaWriter captures gonertia's net/http response so the status survives (M5-2).
+type inertiaWriter struct {
+	buf    bytes.Buffer
+	header origin.Header
+	status int
+	forced int
+}
+
+func (w *inertiaWriter) Header() origin.Header {
+	if w.header == nil {
+		w.header = origin.Header{}
+	}
+
+	return w.header
+}
+
+func (w *inertiaWriter) Write(b []byte) (int, error) {
+	return w.buf.Write(b)
+}
+
+func (w *inertiaWriter) WriteHeader(code int) {
+	if w.forced != 0 {
+		code = w.forced
+	}
+
+	w.status = code
+}

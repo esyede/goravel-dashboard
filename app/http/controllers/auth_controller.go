@@ -1,0 +1,279 @@
+package controllers
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+
+	app "goravel/app/http"
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/app/support"
+)
+
+type AuthController struct {
+	auth *services.AuthService
+}
+
+func NewAuthController() *AuthController {
+	return &AuthController{
+		auth: services.NewAuthService(),
+	}
+}
+
+// ShowLogin renders the magic-link login page (D1).
+func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
+	return app.NewInertiaResponse(ctx, "auth/login")
+}
+
+// MagicLink sends a single-use login link (D1, I5).
+func (r *AuthController) MagicLink(ctx http.Context) http.Response {
+	validator, err := ctx.Request().Validate(map[string]any{
+		"email": "required|email",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	email := services.NormalizeEmail(ctx.Request().Input("email"))
+
+	raw, err := r.auth.RequestMagicLink(email)
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	if err := r.sendMagicLinkMail(email, raw); err != nil {
+		facades.Log().Error(fmt.Sprintf("send magic link mail: %v", err))
+	}
+
+	support.FlashSuccess(ctx, "auth.magic_link_sent")
+	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
+// ConsumeMagic logs the user in through a magic link (D1, I5) or confirms an email change (M5-1).
+func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
+	raw := ctx.Request().Route("token")
+
+	if r.auth.Purpose(raw) == services.PurposeEmailChange {
+		actorID := uint(0)
+		if user := support.SessionUser(ctx); user != nil {
+			actorID = user.ID
+		}
+
+		if _, err := r.auth.ConsumeEmailChange(raw, actorID); err != nil {
+			support.FlashError(ctx, err.Error())
+			return ctx.Response().Redirect(http.StatusFound, "/login")
+		}
+
+		support.FlashSuccess(ctx, "auth.email_change.changed")
+
+		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
+	}
+
+	user, _, err := r.auth.ConsumeMagicLink(raw)
+	if err != nil {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	// 2FA accounts pass a second factor before the session starts (I16, M12-2).
+	if user.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+		support.StartTwoFactorChallenge(ctx, "user", user.ID)
+		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
+	}
+
+	ctx.Request().Session().Put("user_id", user.ID)
+
+	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	// Route intent (M3-2): the invitation route consumes and clears it after auto-accept.
+	if intent := loginIntent(ctx); intent != "" {
+		return ctx.Response().Redirect(http.StatusFound, intent)
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// loginIntent returns the preserved post-login route (M3-2), empty when none.
+func loginIntent(ctx http.Context) string {
+	session := ctx.Request().Session()
+	if session == nil {
+		return ""
+	}
+
+	intent, _ := session.Get("login.intent").(string)
+	if strings.HasPrefix(intent, "/") && !strings.HasPrefix(intent, "//") {
+		return intent
+	}
+
+	return ""
+}
+
+// Logout ends the member session (§6).
+func (r *AuthController) Logout(ctx http.Context) http.Response {
+	if user := support.User(ctx); user != nil {
+		if err := services.Log(ctx, "auth.logout", "user", &user.ID, nil, nil); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+	}
+
+	if err := ctx.Request().Session().Invalidate(); err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
+// ShowOnboarding renders the one-time profile setup (D2).
+func (r *AuthController) ShowOnboarding(ctx http.Context) http.Response {
+	return app.NewInertiaResponse(ctx, "auth/onboarding")
+}
+
+// CompleteOnboarding stores the name and locale chosen at first login (D2).
+func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
+	validator, err := ctx.Request().Validate(map[string]any{
+		"name":  "required",
+		"terms": "required",
+	})
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+	}
+
+	if validator.Fails() {
+		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+	}
+
+	user := support.User(ctx)
+	user.Name = strings.TrimSpace(ctx.Request().Input("name"))
+	user.TermsAcceptedAt = carbon.NewDateTime(carbon.Now())
+
+	if locale := ctx.Request().Input("locale"); support.IsAllowedLocale(locale) {
+		user.Locale = locale
+	}
+
+	if err := facades.Orm().Query().Save(user); err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+	}
+
+	if err := services.Log(ctx, "user.onboarding_completed", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// sendMagicLinkMail sends the link mail through the template engine (§4.5, M10-2).
+func (r *AuthController) sendMagicLinkMail(email, raw string) error {
+	locale := "en"
+	var user models.User
+	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&user); err == nil && user.Locale != "" {
+		locale = user.Locale
+	}
+
+	return services.NewMailService().Send("auth.magic_link", locale, email, map[string]string{
+		"link": support.Link("/login/magic/", raw),
+	})
+}
+
+// ShowTwoFactor renders the shared TOTP challenge for users and admins (§6, I16).
+func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
+	if !services.TwoFactorEnabled(ctx) {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	if _, _, ok := support.TwoFactorChallenge(ctx); !ok {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	return app.NewInertiaResponse(ctx, "auth/two-factor", nil)
+}
+
+// VerifyTwoFactor completes the pending login after a valid code (I16, M12-3).
+func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
+	if !services.TwoFactorEnabled(ctx) {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	accountType, id, ok := support.TwoFactorChallenge(ctx)
+	if !ok {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	code := ctx.Request().Input("code")
+	twoFactor := services.NewTwoFactorService()
+
+	if accountType == "admin" {
+		var admin models.Admin
+		if facades.Orm().Query().Where("id", id).FirstOrFail(&admin) != nil {
+			return ctx.Response().Redirect(http.StatusFound, "/login")
+		}
+
+		if err := r.verifyCode(ctx, twoFactor, &admin, code); err != nil {
+			return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
+		}
+
+		ctx.Request().Session().Put("admin_id", admin.ID)
+		if err := services.Log(ctx, "admin.login", "admin", &admin.ID, nil, nil); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+
+		return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")
+	}
+
+	var user models.User
+	if facades.Orm().Query().Where("id", id).FirstOrFail(&user) != nil {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	if err := r.verifyCode(ctx, twoFactor, &user, code); err != nil {
+		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
+	}
+
+	ctx.Request().Session().Put("user_id", user.ID)
+	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	if intent := loginIntent(ctx); intent != "" {
+		return ctx.Response().Redirect(http.StatusFound, intent)
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// verifyCode runs the TOTP or recovery-code check and clears the challenge on
+// success; failures flash and bounce back to the challenge page.
+func (r *AuthController) verifyCode(ctx http.Context, twoFactor *services.TwoFactorService, account services.TwoFactorAccount, code string) error {
+	var err error
+	if ctx.Request().Input("use_recovery") != "" {
+		err = twoFactor.VerifyRecovery(account, code)
+	} else {
+		err = twoFactor.Verify(account, code)
+	}
+
+	if err != nil {
+		support.FlashError(ctx, "auth.two_factor.invalid_code")
+
+		return err
+	}
+
+	support.ClearTwoFactorChallenge(ctx)
+
+	return nil
+}
