@@ -80,6 +80,11 @@ func (s *AdminEmailTemplatesTestSuite) TestEditMarksCustomized() {
 	s.Equal("My subject", subject)
 
 	s.Contains(s.content(s.get(cookie, "/admin/email-templates/"+tid(row.ID))), `"admin.emailTemplates.updated"`)
+
+	// Template edits are audited (M8-1).
+	var log models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.email_template_updated").Where("subject_id", row.ID).FirstOrFail(&log))
+	s.Equal("admin", log.ActorType)
 }
 
 func (s *AdminEmailTemplatesTestSuite) TestResetRestoresFileDefault() {
@@ -102,6 +107,9 @@ func (s *AdminEmailTemplatesTestSuite) TestResetRestoresFileDefault() {
 	s.Equal(fileBody, fresh.BodyHTML)
 
 	s.Contains(s.content(s.get(cookie, "/admin/email-templates/"+tid(row.ID))), `"admin.emailTemplates.reset_done"`)
+
+	var log models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.email_template_reset").Where("subject_id", row.ID).FirstOrFail(&log))
 }
 
 // Acceptance M10-3: edit → send test mail to app.support_email → received with changes.

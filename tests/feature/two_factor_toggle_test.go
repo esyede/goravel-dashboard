@@ -147,7 +147,7 @@ func (s *TwoFactorToggleTestSuite) arm(account services.TwoFactorAccount) {
 	secret, _, err := s.twoFactor.Setup(account, "armed@example.com")
 	s.Nil(err)
 
-	code, err := totp.GenerateCode(secret, time.Now())
+	code, err := totp.GenerateCode(secret, time.Now().Add(-30*time.Second))
 	s.Nil(err)
 
 	codes, err := s.twoFactor.Confirm(account, code)

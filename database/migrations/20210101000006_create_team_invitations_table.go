@@ -18,7 +18,7 @@ func (r *M20210101000006CreateTeamInvitationsTable) Up() error {
 		table.ID("id")
 		table.UnsignedBigInteger("team_id")
 		table.String("email")
-		table.Jsonb("permissions")
+		table.String("role", 20)
 		table.String("token_hash")
 		table.UnsignedBigInteger("invited_by")
 		table.Timestamp("expires_at")

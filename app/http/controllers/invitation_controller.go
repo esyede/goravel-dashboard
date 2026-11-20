@@ -86,7 +86,7 @@ func (r *InvitationController) Accept(ctx http.Context) http.Response {
 
 func (r *InvitationController) accept(ctx http.Context, token string, team *models.Team, user *models.User) http.Response {
 	if _, err := r.invitations.Accept(user, token); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/invitations/"+token)
 	}
 
@@ -117,19 +117,15 @@ func (r *InvitationController) Store(ctx http.Context) http.Response {
 
 	actor := support.User(ctx)
 	email := services.NormalizeEmail(ctx.Request().Input("email"))
-	permissions := services.Permissions{
-		ManageProjects: ctx.Request().InputBool("manage_projects"),
-		ManageMembers:  ctx.Request().InputBool("manage_members"),
-		ManageSettings: ctx.Request().InputBool("manage_settings"),
-	}
+	role := ctx.Request().Input("role", services.DefaultRole)
 
-	raw, err := r.invitations.Invite(actor, team, email, permissions)
+	raw, err := r.invitations.Invite(actor, team, email, role)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, membersPath)
 	}
 
-	if err := services.Log(ctx, "invite.create", "team", &team.ID, &team.ID, map[string]any{"email": email}); err != nil {
+	if err := services.Log(ctx, "invite.create", "team", &team.ID, &team.ID, map[string]any{"email": email, "role": services.NormalizeRole(role)}); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
@@ -157,7 +153,7 @@ func (r *InvitationController) Resend(ctx http.Context) http.Response {
 
 	raw, err := r.invitations.Resend(support.User(ctx), team, invitation)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, membersPath)
 	}
 
@@ -181,7 +177,7 @@ func (r *InvitationController) Destroy(ctx http.Context) http.Response {
 	}
 
 	if err := r.invitations.Revoke(support.User(ctx), team, invitation); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, membersPath)
 	}
 
@@ -196,8 +192,10 @@ func (r *InvitationController) Destroy(ctx http.Context) http.Response {
 // render draws the landing page: team, invited email and granted permissions (M3-2).
 func (r *InvitationController) render(ctx http.Context, invitation *models.TeamInvitation, team *models.Team, viewer *models.User, mismatch bool) http.Response {
 	viewerEmail := ""
+	hasTeam := false
 	if viewer != nil {
 		viewerEmail = viewer.Email
+		hasTeam = !mismatch && services.HasTeam(viewer)
 	}
 
 	return app.NewInertiaResponse(ctx, "invitations/show", inertia.Props{
@@ -205,8 +203,10 @@ func (r *InvitationController) render(ctx http.Context, invitation *models.TeamI
 			"token":       ctx.Request().Route("token"),
 			"teamName":    team.Name,
 			"email":       invitation.Email,
-			"permissions": services.ParsePermissions(invitation.Permissions).Map(),
+			"role":        invitation.Role,
+			"permissions": services.RolePermissions(invitation.Role).Map(),
 			"mismatch":    mismatch,
+			"hasTeam":     hasTeam,
 			"viewerEmail": viewerEmail,
 		},
 	})

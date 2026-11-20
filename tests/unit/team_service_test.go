@@ -36,14 +36,14 @@ func (s *TeamServiceTestSuite) SetupTest() {
 	s.team = team
 }
 
-func (s *TeamServiceTestSuite) member(email string, permissions services.Permissions) *models.User {
+func (s *TeamServiceTestSuite) member(email string, role string) *models.User {
 	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: email, Email: email, Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(user))
 
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      s.team.ID,
-		UserID:      user.ID,
-		Permissions: services.PermissionsJSON(permissions),
+		TeamID: s.team.ID,
+		UserID: user.ID,
+		Role:   role,
 	}))
 
 	return user
@@ -52,16 +52,46 @@ func (s *TeamServiceTestSuite) member(email string, permissions services.Permiss
 func (s *TeamServiceTestSuite) TestCreateTeamMakesOwnerAllTrue() {
 	s.True(services.IsOwner(s.team, s.owner))
 	s.Equal(s.team.ID, s.owner.CurrentTeamID)
+	s.Equal(services.RoleOwner, services.RoleFor(s.team, s.owner))
 
 	flags := services.PermissionsFor(s.team, s.owner)
 	s.Equal(services.AllPermissions(), flags)
 }
 
+// D3: a user owns or belongs to one team only.
+func (s *TeamServiceTestSuite) TestOneTeamPerUser() {
+	_, err := s.teams.CreateTeam(s.owner, "Second")
+	s.Equal(services.ErrAlreadyInTeam, err)
+
+	member := s.member("budi@example.com", services.RoleEditor)
+	_, err = s.teams.CreateTeam(member, "Budi's own")
+	s.Equal(services.ErrAlreadyInTeam, err)
+
+	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), total)
+
+	// Leaving frees the user to start their own team.
+	s.Nil(s.teams.LeaveTeam(member, s.team))
+	own, err := s.teams.CreateTeam(member, "Budi's own")
+	s.Nil(err)
+	s.Equal(own.ID, services.TeamOf(member).ID)
+}
+
+func (s *TeamServiceTestSuite) TestRolePermissions() {
+	s.Equal(services.AllPermissions(), services.RolePermissions(services.RoleAdmin))
+	s.Equal(services.Permissions{ManageProjects: true}, services.RolePermissions(services.RoleEditor))
+	s.Equal(services.Permissions{}, services.RolePermissions(services.RoleViewer))
+	s.Equal(services.Permissions{}, services.RolePermissions("root"))
+	s.Equal("", services.NormalizeRole(services.RoleOwner))
+	s.Equal(services.RoleAdmin, services.NormalizeRole(" Admin "))
+}
+
 func (s *TeamServiceTestSuite) TestRenameGatedByManageSettings() {
-	member := s.member("budi@example.com", services.DefaultPermissions())
+	member := s.member("budi@example.com", services.RoleEditor)
 	s.Equal(services.ErrTeamForbidden, s.teams.RenameTeam(member, s.team, "Renamed"))
 
-	manager := s.member("citra@example.com", services.Permissions{ManageSettings: true})
+	manager := s.member("citra@example.com", services.RoleAdmin)
 	s.Nil(s.teams.RenameTeam(manager, s.team, "Renamed"))
 
 	var renamed models.Team
@@ -70,7 +100,7 @@ func (s *TeamServiceTestSuite) TestRenameGatedByManageSettings() {
 }
 
 func (s *TeamServiceTestSuite) TestDeleteOwnerOnlyAndCascades() {
-	member := s.member("budi@example.com", services.AllPermissions())
+	member := s.member("budi@example.com", services.RoleAdmin)
 	s.Equal(services.ErrTeamForbidden, s.teams.DeleteTeam(member, s.team))
 
 	s.Nil(s.teams.DeleteTeam(s.owner, s.team))
@@ -78,42 +108,49 @@ func (s *TeamServiceTestSuite) TestDeleteOwnerOnlyAndCascades() {
 	total, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", s.team.ID).Count()
 	s.Nil(err)
 	s.Equal(int64(0), total)
+	s.Nil(services.TeamOf(member))
+	s.Nil(services.TeamOf(s.owner))
 }
 
-func (s *TeamServiceTestSuite) TestSetPermissionsOwnerOnlyAndOwnerLocked() {
-	member := s.member("budi@example.com", services.DefaultPermissions())
-	manager := s.member("citra@example.com", services.Permissions{ManageMembers: true})
+func (s *TeamServiceTestSuite) TestSetRoleOwnerOnlyAndOwnerLocked() {
+	member := s.member("budi@example.com", services.RoleEditor)
+	manager := s.member("citra@example.com", services.RoleAdmin)
 
-	s.Equal(services.ErrTeamForbidden, s.teams.SetPermissions(manager, s.team, member, services.AllPermissions()))
-	s.Equal(services.ErrTeamForbidden, s.teams.SetPermissions(member, s.team, member, services.AllPermissions()))
+	s.Equal(services.ErrTeamForbidden, s.teams.SetRole(manager, s.team, member, services.RoleAdmin))
+	s.Equal(services.ErrTeamForbidden, s.teams.SetRole(member, s.team, member, services.RoleAdmin))
+	s.Equal(services.ErrTeamInvalidRole, s.teams.SetRole(s.owner, s.team, member, services.RoleOwner))
+	s.Equal(services.ErrTeamInvalidRole, s.teams.SetRole(s.owner, s.team, member, "superuser"))
 
-	s.Nil(s.teams.SetPermissions(s.owner, s.team, member, services.Permissions{ManageMembers: true}))
-	flags := services.PermissionsFor(s.team, member)
-	s.True(flags.Can("manage_members"))
-	s.False(flags.Can("manage_projects"))
+	s.Nil(s.teams.SetRole(s.owner, s.team, member, services.RoleViewer))
+	s.Equal(services.RoleViewer, services.RoleFor(s.team, member))
+	s.False(services.PermissionsFor(s.team, member).Can("manage_projects"))
 
-	s.Equal(services.ErrTeamOwnerProtected, s.teams.SetPermissions(s.owner, s.team, s.owner, services.Permissions{}))
+	s.Equal(services.ErrTeamOwnerProtected, s.teams.SetRole(s.owner, s.team, s.owner, services.RoleViewer))
 }
 
 func (s *TeamServiceTestSuite) TestRemoveMemberRules() {
-	plain := s.member("budi@example.com", services.DefaultPermissions())
-	manager := s.member("citra@example.com", services.Permissions{ManageMembers: true})
+	plain := s.member("budi@example.com", services.RoleEditor)
+	manager := s.member("citra@example.com", services.RoleAdmin)
+	other := s.member("dodi@example.com", services.RoleAdmin)
 
 	s.Equal(services.ErrTeamForbidden, s.teams.RemoveMember(plain, s.team, manager))
 	s.Equal(services.ErrTeamOwnerProtected, s.teams.RemoveMember(s.owner, s.team, s.owner))
 	s.Equal(services.ErrTeamOwnerProtected, s.teams.RemoveMember(manager, s.team, s.owner))
+	// Admins cannot remove each other — only the owner can.
+	s.Equal(services.ErrTeamForbidden, s.teams.RemoveMember(manager, s.team, other))
 
 	s.Nil(s.teams.RemoveMember(manager, s.team, plain))
+	s.Nil(s.teams.RemoveMember(s.owner, s.team, other))
 
-	total, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", s.team.ID).Where("user_id", plain.ID).Count()
+	total, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", s.team.ID).Where("user_id <> ?", s.owner.ID).Count()
 	s.Nil(err)
-	s.Equal(int64(0), total)
+	s.Equal(int64(1), total)
 }
 
 func (s *TeamServiceTestSuite) TestLeaveTeamRemovesMembershipAndResetsCurrent() {
-	member := s.member("budi@example.com", services.DefaultPermissions())
-	s.Nil(s.teams.SwitchTeam(member, s.team))
-	s.Equal(s.team.ID, member.CurrentTeamID)
+	member := s.member("budi@example.com", services.RoleEditor)
+	member.CurrentTeamID = s.team.ID
+	s.Nil(facades.Orm().Query().Save(member))
 
 	s.Equal(services.ErrTeamOwnerProtected, s.teams.LeaveTeam(s.owner, s.team))
 
@@ -125,22 +162,14 @@ func (s *TeamServiceTestSuite) TestLeaveTeamRemovesMembershipAndResetsCurrent() 
 	s.Equal(uint(0), member.CurrentTeamID)
 }
 
-func (s *TeamServiceTestSuite) TestResolveCurrentTeamFallback() {
-	member := s.member("budi@example.com", services.DefaultPermissions())
-
-	s.Nil(s.teams.SwitchTeam(member, s.team))
+func (s *TeamServiceTestSuite) TestResolveCurrentTeamFollowsMembership() {
+	member := s.member("budi@example.com", services.RoleEditor)
 	s.Equal(s.team.ID, s.teams.ResolveCurrentTeam(member).ID)
 
+	// A dangling current_team_id never matters: membership decides (D3).
 	member.CurrentTeamID = 99999
 	s.Equal(s.team.ID, s.teams.ResolveCurrentTeam(member).ID)
 
 	s.Nil(s.teams.LeaveTeam(member, s.team))
 	s.Nil(s.teams.ResolveCurrentTeam(member))
-}
-
-func (s *TeamServiceTestSuite) TestSwitchTeamRequiresMembership() {
-	stranger := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Dodi", Email: "dodi@example.com", Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(stranger))
-
-	s.Equal(services.ErrTeamNotFound, s.teams.SwitchTeam(stranger, s.team))
 }

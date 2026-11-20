@@ -77,6 +77,10 @@ func page(ctx http.Context) int {
 	if err != nil || value < 1 {
 		return 1
 	}
+	// Huge pages would overflow (page-1)*perPage into a negative slice index.
+	if value > 1_000_000 {
+		return 1_000_000
+	}
 
 	return value
 }

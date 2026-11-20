@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -53,12 +54,15 @@ func activityActor(ctx http.Context) (string, *uint) {
 		actorID := toUint(id)
 		return "admin", &actorID
 	}
-	if id := session.Get("admin_id"); id != nil {
-		actorID := toUint(id)
+	// A browser may hold both identities (D7): the panel acts as the admin,
+	// the member app as the user.
+	adminID, userID := session.Get("admin_id"), session.Get("user_id")
+	if adminID != nil && (userID == nil || strings.HasPrefix(ctx.Request().Path(), "/admin")) {
+		actorID := toUint(adminID)
 		return "admin", &actorID
 	}
-	if id := session.Get("user_id"); id != nil {
-		actorID := toUint(id)
+	if userID != nil {
+		actorID := toUint(userID)
 		return "user", &actorID
 	}
 

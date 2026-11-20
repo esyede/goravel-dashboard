@@ -60,7 +60,7 @@ func (r *ProjectController) Store(ctx http.Context) http.Response {
 		strings.TrimSpace(ctx.Request().Input("description")),
 	)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, projectsPath+"/create")
 	}
 
@@ -121,7 +121,7 @@ func (r *ProjectController) Update(ctx http.Context) http.Response {
 		strings.TrimSpace(ctx.Request().Input("name")),
 		strings.TrimSpace(ctx.Request().Input("description")),
 	); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, projectsPath)
 	}
 
@@ -144,7 +144,7 @@ func (r *ProjectController) Destroy(ctx http.Context) http.Response {
 	}
 
 	if err := r.projects.Delete(support.User(ctx), team, project); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, projectsPath)
 	}
 

@@ -4,8 +4,8 @@ A multi-tenant SaaS starter kit built on [Goravel](https://goravel.dev) (Go) wit
 Inertia.js and Svelte 5:
 
 - **Auth** — passwordless magic links (users + admins), 2FA (TOTP + single-use recovery codes)
-- **Teams** — per-member permission flags (`manage_projects` / `manage_members` / `manage_settings`),
-  email + share-link invitations (cap 5 pending), member management, ownership rules
+- **Teams** — one team per user; per-member roles (`admin` / `editor` / `viewer`) set by the owner,
+  email + share-link invitations (the owner can invite at most 5 people), member management, ownership rules
 - **Team workspace** — dashboard with checklist/activity, and Projects as the example
   team-scoped module (copy it to add your own)
 - **Account** — profile, locale (EN/ID), email change, 2FA management, notifications inbox,
@@ -62,8 +62,8 @@ node resources/bootstrap/assets/ssr.js   # optional SSR on :13714 (needs npm run
 ```
 
 Open <http://localhost:3000> and log in as `demo@saas.test` — the magic link arrives in the
-mail catcher. Seeded teams: **Acme Inc** (you own it) and **Side Project** (Budi owns it,
-you are a member with `manage_projects` + `manage_members`). The admin panel is at
+mail catcher. Seeded team: **Acme Inc** (you own it) with Budi (admin), Citra (editor),
+Dimas (viewer) and one pending invitation. The admin panel is at
 `/admin`; the seeded admin is `admin@saas.test` (create your own with `admin:create`).
 
 ## Development
@@ -151,7 +151,7 @@ Mirror the Projects module (M4):
 2. **Service** — `app/services/<module>_service.go` owns every rule: each query filters
    `team_id` (D6), `Find(team, id)` returns a `Err<Module>NotFound` for ids from other
    teams, and writes require `PermissionsFor(team, actor).Can("manage_<module>")`
-   (add the flag in `team_permission.go` if the module needs its own).
+   (add the flag in `team_permission.go` and grant it to roles in `RolePermissions` if the module needs its own).
 3. **Controller** — `app/http/controllers/<module>_controller.go`: validate with
    `ctx.Request().Validate` (e.g. `required|string|max:120`), answer missing rows with
    `app.NewInertiaError(ctx, 404)`, flash a lang key on success/refusal and redirect

@@ -113,10 +113,10 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		}
 
 		memberRows = append(memberRows, map[string]any{
-			"team_id":     membership.TeamID,
-			"team_name":   team.Name,
-			"permissions": rawJSON(membership.Permissions),
-			"joined_at":   membership.CreatedAt,
+			"team_id":   membership.TeamID,
+			"team_name": team.Name,
+			"role":      membership.Role,
+			"joined_at": membership.CreatedAt,
 		})
 	}
 
@@ -130,7 +130,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		inviteRows = append(inviteRows, map[string]any{
 			"team_id":     invitation.TeamID,
 			"email":       invitation.Email,
-			"permissions": rawJSON(invitation.Permissions),
+			"role":        invitation.Role,
 			"invited_by":  invitation.InvitedBy,
 			"expires_at":  invitation.ExpiresAt,
 			"accepted_at": invitation.AcceptedAt,
@@ -153,6 +153,25 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"data":       rawJSON(notification.Data),
 			"read_at":    notification.ReadAt,
 			"created_at": notification.CreatedAt,
+		})
+	}
+
+	var tokens []models.ApiToken
+	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&tokens); err != nil {
+		return nil, fmt.Errorf("export api tokens: %w", err)
+	}
+
+	// Metadata only — the hash never leaves the database (I5, I17).
+	tokenRows := make([]map[string]any, 0, len(tokens))
+	for _, token := range tokens {
+		tokenRows = append(tokenRows, map[string]any{
+			"id":           token.ID,
+			"team_id":      token.TeamID,
+			"name":         token.Name,
+			"last_used_at": token.LastUsedAt,
+			"expires_at":   token.ExpiresAt,
+			"revoked_at":   token.RevokedAt,
+			"created_at":   token.CreatedAt,
 		})
 	}
 
@@ -192,8 +211,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		"memberships":   memberRows,
 		"invitations":   inviteRows,
 		"notifications": notificationRows,
-		// API token metadata (I17): the table arrives with the public API (M14).
-		"api_tokens":    []any{},
+		"api_tokens":    tokenRows,
 		"activity_logs": activityRows,
 	}, nil
 }

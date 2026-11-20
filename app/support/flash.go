@@ -1,8 +1,14 @@
 package support
 
 import (
+	"regexp"
+
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
 )
+
+// langKey matches the dotted lang keys that service sentinel errors carry.
+var langKey = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$`)
 
 // FlashSuccess queues a success lang key for the next rendered page (PRD §4.4).
 func FlashSuccess(ctx http.Context, key string) {
@@ -16,6 +22,22 @@ func FlashError(ctx http.Context, key string) {
 	if session := ctx.Request().Session(); session != nil {
 		session.Put("flash.error", key)
 	}
+}
+
+// FlashServiceError flashes a service error: sentinel errors are lang keys and
+// pass through; anything else (wrapped DB errors…) is logged and shown as the
+// generic server error so internals never reach the toast.
+func FlashServiceError(ctx http.Context, err error) {
+	if err == nil {
+		return
+	}
+	if langKey.MatchString(err.Error()) {
+		FlashError(ctx, err.Error())
+		return
+	}
+
+	facades.Log().Error("request failed: " + err.Error())
+	FlashError(ctx, "app.errors.server")
 }
 
 // FlashInviteLink queues the one-time raw invitation link (I5, M3-3).

@@ -42,14 +42,14 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 	}
 
 	var rows []struct {
-		ID          uint
-		Name        string
-		Email       string
-		Permissions models.JSON
-		JoinedAt    *carbon.DateTime
+		ID       uint
+		Name     string
+		Email    string
+		Role     string
+		JoinedAt *carbon.DateTime
 	}
 	if err := facades.Orm().Query().Raw(
-		`SELECT u.id, u.name, u.email, tu.permissions, tu.created_at AS joined_at
+		`SELECT u.id, u.name, u.email, tu.role, tu.created_at AS joined_at
 			FROM team_user tu JOIN users u ON u.id = tu.user_id
 			WHERE tu.team_id = ? ORDER BY tu.id`, team.ID).Scan(&rows); err != nil {
 		return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)
@@ -65,7 +65,8 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 			"name":        row.Name,
 			"email":       row.Email,
 			"owner":       row.ID == team.OwnerID,
-			"permissions": services.ParsePermissions(row.Permissions).Map(),
+			"role":        row.Role,
+			"permissions": services.RolePermissions(row.Role).Map(),
 			"joined_at":   row.JoinedAt,
 		})
 	}

@@ -18,9 +18,10 @@ func (r *M20210101000005CreateTeamUserTable) Up() error {
 		table.ID("id")
 		table.UnsignedBigInteger("team_id")
 		table.UnsignedBigInteger("user_id")
-		table.Jsonb("permissions")
+		table.String("role", 20)
 		table.TimestampsTz()
-		table.Unique("team_id", "user_id")
+		// One team per user (D3): a user owns or joins exactly one team.
+		table.Unique("user_id")
 		table.Foreign("team_id").References("id").On("teams").CascadeOnDelete()
 		table.Foreign("user_id").References("id").On("users").CascadeOnDelete()
 	})

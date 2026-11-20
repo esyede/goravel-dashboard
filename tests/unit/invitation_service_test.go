@@ -45,7 +45,7 @@ func (s *InvitationServiceTestSuite) invitee(email string) *models.User {
 }
 
 func (s *InvitationServiceTestSuite) TestInviteStoresHashedTokenOnly() {
-	raw, err := s.invites.Invite(s.owner, s.team, "Budi@Example.com ", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "Budi@Example.com ", services.RoleEditor)
 	s.Nil(err)
 	s.NotEmpty(raw)
 
@@ -60,10 +60,8 @@ func (s *InvitationServiceTestSuite) TestInviteStoresHashedTokenOnly() {
 	s.True(invitation.ExpiresAt.Lt(carbon.Now().AddHours(169)))
 }
 
-func (s *InvitationServiceTestSuite) TestAcceptSingleUseAndCopiesPermissions() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.Permissions{
-		ManageProjects: true, ManageMembers: true,
-	})
+func (s *InvitationServiceTestSuite) TestAcceptSingleUseAndCopiesRole() {
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleViewer)
 	s.Nil(err)
 
 	budi := s.invitee("budi@example.com")
@@ -73,17 +71,16 @@ func (s *InvitationServiceTestSuite) TestAcceptSingleUseAndCopiesPermissions() {
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).Where("user_id", budi.ID).FirstOrFail(&membership))
-	flags := services.ParsePermissions(membership.Permissions)
-	s.True(flags.Can("manage_projects"))
-	s.True(flags.Can("manage_members"))
-	s.False(flags.Can("manage_settings"))
+	s.Equal(services.RoleViewer, membership.Role)
+	s.Equal(services.Permissions{}, services.RolePermissions(membership.Role))
+	s.Equal(s.team.ID, budi.CurrentTeamID)
 
 	_, err = s.invites.Accept(budi, raw)
 	s.Equal(services.ErrInvitationUsed, err)
 }
 
 func (s *InvitationServiceTestSuite) TestAcceptExpired() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	s.Nil(s.expireInvitations())
@@ -94,7 +91,7 @@ func (s *InvitationServiceTestSuite) TestAcceptExpired() {
 }
 
 func (s *InvitationServiceTestSuite) TestRevokeInvalidatesToken() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	var invitation models.TeamInvitation
@@ -107,20 +104,20 @@ func (s *InvitationServiceTestSuite) TestRevokeInvalidatesToken() {
 }
 
 func (s *InvitationServiceTestSuite) TestDuplicatePendingInviteRejected() {
-	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
-	_, err = s.invites.Invite(s.owner, s.team, "BUDI@example.com", services.DefaultPermissions())
+	_, err = s.invites.Invite(s.owner, s.team, "BUDI@example.com", services.RoleEditor)
 	s.Equal(services.ErrInvitationPending, err)
 
 	s.Nil(s.expireInvitations())
 
-	_, err = s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	_, err = s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 }
 
 func (s *InvitationServiceTestSuite) TestAcceptEmailMismatch() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	citra := s.invitee("citra@example.com")
@@ -133,48 +130,99 @@ func (s *InvitationServiceTestSuite) TestAcceptEmailMismatch() {
 }
 
 func (s *InvitationServiceTestSuite) TestCapCountsPendingInvites() {
-	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com", "d@example.com"} {
-		_, err := s.invites.Invite(s.owner, s.team, email, services.DefaultPermissions())
+	// The owner does not take a seat: five people can be invited (D3, I4).
+	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com", "d@example.com", "f@example.com"} {
+		_, err := s.invites.Invite(s.owner, s.team, email, services.RoleEditor)
 		s.Nil(err)
 	}
 
-	s.Equal(int64(services.TeamMemberLimit), s.invites.SlotsUsed(s.team))
+	s.Equal(int64(services.TeamInviteLimit), s.invites.SlotsUsed(s.team))
 
-	_, err := s.invites.Invite(s.owner, s.team, "e@example.com", services.DefaultPermissions())
+	_, err := s.invites.Invite(s.owner, s.team, "e@example.com", services.RoleEditor)
 	s.Equal(services.ErrTeamMemberLimit, err)
 
 	var invitation models.TeamInvitation
 	s.Nil(facades.Orm().Query().Where("email", "a@example.com").FirstOrFail(&invitation))
 	s.Nil(s.invites.Revoke(s.owner, s.team, &invitation))
 
-	_, err = s.invites.Invite(s.owner, s.team, "e@example.com", services.DefaultPermissions())
+	_, err = s.invites.Invite(s.owner, s.team, "e@example.com", services.RoleEditor)
 	s.Nil(err)
 }
 
 func (s *InvitationServiceTestSuite) TestInviteRequiresManageMembers() {
 	member := s.invitee("budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      s.team.ID,
-		UserID:      member.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		TeamID: s.team.ID,
+		UserID: member.ID,
+		Role:   services.RoleEditor,
 	}))
 
-	_, err := s.invites.Invite(member, s.team, "citra@example.com", services.DefaultPermissions())
+	_, err := s.invites.Invite(member, s.team, "citra@example.com", services.RoleEditor)
 	s.Equal(services.ErrTeamForbidden, err)
 
 	manager := s.invitee("citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      s.team.ID,
-		UserID:      manager.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{ManageMembers: true}),
+		TeamID: s.team.ID,
+		UserID: manager.ID,
+		Role:   services.RoleAdmin,
 	}))
 
-	_, err = s.invites.Invite(manager, s.team, "dodi@example.com", services.DefaultPermissions())
+	_, err = s.invites.Invite(manager, s.team, "dodi@example.com", services.RoleEditor)
 	s.Nil(err)
+
+	// Admins cannot hand out admin — only the owner can (no privilege escalation).
+	_, err = s.invites.Invite(manager, s.team, "eka@example.com", services.RoleAdmin)
+	s.Equal(services.ErrTeamForbidden, err)
+	_, err = s.invites.Invite(s.owner, s.team, "eka@example.com", services.RoleAdmin)
+	s.Nil(err)
+
+	_, err = s.invites.Invite(s.owner, s.team, "fajar@example.com", services.RoleOwner)
+	s.Equal(services.ErrTeamInvalidRole, err)
+}
+
+// D3: a user in another team can be neither invited nor accept.
+func (s *InvitationServiceTestSuite) TestOneTeamPerUser() {
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+
+	budi := s.invitee("budi@example.com")
+	_, err = services.NewTeamService().CreateTeam(budi, "Budi's own")
+	s.Nil(err)
+
+	_, err = s.invites.Accept(budi, raw)
+	s.Equal(services.ErrInvitationHasTeam, err)
+
+	_, err = s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.NotNil(err)
+
+	s.invitee("citra@example.com")
+	citra, err := services.FindUserByEmail("citra@example.com")
+	s.Nil(err)
+	_, err = services.NewTeamService().CreateTeam(citra, "Citra's own")
+	s.Nil(err)
+	_, err = s.invites.Invite(s.owner, s.team, "citra@example.com", services.RoleEditor)
+	s.Equal(services.ErrInvitationInOtherTeam, err)
+}
+
+// I4: an expired invitation frees its seat, so resending it must fit the cap.
+func (s *InvitationServiceTestSuite) TestResendExpiredRespectsCap() {
+	_, err := s.invites.Invite(s.owner, s.team, "old@example.com", services.RoleEditor)
+	s.Nil(err)
+	s.Nil(s.expireInvitations())
+
+	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com", "d@example.com", "f@example.com"} {
+		_, err := s.invites.Invite(s.owner, s.team, email, services.RoleEditor)
+		s.Nil(err)
+	}
+
+	var invitation models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("email", "old@example.com").FirstOrFail(&invitation))
+	_, err = s.invites.Resend(s.owner, s.team, &invitation)
+	s.Equal(services.ErrTeamMemberLimit, err)
 }
 
 func (s *InvitationServiceTestSuite) TestResendRotatesToken() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	var invitation models.TeamInvitation

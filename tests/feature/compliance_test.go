@@ -37,16 +37,16 @@ func (s *ComplianceTestSuite) TestExportBundleScope() {
 	budi := s.user("Budi", "budi@example.com")
 	other := s.user("Citra", "citra@example.com")
 	team := s.team(other, "Acme Inc")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Permissions: `["manage_projects"]`}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Role: services.RoleEditor}))
 
 	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
 		TeamID: team.ID, Email: "budi@example.com", InvitedBy: other.ID,
-		Permissions: `["view_projects"]`, TokenHash: "hash-one",
+		Role: services.RoleViewer, TokenHash: "hash-one",
 		ExpiresAt: carbon.NewDateTime(carbon.Now()),
 	}))
 	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
 		TeamID: team.ID, Email: "citra@example.com", InvitedBy: other.ID,
-		Permissions: `["view_projects"]`, TokenHash: "hash-two",
+		Role: services.RoleViewer, TokenHash: "hash-two",
 		ExpiresAt: carbon.NewDateTime(carbon.Now()),
 	}))
 
@@ -113,10 +113,10 @@ func (s *ComplianceTestSuite) TestDeleteLeavesAnonymizedRows() {
 	budi := s.user("Budi", "budi@example.com")
 	other := s.user("Citra", "citra@example.com")
 	team := s.team(other, "Acme Inc")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Permissions: `["view_projects"]`}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Role: services.RoleViewer}))
 	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
 		TeamID: team.ID, Email: "budi@example.com", InvitedBy: other.ID,
-		Permissions: `["view_projects"]`, TokenHash: "hash-one",
+		Role: services.RoleViewer, TokenHash: "hash-one",
 		ExpiresAt: carbon.NewDateTime(carbon.Now()),
 	}))
 	s.Nil(facades.Orm().Query().Create(&models.Notification{UserID: budi.ID, Type: "invite.received", Title: "t", Body: "b"}))

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -22,11 +23,14 @@ var (
 	ErrInvitationEmailMismatch = errors.New("invitation.email_mismatch")
 	ErrInvitationPending       = errors.New("invitation.pending")
 	ErrInvitationAlreadyMember = errors.New("invitation.already_member")
+	ErrInvitationInOtherTeam   = errors.New("invitation.in_other_team")
+	ErrInvitationHasTeam       = errors.New("invitation.has_team")
 	ErrTeamMemberLimit         = errors.New("team.member_limit")
 )
 
-// TeamMemberLimit caps accepted members + pending invitations per team (D3, I4).
-const TeamMemberLimit = 5
+// TeamInviteLimit caps invited seats per team — accepted members (owner not
+// counted) + pending invitations (D3, I4). A team holds at most owner + 5.
+const TeamInviteLimit = 5
 
 // InvitationService owns the invitation rules (I3–I5).
 type InvitationService struct {
@@ -37,22 +41,36 @@ func NewInvitationService() *InvitationService {
 }
 
 // Invite creates a pending invitation and returns its raw token exactly once (I5).
-func (r *InvitationService) Invite(actor *models.User, team *models.Team, email string, permissions Permissions) (string, error) {
+func (r *InvitationService) Invite(actor *models.User, team *models.Team, email string, role string) (string, error) {
 	if !PermissionsFor(team, actor).Can("manage_members") {
+		return "", ErrTeamForbidden
+	}
+
+	role = NormalizeRole(role)
+	if role == "" {
+		return "", ErrTeamInvalidRole
+	}
+	if !CanAssignRole(team, actor, role) {
 		return "", ErrTeamForbidden
 	}
 
 	email = NormalizeEmail(email)
 
-	if member, err := FindUserByEmail(email); err == nil && IsMember(team, member) {
-		return "", ErrInvitationAlreadyMember
+	if invitee, err := FindUserByEmail(email); err == nil {
+		if IsMember(team, invitee) {
+			return "", ErrInvitationAlreadyMember
+		}
+		// One team per user (D3): someone already in another team cannot join.
+		if HasTeam(invitee) {
+			return "", ErrInvitationInOtherTeam
+		}
 	}
 
 	if r.hasPending(team, email) {
 		return "", ErrInvitationPending
 	}
 
-	if r.SlotsUsed(team) >= TeamMemberLimit {
+	if r.SlotsUsed(team) >= TeamInviteLimit {
 		return "", ErrTeamMemberLimit
 	}
 
@@ -62,12 +80,12 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 	}
 
 	invitation := models.TeamInvitation{
-		TeamID:      team.ID,
-		Email:       email,
-		Permissions: PermissionsJSON(permissions),
-		TokenHash:   hash,
-		InvitedBy:   actor.ID,
-		ExpiresAt:   carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL.Hours()))),
+		TeamID:    team.ID,
+		Email:     email,
+		Role:      role,
+		TokenHash: hash,
+		InvitedBy: actor.ID,
+		ExpiresAt: carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL.Hours()))),
 	}
 
 	if err := facades.Orm().Query().Create(&invitation); err != nil {
@@ -92,6 +110,14 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	}
 	if invitation.AcceptedAt != nil {
 		return "", ErrInvitationUsed
+	}
+	if !CanAssignRole(team, actor, invitation.Role) {
+		return "", ErrTeamForbidden
+	}
+
+	// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
+	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= TeamInviteLimit {
+		return "", ErrTeamMemberLimit
 	}
 
 	raw, hash, err := support.GenerateToken()
@@ -120,6 +146,9 @@ func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invita
 	}
 	if invitation.TeamID != team.ID {
 		return ErrInvitationNotFound
+	}
+	if !CanManageMember(team, actor, invitation.Role) {
+		return ErrTeamForbidden
 	}
 
 	if _, err := facades.Orm().Query().
@@ -156,21 +185,51 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 	if IsMember(&team, user) {
 		return nil, ErrInvitationAlreadyMember
 	}
-
-	member := models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      user.ID,
-		Permissions: invitation.Permissions,
-	}
-	if err := facades.Orm().Query().Create(&member); err != nil {
-		return nil, fmt.Errorf("accept invitation: %w", err)
+	if HasTeam(user) {
+		return nil, ErrInvitationHasTeam
 	}
 
-	if _, err := facades.Orm().Query().Exec(
-		"UPDATE team_invitations SET accepted_at = ? WHERE id = ?",
-		carbon.NewDateTime(carbon.Now()), invitation.ID,
-	); err != nil {
-		return nil, fmt.Errorf("mark invitation accepted: %w", err)
+	role := NormalizeRole(invitation.Role)
+	if role == "" {
+		role = DefaultRole
+	}
+
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// Claim the invitation atomically so a link can never be used twice (I3, I5).
+		result, err := tx.Exec(
+			"UPDATE team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL",
+			carbon.NewDateTime(carbon.Now()), invitation.ID,
+		)
+		if err != nil {
+			return fmt.Errorf("mark invitation accepted: %w", err)
+		}
+		if result.RowsAffected == 0 {
+			return ErrInvitationUsed
+		}
+
+		// Seats are checked again: removing members can't be raced past the cap (I4).
+		seated, err := tx.Model(&models.TeamUser{}).Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()
+		if err != nil {
+			return fmt.Errorf("count members: %w", err)
+		}
+		if seated >= TeamInviteLimit {
+			return ErrTeamMemberLimit
+		}
+
+		// unique(team_user.user_id) rejects a concurrent second team (D3).
+		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: role}); err != nil {
+			return ErrInvitationHasTeam
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	user.CurrentTeamID = team.ID
+	if err := facades.Orm().Query().Save(user); err != nil {
+		return nil, fmt.Errorf("set current team: %w", err)
 	}
 
 	// M11-1 triggers: the inviter hears back, the owner sees the join.
@@ -190,10 +249,11 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 	return &team, nil
 }
 
-// SlotsUsed counts accepted members + pending invitations against the cap (I4).
+// SlotsUsed counts invited seats — accepted non-owner members + live
+// invitations — against TeamInviteLimit (I4).
 func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
 	members, err := facades.Orm().Query().Model(&models.TeamUser{}).
-		Where("team_id", team.ID).Count()
+		Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()
 	if err != nil {
 		members = 0
 	}

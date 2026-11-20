@@ -40,7 +40,7 @@ func (s *NotificationsTestSuite) TestInviteShowsBellBadge() {
 	ayu := s.user("Ayu", "ayu@example.com")
 	team, err := services.NewTeamService().CreateTeam(ayu, "Acme")
 	s.Nil(err)
-	_, err = services.NewInvitationService().Invite(ayu, team, "budi@example.com", services.DefaultPermissions())
+	_, err = services.NewInvitationService().Invite(ayu, team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	cookie := s.login(budi.Email)

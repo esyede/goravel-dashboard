@@ -97,7 +97,7 @@ func (s *AuthFlowTestSuite) TestLoginAndLogout() {
 
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
-	s.Nil(services.NewTeamService().EnsurePersonalTeam(&budi))
+	s.Nil(createTeam(&budi))
 
 	raw, err := s.auth.RequestMagicLink("budi@example.com")
 	s.Nil(err)

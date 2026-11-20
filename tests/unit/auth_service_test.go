@@ -112,31 +112,19 @@ func (s *AuthServiceTestSuite) TestUnknownEmailCreatesAccountExactlyOnce() {
 	s.Equal(int64(1), total)
 }
 
-func (s *AuthServiceTestSuite) TestAutoRegistrationCreatesPersonalTeam() {
+// D3: auto-registration creates no team — the user creates one or joins by invitation.
+func (s *AuthServiceTestSuite) TestAutoRegistrationCreatesNoTeam() {
 	raw, err := s.auth.RequestMagicLink("personal@example.com")
 	s.Nil(err)
 
-	user, _, err := s.auth.ConsumeMagicLink(raw)
+	user, isNew, err := s.auth.ConsumeMagicLink(raw)
 	s.Nil(err)
-
-	var team models.Team
-	s.Nil(facades.Orm().Query().Where("owner_id", user.ID).FirstOrFail(&team))
-	s.Equal("Personal", team.Name)
-	s.Equal(user.ID, team.OwnerID)
-	s.Equal(team.ID, user.CurrentTeamID)
-
-	var member models.TeamUser
-	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", user.ID).FirstOrFail(&member))
-	s.True(services.ParsePermissions(member.Permissions).Can("manage_projects"))
-
-	rawTwo, err := s.auth.RequestMagicLink("personal@example.com")
-	s.Nil(err)
-	_, _, err = s.auth.ConsumeMagicLink(rawTwo)
-	s.Nil(err)
+	s.True(isNew)
+	s.Nil(services.TeamOf(&user))
 
 	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
 	s.Nil(err)
-	s.Equal(int64(1), total)
+	s.Equal(int64(0), total)
 }
 
 func (s *AuthServiceTestSuite) TestConsumeRejectsSuspendedUser() {

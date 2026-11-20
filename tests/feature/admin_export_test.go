@@ -59,6 +59,41 @@ func (s *AdminExportTestSuite) TestAdminExportMatchesSelfSchema() {
 	s.Nil(facades.Orm().Query().Where("action", "user.exported").Where("subject_id", budi.ID).FirstOrFail(&row))
 }
 
+// CSV injection: user-controlled cells never start with a live formula.
+func (s *AdminExportTestSuite) TestCSVExportNeutralisesFormulas() {
+	s.user(`=HYPERLINK("http://evil")`, "evil@example.com")
+	admin := s.loginAdmin("admin@saas.test")
+
+	body := s.content(s.get(admin, "/admin/users/export"))
+	s.Contains(body, `"'=HYPERLINK(""http://evil"")"`)
+}
+
+// I17 + M14-1: tokens record their last use and the export lists their
+// metadata, never the hash.
+func (s *AdminExportTestSuite) TestTokenUseTrackedAndExported() {
+	budi := s.user("Budi", "budi@example.com")
+	team, err := services.NewTeamService().CreateTeam(budi, "Acme")
+	s.Nil(err)
+	raw, token, err := services.NewApiTokenService().Create(budi, team, "CI", nil)
+	s.Nil(err)
+
+	res, err := s.Http(s.T()).WithHeader("Authorization", "Bearer "+raw).Get("/api/v1/me")
+	s.Nil(err)
+	res.AssertOk()
+
+	var fresh models.ApiToken
+	s.Nil(facades.Orm().Query().Where("id", token.ID).FirstOrFail(&fresh))
+	s.NotNil(fresh.LastUsedAt)
+
+	export := s.content(s.get(s.loginUser("budi@example.com"), "/settings/export"))
+	var bundle map[string]any
+	s.Nil(json.Unmarshal([]byte(export), &bundle))
+	tokens := bundle["api_tokens"].([]any)
+	s.Require().Len(tokens, 1)
+	s.Equal("CI", tokens[0].(map[string]any)["name"])
+	s.NotContains(export, fresh.TokenHash)
+}
+
 // Acceptance M13-3: the admin delete path logs user.deleted.
 func (s *AdminExportTestSuite) TestAdminDeleteLogsUserDeleted() {
 	budi := s.user("Budi", "budi@example.com")

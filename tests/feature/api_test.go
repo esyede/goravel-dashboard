@@ -91,12 +91,21 @@ func (s *ApiTestSuite) TestMeAndTeam() {
 	s.Equal("not_found", s.json(res)["error"].(map[string]any)["code"])
 }
 
+// §4.7: the API is stateless — no session cookie is minted per call.
+func (s *ApiTestSuite) TestNoSessionCookie() {
+	res := s.ok("GET", "/api/v1/me", "")
+	s.Empty(res.Headers().Values("Set-Cookie"))
+
+	// Session-less fallbacks still answer cleanly.
+	s.request("Bearer "+s.raw, "GET", "/api/v1/nope", "").AssertNotFound()
+}
+
 // §6: GET members returns permissions with the §4.7 envelope.
 func (s *ApiTestSuite) TestMembersList() {
 	member := s.user("Citra", "citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{ManageProjects: true, ManageMembers: true}),
+		Role: services.RoleAdmin,
 	}))
 
 	body := s.json(s.ok("GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), ""))
@@ -111,9 +120,11 @@ func (s *ApiTestSuite) TestMembersList() {
 	}
 	s.Equal(true, byEmail["budi@example.com"]["owner"])
 	s.Equal(false, byEmail["citra@example.com"]["owner"])
+	s.Equal("admin", byEmail["citra@example.com"]["role"])
+	s.Equal("owner", byEmail["budi@example.com"]["role"])
 	permissions := byEmail["citra@example.com"]["permissions"].(map[string]any)
 	s.Equal(true, permissions["manage_members"])
-	s.Equal(false, permissions["manage_settings"])
+	s.Equal(true, permissions["manage_settings"])
 }
 
 // §6: projects list + create (manage_projects to write).
@@ -148,11 +159,14 @@ func (s *ApiTestSuite) TestWriteRequiresManageProjects() {
 	member := s.user("Citra", "citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{ManageSettings: true}),
+		Role: services.RoleAdmin,
 	}))
 
 	memberRaw, _, err := s.tokens.Create(member, s.team, "Readonly", nil)
 	s.Nil(err)
+
+	// Downgraded to viewer: the token follows the member's *current* role (D13).
+	s.Nil(services.NewTeamService().SetRole(s.owner, s.team, member, services.RoleViewer))
 
 	project, err := s.projects.Create(s.owner, s.team, "Website", "")
 	s.Nil(err)

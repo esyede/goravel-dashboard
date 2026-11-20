@@ -73,7 +73,7 @@ func (s *NotificationServiceTestSuite) TestNotifyStoresRowAndData() {
 func (s *NotificationServiceTestSuite) TestInviteReceivedTrigger() {
 	invitee := s.user("Budi", "budi@example.com")
 
-	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	rows := s.rowsFor(invitee)
@@ -83,14 +83,14 @@ func (s *NotificationServiceTestSuite) TestInviteReceivedTrigger() {
 	s.Empty(s.rowsFor(s.owner))
 
 	// Unknown emails have no inbox row to notify.
-	_, err = s.invites.Invite(s.owner, s.team, "ghost@example.com", services.DefaultPermissions())
+	_, err = s.invites.Invite(s.owner, s.team, "ghost@example.com", services.RoleEditor)
 	s.Nil(err)
 	s.Len(s.rowsFor(invitee), 1)
 }
 
 // Trigger: invite.accepted (inviter) + member.joined (owner) on accept.
 func (s *NotificationServiceTestSuite) TestAcceptFiresInviteAcceptedAndMemberJoined() {
-	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.DefaultPermissions())
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	budi := s.user("Budi", "budi@example.com")
@@ -109,7 +109,7 @@ func (s *NotificationServiceTestSuite) TestAcceptFiresInviteAcceptedAndMemberJoi
 // Trigger: member.removed for the removed user.
 func (s *NotificationServiceTestSuite) TestMemberRemovedTrigger() {
 	member := s.user("Budi", "budi@example.com")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Permissions: models.JSON(services.PermissionsJSON(services.DefaultPermissions()))}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Role: services.RoleEditor}))
 	s.Nil(s.teams.RemoveMember(s.owner, s.team, member))
 
 	rows := s.rowsFor(member)
@@ -122,7 +122,7 @@ func (s *NotificationServiceTestSuite) TestMemberRemovedTrigger() {
 // Trigger: member.left for the owner.
 func (s *NotificationServiceTestSuite) TestMemberLeftTrigger() {
 	member := s.user("Budi", "budi@example.com")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Permissions: models.JSON(services.PermissionsJSON(services.DefaultPermissions()))}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Role: services.RoleEditor}))
 
 	s.Nil(s.teams.LeaveTeam(member, s.team))
 
@@ -136,9 +136,9 @@ func (s *NotificationServiceTestSuite) TestMemberLeftTrigger() {
 // Trigger: permissions.changed for the member.
 func (s *NotificationServiceTestSuite) TestPermissionsChangedTrigger() {
 	member := s.user("Budi", "budi@example.com")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Permissions: models.JSON(services.PermissionsJSON(services.DefaultPermissions()))}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Role: services.RoleEditor}))
 
-	s.Nil(s.teams.SetPermissions(s.owner, s.team, member, services.Permissions{ManageProjects: true, ManageMembers: true}))
+	s.Nil(s.teams.SetRole(s.owner, s.team, member, services.RoleAdmin))
 
 	rows := s.rowsFor(member)
 	s.Require().Len(rows, 1)
@@ -150,7 +150,7 @@ func (s *NotificationServiceTestSuite) TestPermissionsChangedTrigger() {
 // Trigger: team.deleted for all members (I14 literal — owner included).
 func (s *NotificationServiceTestSuite) TestTeamDeletedTrigger() {
 	member := s.user("Budi", "budi@example.com")
-	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Permissions: models.JSON(services.PermissionsJSON(services.DefaultPermissions()))}))
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Role: services.RoleEditor}))
 
 	s.Nil(s.teams.DeleteTeam(s.owner, s.team))
 

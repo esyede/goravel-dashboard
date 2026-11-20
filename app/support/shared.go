@@ -126,11 +126,13 @@ func currentTeamProps(ctx http.Context) map[string]any {
 	}
 
 	user := User(ctx)
+	role, _ := ctx.Value("teamRole").(string)
 
 	return map[string]any{
 		"id":          team.ID,
 		"name":        team.Name,
 		"isOwner":     user != nil && team.OwnerID == user.ID,
+		"role":        role,
 		"permissions": permissions,
 	}
 }

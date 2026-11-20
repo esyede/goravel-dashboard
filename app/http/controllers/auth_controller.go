@@ -71,7 +71,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		}
 
 		if _, err := r.auth.ConsumeEmailChange(raw, actorID); err != nil {
-			support.FlashError(ctx, err.Error())
+			support.FlashServiceError(ctx, err)
 			return ctx.Response().Redirect(http.StatusFound, "/login")
 		}
 
@@ -82,7 +82,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 
 	user, _, err := r.auth.ConsumeMagicLink(raw)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
@@ -92,7 +92,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
 
-	ctx.Request().Session().Put("user_id", user.ID)
+	support.LoginUser(ctx, user.ID)
 
 	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
@@ -228,7 +228,7 @@ func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
 			return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 		}
 
-		ctx.Request().Session().Put("admin_id", admin.ID)
+		support.LoginAdmin(ctx, admin.ID)
 		if err := services.Log(ctx, "admin.login", "admin", &admin.ID, nil, nil); err != nil {
 			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 		}
@@ -245,7 +245,7 @@ func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
 
-	ctx.Request().Session().Put("user_id", user.ID)
+	support.LoginUser(ctx, user.ID)
 	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
@@ -268,7 +268,11 @@ func (r *AuthController) verifyCode(ctx http.Context, twoFactor *services.TwoFac
 	}
 
 	if err != nil {
-		support.FlashError(ctx, "auth.two_factor.invalid_code")
+		if support.RecordTwoFactorFailure(ctx) {
+			support.FlashError(ctx, "auth.two_factor.too_many_attempts")
+		} else {
+			support.FlashError(ctx, "auth.two_factor.invalid_code")
+		}
 
 		return err
 	}

@@ -49,7 +49,7 @@ func (s *ApiTokensUITestSuite) SetupTest() {
 	s.member = s.user("Citra", "citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: team.ID, UserID: s.member.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		Role: services.RoleEditor,
 	}))
 }
 
@@ -129,7 +129,7 @@ func (s *ApiTokensUITestSuite) TestPageGatedToManagers() {
 
 	// manage_settings opens the page and the create form.
 	row := s.membership()
-	row.Permissions = services.PermissionsJSON(services.Permissions{ManageSettings: true})
+	row.Role = services.RoleAdmin
 	s.Nil(facades.Orm().Query().Save(&row))
 
 	s.get(cookie, s.page).AssertOk()

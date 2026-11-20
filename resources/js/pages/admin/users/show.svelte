@@ -35,6 +35,10 @@
 		router.post(`/admin/users/${user.id}/unsuspend`);
 	}
 
+	function impersonate() {
+		router.post(`/admin/users/${user.id}/impersonate`);
+	}
+
 	function destroy() {
 		router.delete(`/admin/users/${user.id}`);
 	}
@@ -107,6 +111,38 @@
 			<Card.Description>{$t("admin.users.danger_subtitle")}</Card.Description>
 		</Card.Header>
 		<Card.Content class="space-y-6">
+			<div>
+				<h3 class="text-sm font-medium">{$t("admin.users.impersonate_action")}</h3>
+				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.impersonate_body")}</p>
+				{#if user.suspended}
+					<p class="mt-3 text-sm text-muted-foreground">{$t("admin.users.impersonate_suspended")}</p>
+				{:else}
+					<Dialog.Root>
+						<Dialog.Trigger>
+							{#snippet child({ props })}
+								<Button variant="outline" class="mt-3" {...props}>
+									{$t("admin.users.impersonate_action")}
+								</Button>
+							{/snippet}
+						</Dialog.Trigger>
+						<Dialog.Content>
+							<Dialog.Header>
+								<Dialog.Title>{$t("admin.users.impersonate_action")}</Dialog.Title>
+								<Dialog.Description>{$t("admin.users.impersonate_confirm")}</Dialog.Description>
+							</Dialog.Header>
+							<Dialog.Footer>
+								<Dialog.Close>
+									{#snippet child({ props })}
+										<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
+									{/snippet}
+								</Dialog.Close>
+								<Button onclick={impersonate}>{$t("admin.users.impersonate_action")}</Button>
+							</Dialog.Footer>
+						</Dialog.Content>
+					</Dialog.Root>
+				{/if}
+			</div>
+
 			<div>
 				<h3 class="text-sm font-medium">{$t("admin.users.suspend_title")}</h3>
 				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.suspend_body")}</p>

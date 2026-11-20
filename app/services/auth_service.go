@@ -77,13 +77,22 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 
 	var user models.User
 	isNew := false
+	exists := facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil
 
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&user); err != nil {
-		// D2 auto-register hook: closed signups refuse unknown emails (M9-1).
-		if !NewSettingsService().Bool(nil, "auth.signup_enabled") {
-			return models.User{}, false, ErrSignupOff
-		}
+	// D2 auto-register hook: closed signups refuse unknown emails (M9-1).
+	if !exists && !NewSettingsService().Bool(nil, "auth.signup_enabled") {
+		return models.User{}, false, ErrSignupOff
+	}
+	if exists && user.SuspendedAt != nil {
+		return models.User{}, false, ErrSuspended
+	}
 
+	if err := r.claim(&token); err != nil {
+		return models.User{}, false, err
+	}
+
+	if !exists {
+		// The team is created later (/teams/create) or joined via invitation (D3).
 		user = models.User{
 			Email:           email,
 			Locale:          "en",
@@ -93,15 +102,8 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 		if err := facades.Orm().Query().Create(&user); err != nil {
 			return models.User{}, false, fmt.Errorf("auto-register user: %w", err)
 		}
-		if err := NewTeamService().EnsurePersonalTeam(&user); err != nil {
-			return models.User{}, false, err
-		}
 		isNew = true
-	} else if user.SuspendedAt != nil {
-		return models.User{}, false, ErrSuspended
-	}
-
-	if !isNew {
+	} else {
 		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 		user.LastLoginAt = carbon.NewDateTime(carbon.Now())
 		if err := facades.Orm().Query().Save(&user); err != nil {
@@ -109,13 +111,25 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 		}
 	}
 
+	return user, isNew, nil
+}
+
+// claim marks a token used atomically: of two concurrent clicks only one wins (I5).
+func (r *AuthService) claim(token *models.AuthToken) error {
 	now := carbon.NewDateTime(carbon.Now())
-	token.UsedAt = now
-	if err := facades.Orm().Query().Save(&token); err != nil {
-		return models.User{}, false, fmt.Errorf("mark magic link used: %w", err)
+	result, err := facades.Orm().Query().Exec(
+		"UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL", now, token.ID,
+	)
+	if err != nil {
+		return fmt.Errorf("claim token: %w", err)
+	}
+	if result.RowsAffected == 0 {
+		return ErrInvalidLink
 	}
 
-	return user, isNew, nil
+	token.UsedAt = now
+
+	return nil
 }
 
 // RequestEmailChange stores a single-use email_change token for the new address (I6, M5-1).
@@ -178,6 +192,10 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 		return models.User{}, ErrEmailTaken
 	}
 
+	if err := r.claim(&token); err != nil {
+		return models.User{}, err
+	}
+
 	user.Email = email
 	user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 	if err := facades.Orm().Query().Save(&user); err != nil {
@@ -186,11 +204,6 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 
 	notify(&user, "security.email_changed", map[string]string{"email": user.Email},
 		map[string]any{"url": "/settings/profile"})
-
-	token.UsedAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(&token); err != nil {
-		return models.User{}, fmt.Errorf("mark email change used: %w", err)
-	}
 
 	return user, nil
 }

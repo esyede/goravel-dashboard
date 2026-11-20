@@ -83,7 +83,27 @@ func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
 	good.AssertFound()
 	s.Equal("/admin/dashboard", good.Headers().Get("Location"))
 
-	s.get(pending, "/admin/dashboard").AssertOk()
+	// Login rotates the session id (fixation guard): the pre-login cookie is dead.
+	s.get(pending, "/admin/dashboard").AssertFound()
+	s.get(s.session(good), "/admin/dashboard").AssertOk()
+}
+
+// I13: maintenance must not lock 2FA admins out of the challenge step.
+func (s *TwoFactorAdminTestSuite) TestMaintenanceAllowsAdminChallenge() {
+	admin := s.admin("Root", "admin@saas.test")
+	secret := s.enable(admin)
+	s.Empty(s.settings.Update(map[string]string{"app.maintenance": "true"}))
+
+	raw, err := s.auth.RequestMagicLink("admin@saas.test")
+	s.Nil(err)
+	pending := s.session(s.mustGet(nil, "/admin/login/magic/"+raw))
+
+	s.get(pending, "/login/2fa").AssertOk()
+	good := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
+	s.Equal("/admin/dashboard", good.Headers().Get("Location"))
+
+	// Members still get the 503 page.
+	s.get(nil, "/login/2fa").AssertStatus(503)
 }
 
 // M12-3: enable/disable log for admins too; admins get no notifications (D12).
@@ -93,7 +113,7 @@ func (s *TwoFactorAdminTestSuite) TestAdminEnableDisableLogs() {
 
 	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()
 	secret := s.extractSecret(s.content(s.get(cookie, "/admin/settings/two-factor")))
-	s.post(cookie, "/admin/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
+	s.post(cookie, "/admin/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
 
 	var enabled models.ActivityLog
 	s.Nil(facades.Orm().Query().Where("action", "2fa.enabled").FirstOrFail(&enabled))
@@ -115,7 +135,7 @@ func (s *TwoFactorAdminTestSuite) enable(admin *models.Admin) string {
 	secret, _, err := s.twoFactor.Setup(admin, admin.Email)
 	s.Nil(err)
 
-	codes, err := s.twoFactor.Confirm(admin, s.code(secret, time.Now()))
+	codes, err := s.twoFactor.Confirm(admin, s.code(secret, time.Now().Add(-30*time.Second)))
 	s.Nil(err)
 	s.Len(codes, 8)
 

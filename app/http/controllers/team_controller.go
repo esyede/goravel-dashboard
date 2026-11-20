@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -31,15 +32,19 @@ func NewTeamController() *TeamController {
 	}
 }
 
-// ShowCreate renders the create-team page (§6).
+// ShowCreate renders the create-team page (§6) — only for users without a team (D3).
 func (r *TeamController) ShowCreate(ctx http.Context) http.Response {
+	if services.HasTeam(support.User(ctx)) {
+		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	}
+
 	return app.NewInertiaResponse(ctx, "teams/create")
 }
 
 // Store creates a team with the actor as head user (§6, D11).
 func (r *TeamController) Store(ctx http.Context) http.Response {
 	validator, err := ctx.Request().Validate(map[string]any{
-		"name": "required",
+		"name": "required|max:100",
 	})
 	if err != nil {
 		support.FlashError(ctx, "app.errors.server")
@@ -53,6 +58,10 @@ func (r *TeamController) Store(ctx http.Context) http.Response {
 
 	user := support.User(ctx)
 	team, err := r.teams.CreateTeam(user, strings.TrimSpace(ctx.Request().Input("name")))
+	if errors.Is(err, services.ErrAlreadyInTeam) {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	}
 	if err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/teams/create")
@@ -66,7 +75,6 @@ func (r *TeamController) Store(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/dashboard", team.ID))
 }
 
-// Dashboard renders the team dashboard placeholder (M5-3 fills it in).
 // Dashboard renders the team overview (§6, M5-3).
 func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	team := support.Team(ctx)
@@ -78,14 +86,14 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 
 	return app.NewInertiaResponse(ctx, "teams/dashboard", inertia.Props{
 		"members":     len(members),
-		"memberLimit": services.TeamMemberLimit,
+		"inviteLimit": services.TeamInviteLimit,
 		"projects":    len(projects),
 		"pending":     len(pending),
 		"slotsUsed":   slotsUsed,
 		"activity":    r.activityRows(team),
 		"checklist": map[string]any{
 			"project": len(projects) > 0,
-			"invite":  slotsUsed > 1,
+			"invite":  slotsUsed > 0,
 			"rename":  teamRenamed(team),
 		},
 	})
@@ -144,7 +152,7 @@ func (r *TeamController) Update(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
 	validator, err := ctx.Request().Validate(map[string]any{
-		"name": "required",
+		"name": "required|max:100",
 	})
 	if err != nil {
 		support.FlashError(ctx, "app.errors.server")
@@ -157,7 +165,7 @@ func (r *TeamController) Update(ctx http.Context) http.Response {
 	}
 
 	if err := r.teams.RenameTeam(support.User(ctx), team, strings.TrimSpace(ctx.Request().Input("name"))); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
 	}
 
@@ -174,7 +182,7 @@ func (r *TeamController) Destroy(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
 	if err := r.teams.DeleteTeam(support.User(ctx), team); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/general", team.ID))
 	}
 
@@ -194,7 +202,8 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		"members":     r.memberRows(team),
 		"pending":     r.pendingRows(team),
 		"slotsUsed":   r.invitations.SlotsUsed(team),
-		"memberLimit": services.TeamMemberLimit,
+		"inviteLimit": services.TeamInviteLimit,
+		"roles":       services.AssignableRoles,
 	})
 }
 
@@ -212,15 +221,18 @@ func (r *TeamController) pendingRows(team *models.Team) []any {
 	rows := make([]any, 0, len(invitations))
 	for _, invitation := range invitations {
 		rows = append(rows, map[string]any{
-			"id":    invitation.ID,
-			"email": invitation.Email,
+			"id":        invitation.ID,
+			"email":     invitation.Email,
+			"role":      invitation.Role,
+			"expiresAt": invitation.ExpiresAt,
+			"expired":   support.TokenExpired(invitation.ExpiresAt),
 		})
 	}
 
 	return rows
 }
 
-// UpdateMember sets a member's flags — owner only (I1).
+// UpdateMember sets a member's role — owner only (I1).
 func (r *TeamController) UpdateMember(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 	member := r.routeMember(ctx, team)
@@ -229,22 +241,13 @@ func (r *TeamController) UpdateMember(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	}
 
-	permissions := services.Permissions{
-		ManageProjects: ctx.Request().InputBool("manage_projects"),
-		ManageMembers:  ctx.Request().InputBool("manage_members"),
-		ManageSettings: ctx.Request().InputBool("manage_settings"),
-	}
-
-	if err := r.teams.SetPermissions(support.User(ctx), team, member, permissions); err != nil {
-		support.FlashError(ctx, err.Error())
+	role := ctx.Request().Input("role")
+	if err := r.teams.SetRole(support.User(ctx), team, member, role); err != nil {
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	}
 
-	props := map[string]any{
-		"manage_projects": permissions.ManageProjects,
-		"manage_members":  permissions.ManageMembers,
-		"manage_settings": permissions.ManageSettings,
-	}
+	props := map[string]any{"role": services.NormalizeRole(role)}
 	if err := services.Log(ctx, "member.permissions_changed", "user", &member.ID, &team.ID, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
@@ -270,7 +273,7 @@ func (r *TeamController) DestroyMember(ctx http.Context) http.Response {
 		err = r.teams.RemoveMember(user, team, member)
 	}
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	}
 
@@ -319,13 +322,16 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 			continue
 		}
 
-		owner := team.OwnerID == member.ID
+		role := membership.Role
+		if team.OwnerID == member.ID {
+			role = services.RoleOwner
+		}
 		rows = append(rows, map[string]any{
-			"id":          member.ID,
-			"name":        member.Name,
-			"email":       member.Email,
-			"isOwner":     owner,
-			"permissions": services.ParsePermissions(membership.Permissions).Map(),
+			"id":      member.ID,
+			"name":    member.Name,
+			"email":   member.Email,
+			"isOwner": role == services.RoleOwner,
+			"role":    role,
 		})
 	}
 
@@ -382,7 +388,7 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 
 	raw, token, err := r.apiTokens.Create(user, team, strings.TrimSpace(ctx.Request().Input("name")), expiresAt)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, page)
 	}
 
@@ -412,7 +418,7 @@ func (r *TeamController) DestroyApiToken(ctx http.Context) http.Response {
 	}
 
 	if err := r.apiTokens.Revoke(user, team, &token); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, page)
 	}
 

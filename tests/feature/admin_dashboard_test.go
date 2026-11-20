@@ -38,7 +38,7 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	// Controlled signups: one in the previous 30 days, two in the current window.
 	s.userAt("Lama", "lama@example.com", -40)
 	owner := s.userAt("Baru1", "baru1@example.com", -20)
-	s.userAt("Baru2", "baru2@example.com", 0)
+	other := s.userAt("Baru2", "baru2@example.com", 0)
 	suspended := s.userAt("Sena", "sena@example.com", -10)
 	suspended.SuspendedAt = carbon.NewDateTime(carbon.Now())
 	s.Nil(facades.Orm().Query().Save(suspended))
@@ -47,10 +47,11 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	projects := services.NewProjectService()
 	first, err := teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	second, err := teams.CreateTeam(owner, "Beta")
+	second, err := teams.CreateTeam(other, "Beta")
 	s.Nil(err)
+	ownerOf := map[uint]*models.User{first.ID: owner, second.ID: other}
 	for i, team := range []*models.Team{first, second, first} {
-		_, err := projects.Create(owner, team, fmt.Sprintf("Project %d", i), "")
+		_, err := projects.Create(ownerOf[team.ID], team, fmt.Sprintf("Project %d", i), "")
 		s.Nil(err)
 	}
 

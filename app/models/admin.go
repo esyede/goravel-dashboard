@@ -15,7 +15,9 @@ type Admin struct {
 	SuspendedAt     *carbon.DateTime
 	TOTPSecret      string `gorm:"column:totp_secret"`
 	TOTPConfirmedAt *carbon.DateTime
-	RecoveryCodes   JSON `gorm:"column:recovery_codes"`
+	// Read-only for the ORM: only TwoFactorService moves it, atomically (I16).
+	TOTPLastStep  int64 `gorm:"column:totp_last_step;->"`
+	RecoveryCodes JSON  `gorm:"column:recovery_codes"`
 }
 
 // TOTPState exposes the 2FA columns to services.TwoFactorAccount (M12-1).

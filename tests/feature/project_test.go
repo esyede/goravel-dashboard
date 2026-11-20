@@ -147,9 +147,9 @@ func (s *ProjectFlowTestSuite) TestWriteRequiresManageProjects() {
 	var budiModel models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budiModel))
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      budiModel.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{}),
+		TeamID: team.ID,
+		UserID: budiModel.ID,
+		Role:   services.RoleViewer,
 	}))
 	cookie := s.login("budi@example.com")
 

@@ -62,7 +62,7 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	admin, err := r.auth.ConsumeMagicLink(ctx.Request().Route("token"))
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
 	}
 
@@ -72,7 +72,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
 
-	ctx.Request().Session().Put("admin_id", admin.ID)
+	support.LoginAdmin(ctx, admin.ID)
 
 	if err := services.Log(ctx, "admin.login", "admin", &admin.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))

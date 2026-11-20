@@ -112,7 +112,7 @@ func (s *ActivityLogTestSuite) TestMemberActionsPopulateLog() {
 
 	// Permissions change + member remove (owner acts on Budi).
 	budi := s.findByEmail("budi@example.com")
-	flags := url.Values{"manage_projects": {"true"}, "manage_members": {"true"}}.Encode()
+	flags := url.Values{"role": {"admin"}}.Encode()
 	_, err = s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, budi.ID), strings.NewReader(flags))
@@ -201,7 +201,7 @@ func (s *ActivityLogTestSuite) TestMemberLeftLogsAsLeavingMember() {
 
 	s.user("Budi", "budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID: team.ID, UserID: s.findByEmail("budi@example.com").ID, Permissions: "{}",
+		TeamID: team.ID, UserID: s.findByEmail("budi@example.com").ID, Role: services.RoleViewer,
 	}))
 
 	budiCookie := s.login("budi@example.com")

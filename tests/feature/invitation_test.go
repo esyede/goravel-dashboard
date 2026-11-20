@@ -51,7 +51,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
 	cookie := s.login("ayu@example.com")
 
-	raw := s.inviteViaHTTP(cookie, "budi@example.com", true, false, false)
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
 	// Guest landing: team + invited email (M3-2).
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
@@ -87,7 +87,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).Where("user_id", budi.ID).FirstOrFail(&membership))
-	flags := services.ParsePermissions(membership.Permissions)
+	flags := services.RolePermissions(membership.Role)
 	s.True(flags.Can("manage_projects"))
 	s.False(flags.Can("manage_members"))
 	s.False(flags.Can("manage_settings"))
@@ -100,7 +100,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 	cookie := s.login("ayu@example.com")
 
-	raw := s.inviteViaHTTP(cookie, "baru@example.com", false, true, true)
+	raw := s.inviteViaHTTP(cookie, "baru@example.com", services.RoleAdmin)
 
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
 	s.Nil(err)
@@ -126,16 +126,17 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).Where("user_id", baru.ID).FirstOrFail(&membership))
-	flags := services.ParsePermissions(membership.Permissions)
-	s.False(flags.Can("manage_projects"))
-	s.True(flags.Can("manage_members"))
-	s.True(flags.Can("manage_settings"))
+	s.Equal(services.RoleAdmin, membership.Role)
+	// Auto-registration through an invitation creates no team of their own (D3).
+	total, err := facades.Orm().Query().Model(&models.Team{}).Where("owner_id", baru.ID).Count()
+	s.Nil(err)
+	s.Equal(int64(0), total)
 }
 
 func (s *InvitationFlowTestSuite) TestMismatchLandingAndForcedAcceptRejected() {
 	cookie := s.login("ayu@example.com")
 
-	raw := s.inviteViaHTTP(cookie, "budi@example.com", true, false, false)
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Citra", Email: "citra@example.com", Locale: "en"}))
 	citra := s.login("citra@example.com")
@@ -168,7 +169,7 @@ func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
 	cookie := s.login("ayu@example.com")
 
-	raw := s.inviteViaHTTP(cookie, "budi@example.com", true, false, false)
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
 	var invitation models.TeamInvitation
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&invitation))
@@ -226,14 +227,14 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      s.team.ID,
-		UserID:      budi.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		TeamID: s.team.ID,
+		UserID: budi.ID,
+		Role:   services.RoleEditor,
 	}))
 
 	cookie := s.login("budi@example.com")
 
-	form := url.Values{"email": {"citra@example.com"}, "manage_projects": {"true"}}.Encode()
+	form := url.Values{"email": {"citra@example.com"}, "role": {"editor"}}.Encode()
 	res, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Post(fmt.Sprintf("/teams/%d/invitations", s.team.ID), strings.NewReader(form))
@@ -251,12 +252,10 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 }
 
 // inviteViaHTTP posts an invite and returns the one-time copied link (M3-2/M3-3).
-func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email string, projects, members, settings bool) string {
+func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email string, role string) string {
 	form := url.Values{
-		"email":           {email},
-		"manage_projects": {fmt.Sprint(projects)},
-		"manage_members":  {fmt.Sprint(members)},
-		"manage_settings": {fmt.Sprint(settings)},
+		"email": {email},
+		"role":  {role},
 	}.Encode()
 
 	res, err := s.Http(s.T()).WithCookie(cookie).

@@ -9,8 +9,7 @@
 
 	let {
 		currentTeam,
-		members = 0,
-		memberLimit = 5,
+		inviteLimit = 5,
 		projects = 0,
 		pending = 0,
 		slotsUsed = 0,
@@ -20,9 +19,9 @@
 
 	const canProjects = $derived(currentTeam.isOwner || currentTeam.permissions.manage_projects);
 	const canMembers = $derived(currentTeam.isOwner || currentTeam.permissions.manage_members);
-	const full = $derived(slotsUsed >= memberLimit);
-	const almostFull = $derived(!full && slotsUsed >= memberLimit - 1);
-	const pct = $derived(Math.min(100, Math.round((slotsUsed / memberLimit) * 100)));
+	const full = $derived(slotsUsed >= inviteLimit);
+	const almostFull = $derived(!full && slotsUsed >= inviteLimit - 1);
+	const pct = $derived(Math.min(100, Math.round((slotsUsed / inviteLimit) * 100)));
 	const done = $derived(Boolean(checklist.project && checklist.invite && checklist.rename));
 
 	const steps = $derived([
@@ -69,7 +68,7 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Description>{$t("team.dashboard.members")}</Card.Description>
-			<Card.Title class="text-3xl">{members} / {memberLimit}</Card.Title>
+			<Card.Title class="text-3xl">{slotsUsed} / {inviteLimit}</Card.Title>
 		</Card.Header>
 		<Card.Content>
 			<div class="h-2 w-full rounded-full bg-muted">

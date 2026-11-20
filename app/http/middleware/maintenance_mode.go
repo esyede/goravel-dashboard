@@ -38,7 +38,7 @@ func (r *maintenanceMode) Signature() string {
 }
 
 func (r *maintenanceMode) Handle(ctx http.Context) {
-	if maintenanceAllowed(ctx.Request().Path()) || !services.NewSettingsService().Bool(ctx, "app.maintenance") {
+	if maintenanceAllowed(ctx.Request().Path()) || adminTwoFactorChallenge(ctx) || !services.NewSettingsService().Bool(ctx, "app.maintenance") {
 		ctx.Request().Next()
 		return
 	}
@@ -54,4 +54,16 @@ func maintenanceAllowed(path string) bool {
 	}
 
 	return false
+}
+
+// adminTwoFactorChallenge lets an admin finish the /login/2fa step during
+// maintenance — otherwise 2FA admins could never reach the panel (I13).
+func adminTwoFactorChallenge(ctx http.Context) bool {
+	if ctx.Request().Path() != "/login/2fa" || ctx.Request().Session() == nil {
+		return false
+	}
+
+	pending, _ := ctx.Request().Session().Get("pending_2fa").(string)
+
+	return strings.HasPrefix(pending, "admin:")
 }

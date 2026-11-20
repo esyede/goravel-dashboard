@@ -6,9 +6,9 @@ import (
 
 type TeamUser struct {
 	orm.Model
-	TeamID      uint
-	UserID      uint
-	Permissions JSON `gorm:"column:permissions"`
+	TeamID uint
+	UserID uint
+	Role   string
 }
 
 // TableName maps to the singular pivot table name from §5.

@@ -108,7 +108,7 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 			}
 			for _, row := range rows {
 				if err := writer.Write([]string{
-					strconv.FormatUint(uint64(row.ID), 10), row.Name, row.Email, row.Status,
+					strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
 					strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
 				}); err != nil {
 					return err
@@ -232,7 +232,7 @@ func (r *UserController) Update(ctx http.Context) http.Response {
 	emailChanged := services.NormalizeEmail(ctx.Request().Input("email")) != user.Email
 
 	if err := r.users.Update(user, ctx.Request().Input("name"), ctx.Request().Input("email"), ctx.Request().Input("locale")); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, back)
 	}
 
@@ -298,7 +298,7 @@ func (r *UserController) Destroy(ctx http.Context) http.Response {
 
 	if err := r.users.Delete(user); err != nil {
 		if errors.Is(err, services.ErrUserOwnsTeams) {
-			support.FlashError(ctx, err.Error())
+			support.FlashServiceError(ctx, err)
 			return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
 		}
 
@@ -376,27 +376,25 @@ func (r *UserController) detailProps(user *models.User) map[string]any {
 // membershipRows lists the user's teams with permission flags (M7-2).
 func (r *UserController) membershipRows(user *models.User) []any {
 	var rows []struct {
-		TeamID      uint
-		TeamName    string
-		OwnerID     uint
-		Permissions models.JSON
+		TeamID   uint
+		TeamName string
+		OwnerID  uint
+		Role     string
 	}
 	_ = facades.Orm().Query().Raw(
-		`SELECT t.id AS team_id, t.name AS team_name, t.owner_id, tu.permissions
+		`SELECT t.id AS team_id, t.name AS team_name, t.owner_id, tu.role
 		FROM team_user tu JOIN teams t ON t.id = tu.team_id
 		WHERE tu.user_id = ? ORDER BY t.id`, user.ID,
 	).Get(&rows)
 
 	memberships := make([]any, 0, len(rows))
 	for _, row := range rows {
-		var permissions services.Permissions
-		_ = json.Unmarshal([]byte(row.Permissions), &permissions)
-
 		memberships = append(memberships, map[string]any{
 			"teamId":      row.TeamID,
 			"teamName":    row.TeamName,
 			"isOwner":     row.OwnerID == user.ID,
-			"permissions": permissions,
+			"role":        row.Role,
+			"permissions": services.RolePermissions(row.Role).Map(),
 		})
 	}
 
@@ -476,4 +474,13 @@ func (r userFilters) where() (string, []any) {
 // escapeLike neutralizes ILIKE wildcards typed by the admin (M7-1).
 func escapeLike(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
+// csvSafe neutralises spreadsheet formulas in user-controlled cells (CSV injection).
+func csvSafe(value string) string {
+	if value != "" && strings.ContainsRune("=+-@\t\r", rune(value[0])) {
+		return "'" + value
+	}
+
+	return value
 }

@@ -102,7 +102,11 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 	if code := ctx.Request().Input("code"); code != "" {
 		codes, err := twoFactor.Confirm(admin, code)
 		if err != nil {
-			support.FlashError(ctx, err.Error())
+			support.FlashServiceError(ctx, err)
+			// Keep the same QR on screen: the admin already scanned it.
+			if secret, qr, pendingErr := twoFactor.PendingSetup(admin, admin.Email); pendingErr == nil {
+				support.FlashTwoFactorSetup(ctx, qr, secret)
+			}
 
 			return ctx.Response().Redirect(http.StatusFound, page)
 		}
@@ -119,7 +123,7 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 
 	secret, qr, err := twoFactor.Setup(admin, admin.Email)
 	if err != nil {
-		support.FlashError(ctx, "app.errors.server")
+		support.FlashError(ctx, services.SetupErrorKey(err))
 
 		return ctx.Response().Redirect(http.StatusFound, page)
 	}
@@ -138,7 +142,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 	admin := support.Admin(ctx)
 
 	if err := services.NewTwoFactorService().Disable(admin, ctx.Request().Input("code")); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 
 		return ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor")
 	}
@@ -162,7 +166,7 @@ func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Resp
 
 	codes, err := services.NewTwoFactorService().RegenerateRecovery(admin)
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 
 		return ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor")
 	}

@@ -28,6 +28,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000013SeedEmailTemplatesTable{},
 		&migrations.M20210101000014CreateNotificationsTable{},
 		&migrations.M20210101000015CreateApiTokensTable{},
+		&migrations.M20210101000016AddTotpLastStepColumns{},
 	}
 }
 

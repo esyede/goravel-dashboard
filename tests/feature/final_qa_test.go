@@ -52,7 +52,7 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	s.Nil(err)
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		Role: services.RoleEditor,
 	}))
 
 	invitation := s.invitation(team, owner, "baru@example.com")
@@ -83,8 +83,9 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	cookie := s.login("budi@example.com")
 
 	s.get(cookie, "/dashboard").AssertFound()
-	s.get(cookie, "/teams/create").AssertOk()
-	s.post(cookie, "/teams", "name=Side").AssertFound()
+	// One team per user (D3): the create page and a second team bounce back.
+	s.Equal("/dashboard", s.get(cookie, "/teams/create").Headers().Get("Location"))
+	s.Equal("/dashboard", s.post(cookie, "/teams", "name=Side").Headers().Get("Location"))
 	s.get(cookie, base+"/dashboard").AssertOk()
 	s.get(cookie, base+"/settings/general").AssertOk()
 	s.get(cookie, base+"/settings/api").AssertOk()
@@ -92,8 +93,8 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	s.del(cookie, fmt.Sprintf("%s/settings/api/%d", base, token.ID)).AssertFound()
 	s.get(cookie, base+"/settings/members").AssertOk()
 	s.patch(cookie, base, "name=Acme Inc").AssertFound()
-	s.patch(cookie, fmt.Sprintf("%s/members/%d", base, member.ID), "manage_projects=1&manage_members=1").AssertFound()
-	s.post(cookie, base+"/invitations", "email=duo%40example.com&manage_projects=1").AssertFound()
+	s.patch(cookie, fmt.Sprintf("%s/members/%d", base, member.ID), "role=admin").AssertFound()
+	s.post(cookie, base+"/invitations", "email=duo%40example.com&role=editor").AssertFound()
 	s.post(cookie, fmt.Sprintf("%s/invitations/%d/resend", base, invitation.ID), "").AssertFound()
 	s.del(cookie, fmt.Sprintf("%s/invitations/%d", base, invitation.ID)).AssertFound()
 	s.del(cookie, fmt.Sprintf("%s/members/%d", base, member.ID)).AssertFound()
@@ -206,7 +207,7 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 	s.Nil(err)
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{}),
+		Role: services.RoleViewer,
 	}))
 	project, err := s.projects.Create(owner, team, "Website", "")
 	s.Nil(err)
@@ -218,8 +219,8 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 		{"PATCH", base, "name=Nope"},
 		{"DELETE", base, ""},
 		{"POST", base + "/settings/api", "name=Nope"},
-		{"POST", base + "/invitations", "email=x%40y.test&manage_projects=1"},
-		{"PATCH", fmt.Sprintf("%s/members/%d", base, owner.ID), "manage_projects=1"},
+		{"POST", base + "/invitations", "email=x%40y.test&role=editor"},
+		{"PATCH", fmt.Sprintf("%s/members/%d", base, owner.ID), "role=viewer"},
 		{"DELETE", fmt.Sprintf("%s/members/%d", base, owner.ID), ""},
 		{"POST", base + "/projects/create", "name=Nope"},
 		{"PATCH", fmt.Sprintf("%s/projects/%d", base, project.ID), "name=Nope"},
@@ -267,8 +268,8 @@ func (s *FinalQATestSuite) user(name, email string) *models.User {
 func (s *FinalQATestSuite) invitation(team *models.Team, by *models.User, email string) models.TeamInvitation {
 	row := models.TeamInvitation{
 		TeamID: team.ID, Email: email, InvitedBy: by.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
-		TokenHash:   "qa-hash", ExpiresAt: carbon.NewDateTime(carbon.Now()),
+		Role:      services.RoleEditor,
+		TokenHash: "qa-hash", ExpiresAt: carbon.NewDateTime(carbon.Now()),
 	}
 	s.Nil(facades.Orm().Query().Create(&row))
 

@@ -5,12 +5,17 @@
       "dashboard": "Dasbor",
       "teams": "Tim",
       "teams_empty": "Belum ada tim",
-      "create_team": "Buat tim"
+      "create_team": "Buat tim",
+      "projects": "Proyek",
+      "members": "Anggota",
+      "settings": "Pengaturan tim",
+      "api": "Token API"
     },
     "account": {
       "label": "Akun",
       "profile": "Profil",
-      "logout": "Keluar"
+      "logout": "Keluar",
+      "notifications": "Notifikasi"
     },
     "locale": {
       "label": "Bahasa",
@@ -78,23 +83,25 @@
       "submit": "Verifikasi",
       "invalid_code": "Kode tersebut tidak valid.",
       "not_enabled": "Autentikasi dua faktor belum aktif.",
-      "not_pending": "Konfirmasi rahasia baru terlebih dahulu."
+      "not_pending": "Konfirmasi rahasia baru terlebih dahulu.",
+      "too_many_attempts": "Terlalu banyak kode salah. Minta tautan login baru.",
+      "already_enabled": "Autentikasi dua faktor sudah aktif. Nonaktifkan dulu untuk memasang perangkat baru."
     }
   },
   "team": {
     "create": {
       "title": "Buat tim",
-      "subtitle": "Tim memberi Anda ruang kerja bersama untuk proyek dan anggota.",
+      "subtitle": "Tim adalah ruang kerja bersama Anda. Setiap akun hanya bisa berada di satu tim — jika Anda diundang, buka tautan dari email undangan.",
       "name": "Nama tim",
       "submit": "Buat tim"
     },
     "dashboard": {
       "subtitle": "Semua yang terjadi di tim ini sekilas.",
-      "members": "Anggota",
+      "members": "Orang diundang",
       "projects": "Proyek",
       "pending": "Undangan tertunda",
-      "usage_warn": "Hampir penuh — hanya tersisa satu kursi.",
-      "usage_full": "Tim ini penuh. Hapus anggota atau batalkan undangan untuk mengundang orang baru.",
+      "usage_warn": "Hampir penuh — tinggal satu undangan lagi.",
+      "usage_full": "Anda sudah mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan untuk mengundang orang baru.",
       "new_project": "Proyek baru",
       "invite_member": "Undang anggota",
       "view_projects": "Lihat proyek",
@@ -160,7 +167,7 @@
     "not_found": "Tim tidak ditemukan.",
     "members": {
       "title": "Anggota",
-      "subtitle": "Kelola siapa saja yang ada di tim ini dan apa yang boleh mereka lakukan.",
+      "subtitle": "Kelola siapa saja yang ada di tim ini dan perannya.",
       "member": "Anggota",
       "actions": "Aksi",
       "owner": "pemilik",
@@ -173,10 +180,10 @@
       },
       "invite": "Undang anggota",
       "invite_title": "Undang anggota",
-      "invite_subtitle": "Mereka bergabung dengan izin yang Anda tentukan di sini.",
+      "invite_subtitle": "Mereka bergabung dengan peran yang Anda pilih di sini. Peran bisa diubah nanti.",
       "invite_email": "Email",
       "invite_submit": "Kirim undangan",
-      "cap": "{used} / {limit} anggota",
+      "cap": "{used} / {limit} diundang",
       "pending_title": "Undangan tertunda",
       "pending_empty": "Tidak ada undangan tertunda.",
       "resend": "Kirim ulang",
@@ -184,24 +191,43 @@
       "link_title": "Tautan undangan",
       "link_body": "Salin tautan ini sekarang — hanya ditampilkan satu kali. Tautan yang sama dikirim ke email yang diundang.",
       "link_copy": "Salin tautan",
-      "link_copied": "Tersalin."
+      "link_copied": "Tersalin.",
+      "role": "Peran",
+      "invite_role": "Peran",
+      "expired": "kedaluwarsa",
+      "pending_role": "Peran"
     },
-    "permissions_updated": "Izin diperbarui.",
+    "permissions_updated": "Peran diperbarui.",
     "member_removed": "Anggota dihapus.",
     "api": {
       "created": "Token API dibuat.",
       "revoked": "Token API dicabut.",
       "not_found": "Token tersebut tidak ada."
+    },
+    "already_in_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut terlebih dahulu.",
+    "invalid_role": "Pilih peran yang valid.",
+    "member_limit": "Anda hanya bisa mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan terlebih dahulu.",
+    "roles": {
+      "owner": "Pemilik",
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Pengamat"
+    },
+    "role_help": {
+      "admin": "Kelola proyek, anggota, pengaturan, dan token API.",
+      "editor": "Membuat, mengubah, dan menghapus proyek.",
+      "viewer": "Hanya melihat tim dan proyeknya."
     }
   },
   "invitation": {
     "show": {
       "title": "Anda diundang untuk bergabung dengan {team}",
       "subtitle": "Undangan ini dikirim ke {email}.",
-      "permissions_title": "Anda akan mendapatkan izin berikut",
+      "permissions_title": "Peran Anda",
       "login_cta": "Masuk untuk menerima",
       "accept_cta": "Terima undangan",
-      "mismatch": "Anda masuk sebagai {email}, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya."
+      "mismatch": "Anda masuk sebagai {email}, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya.",
+      "has_team": "Anda sudah tergabung dalam tim. Setiap akun hanya bisa berada di satu tim — keluar atau hapus tim Anda saat ini terlebih dahulu."
     },
     "not_found": "Tautan undangan ini tidak valid.",
     "expired": "Undangan ini sudah kedaluwarsa.",
@@ -212,7 +238,9 @@
     "sent": "Undangan dikirim.",
     "resent": "Undangan dikirim ulang.",
     "revoked": "Undangan dicabut.",
-    "accepted": "Undangan diterima."
+    "accepted": "Undangan diterima.",
+    "in_other_team": "Orang tersebut sudah tergabung dalam tim lain.",
+    "has_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut sebelum menerima undangan ini."
   },
   "project": {
     "title": "Proyek",

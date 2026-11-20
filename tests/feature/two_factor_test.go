@@ -16,6 +16,7 @@ import (
 
 	"goravel/app/models"
 	"goravel/app/services"
+	"goravel/app/support"
 	"goravel/tests"
 )
 
@@ -47,7 +48,8 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	setup := s.content(s.get(cookie, "/settings/two-factor"))
 	secret := s.extractSecret(setup)
 
-	code := s.code(secret, time.Now())
+	// Each TOTP step is accepted once (I16): setup burns the previous step.
+	code := s.code(secret, time.Now().Add(-30*time.Second))
 	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {code}}.Encode()).AssertFound()
 
 	shown := s.content(s.get(cookie, "/settings/two-factor"))
@@ -77,8 +79,44 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	good.AssertFound()
 	s.Equal("/dashboard", good.Headers().Get("Location"))
 
-	body := s.content(s.get(pending, "/settings/profile"))
+	// Login rotates the session id (fixation guard): use the new cookie.
+	body := s.content(s.get(s.session(good), "/settings/profile"))
 	s.Contains(body, `"user":{"email":"budi@example.com"`)
+}
+
+// I16: five wrong codes burn the challenge; a fresh magic link is needed.
+func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
+	budi := s.user("Budi", "budi@example.com")
+	cookie := s.login("budi@example.com")
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.content(s.get(cookie, "/settings/two-factor")))
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
+
+	raw, err := s.auth.RequestMagicLink(budi.Email)
+	s.Nil(err)
+	pending := s.session(s.mustGet(nil, "/login/magic/"+raw))
+
+	for attempt := 0; attempt < support.TwoFactorMaxAttempts; attempt++ {
+		s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
+	}
+
+	late := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
+	s.Equal("/login", late.Headers().Get("Location"))
+}
+
+// I16: re-running setup cannot silently disarm an active 2FA.
+func (s *TwoFactorTestSuite) TestSetupCannotDisarmEnabledTwoFactor() {
+	budi := s.user("Budi", "budi@example.com")
+	cookie := s.login("budi@example.com")
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.content(s.get(cookie, "/settings/two-factor")))
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
+
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+
+	var fresh models.User
+	s.Nil(facades.Orm().Query().Where("id", budi.ID).FirstOrFail(&fresh))
+	s.NotNil(fresh.TOTPConfirmedAt)
 }
 
 // Acceptance M12-2: a recovery code works exactly once.
@@ -118,7 +156,7 @@ func (s *TwoFactorTestSuite) TestDisableLogsAndNotifies() {
 	s.Contains(body, `"auth.two_factor.invalid_code"`)
 	s.Contains(body, `"twoFactor":{"confirmed":true}`)
 
-	code := s.code(secret, time.Now())
+	code := s.code(secret, time.Now().Add(30*time.Second))
 	s.post(cookie, "/settings/two-factor/disable", url.Values{"code": {code}}.Encode()).AssertFound()
 
 	var row models.ActivityLog
@@ -133,6 +171,23 @@ func (s *TwoFactorTestSuite) TestDisableLogsAndNotifies() {
 	s.Contains(after, `"twoFactor":{"confirmed":false}`)
 }
 
+// I16: a wrong confirm code keeps the same pending secret on screen.
+func (s *TwoFactorTestSuite) TestWrongConfirmKeepsPendingSecret() {
+	s.user("Budi", "budi@example.com")
+	cookie := s.login("budi@example.com")
+
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.content(s.get(cookie, "/settings/two-factor")))
+
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {"000000"}}.Encode()).AssertFound()
+	again := s.content(s.get(cookie, "/settings/two-factor"))
+	s.Contains(again, `"auth.two_factor.invalid_code"`)
+	s.Equal(secret, s.extractSecret(again))
+
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
+	s.Contains(s.content(s.get(cookie, "/settings/two-factor")), `"recoveryCodes":`)
+}
+
 // Enabling logs 2fa.enabled (M12-3).
 func (s *TwoFactorTestSuite) TestEnableLogs() {
 	budi := s.user("Budi", "budi@example.com")
@@ -140,7 +195,7 @@ func (s *TwoFactorTestSuite) TestEnableLogs() {
 
 	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
 	secret := s.extractSecret(s.content(s.get(cookie, "/settings/two-factor")))
-	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
 
 	var row models.ActivityLog
 	s.Nil(facades.Orm().Query().Where("action", "2fa.enabled").FirstOrFail(&row))
@@ -151,7 +206,7 @@ func (s *TwoFactorTestSuite) enable(user *models.User) ([]string, string) {
 	secret, _, err := s.twoFactor.Setup(user, user.Email)
 	s.Nil(err)
 
-	codes, err := s.twoFactor.Confirm(user, s.code(secret, time.Now()))
+	codes, err := s.twoFactor.Confirm(user, s.code(secret, time.Now().Add(-30*time.Second)))
 	s.Nil(err)
 
 	return codes, secret

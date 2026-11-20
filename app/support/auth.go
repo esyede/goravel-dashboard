@@ -3,6 +3,7 @@ package support
 import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/session"
 
 	"goravel/app/models"
 )
@@ -72,4 +73,35 @@ func Team(ctx http.Context) *models.Team {
 	}
 
 	return nil
+}
+
+// LoginUser starts the member session on a fresh session id (session fixation
+// guard, §4.3) and drops any stale impersonation state.
+func LoginUser(ctx http.Context, id uint) {
+	regenerateSession(ctx)
+	ctx.Request().Session().Forget("impersonator_admin_id")
+	ctx.Request().Session().Put("user_id", id)
+}
+
+// LoginAdmin starts the admin session on a fresh session id. Logging in as an
+// admin ends an impersonation in progress, so the panel never opens while
+// acting as a user (I10).
+func LoginAdmin(ctx http.Context, id uint) {
+	regenerateSession(ctx)
+	if ctx.Request().Session().Get("impersonator_admin_id") != nil {
+		ctx.Request().Session().Forget("impersonator_admin_id")
+		ctx.Request().Session().Forget("user_id")
+	}
+	ctx.Request().Session().Put("admin_id", id)
+}
+
+// regenerateSession swaps the session id (keeping its data) and re-sends the cookie.
+func regenerateSession(ctx http.Context) {
+	sess := ctx.Request().Session()
+	if err := sess.Regenerate(true); err != nil {
+		facades.Log().Error("regenerate session: " + err.Error())
+		return
+	}
+
+	session.WriteCookie(ctx, sess)
 }

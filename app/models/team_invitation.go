@@ -7,11 +7,11 @@ import (
 
 type TeamInvitation struct {
 	orm.Model
-	TeamID      uint
-	Email       string
-	Permissions JSON `gorm:"column:permissions"`
-	TokenHash   string
-	InvitedBy   uint
-	ExpiresAt   *carbon.DateTime
-	AcceptedAt  *carbon.DateTime
+	TeamID     uint
+	Email      string
+	Role       string
+	TokenHash  string
+	InvitedBy  uint
+	ExpiresAt  *carbon.DateTime
+	AcceptedAt *carbon.DateTime
 }

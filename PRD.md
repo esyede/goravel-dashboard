@@ -1,7 +1,7 @@
 # PRD — Minimal SaaS Starter Kit (Goravel + Inertia + Svelte)
 
 > Status: ready for implementation · Language: English (UI ships in **English + Indonesian** only)
-> Ringkasan singkat (ID): Starter kit SaaS lengkap: Goravel 1.18, Postgres, Inertia v3, Svelte 5, Tailwind 4, shadcn-svelte. Dua tipe akun terpisah — **user** (magic link, Teams dengan permission flag per member, undangan email, maks 5 anggota/tim) dan **admin** (user list/edit/impersonate, activity log, server log viewer, system settings, kelola admin). Plus: **notifikasi in-app**, **public API + API tokens**, **2FA TOTP**, **compliance GDPR** (export/hapus data, terms & privacy), **email template system**. Tanpa billing. Dikerjakan berurutan M0–M15; setiap issue unit kecil untuk AI. Kode best practice Goravel, ramah pemula, komentar minimal.
+> Ringkasan singkat (ID): Starter kit SaaS lengkap: Goravel 1.18, Postgres, Inertia v3, Svelte 5, Tailwind 4, shadcn-svelte. Dua tipe akun terpisah — **user** (magic link, satu tim per user, role per anggota (admin/editor/viewer), undangan email, maks 5 undangan per tim) dan **admin** (user list/edit/impersonate, activity log, server log viewer, system settings, kelola admin). Plus: **notifikasi in-app**, **public API + API tokens**, **2FA TOTP**, **compliance GDPR** (export/hapus data, terms & privacy), **email template system**. Tanpa billing. Dikerjakan berurutan M0–M15; setiap issue unit kecil untuk AI. Kode best practice Goravel, ramah pemula, komentar minimal.
 
 ---
 
@@ -19,7 +19,7 @@
 
 A **reusable SaaS starter kit** with two faces plus platform services:
 
-- **Member app** — passwordless auth (+2FA), team workspace with per-member permissions (max 5 members/team), invitations, in-app notifications, example module, dashboards, self-service data export/delete.
+- **Member app** — passwordless auth (+2FA), one team per user with per-member roles (owner + max 5 invited people), invitations, in-app notifications, example module, dashboards, self-service data export/delete.
 - **Admin panel** — user management, impersonation, activity log, server log viewer, system settings, email templates, admins management.
 - **Platform services** — public REST API with tokens, transactional email templates, GDPR tooling.
 
@@ -45,15 +45,15 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 ### Decisions (fixed — do not change)
 - **D1 — Passwordless only.** No password columns anywhere. Login = email + magic link (users and admins alike).
 - **D2 — Registration is implicit (users).** No register page. A magic link requested with an unknown email creates the account on first link click (auto-register), then a one-time onboarding (name + locale + terms consent) blocks everything until completed.
-- **D3 — No billing, no plans.** Fixed hard cap: **a team has at most 5 members total** (head user + accepted members + pending invitations counted together), enforced at invite time. Nothing else is metered.
+- **D3 — No billing, no plans; one team per user.** Every user owns **or** belongs to exactly one team (`unique(team_user.user_id)`); there is no team switcher. Fixed hard cap: **the owner can invite at most 5 people** (accepted non-owner members + pending invitations counted together, owner not counted → max 6 people per team), enforced at invite, resend and accept time. Nothing else is metered.
 - **D4 — Invitations are email + link.** Manual link copy also possible (raw link shown to the inviter once).
 - **D5 — UI in English + Indonesian.** Language switcher in the app header; persisted per user (admins too).
-- **D6 — Team context comes from the URL.** Team-scoped pages live under `/teams/{team}/…` where `{team}` is the numeric team **id**. `users.current_team_id` only remembers the last team for redirects.
+- **D6 — Team context comes from the URL.** Team-scoped pages live under `/teams/{team}/…` where `{team}` is the numeric team **id**. `users.current_team_id` mirrors the user's single team (informational; membership is the source of truth).
 - **D7 — Two account types, fully separated.** `users` (member app) and `admins` (platform panel): separate tables, separate logins, separate sessions (`user_id` vs `admin_id`), separate dashboards/layouts. Admins never appear in member lists and never belong to teams.
 - **D8 — Admin accounts are never self-registered.** Created only by: seeder, `admin:create` artisan command, or another admin in `/admin/admins`.
 - **D9 — Impersonation is first-class.** Session-based user switch with a permanent visible banner, one-click exit, and mandatory activity logging of start/end.
 - **D10 — Runtime settings live in DB.** Only safe, runtime-editable values go to the `settings` table (strict key whitelist). Infrastructure config (DB, mail, `APP_KEY`) stays in env.
-- **D11 — Per-member permission flags.** The **head user** (= team owner, `teams.owner_id`) sets flags per member — at invite time or later. Flags: `manage_projects`, `manage_members`, `manage_settings`. The owner always has every permission; their flags cannot be edited. There is no `admin` role inside teams.
+- **D11 — Per-member roles.** The **head user** (= team owner, `teams.owner_id`, role `owner`) gives each member one role — at invite time or later: `admin` (all capabilities), `editor` (`manage_projects`), `viewer` (read-only). Capabilities (`manage_projects`, `manage_members`, `manage_settings`) are derived from the role in `team_permission.go`. Only the owner assigns `admin`; admins may invite/remove editors and viewers only. The owner role is never assignable or editable.
 - **D12 — In-app notifications for users only.** Bell + inbox page; delivered on events (§M11); no websockets/polling — counts and lists load with the page. Admins rely on the activity log, not an inbox.
 - **D13 — Public API is versioned REST `/api/v1` with Bearer tokens.** Token = the creator's *current* effective permissions within one team. No scopes/abilities field in v1. JSON in/out, token rate limited.
 - **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
@@ -69,7 +69,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 
 ## 3. Scope
 
-**In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · teams (create, rename, delete, switch) · head user + per-member permission flags · team cap of 5 members · invitations (email + link) · API token management · example team-scoped module "Projects" · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
+**In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · one team per user (create, rename, delete) · head user + per-member roles · cap of 5 invited people · invitations (email + link) · API token management · example team-scoped module "Projects" · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
 
 **In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filter, pagination, CSV export), user edit, suspend/unsuspend, delete, data export · impersonate user with banner + exit · activity log · server log viewer · system settings · email template editor · admins management.
 
@@ -118,9 +118,9 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
   "auth": {
     "user": { "id": 1, "name": "Ayu", "email": "a@b.c", "locale": "en" },
     "admin": { "id": 1, "name": "Root", "email": "root@saas.test", "locale": "en" },
-    "teams": [{ "id": 1, "name": "Personal", "isOwner": true }]
+    "teams": [{ "id": 1, "name": "Acme", "isOwner": true }]
   },
-  "currentTeam": { "id": 1, "name": "Personal", "isOwner": true,
+  "currentTeam": { "id": 1, "name": "Acme", "isOwner": true, "role": "owner",
                    "permissions": { "manage_projects": true, "manage_members": true, "manage_settings": true } },
   "impersonation": { "adminName": "Root" },
   "notifications": { "unread": 0 },
@@ -159,12 +159,12 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 users              id, name, email (unique), locale (en|id, default en), current_team_id → teams (nullable),
                    email_verified_at (nullable), last_login_at (nullable), suspended_at (nullable),
                    terms_accepted_at (nullable), totp_secret (nullable, encrypted), totp_confirmed_at (nullable),
-                   recovery_codes (jsonb, nullable), timestamps
+                   recovery_codes (jsonb, nullable), totp_last_step (bigint, default 0), timestamps
 auth_tokens        id, user_id → users (nullable), email, purpose (login|email_change), token_hash (unique),
                    expires_at, used_at (nullable), created_at
 teams              id, name, owner_id → users, timestamps
-team_user          id, team_id, user_id, permissions (jsonb), timestamps, unique(team_id, user_id)
-team_invitations   id, team_id, email, permissions (jsonb), token_hash (unique), invited_by → users,
+team_user          id, team_id, user_id, role (owner|admin|editor|viewer), timestamps, unique(user_id)
+team_invitations   id, team_id, email, role (admin|editor|viewer), token_hash (unique), invited_by → users,
                    expires_at, accepted_at (nullable), timestamps
 projects           id, team_id, name, description (nullable), timestamps   -- example module
 notifications      id, user_id → users, type, title, body, data (jsonb), read_at (nullable), created_at
@@ -176,7 +176,7 @@ email_templates    id, key, locale (en|id), subject, body_html, is_customized (b
 admins             id, name, email (unique), locale (en|id), email_verified_at (nullable),
                    last_login_at (nullable), suspended_at (nullable),
                    totp_secret (nullable, encrypted), totp_confirmed_at (nullable),
-                   recovery_codes (jsonb, nullable), timestamps
+                   recovery_codes (jsonb, nullable), totp_last_step (bigint, default 0), timestamps
 admin_auth_tokens  id, admin_id → admins (nullable), email, token_hash (unique),
                    expires_at, used_at (nullable), created_at
 activity_logs      id, actor_type (user|admin|system), actor_id (nullable), team_id (nullable),
@@ -185,15 +185,13 @@ activity_logs      id, actor_type (user|admin|system), actor_id (nullable), team
 settings           id, key (unique), value (jsonb), group, timestamps
 ```
 
-- `team_user.permissions` and `team_invitations.permissions` JSON shape (all keys always present):
-  `{ "manage_projects": bool, "manage_members": bool, "manage_settings": bool }`
-  Default for a new member: `{ "manage_projects": true, "manage_members": false, "manage_settings": false }`. Owner rows store all-true.
+- Roles → capabilities: `admin` = all three flags, `editor` = `manage_projects`, `viewer` = none. Default for a new invite: `editor`. Owner rows store `owner`.
 - Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations, projects → teams; auth_tokens, notifications, api_tokens → users; admin_auth_tokens → admins).
 - `activity_logs` indexes: `(actor_type, actor_id)`, `(action)`, `(team_id)`, `(created_at)`. Append-only (no updates).
-- `users.current_team_id` may dangle after team deletion → resolve lazely: invalid id falls back to the user's first team, else `/teams/create`.
+- A user without a team (new signup, left/removed, team deleted) is sent to `/teams/create`; they can also join a team through an invitation.
 - Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.require_admin_2fa`.
 
-Permission flags (team-level; unrelated to platform admins):
+Capabilities per role (team-level; unrelated to platform admins):
 
 | Capability | head user (owner) | member needs flag |
 |---|---|---|
@@ -201,20 +199,20 @@ Permission flags (team-level; unrelated to platform admins):
 | Create/edit/delete projects | ✓ | `manage_projects` |
 | Invite members, resend/revoke invites | ✓ | `manage_members` |
 | Remove members (never the owner) | ✓ | `manage_members` |
-| Set/change a member's permissions | ✓ only | – |
+| Set/change a member's role | ✓ only | – |
 | Rename team | ✓ | `manage_settings` |
 | Manage API tokens | ✓ | `manage_settings` |
 | Delete team | ✓ | – |
 | Leave team | – | ✓ (non-owner) |
 
 ### Invariants (enforce in services, cover with tests)
-- **I1** The head user (owner) cannot leave, cannot be removed, and their permissions cannot be changed. Only the owner deletes the team and changes member permissions (`manage_members` holders may invite/remove members but never touch permissions).
+- **I1** The head user (owner) cannot leave, cannot be removed, and their role cannot be changed. Only the owner deletes the team, changes member roles and assigns `admin`. Admins (`manage_members`) may invite/remove/revoke only editors and viewers.
 - **I2** Removing members requires `manage_members` (or ownership); the owner is never removable. A member can always leave a team themselves.
 - **I3** Invitations expire after **7 days**, are single-use, and are for one exact email (compare case-insensitively). Accepting requires the logged-in user's email to match. Unknown email → auto-register that account first (D2 rules), then accept. The invited member joins with the `permissions` captured in the invitation.
-- **I4** Team cap (D3): `accepted members + pending invitations ≤ 5` per team (the owner occupies one slot). The check runs at invite time; removing a member or revoking an invite frees a slot. Over-cap attempts return `flash.error` key `team.member_limit`.
+- **I4** Invite cap (D3): `accepted non-owner members + live pending invitations ≤ 5` per team. Checked at invite time, again when an expired invitation is resent, and again (inside the accept transaction) at accept time; removing a member or revoking an invite frees a seat. Over-cap attempts return `flash.error` key `team.member_limit`. Someone who already belongs to a team can be neither invited (`invitation.in_other_team`) nor accept (`invitation.has_team`).
 - **I5** Magic links (users and admins), invitations, API tokens and recovery codes: hashed at rest (SHA-256), single-use where applicable, expiry per D1/I3/I15/I16. Raw values appear only once (email, "copy link", or token-creation screen).
 - **I6** Emails are stored lowercase. `email_verified_at` is set on every successful magic-link consume; an email-change request leaves `email` untouched and clears `email_verified_at` only after the new address is confirmed (M5-1).
-- **I7** A user's "Personal" team is created exactly once, at account auto-registration (idempotent). Team name = user's name + "Personal" fallback while name is empty.
+- **I7** Auto-registration creates **no** team: the user creates one at `/teams/create` (only while they have none) or joins through an invitation.
 - **I8** Admin accounts never self-register (D8). Admins never belong to teams and never appear in `auth.teams` or member pages. Admin magic links expire in 30 minutes like user links.
 - **I9** Suspension is enforced everywhere: a suspended user/admin cannot consume a magic link ("account suspended" flash) and every guarded request rejects them (guards reload the account each request, §4.3). Suspending a user also makes their outstanding tokens unusable. Deleting a user cascades their tokens and memberships but is **blocked while the user owns teams** (admin must delete those teams first).
 - **I10** Impersonation rules: only `users` (never admins, never suspended users); the panel is unreachable while impersonating (no `admin_id` in session); start, end, and **every write action** performed during impersonation is logged to `activity_logs` with `actor_type: admin`.
@@ -224,7 +222,7 @@ Permission flags (team-level; unrelated to platform admins):
 - **I14** Notifications are created server-side only and are strictly user-scoped (users read their own rows; unread count shared per request). No websockets (D12).
 - **I15** API tokens: `sk_` + 32 random bytes hex, SHA-256 at rest, raw shown once on creation; the token acts with the creator's **current** effective permissions inside its `team_id` only; 401 for missing/revoked/expired tokens; 60 req/min/token; removing a member auto-revokes their API tokens for that team; token create/manage requires owner or `manage_settings`.
 - **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
-- **I17** Compliance: export = JSON of the user's own data only (profile, consents, memberships + permissions, invitations sent to their email, notifications, API token metadata, their `activity_logs` rows). Delete = hard delete user + cascades; their `activity_logs` rows are **anonymized** (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`) to keep the audit trail intact. Same owner-block rule as I9. Consent `terms_accepted_at` is required at onboarding.
+- **I17** Compliance: export = JSON of the user's own data only (profile, consents, memberships + roles, invitations sent to their email, notifications, API token metadata, their `activity_logs` rows). Delete = hard delete user + cascades; their `activity_logs` rows are **anonymized** (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`) to keep the audit trail intact. Same owner-block rule as I9. Consent `terms_accepted_at` is required at onboarding.
 - **I18** Email templates resolve DB (`is_customized = true`) → file default (`resources/views/mail/templates/{key}.{locale}.tmpl`); placeholders are `{{name}}` and whitelisted per template key (unknown placeholder → empty + `Log().Warning`); features never call `facades.Mail()` directly — only `MailService.Send`.
 
 ## 6. Route map (canonical — routes outside this table are forbidden)
@@ -248,11 +246,11 @@ Member app (`Authenticate`):
 | GET/POST | `/onboarding` | first-login form (name, locale, terms consent) — see M1-6/M13 |
 | POST | `/invitations/{token}/accept` | accept invite (logged-in) |
 | GET | `/dashboard` | redirect to current team's dashboard, else `/teams/create` |
-| GET | `/teams/create` · POST `/teams` | create team (creator = head user) |
+| GET | `/teams/create` · POST `/teams` | create team (creator = head user) — only while the user has no team (D3) |
 | GET | `/teams/{team}/dashboard` | team dashboard (§7 M5-3) |
 | GET | `/teams/{team}/settings/general` · PATCH `/teams/{team}` · DELETE `/teams/{team}` | rename (`manage_settings`) / delete (owner) |
-| GET | `/teams/{team}/settings/members` | members + permissions + pending invitations |
-| PATCH | `/teams/{team}/members/{user}` | set member permissions (owner only) |
+| GET | `/teams/{team}/settings/members` | members + roles + pending invitations |
+| PATCH | `/teams/{team}/members/{user}` | set member role (owner only) |
 | DELETE | `/teams/{team}/members/{user}` | remove member (`manage_members`) or leave team (self, non-owner) |
 | POST | `/teams/{team}/invitations` · DELETE `/teams/{team}/invitations/{invitation}` · POST `/teams/{team}/invitations/{invitation}/resend` | invites (`manage_members`) |
 | GET | `/teams/{team}/settings/api` · POST `/teams/{team}/settings/api` · DELETE `/teams/{team}/settings/api/{token}` | API tokens (owner/`manage_settings`) |
@@ -287,13 +285,13 @@ Public API (`AuthenticateToken`, JSON — §4.7):
 |---|---|---|
 | GET | `/api/v1/me` | token owner profile + the token's team |
 | GET | `/api/v1/teams/{team}` | token's team detail (`{team}` must equal the token's `team_id`, else 404) |
-| GET | `/api/v1/teams/{team}/members` | members + permissions |
+| GET | `/api/v1/teams/{team}/members` | members + role + derived permissions |
 | GET | `/api/v1/teams/{team}/projects` · POST | list / create (`manage_projects` to write) |
 | GET/PATCH/DELETE | `/api/v1/teams/{team}/projects/{project}` | show / update / delete (`manage_projects` to write) |
 
 - `/teams/{team}/…` routes additionally use `TeamAccess` middleware (403 for non-members).
 - `/admin/*` (except login) uses `AuthenticateAdmin`; the whole member app sits behind `MaintenanceMode` + `Authenticate`.
-- Team-scoped redirects (after login, logout, `/dashboard`) go to `users.current_team_id` valid team → first team → `/teams/create`.
+- Team-scoped redirects (after login, logout, `/dashboard`) go to the user's team → else `/teams/create`.
 - Admin pages that edit data use the same redirect + `flash`/`errors` conventions as §4.4.
 
 ## 7. Milestones & issues
@@ -656,3 +654,6 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 | 2026-11-08 | M14 | `api_tokens.team_id` is a plain FK without cascade (§5 lists cascades only for `api_tokens → users`), so `TeamService.DeleteTeam` removes the team's token rows first (`ApiTokenService.RevokeForTeam`) while member removal/leave sets `revoked_at` (`RevokeForUser` inside the shared `dropMembership`). The `security.api_token_created` trigger fires inside `ApiTokenService.Create` (M11 convention: triggers live in services). The scaffold `GET /users/{id}` demo route in `routes/api.go` was removed — it is not a §6 route. §4.4 flash gains `apiToken` as a one-time raw-credential channel (`inviteLink` tradition). §4.7 fixes only error statuses; success statuses are `201` (create) and `204` (delete), documented in `docs/api.md`. API error messages resolve through `facades.Lang` (`api.errors.*` in `lang/{en,id}/api.json`); rate-limit keys hash the presented token — the raw secret is never stored in memory or logs. | Accepted — §6 routes complete; no new tables beyond §5. |
 | 2026-11-08 | M15 | Final QA gate: `tests/feature/final_qa_test.go` click-throughs every web + API §6 route and the admin routes added after the M9 QA gate (email-template editor/test-send, admin 2FA settings, user export/suspend/impersonate), plus the security spot-checks (suspended user/admin rejected everywhere incl. API and magic consume, log-viewer path traversal 404, no `sk_` secret ever reaches `storage/logs`, permission flags refused on all nine team write routes with DB unchanged). New `tests/unit/i18n_parity_test.go` enforces EN/ID key parity (client + `lang/`) and that every `$t("...")` key exists — it caught two pre-existing missing keys (`admin.dashboard.title`/`welcome`, M6-3) and, during the fix, the `admin.dashboard` object was accidentally overwritten; the full object was restored from page usage in both locales (values re-worded, keys exact). | Accepted — gate green, 201 subtests. |
 | 2026-11-08 | post-M15 | 2FA ships disabled by default (user request): new whitelisted setting `security.two_factor_enabled` (bool, default `false`, I12 whitelist + admin Settings → Security toggle). While off: `/settings/two-factor*` and `/admin/settings/two-factor*` answer 404, `/login/2fa` bounces to `/login`, both `ConsumeMagic` flows skip the challenge even for armed accounts, the profile/admin entry links are hidden and `RequireAdminTwoFactor` never fires (`require_admin_2fa` becomes subordinate). Flip it on and everything behaves exactly as M12. D14 amended accordingly. | Accepted — user-directed product change; §6 route map unchanged (routes stay, they gate). |
+| 2026-11-20 | post-M15 | **One team per user + roles** (user request): `team_user.permissions`/`team_invitations.permissions` jsonb replaced by a `role` column (`owner`/`admin`/`editor`/`viewer`), `unique(team_user.user_id)`; no personal team at signup (I7), no team switcher; invite cap = 5 invited people excluding the owner (D3/I4). Migrations were edited in place — existing databases need `migrate:fresh`. Shared `currentTeam` gained `role`. | Accepted |
+| 2026-11-20 | post-M15 | Bug-fix sweep: atomic single-use claim for magic links / email-change / admin links / invitations (I5); session id regenerated on login (fixation); 5-attempt cap on `/login/2fa`; 2FA setup refuses to re-run while armed (could disarm 2FA without a code); `/login/2fa` exempt from maintenance for admin challenges (I13); `POST /settings/email` throttled; resend of expired invites respects the cap; admins can no longer grant themselves/others higher rights through invites; account deletion UI now sends `confirm`; CSV export neutralises formulas; API tokens stamp `last_used_at` and appear in the data export (I17); API `page` clamped; impersonate button added to the admin user page; header links to profile, notifications and team pages. | Accepted |
+| 2026-11-20 | post-M15 | Low-risk sweep: `/api/*` skips the cookie session (stateless, no Set-Cookie); TOTP time steps are burnt in new `users/admins.totp_last_step` (migration `20210101000016`, ORM read-only, atomic `UPDATE … WHERE totp_last_step < ?`) so a code can't be replayed inside the ±1 window; a wrong confirm code re-flashes the same pending QR/secret; admin edits (`admin.admin_updated`), PATCH activate/deactivate (`admin.admin_reactivated` / `admin.admin_deactivated`) and template update/reset (`admin.email_template_updated` / `_reset`) are logged; `support.FlashServiceError` passes only dotted lang keys to the toast — anything else is logged and shown as `app.errors.server`. | Accepted |

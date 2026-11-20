@@ -80,7 +80,9 @@ func Web() {
 	member.Patch("/settings/profile", settingsController.UpdateProfile)
 	member.Delete("/settings/profile", settingsController.Destroy)
 	member.Get("/settings/export", settingsController.Export)
-	member.Post("/settings/email", settingsController.RequestEmailChange)
+	// Every request mails the target address: same limits as the login link.
+	facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), frameworkmiddleware.Throttle("magic-link")).
+		Post("/settings/email", settingsController.RequestEmailChange)
 	member.Get("/settings/two-factor", settingsController.ShowTwoFactor)
 	member.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	member.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)

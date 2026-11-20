@@ -59,14 +59,14 @@ func (s *ApiTokenServiceTestSuite) TestCreateRequiresManageSettings() {
 	member := s.user("Citra")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		Role: services.RoleEditor,
 	}))
 
 	_, _, err := s.tokens.Create(member, s.team, "CI", nil)
 	s.ErrorIs(err, services.ErrTeamForbidden)
 
 	memberRow := s.membership(member)
-	memberRow.Permissions = services.PermissionsJSON(services.Permissions{ManageSettings: true})
+	memberRow.Role = services.RoleAdmin
 	s.Nil(facades.Orm().Query().Save(&memberRow))
 
 	_, _, err = s.tokens.Create(member, s.team, "CI", nil)
@@ -131,7 +131,7 @@ func (s *ApiTokenServiceTestSuite) TestRevokeOnRemoval() {
 	member := s.user("Citra")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{ManageSettings: true}),
+		Role: services.RoleAdmin,
 	}))
 
 	raw, _, err := s.tokens.Create(member, s.team, "CI", nil)
@@ -147,7 +147,7 @@ func (s *ApiTokenServiceTestSuite) TestRevokeOnLeave() {
 	member := s.user("Citra")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
-		Permissions: services.PermissionsJSON(services.Permissions{ManageSettings: true}),
+		Role: services.RoleAdmin,
 	}))
 
 	raw, _, err := s.tokens.Create(member, s.team, "CI", nil)

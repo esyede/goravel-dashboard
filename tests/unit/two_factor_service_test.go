@@ -39,7 +39,8 @@ func (s *TwoFactorServiceTestSuite) enable() ([]string, string) {
 	secret, _, err := s.twoFactor.Setup(s.user, s.user.Email)
 	s.Nil(err)
 
-	code, err := totp.GenerateCode(secret, time.Now())
+	// Confirm on the oldest step of the window so later tests can use "now" (I16).
+	code, err := totp.GenerateCode(secret, time.Now().Add(-30*time.Second))
 	s.Nil(err)
 
 	codes, err := s.twoFactor.Confirm(s.user, code)
@@ -59,12 +60,31 @@ func (s *TwoFactorServiceTestSuite) code(secret string, at time.Time) string {
 func (s *TwoFactorServiceTestSuite) TestTOTPWindow() {
 	_, secret := s.enable()
 
-	s.Nil(s.twoFactor.Verify(s.user, s.code(secret, time.Now())))
-	s.Nil(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(-30*time.Second))))
-	s.Nil(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(30*time.Second))))
+	for _, offset := range []time.Duration{-30, 0, 30} {
+		s.resetStep()
+		s.Nil(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(offset*time.Second))), offset)
+	}
 
+	s.resetStep()
 	s.ErrorIs(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(-90*time.Second))), services.ErrTwoFactorInvalidCode)
 	s.ErrorIs(s.twoFactor.Verify(s.user, "000000"), services.ErrTwoFactorInvalidCode)
+}
+
+// I16: a TOTP code (its time step) is accepted once — no replay inside the window.
+func (s *TwoFactorServiceTestSuite) TestTOTPCodeIsSingleUse() {
+	_, secret := s.enable()
+
+	code := s.code(secret, time.Now())
+	s.Nil(s.twoFactor.Verify(s.user, code))
+	s.ErrorIs(s.twoFactor.Verify(s.user, code), services.ErrTwoFactorInvalidCode)
+	s.ErrorIs(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(-30*time.Second))), services.ErrTwoFactorInvalidCode)
+	s.Nil(s.twoFactor.Verify(s.user, s.code(secret, time.Now().Add(30*time.Second))))
+}
+
+// resetStep forgets the burnt TOTP step so window edges can be probed one by one.
+func (s *TwoFactorServiceTestSuite) resetStep() {
+	_, err := facades.Orm().Query().Exec("UPDATE users SET totp_last_step = 0 WHERE id = ?", s.user.ID)
+	s.Nil(err)
 }
 
 // Acceptance: recovery codes are single-use.

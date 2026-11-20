@@ -5,7 +5,37 @@
   "forbidden": "You do not have permission to do that.",
   "owner_protected": "The team owner cannot be changed or removed.",
   "not_found": "Team not found.",
-  "member_limit": "This team has reached its member limit.",
-  "permissions_updated": "Permissions updated.",
-  "member_removed": "Member removed."
+  "member_limit": "You can invite at most 5 people. Remove a member or revoke an invitation first.",
+  "permissions_updated": "Role updated.",
+  "member_removed": "Member removed.",
+  "already_in_team": "You already belong to a team. Leave or delete it first.",
+  "invalid_role": "Pick a valid role.",
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  },
+  "role_help": {
+    "admin": "Manage projects, members, settings and API tokens.",
+    "editor": "Create, edit and delete projects.",
+    "viewer": "View the team and its projects only."
+  },
+  "members": {
+    "role": "Role",
+    "invite_role": "Role",
+    "invite_subtitle": "They join with the role you pick here. You can change it later.",
+    "subtitle": "Manage who is in this team and which role they have.",
+    "cap": "{used} / {limit} invited",
+    "expired": "expired",
+    "pending_role": "Role"
+  },
+  "create": {
+    "subtitle": "Your team is your shared workspace. Each account belongs to one team — if someone invited you, open the link from their email instead."
+  },
+  "dashboard": {
+    "members": "Invited people",
+    "usage_warn": "Almost full — only one invite left.",
+    "usage_full": "You have invited the maximum of 5 people. Remove a member or revoke an invitation to invite someone new."
+  }
 }

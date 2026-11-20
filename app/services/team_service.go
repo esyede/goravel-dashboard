@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -13,6 +14,8 @@ var (
 	ErrTeamForbidden      = errors.New("team.forbidden")
 	ErrTeamOwnerProtected = errors.New("team.owner_protected")
 	ErrTeamNotFound       = errors.New("team.not_found")
+	ErrTeamInvalidRole    = errors.New("team.invalid_role")
+	ErrAlreadyInTeam      = errors.New("team.already_in_team")
 )
 
 // TeamService owns every team rule (I1–I2) so controllers never re-implement them.
@@ -23,58 +26,57 @@ func NewTeamService() *TeamService {
 	return &TeamService{}
 }
 
-// EnsurePersonalTeam creates the idempotent "Personal" team at auto-registration (I7).
-func (r *TeamService) EnsurePersonalTeam(user *models.User) error {
-	var existing models.TeamUser
-	if err := facades.Orm().Query().Where("user_id", user.ID).FirstOrFail(&existing); err == nil {
+// TeamOf returns the single team the user owns or belongs to (D3), nil when none.
+func TeamOf(user *models.User) *models.Team {
+	if user == nil {
 		return nil
 	}
 
-	name := user.Name
-	if name == "" {
-		name = "Personal"
+	var membership models.TeamUser
+	if err := facades.Orm().Query().Where("user_id", user.ID).FirstOrFail(&membership); err != nil {
+		return nil
 	}
 
-	if _, err := r.CreateTeam(user, name); err != nil {
-		return fmt.Errorf("create personal team: %w", err)
+	var team models.Team
+	if err := facades.Orm().Query().Where("id", membership.TeamID).FirstOrFail(&team); err != nil {
+		return nil
 	}
 
-	return nil
+	return &team
 }
 
-// PermissionsFor returns the actor's effective flags: all-true for the owner (I1).
-func PermissionsFor(team *models.Team, user *models.User) Permissions {
-	if IsOwner(team, user) {
-		return AllPermissions()
-	}
+// HasTeam reports whether the user already owns or belongs to a team.
+func HasTeam(user *models.User) bool {
+	total, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
 
-	var member models.TeamUser
-	if err := facades.Orm().Query().Where("team_id", team.ID).Where("user_id", user.ID).FirstOrFail(&member); err != nil {
-		return Permissions{}
-	}
-
-	return ParsePermissions(member.Permissions)
+	return err != nil || total > 0
 }
 
-// CreateTeam makes the actor the head user with an all-true membership row (D11).
+// CreateTeam makes the actor the head user (D11). A user holds one team only (D3).
 func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, error) {
+	if HasTeam(user) {
+		return nil, ErrAlreadyInTeam
+	}
+
 	team := models.Team{
 		Name:    name,
 		OwnerID: user.ID,
 	}
 
-	if err := facades.Orm().Query().Create(&team); err != nil {
-		return nil, fmt.Errorf("create team: %w", err)
-	}
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := tx.Create(&team); err != nil {
+			return fmt.Errorf("create team: %w", err)
+		}
 
-	member := models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      user.ID,
-		Permissions: PermissionsJSON(AllPermissions()),
-	}
+		// unique(team_user.user_id) closes the race between HasTeam and this insert.
+		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: RoleOwner}); err != nil {
+			return ErrAlreadyInTeam
+		}
 
-	if err := facades.Orm().Query().Create(&member); err != nil {
-		return nil, fmt.Errorf("create team membership: %w", err)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	user.CurrentTeamID = team.ID
@@ -99,7 +101,7 @@ func (r *TeamService) RenameTeam(user *models.User, team *models.Team, name stri
 	return nil
 }
 
-// DeleteTeam is owner-only (I1); memberships cascade.
+// DeleteTeam is owner-only (I1); memberships, invitations and projects cascade.
 func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	if !IsOwner(team, user) {
 		return ErrTeamForbidden
@@ -118,67 +120,27 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 		return fmt.Errorf("delete team: %w", err)
 	}
 
+	if _, err := facades.Orm().Query().Exec("UPDATE users SET current_team_id = NULL WHERE current_team_id = ?", team.ID); err != nil {
+		return fmt.Errorf("reset current team: %w", err)
+	}
+	user.CurrentTeamID = 0
+
 	for _, membership := range memberships {
 		if member := userByID(membership.UserID); member != nil {
 			notify(member, "team.deleted", map[string]string{"team": team.Name}, nil)
 		}
 	}
 
-	if user.CurrentTeamID == team.ID {
-		user.CurrentTeamID = 0
-		if next := r.ResolveCurrentTeam(user); next != nil {
-			user.CurrentTeamID = next.ID
-		}
-		if err := facades.Orm().Query().Save(user); err != nil {
-			return fmt.Errorf("reset current team: %w", err)
-		}
-	}
-
 	return nil
 }
 
-// SwitchTeam remembers the last team for redirects (D6).
-func (r *TeamService) SwitchTeam(user *models.User, team *models.Team) error {
-	if !IsMember(team, user) {
-		return ErrTeamNotFound
-	}
-
-	user.CurrentTeamID = team.ID
-	if err := facades.Orm().Query().Save(user); err != nil {
-		return fmt.Errorf("switch team: %w", err)
-	}
-
-	return nil
-}
-
-// ResolveCurrentTeam lazily repairs a dangling current_team_id (§5): valid team → first team → nil.
+// ResolveCurrentTeam returns the user's team for redirects (§6), nil when none.
 func (r *TeamService) ResolveCurrentTeam(user *models.User) *models.Team {
-	if user.CurrentTeamID != 0 {
-		var team models.Team
-		if err := facades.Orm().Query().Where("id", user.CurrentTeamID).FirstOrFail(&team); err == nil && IsMember(&team, user) {
-			return &team
-		}
-	}
-
-	return r.firstTeam(user)
+	return TeamOf(user)
 }
 
-func (r *TeamService) firstTeam(user *models.User) *models.Team {
-	var memberships []models.TeamUser
-	if err := facades.Orm().Query().Where("user_id", user.ID).OrderBy("id").Get(&memberships); err != nil || len(memberships) == 0 {
-		return nil
-	}
-
-	var team models.Team
-	if err := facades.Orm().Query().Where("id", memberships[0].TeamID).FirstOrFail(&team); err != nil {
-		return nil
-	}
-
-	return &team
-}
-
-// SetPermissions changes a member's flags — owner only, never on the owner's row (I1).
-func (r *TeamService) SetPermissions(user *models.User, team *models.Team, member *models.User, permissions Permissions) error {
+// SetRole changes a member's role — owner only, never on the owner's row (I1).
+func (r *TeamService) SetRole(user *models.User, team *models.Team, member *models.User, role string) error {
 	if !IsOwner(team, user) {
 		return ErrTeamForbidden
 	}
@@ -186,12 +148,17 @@ func (r *TeamService) SetPermissions(user *models.User, team *models.Team, membe
 		return ErrTeamOwnerProtected
 	}
 
+	role = NormalizeRole(role)
+	if role == "" {
+		return ErrTeamInvalidRole
+	}
+
 	result, err := facades.Orm().Query().Exec(
-		"UPDATE team_user SET permissions = ? WHERE team_id = ? AND user_id = ?",
-		PermissionsJSON(permissions), team.ID, member.ID,
+		"UPDATE team_user SET role = ?, updated_at = NOW() WHERE team_id = ? AND user_id = ?",
+		role, team.ID, member.ID,
 	)
 	if err != nil {
-		return fmt.Errorf("set permissions: %w", err)
+		return fmt.Errorf("set role: %w", err)
 	}
 	if result.RowsAffected == 0 {
 		return ErrTeamNotFound
@@ -203,12 +170,16 @@ func (r *TeamService) SetPermissions(user *models.User, team *models.Team, membe
 	return nil
 }
 
-// RemoveMember needs owner or manage_members; the owner is never removable (I1, I2).
+// RemoveMember: owner removes anyone, admins remove editors/viewers (I1, I2).
 func (r *TeamService) RemoveMember(user *models.User, team *models.Team, member *models.User) error {
-	if IsOwner(team, member) {
+	role := RoleFor(team, member)
+	if role == "" {
+		return ErrTeamNotFound
+	}
+	if role == RoleOwner {
 		return ErrTeamOwnerProtected
 	}
-	if !PermissionsFor(team, user).Can("manage_members") {
+	if !CanManageMember(team, user, role) {
 		return ErrTeamForbidden
 	}
 
@@ -257,9 +228,6 @@ func (r *TeamService) dropMembership(team *models.Team, member *models.User) err
 
 	if member.CurrentTeamID == team.ID {
 		member.CurrentTeamID = 0
-		if next := r.ResolveCurrentTeam(member); next != nil {
-			member.CurrentTeamID = next.ID
-		}
 		if err := facades.Orm().Query().Save(member); err != nil {
 			return fmt.Errorf("reset current team: %w", err)
 		}

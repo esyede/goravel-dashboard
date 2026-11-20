@@ -5,12 +5,17 @@
       "dashboard": "Dashboard",
       "teams": "Team",
       "teams_empty": "No teams yet",
-      "create_team": "Create team"
+      "create_team": "Create team",
+      "projects": "Projects",
+      "members": "Members",
+      "settings": "Team settings",
+      "api": "API tokens"
     },
     "account": {
       "label": "Account",
       "profile": "Profile",
-      "logout": "Logout"
+      "logout": "Logout",
+      "notifications": "Notifications"
     },
     "locale": {
       "label": "Language",
@@ -78,23 +83,25 @@
       "submit": "Verify",
       "invalid_code": "That code is not valid.",
       "not_enabled": "Two-factor authentication is not enabled.",
-      "not_pending": "Confirm a new secret first."
+      "not_pending": "Confirm a new secret first.",
+      "too_many_attempts": "Too many wrong codes. Request a new login link.",
+      "already_enabled": "Two-factor authentication is already on. Turn it off first to set up a new device."
     }
   },
   "team": {
     "create": {
       "title": "Create a team",
-      "subtitle": "Teams give you a shared workspace for projects and members.",
+      "subtitle": "Your team is your shared workspace. Each account belongs to one team — if someone invited you, open the link from their email instead.",
       "name": "Team name",
       "submit": "Create team"
     },
     "dashboard": {
       "subtitle": "Everything happening in this team at a glance.",
-      "members": "Members",
+      "members": "Invited people",
       "projects": "Projects",
       "pending": "Pending invitations",
-      "usage_warn": "Almost full — only one seat left.",
-      "usage_full": "This team is full. Remove a member or revoke an invitation to invite someone new.",
+      "usage_warn": "Almost full — only one invite left.",
+      "usage_full": "You have invited the maximum of 5 people. Remove a member or revoke an invitation to invite someone new.",
       "new_project": "New project",
       "invite_member": "Invite member",
       "view_projects": "View projects",
@@ -160,7 +167,7 @@
     "not_found": "Team not found.",
     "members": {
       "title": "Members",
-      "subtitle": "Manage who is in this team and what they can do.",
+      "subtitle": "Manage who is in this team and which role they have.",
       "member": "Member",
       "actions": "Actions",
       "owner": "owner",
@@ -173,10 +180,10 @@
       },
       "invite": "Invite member",
       "invite_title": "Invite a member",
-      "invite_subtitle": "They join with the permissions you set here.",
+      "invite_subtitle": "They join with the role you pick here. You can change it later.",
       "invite_email": "Email",
       "invite_submit": "Send invitation",
-      "cap": "{used} / {limit} members",
+      "cap": "{used} / {limit} invited",
       "pending_title": "Pending invitations",
       "pending_empty": "No pending invitations.",
       "resend": "Resend",
@@ -184,24 +191,43 @@
       "link_title": "Invitation link",
       "link_body": "Copy this link now — it is shown only once. The same link was emailed to the invitee.",
       "link_copy": "Copy link",
-      "link_copied": "Copied."
+      "link_copied": "Copied.",
+      "role": "Role",
+      "invite_role": "Role",
+      "expired": "expired",
+      "pending_role": "Role"
     },
-    "permissions_updated": "Permissions updated.",
+    "permissions_updated": "Role updated.",
     "member_removed": "Member removed.",
     "api": {
       "created": "API token created.",
       "revoked": "API token revoked.",
       "not_found": "That token does not exist."
+    },
+    "already_in_team": "You already belong to a team. Leave or delete it first.",
+    "invalid_role": "Pick a valid role.",
+    "member_limit": "You can invite at most 5 people. Remove a member or revoke an invitation first.",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "role_help": {
+      "admin": "Manage projects, members, settings and API tokens.",
+      "editor": "Create, edit and delete projects.",
+      "viewer": "View the team and its projects only."
     }
   },
   "invitation": {
     "show": {
       "title": "You're invited to join {team}",
       "subtitle": "This invitation was sent to {email}.",
-      "permissions_title": "You will get these permissions",
+      "permissions_title": "Your role",
       "login_cta": "Log in to accept",
       "accept_cta": "Accept invitation",
-      "mismatch": "You are signed in as {email}, but this invitation is for another address. Sign out first to accept it."
+      "mismatch": "You are signed in as {email}, but this invitation is for another address. Sign out first to accept it.",
+      "has_team": "You already belong to a team. Each account can belong to one team only — leave or delete your current team first."
     },
     "not_found": "This invitation link is invalid.",
     "expired": "This invitation has expired.",
@@ -212,7 +238,9 @@
     "sent": "Invitation sent.",
     "resent": "Invitation sent again.",
     "revoked": "Invitation revoked.",
-    "accepted": "Invitation accepted."
+    "accepted": "Invitation accepted.",
+    "in_other_team": "That person already belongs to another team.",
+    "has_team": "You already belong to a team. Leave or delete it before accepting this invitation."
   },
   "project": {
     "title": "Projects",

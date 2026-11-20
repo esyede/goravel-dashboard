@@ -63,7 +63,7 @@ func (s *TeamFlowTestSuite) user(name, email string) *models.User {
 
 func (s *TeamFlowTestSuite) TestDashboardRedirectsToTeamDashboard() {
 	owner := s.user("Ayu", "ayu@example.com")
-	s.Nil(s.teams.EnsurePersonalTeam(owner))
+	s.Nil(createTeam(owner))
 	cookie := s.login("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/dashboard")
@@ -113,10 +113,33 @@ func (s *TeamFlowTestSuite) TestSharedAuthTeamsListed() {
 	s.Nil(err)
 	cookie := s.login("ayu@example.com")
 
-	res, err := s.Http(s.T()).WithCookie(cookie).Get("/teams/create")
+	res, err := s.Http(s.T()).WithCookie(cookie).Get("/notifications")
 	s.Nil(err)
 	res.AssertOk()
 	res.AssertSee([]string{`"teams"`, `"isOwner":true`}, false)
+}
+
+// D3: a user holds one team — the create page redirects once they have one.
+func (s *TeamFlowTestSuite) TestCreatePageOnlyWithoutTeam() {
+	owner := s.user("Ayu", "ayu@example.com")
+	_, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	cookie := s.login("ayu@example.com")
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Get("/teams/create")
+	s.Nil(err)
+	res.AssertFound()
+	s.Equal("/dashboard", res.Headers().Get("Location"))
+
+	res, err = s.Http(s.T()).WithCookie(cookie).
+		WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		Post("/teams", strings.NewReader("name=Second"))
+	s.Nil(err)
+	res.AssertFound()
+
+	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), total)
 }
 
 func (s *TeamFlowTestSuite) TestCreateRenameDeleteFlow() {
@@ -166,9 +189,9 @@ func (s *TeamFlowTestSuite) TestRenameRequiresManageSettings() {
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      budi.ID,
-		Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+		TeamID: team.ID,
+		UserID: budi.ID,
+		Role:   services.RoleEditor,
 	}))
 
 	res, err := s.Http(s.T()).WithCookie(cookie).
@@ -193,9 +216,9 @@ func (s *TeamFlowTestSuite) TestDeleteOwnerOnly() {
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      budi.ID,
-		Permissions: services.PermissionsJSON(services.AllPermissions()),
+		TeamID: team.ID,
+		UserID: budi.ID,
+		Role:   services.RoleAdmin,
 	}))
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Delete(fmt.Sprintf("/teams/%d", team.ID), nil)
@@ -207,7 +230,7 @@ func (s *TeamFlowTestSuite) TestDeleteOwnerOnly() {
 	s.Equal(int64(1), total)
 }
 
-func (s *TeamFlowTestSuite) TestUpdateMemberPermissionsOwnerOnly() {
+func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
 	owner := s.user("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
@@ -216,9 +239,9 @@ func (s *TeamFlowTestSuite) TestUpdateMemberPermissionsOwnerOnly() {
 	citra := s.user("Citra", "citra@example.com")
 	for _, member := range []*models.User{budi, citra} {
 		s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-			TeamID:      team.ID,
-			UserID:      member.ID,
-			Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+			TeamID: team.ID,
+			UserID: member.ID,
+			Role:   services.RoleEditor,
 		}))
 	}
 
@@ -226,26 +249,25 @@ func (s *TeamFlowTestSuite) TestUpdateMemberPermissionsOwnerOnly() {
 	res, err := s.Http(s.T()).WithCookie(budiCookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID),
-			strings.NewReader(url.Values{"manage_projects": {"true"}, "manage_members": {"true"}, "manage_settings": {"true"}}.Encode()))
+			strings.NewReader(url.Values{"role": {"admin"}}.Encode()))
 	s.Nil(err)
 	res.AssertFound()
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", citra.ID).FirstOrFail(&membership))
-	s.False(services.ParsePermissions(membership.Permissions).Can("manage_members"))
+	s.Equal(services.RoleEditor, membership.Role)
 
 	ownerCookie := s.login("ayu@example.com")
 	res, err = s.Http(s.T()).WithCookie(ownerCookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID),
-			strings.NewReader(url.Values{"manage_projects": {"true"}, "manage_members": {"true"}, "manage_settings": {"false"}}.Encode()))
+			strings.NewReader(url.Values{"role": {"viewer"}}.Encode()))
 	s.Nil(err)
 	res.AssertFound()
 
 	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", citra.ID).FirstOrFail(&membership))
-	flags := services.ParsePermissions(membership.Permissions)
-	s.True(flags.Can("manage_members"))
-	s.False(flags.Can("manage_settings"))
+	s.Equal(services.RoleViewer, membership.Role)
+	s.False(services.RolePermissions(membership.Role).Can("manage_projects"))
 }
 
 func (s *TeamFlowTestSuite) TestOwnerRowLocked() {
@@ -257,13 +279,13 @@ func (s *TeamFlowTestSuite) TestOwnerRowLocked() {
 	res, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, owner.ID),
-			strings.NewReader(url.Values{"manage_projects": {"false"}, "manage_members": {"false"}, "manage_settings": {"false"}}.Encode()))
+			strings.NewReader(url.Values{"role": {"viewer"}}.Encode()))
 	s.Nil(err)
 	res.AssertFound()
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", owner.ID).FirstOrFail(&membership))
-	s.True(services.ParsePermissions(membership.Permissions).Can("manage_settings"))
+	s.True(services.RolePermissions(membership.Role).Can("manage_settings"))
 }
 
 func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
@@ -275,9 +297,9 @@ func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
 	citra := s.user("Citra", "citra@example.com")
 	for _, member := range []*models.User{budi, citra} {
 		s.Nil(facades.Orm().Query().Create(&models.TeamUser{
-			TeamID:      team.ID,
-			UserID:      member.ID,
-			Permissions: services.PermissionsJSON(services.DefaultPermissions()),
+			TeamID: team.ID,
+			UserID: member.ID,
+			Role:   services.RoleEditor,
 		}))
 	}
 
@@ -319,32 +341,9 @@ func (s *TeamFlowTestSuite) TestMembersPageRenders() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	res.AssertSee([]string{`"members"`, `"manage_projects"`}, false)
-	res.AssertSee([]string{`"pending"`, `"slotsUsed":1`, `"memberLimit":5`}, false)
-}
-
-func (s *TeamFlowTestSuite) TestVisitingTeamRemembersCurrentTeam() {
-	owner := s.user("Ayu", "ayu@example.com")
-	first, err := s.teams.CreateTeam(owner, "First")
-	s.Nil(err)
-	second, err := s.teams.CreateTeam(owner, "Second")
-	s.Nil(err)
-
-	cookie := s.login("ayu@example.com")
-
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", first.ID))
-	s.Nil(err)
-	res.AssertOk()
-
-	var user models.User
-	s.Nil(facades.Orm().Query().Where("id", owner.ID).FirstOrFail(&user))
-	s.Equal(first.ID, user.CurrentTeamID)
-
-	_, err = s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", second.ID))
-	s.Nil(err)
-
-	s.Nil(facades.Orm().Query().Where("id", owner.ID).FirstOrFail(&user))
-	s.Equal(second.ID, user.CurrentTeamID)
+	res.AssertSee([]string{`"members"`, `"role":"owner"`}, false)
+	// The owner holds no invite seat: 0 of 5 used (D3, I4).
+	res.AssertSee([]string{`"pending"`, `"slotsUsed":0`, `"inviteLimit":5`}, false)
 }
 
 func (s *TeamFlowTestSuite) TestDashboardContent() {
@@ -354,7 +353,7 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 
 	_, err = services.NewProjectService().Create(owner, team, "Website", "")
 	s.Nil(err)
-	_, err = services.NewInvitationService().Invite(owner, team, "budi@example.com", services.Permissions{ManageProjects: true})
+	_, err = services.NewInvitationService().Invite(owner, team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	cookie := s.login("ayu@example.com")
@@ -366,7 +365,7 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 	s.Contains(body, `"members":1`)
 	s.Contains(body, `"projects":1`)
 	s.Contains(body, `"pending":1`)
-	s.Contains(body, `"slotsUsed":2`)
+	s.Contains(body, `"slotsUsed":1`)
 	s.Contains(body, `"checklist":{"invite":true,"project":true,"rename":false}`)
 
 	// Renaming the team ticks the last checklist item (M5-3). Timestamps are
@@ -385,4 +384,11 @@ func (s *TeamFlowTestSuite) content(res testinghttp.Response) string {
 
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
+}
+
+// createTeam gives the user a team of their own (auto-registration creates none, D3).
+func createTeam(user *models.User) error {
+	_, err := services.NewTeamService().CreateTeam(user, user.Name)
+
+	return err
 }

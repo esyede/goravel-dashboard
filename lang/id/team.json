@@ -5,7 +5,37 @@
   "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
   "owner_protected": "Pemilik tim tidak dapat diubah atau dihapus.",
   "not_found": "Tim tidak ditemukan.",
-  "member_limit": "Tim ini telah mencapai batas anggota.",
-  "permissions_updated": "Izin diperbarui.",
-  "member_removed": "Anggota dihapus."
+  "member_limit": "Anda hanya bisa mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan terlebih dahulu.",
+  "permissions_updated": "Peran diperbarui.",
+  "member_removed": "Anggota dihapus.",
+  "already_in_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut terlebih dahulu.",
+  "invalid_role": "Pilih peran yang valid.",
+  "roles": {
+    "owner": "Pemilik",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Pengamat"
+  },
+  "role_help": {
+    "admin": "Kelola proyek, anggota, pengaturan, dan token API.",
+    "editor": "Membuat, mengubah, dan menghapus proyek.",
+    "viewer": "Hanya melihat tim dan proyeknya."
+  },
+  "members": {
+    "role": "Peran",
+    "invite_role": "Peran",
+    "invite_subtitle": "Mereka bergabung dengan peran yang Anda pilih di sini. Peran bisa diubah nanti.",
+    "subtitle": "Kelola siapa saja yang ada di tim ini dan perannya.",
+    "cap": "{used} / {limit} diundang",
+    "expired": "kedaluwarsa",
+    "pending_role": "Peran"
+  },
+  "create": {
+    "subtitle": "Tim adalah ruang kerja bersama Anda. Setiap akun hanya bisa berada di satu tim — jika Anda diundang, buka tautan dari email undangan."
+  },
+  "dashboard": {
+    "members": "Orang diundang",
+    "usage_warn": "Hampir penuh — tinggal satu undangan lagi.",
+    "usage_full": "Anda sudah mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan untuk mengundang orang baru."
+  }
 }

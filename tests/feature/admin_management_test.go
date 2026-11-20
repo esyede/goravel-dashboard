@@ -148,6 +148,12 @@ func (s *AdminManagementTestSuite) TestEditReactivatesAdmin() {
 	var fresh models.Admin
 	s.Nil(facades.Orm().Query().Where("id", target.ID).FirstOrFail(&fresh))
 	s.Nil(fresh.SuspendedAt)
+
+	// The edit and the reactivation are both audited (M8-1).
+	for _, action := range []string{"admin.admin_updated", "admin.admin_reactivated"} {
+		var log models.ActivityLog
+		s.Nil(facades.Orm().Query().Where("action", action).Where("subject_id", target.ID).FirstOrFail(&log), action)
+	}
 }
 
 func (s *AdminManagementTestSuite) findByEmail(email string) *models.Admin {

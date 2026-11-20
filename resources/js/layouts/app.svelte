@@ -11,7 +11,6 @@
 	import SunIcon from "@lucide/svelte/icons/sun";
 	import UserIcon from "@lucide/svelte/icons/user";
 	import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-	import CheckIcon from "@lucide/svelte/icons/check";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 	import ImpersonationBanner from "@/components/app/impersonation-banner.svelte";
 	import NotificationBell from "@/components/app/notification-bell.svelte";
@@ -40,6 +39,12 @@
 		}
 	});
 
+	// One team per user (D3): the header shows that team, not a switcher.
+	const team = $derived(currentTeam ?? auth.teams[0] ?? null);
+	const canManageSettings = $derived(
+		currentTeam ? currentTeam.isOwner || currentTeam.permissions.manage_settings : Boolean(team?.isOwner),
+	);
+
 	const locales = [
 		{ code: "en", label: "app.locale.en" },
 		{ code: "id", label: "app.locale.id" },
@@ -66,35 +71,43 @@
 		<div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
 			<a href="/dashboard" class="font-semibold">{appName || $t("app.brand")}</a>
 
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button variant="ghost" size="sm" {...props}>
-							{currentTeam ? currentTeam.name : $t("app.nav.teams")}
-							<ChevronDownIcon />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content>
-					<DropdownMenu.Label>{$t("app.nav.teams")}</DropdownMenu.Label>
-					{#each auth.teams as team (team.id)}
+			{#if team}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button variant="ghost" size="sm" {...props}>
+								{team.name}
+								<ChevronDownIcon />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content>
+						<DropdownMenu.Label>{$t("app.nav.teams")}</DropdownMenu.Label>
 						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/dashboard`)}>
-							{#if currentTeam && currentTeam.id === team.id}
-								<CheckIcon />
-							{/if}
-							{team.name}
+							{$t("app.nav.dashboard")}
 						</DropdownMenu.Item>
-					{/each}
-					{#if auth.teams.length === 0}
-						<DropdownMenu.Item disabled>{$t("app.nav.teams_empty")}</DropdownMenu.Item>
-					{/if}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item onclick={() => router.visit("/teams/create")}>
-						<PlusIcon />
-						{$t("app.nav.create_team")}
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/projects`)}>
+							{$t("app.nav.projects")}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/members`)}>
+							{$t("app.nav.members")}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/general`)}>
+							{$t("app.nav.settings")}
+						</DropdownMenu.Item>
+						{#if canManageSettings}
+							<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/api`)}>
+								{$t("app.nav.api")}
+							</DropdownMenu.Item>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{:else}
+				<Button variant="ghost" size="sm" href="/teams/create">
+					<PlusIcon />
+					{$t("app.nav.create_team")}
+				</Button>
+			{/if}
 
 			<div class="flex-1"></div>
 
@@ -143,7 +156,12 @@
 				<DropdownMenu.Content align="end">
 					<DropdownMenu.Label>{auth.user.email}</DropdownMenu.Label>
 					<DropdownMenu.Separator />
-					<DropdownMenu.Item disabled>{$t("app.account.profile")}</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => router.visit("/settings/profile")}>
+						{$t("app.account.profile")}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => router.visit("/notifications")}>
+						{$t("app.account.notifications")}
+					</DropdownMenu.Item>
 					<DropdownMenu.Item onclick={logout}>{$t("app.account.logout")}</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>

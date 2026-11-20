@@ -60,7 +60,7 @@ func (s *DashboardWidgetsTestSuite) TestTeamFeedShowsOnlyCurrentTeamRows() {
 	owner := s.user("Ayu", "ayu@example.com")
 	first, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	second, err := s.teams.CreateTeam(owner, "Side")
+	second, err := s.teams.CreateTeam(s.user("Budi", "budi@example.com"), "Side")
 	s.Nil(err)
 
 	// One row per team; the feed must only surface its own team's row.

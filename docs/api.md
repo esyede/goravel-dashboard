@@ -10,12 +10,12 @@ Authorization: Bearer sk_…
 ```
 
 - A token is created in the web app: **Team → Settings → API tokens** (requires
-  team owner or `manage_settings`).
+  the team owner or an `admin` member).
 - The raw value (`sk_` + 64 hex characters) is shown **once**; only a SHA-256
   hash is stored. Lost tokens cannot be recovered — revoke and create a new one.
 - Tokens are scoped to **one team** and act with the creator's **current**
   effective permissions in that team (no scopes in v1). Changing a member's
-  permissions immediately changes what their tokens can do.
+  role immediately changes what their tokens can do.
 - Removing a member from the team (or the member leaving) auto-revokes that
   member's tokens for the team. Deleting a team removes its tokens. A suspended
   user's tokens stop working.
@@ -109,7 +109,8 @@ curl -H "Authorization: Bearer $TOKEN" https://example.test/api/v1/teams/1
 
 ### GET /api/v1/teams/{team}/members
 
-Members with their current permission flags.
+Members with their role (`owner` / `admin` / `editor` / `viewer`) and the
+permission flags derived from it.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" https://example.test/api/v1/teams/1/members
@@ -123,6 +124,7 @@ curl -H "Authorization: Bearer $TOKEN" https://example.test/api/v1/teams/1/membe
       "name": "Budi",
       "email": "budi@example.com",
       "owner": true,
+      "role": "owner",
       "permissions": { "manage_projects": true, "manage_members": true, "manage_settings": true },
       "joined_at": "2026-11-08T09:00:00Z"
     }

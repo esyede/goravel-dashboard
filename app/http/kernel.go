@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	origin "net/http"
+	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	sessionmiddleware "github.com/goravel/framework/session/middleware"
@@ -21,8 +22,27 @@ type Kernel struct {
 // These middleware are run during every request to your application.
 func (kernel Kernel) Middleware() []http.Middleware {
 	return []http.Middleware{
-		sessionmiddleware.StartSession(),
+		&webSession{inner: sessionmiddleware.StartSession()},
 	}
+}
+
+// webSession starts the cookie session everywhere except the stateless public
+// API (§4.7): Bearer requests must not mint a session file + Set-Cookie each call.
+type webSession struct {
+	inner http.Middleware
+}
+
+func (r *webSession) Signature() string {
+	return "web_session"
+}
+
+func (r *webSession) Handle(ctx http.Context) {
+	if strings.HasPrefix(ctx.Request().Path(), "/api/") {
+		ctx.Request().Next()
+		return
+	}
+
+	r.inner.Handle(ctx)
 }
 
 type InertiaResponse struct {

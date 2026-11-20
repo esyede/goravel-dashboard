@@ -66,7 +66,7 @@ func (r *AdminController) Store(ctx http.Context) http.Response {
 
 	admin, err := r.admins.Create(ctx.Request().Input("name"), ctx.Request().Input("email"))
 	if err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/admins")
 	}
 
@@ -100,21 +100,42 @@ func (r *AdminController) Update(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/admin/admins")
 	}
 
+	before := map[string]any{"name": admin.Name, "email": admin.Email}
 	if err := r.admins.Update(admin, ctx.Request().Input("name"), ctx.Request().Input("email")); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/admins")
+	}
+
+	props := map[string]any{
+		"name_changed":  before["name"] != admin.Name,
+		"email_changed": before["email"] != admin.Email,
+	}
+	if err := services.Log(ctx, "admin.admin_updated", "admin", &admin.ID, nil, props); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
 	switch ctx.Request().Input("active") {
 	case "false":
+		wasActive := admin.SuspendedAt == nil
 		if err := r.admins.Deactivate(support.Admin(ctx), admin); err != nil {
-			support.FlashError(ctx, err.Error())
+			support.FlashServiceError(ctx, err)
 
 			return ctx.Response().Redirect(http.StatusFound, "/admin/admins")
 		}
+		if wasActive {
+			if err := services.Log(ctx, "admin.admin_deactivated", "admin", &admin.ID, nil, nil); err != nil {
+				facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+			}
+		}
 		support.FlashSuccess(ctx, "admin.admins.deactivated")
 	case "true":
+		wasSuspended := admin.SuspendedAt != nil
 		r.admins.Reactivate(admin)
+		if wasSuspended {
+			if err := services.Log(ctx, "admin.admin_reactivated", "admin", &admin.ID, nil, nil); err != nil {
+				facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+			}
+		}
 		support.FlashSuccess(ctx, "admin.admins.updated")
 	default:
 		support.FlashSuccess(ctx, "admin.admins.updated")
@@ -131,7 +152,7 @@ func (r *AdminController) Deactivate(ctx http.Context) http.Response {
 	}
 
 	if err := r.admins.Deactivate(support.Admin(ctx), admin); err != nil {
-		support.FlashError(ctx, err.Error())
+		support.FlashServiceError(ctx, err)
 
 		return ctx.Response().Redirect(http.StatusFound, "/admin/admins")
 	}

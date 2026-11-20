@@ -37,6 +37,8 @@ func (r *authenticateToken) Handle(ctx http.Context) {
 		return
 	}
 
+	services.NewApiTokenService().Touch(token)
+
 	ctx.WithValue("api_token", token)
 	ctx.WithValue("api_user", user)
 	ctx.Request().Next()

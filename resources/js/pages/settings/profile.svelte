@@ -30,7 +30,7 @@
 	}
 
 	function deleteAccount() {
-		router.delete("/settings/profile", { confirm: confirmText });
+		router.delete("/settings/profile", { data: { confirm: confirmText } });
 	}
 </script>
 

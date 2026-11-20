@@ -7,8 +7,6 @@
 
 	let { invitation } = $props();
 
-	const flags = ["manage_projects", "manage_members", "manage_settings"];
-
 	function accept() {
 		router.post(`/invitations/${invitation.token}/accept`);
 	}
@@ -23,18 +21,17 @@
 	</Card.Header>
 	<Card.Content>
 		<h3 class="text-sm font-medium">{$t("invitation.show.permissions_title")}</h3>
-		<div class="mt-2 flex flex-wrap gap-2">
-			{#each flags as flag (flag)}
-				{#if invitation.permissions[flag]}
-					<Badge variant="secondary">{$t(`team.members.flags.${flag}`)}</Badge>
-				{/if}
-			{/each}
+		<div class="mt-2 flex flex-wrap items-center gap-2">
+			<Badge variant="secondary">{$t(`team.roles.${invitation.role}`)}</Badge>
+			<span class="text-sm text-muted-foreground">{$t(`team.role_help.${invitation.role}`)}</span>
 		</div>
 
 		{#if invitation.mismatch}
 			<p class="mt-6 text-sm text-destructive">
 				{$t("invitation.show.mismatch", { values: { email: invitation.viewerEmail } })}
 			</p>
+		{:else if invitation.hasTeam}
+			<p class="mt-6 text-sm text-destructive">{$t("invitation.show.has_team")}</p>
 		{:else if invitation.viewerEmail}
 			<Button class="mt-6 w-full" onclick={accept}>{$t("invitation.show.accept_cta")}</Button>
 		{:else}

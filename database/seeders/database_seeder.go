@@ -18,8 +18,9 @@ func (s *DatabaseSeeder) Signature() string {
 	return "DatabaseSeeder"
 }
 
-// Run seeds the M5-4 demo dataset: demo user, 2 teams with members holding
-// varied permission flags (D11), one pending invitation (I4) and 3 projects.
+// Run seeds the M5-4 demo dataset: demo user owning one team with members in
+// every role (D11), one pending invitation (I4) and 2 projects. Each user
+// belongs to a single team (D3).
 func (s *DatabaseSeeder) Run() error {
 	teams := services.NewTeamService()
 	projects := services.NewProjectService()
@@ -33,36 +34,29 @@ func (s *DatabaseSeeder) Run() error {
 	citra := s.user("Citra", "citra@saas.test")
 	dimas := s.user("Dimas", "dimas@saas.test")
 
-	// Team 1: demo owns it; members with mixed flags (D11).
-	acme, err := teams.CreateTeam(demo, "Acme Inc")
-	if err != nil {
-		return fmt.Errorf("seed team acme: %w", err)
-	}
-	s.member(acme, budi, services.Permissions{ManageProjects: true})
-	s.member(acme, citra, services.Permissions{})
+	acme := services.TeamOf(demo)
+	if acme == nil {
+		created, err := teams.CreateTeam(demo, "Acme Inc")
+		if err != nil {
+			return fmt.Errorf("seed team acme: %w", err)
+		}
+		acme = created
 
-	for _, project := range []struct{ name, description string }{
-		{"Website", "Marketing site and blog."},
-		{"Mobile App", "iOS and Android client."},
-	} {
-		if _, err := projects.Create(demo, acme, project.name, project.description); err != nil {
-			return fmt.Errorf("seed project %s: %w", project.name, err)
+		for _, project := range []struct{ name, description string }{
+			{"Website", "Marketing site and blog."},
+			{"Mobile App", "iOS and Android client."},
+		} {
+			if _, err := projects.Create(demo, acme, project.name, project.description); err != nil {
+				return fmt.Errorf("seed project %s: %w", project.name, err)
+			}
 		}
 	}
 
-	// Team 2: Budi owns it, demo is a regular member; one pending invitation.
-	side, err := teams.CreateTeam(budi, "Side Project")
-	if err != nil {
-		return fmt.Errorf("seed team side project: %w", err)
-	}
-	s.member(side, demo, services.Permissions{ManageProjects: true, ManageMembers: true})
-	s.member(side, dimas, services.Permissions{ManageSettings: true})
+	s.member(acme, budi, services.RoleAdmin)
+	s.member(acme, citra, services.RoleEditor)
+	s.member(acme, dimas, services.RoleViewer)
 
-	if _, err := projects.Create(budi, side, "Internal Tools", "Automation for the team."); err != nil {
-		return fmt.Errorf("seed project internal tools: %w", err)
-	}
-
-	if _, err := invitations.Invite(budi, side, "newbie@saas.test", services.Permissions{ManageProjects: true}); err != nil {
+	if _, err := invitations.Invite(demo, acme, "newbie@saas.test", services.RoleEditor); err != nil && err != services.ErrInvitationPending {
 		return fmt.Errorf("seed invitation: %w", err)
 	}
 
@@ -99,12 +93,16 @@ func (s *DatabaseSeeder) admin(name, email string) *models.Admin {
 	return &admin
 }
 
-// member attaches a member with explicit permission flags (D11).
-func (s *DatabaseSeeder) member(team *models.Team, user *models.User, permissions services.Permissions) {
+// member attaches a member with a role (D11) unless they already hold a team (D3).
+func (s *DatabaseSeeder) member(team *models.Team, user *models.User, role string) {
+	if services.HasTeam(user) {
+		return
+	}
+
 	if err := facades.Orm().Query().Create(&models.TeamUser{
-		TeamID:      team.ID,
-		UserID:      user.ID,
-		Permissions: services.PermissionsJSON(permissions),
+		TeamID: team.ID,
+		UserID: user.ID,
+		Role:   role,
 	}); err != nil {
 		facades.Log().Error(fmt.Sprintf("seed member %s: %v", user.Email, err))
 	}

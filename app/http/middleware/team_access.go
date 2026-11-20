@@ -43,18 +43,15 @@ func (r *teamAccess) Handle(ctx http.Context) {
 		return
 	}
 
-	if !services.IsMember(&team, user) {
+	role := services.RoleFor(&team, user)
+	if role == "" {
 		denyTeamAccess(ctx)
 		return
 	}
 
-	// D6: the URL is the team context; remember it for /dashboard redirects.
-	if user.CurrentTeamID != team.ID {
-		_ = services.NewTeamService().SwitchTeam(user, &team)
-	}
-
 	ctx.WithValue("team", &team)
-	ctx.WithValue("teamPermissions", services.PermissionsFor(&team, user).Map())
+	ctx.WithValue("teamRole", role)
+	ctx.WithValue("teamPermissions", services.RolePermissions(role).Map())
 	ctx.Request().Next()
 }
 

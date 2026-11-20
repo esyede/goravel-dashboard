@@ -2,15 +2,19 @@ package services
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
+	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"github.com/skip2/go-qrcode"
 
@@ -22,7 +26,11 @@ var (
 	ErrTwoFactorNotEnabled  = errors.New("auth.two_factor.not_enabled")
 	ErrTwoFactorNotPending  = errors.New("auth.two_factor.not_pending")
 	ErrTwoFactorInvalidCode = errors.New("auth.two_factor.invalid_code")
+	ErrTwoFactorAlreadyOn   = errors.New("auth.two_factor.already_enabled")
 )
+
+// totpPeriod is the TOTP step length in seconds (RFC 6238 default).
+const totpPeriod = 30
 
 // recoveryCodeCount is the number of single-use codes per batch (I16).
 const recoveryCodeCount = 8
@@ -43,6 +51,11 @@ func NewTwoFactorService() *TwoFactorService {
 // Setup mints a fresh TOTP secret — encrypted, unconfirmed until Confirm —
 // and returns the raw secret with a QR data-URI (I16).
 func (r *TwoFactorService) Setup(account TwoFactorAccount, email string) (string, string, error) {
+	// Re-running setup would silently disarm 2FA; disabling needs a code (I16).
+	if _, confirmedAt, _ := account.TOTPState(); confirmedAt != nil {
+		return "", "", ErrTwoFactorAlreadyOn
+	}
+
 	key, err := totp.Generate(totp.GenerateOpts{
 		Issuer:      NewSettingsService().String(nil, "app.name"),
 		AccountName: email,
@@ -60,12 +73,55 @@ func (r *TwoFactorService) Setup(account TwoFactorAccount, email string) (string
 		return "", "", err
 	}
 
-	png, err := qrcode.Encode(key.URL(), qrcode.Medium, 256)
+	qr, err := renderQR(key.URL())
 	if err != nil {
-		return "", "", fmt.Errorf("render totp qr: %w", err)
+		return "", "", err
 	}
 
-	return key.Secret(), "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
+	return key.Secret(), qr, nil
+}
+
+// PendingSetup re-renders the unconfirmed secret after a wrong confirm code,
+// so the entry already scanned into the authenticator keeps working (I16).
+func (r *TwoFactorService) PendingSetup(account TwoFactorAccount, email string) (string, string, error) {
+	if _, confirmedAt, _ := account.TOTPState(); confirmedAt != nil {
+		return "", "", ErrTwoFactorAlreadyOn
+	}
+
+	raw, err := r.rawSecret(account)
+	if err != nil {
+		return "", "", err
+	}
+	if raw == "" {
+		return "", "", ErrTwoFactorNotPending
+	}
+
+	issuer := NewSettingsService().String(nil, "app.name")
+	link := url.URL{
+		Scheme: "otpauth",
+		Host:   "totp",
+		Path:   "/" + issuer + ":" + email,
+		RawQuery: url.Values{
+			"secret": {raw}, "issuer": {issuer}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"},
+		}.Encode(),
+	}
+
+	qr, err := renderQR(link.String())
+	if err != nil {
+		return "", "", err
+	}
+
+	return raw, qr, nil
+}
+
+// renderQR encodes an otpauth URL as a PNG data URI.
+func renderQR(link string) (string, error) {
+	png, err := qrcode.Encode(link, qrcode.Medium, 256)
+	if err != nil {
+		return "", fmt.Errorf("render totp qr: %w", err)
+	}
+
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 
 // Confirm verifies the first code before arming 2FA and mints the 8 single-use
@@ -78,8 +134,8 @@ func (r *TwoFactorService) Confirm(account TwoFactorAccount, code string) ([]str
 	if raw == "" {
 		return nil, ErrTwoFactorNotPending
 	}
-	if !totp.Validate(strings.TrimSpace(code), raw) {
-		return nil, ErrTwoFactorInvalidCode
+	if err := r.acceptCode(account, raw, code); err != nil {
+		return nil, err
 	}
 
 	raws, hashes := mintRecoveryCodes()
@@ -105,7 +161,46 @@ func (r *TwoFactorService) Verify(account TwoFactorAccount, code string) error {
 	if err != nil {
 		return err
 	}
-	if !totp.Validate(strings.TrimSpace(code), raw) {
+
+	return r.acceptCode(account, raw, code)
+}
+
+// acceptCode validates a TOTP code (±1 step window) and burns its time step:
+// a code captured in transit cannot be replayed inside the window (I16).
+func (r *TwoFactorService) acceptCode(account TwoFactorAccount, raw, code string) error {
+	code = strings.TrimSpace(code)
+	now := time.Now()
+
+	var step int64
+	for _, offset := range []int64{-1, 0, 1} {
+		at := now.Add(time.Duration(offset*totpPeriod) * time.Second)
+		expected, err := totp.GenerateCodeCustom(raw, at, totp.ValidateOpts{
+			Period: totpPeriod, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+		})
+		if err == nil && subtle.ConstantTimeCompare([]byte(expected), []byte(code)) == 1 {
+			step = at.Unix() / totpPeriod
+		}
+	}
+	if step == 0 {
+		return ErrTwoFactorInvalidCode
+	}
+
+	table, id := "users", uint(0)
+	switch typed := account.(type) {
+	case *models.User:
+		id = typed.ID
+	case *models.Admin:
+		table, id = "admins", typed.ID
+	}
+
+	result, err := facades.Orm().Query().Exec(
+		"UPDATE "+table+" SET totp_last_step = ? WHERE id = ? AND COALESCE(totp_last_step, 0) < ?",
+		step, id, step,
+	)
+	if err != nil {
+		return fmt.Errorf("burn totp step: %w", err)
+	}
+	if result.RowsAffected == 0 {
 		return ErrTwoFactorInvalidCode
 	}
 
@@ -233,4 +328,13 @@ func decodeRecoveryCodes(raw models.JSON) []string {
 	}
 
 	return list
+}
+
+// SetupErrorKey maps a Setup failure to its flash key (lang key or generic).
+func SetupErrorKey(err error) string {
+	if errors.Is(err, ErrTwoFactorAlreadyOn) {
+		return err.Error()
+	}
+
+	return "app.errors.server"
 }

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
@@ -106,6 +107,11 @@ func (r *EmailTemplateController) Update(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, r.showPath(row))
 	}
 
+	if err := services.Log(ctx, "admin.email_template_updated", "email_template", &row.ID, nil,
+		map[string]any{"key": row.Key, "locale": row.Locale}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
 	support.FlashSuccess(ctx, "admin.emailTemplates.updated")
 
 	return ctx.Response().Redirect(http.StatusFound, r.showPath(row))
@@ -130,6 +136,11 @@ func (r *EmailTemplateController) Reset(ctx http.Context) http.Response {
 	if err := facades.Orm().Query().Save(row); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, r.showPath(row))
+	}
+
+	if err := services.Log(ctx, "admin.email_template_reset", "email_template", &row.ID, nil,
+		map[string]any{"key": row.Key, "locale": row.Locale}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
 	support.FlashSuccess(ctx, "admin.emailTemplates.reset_done")
