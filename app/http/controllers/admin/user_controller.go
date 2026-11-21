@@ -10,6 +10,7 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 	inertia "github.com/romsar/gonertia/v3"
 
 	app "goravel/app/http"
@@ -64,12 +65,9 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
 
-	var count struct {
-		Count int64
-	}
-	_ = facades.Orm().Query().Raw("SELECT count(*) AS count FROM users u WHERE "+where, args...).FirstOrFail(&count)
+	total, _ := facades.Orm().Query().Table("users u").Where(where, args...).Count()
 
-	lastPage := int((count.Count + usersPerPage - 1) / usersPerPage)
+	lastPage := int((total + usersPerPage - 1) / usersPerPage)
 	if lastPage < 1 {
 		lastPage = 1
 	}
@@ -83,7 +81,7 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		"pagination": userPagination{
 			Page:     page,
 			PerPage:  usersPerPage,
-			Total:    count.Count,
+			Total:    total,
 			LastPage: lastPage,
 		},
 		"filters": userFilterProps{Query: filters.Query, Status: filters.Status},
@@ -153,38 +151,33 @@ func (r *UserController) ExportData(ctx http.Context) http.Response {
 
 // rows queries the user list with teams count; limit 0 returns all rows (M7-1).
 func (r *UserController) rows(where string, args []any, limit, offset int) []userRow {
-	query := `SELECT u.id, u.name, u.email, u.suspended_at IS NOT NULL AS suspended,
-		to_char(u.last_login_at, 'YYYY-MM-DD HH24:MI') AS last_login,
-		to_char(u.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
-		(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams
-	FROM users u WHERE ` + where + ` ORDER BY u.id`
+	query := facades.Orm().Query().Table("users u").
+		Select("u.id", "u.name", "u.email", "u.suspended_at", "u.last_login_at", "u.created_at",
+			"(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams").
+		Where(where, args...).OrderBy("u.id")
 	if limit > 0 {
-		query += " LIMIT " + strconv.Itoa(limit) + " OFFSET " + strconv.Itoa(offset)
+		query = query.Limit(limit).Offset(offset)
 	}
 
 	var found []struct {
-		ID        uint
-		Name      string
-		Email     string
-		Suspended bool
-		Teams     int64
-		LastLogin *string
-		CreatedAt *string
+		ID          uint
+		Name        string
+		Email       string
+		SuspendedAt *carbon.DateTime
+		LastLoginAt *carbon.DateTime
+		CreatedAt   *carbon.DateTime
+		Teams       int64
 	}
-	_ = facades.Orm().Query().Raw(query, args...).Get(&found)
+	_ = query.Get(&found)
 
 	rows := make([]userRow, 0, len(found))
 	for _, user := range found {
 		row := userRow{ID: user.ID, Name: user.Name, Email: user.Email, Teams: user.Teams, Status: "active"}
-		if user.Suspended {
+		if user.SuspendedAt != nil {
 			row.Status = "suspended"
 		}
-		if user.LastLogin != nil {
-			row.LastLogin = *user.LastLogin
-		}
-		if user.CreatedAt != nil {
-			row.CreatedAt = *user.CreatedAt
-		}
+		row.LastLogin = support.FormatTime(user.LastLoginAt, "Y-m-d H:i")
+		row.CreatedAt = support.FormatTime(user.CreatedAt, "Y-m-d H:i")
 		rows = append(rows, row)
 	}
 
@@ -381,11 +374,10 @@ func (r *UserController) membershipRows(user *models.User) []any {
 		OwnerID  uint
 		Role     string
 	}
-	_ = facades.Orm().Query().Raw(
-		`SELECT t.id AS team_id, t.name AS team_name, t.owner_id, tu.role
-		FROM team_user tu JOIN teams t ON t.id = tu.team_id
-		WHERE tu.user_id = ? ORDER BY t.id`, user.ID,
-	).Get(&rows)
+	_ = facades.Orm().Query().Table("team_user tu").
+		Join("JOIN teams t ON t.id = tu.team_id").
+		Select("t.id AS team_id", "t.name AS team_name", "t.owner_id", "tu.role").
+		Where("tu.user_id = ?", user.ID).OrderBy("t.id").Get(&rows)
 
 	memberships := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -407,14 +399,12 @@ func (r *UserController) activityRows(user *models.User) []any {
 		ID        uint
 		Action    string
 		ActorType string
-		CreatedAt string
+		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Raw(
-		`SELECT id, action, actor_type, to_char(created_at, 'YYYY-MM-DD HH24:MI') AS created_at
-		FROM activity_logs
-		WHERE (actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)
-		ORDER BY id DESC LIMIT 10`, user.ID, user.ID,
-	).Get(&rows)
+	_ = facades.Orm().Query().Table("activity_logs").
+		Select("id", "action", "actor_type", "created_at").
+		Where("(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)", user.ID, user.ID).
+		OrderByDesc("id").Limit(10).Get(&rows)
 
 	activity := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -422,7 +412,7 @@ func (r *UserController) activityRows(user *models.User) []any {
 			"id":        row.ID,
 			"action":    row.Action,
 			"actorType": row.ActorType,
-			"createdAt": row.CreatedAt,
+			"createdAt": support.FormatTime(row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -456,8 +446,8 @@ func (r userFilters) where() (string, []any) {
 	args := []any{}
 
 	if r.Query != "" {
-		pattern := "%" + escapeLike(r.Query) + "%"
-		clauses = append(clauses, `(u.name ILIKE ? ESCAPE '\' OR u.email ILIKE ? ESCAPE '\')`)
+		pattern := strings.ToLower("%" + escapeLike(r.Query) + "%")
+		clauses = append(clauses, `(LOWER(u.name) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')`)
 		args = append(args, pattern, pattern)
 	}
 
@@ -471,9 +461,9 @@ func (r userFilters) where() (string, []any) {
 	return strings.Join(clauses, " AND "), args
 }
 
-// escapeLike neutralizes ILIKE wildcards typed by the admin (M7-1).
+// escapeLike neutralizes LIKE wildcards typed by the admin (M7-1).
 func escapeLike(value string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
 }
 
 // csvSafe neutralises spreadsheet formulas in user-controlled cells (CSV injection).

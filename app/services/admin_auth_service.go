@@ -74,10 +74,9 @@ func (r *AdminAuthService) ConsumeMagicLink(raw string) (models.Admin, error) {
 	}
 
 	// Claim atomically: of two concurrent clicks only one logs in (I5).
-	result, err := facades.Orm().Query().Exec(
-		"UPDATE admin_auth_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL",
-		carbon.NewDateTime(carbon.Now()), token.ID,
-	)
+	result, err := facades.Orm().Query().Table("admin_auth_tokens").
+		Where("id = ? AND used_at IS NULL", token.ID).
+		Update("used_at", carbon.NewDateTime(carbon.Now()))
 	if err != nil {
 		return models.Admin{}, fmt.Errorf("mark admin magic link used: %w", err)
 	}

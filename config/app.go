@@ -26,6 +26,7 @@ import (
 	"github.com/goravel/framework/testing"
 	"github.com/goravel/framework/translation"
 	"github.com/goravel/framework/validation"
+	"github.com/goravel/mysql"
 	"github.com/goravel/postgres"
 	"github.com/goravel/sqlite"
 
@@ -108,7 +109,8 @@ func init() {
 			&log.ServiceProvider{},
 			&console.ServiceProvider{},
 			&postgres.ServiceProvider{},
-		&sqlite.ServiceProvider{},
+			&sqlite.ServiceProvider{},
+			&mysql.ServiceProvider{},
 			&database.ServiceProvider{},
 			&cache.ServiceProvider{},
 			&http.ServiceProvider{},

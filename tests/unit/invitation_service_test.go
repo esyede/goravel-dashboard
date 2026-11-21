@@ -246,10 +246,9 @@ func (s *InvitationServiceTestSuite) TestResendRotatesToken() {
 }
 
 func (s *InvitationServiceTestSuite) expireInvitations() error {
-	_, err := facades.Orm().Query().Exec(
-		"UPDATE team_invitations SET expires_at = ? WHERE team_id = ?",
-		carbon.NewDateTime(carbon.Now().AddHours(-1)), s.team.ID,
-	)
+	_, err := facades.Orm().Query().Table("team_invitations").
+		Where("team_id = ?", s.team.ID).
+		Update("expires_at", carbon.NewDateTime(carbon.Now().AddHours(-1)))
 
 	return err
 }

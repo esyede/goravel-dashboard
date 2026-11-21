@@ -193,10 +193,9 @@ func (r *TwoFactorService) acceptCode(account TwoFactorAccount, raw, code string
 		table, id = "admins", typed.ID
 	}
 
-	result, err := facades.Orm().Query().Exec(
-		"UPDATE "+table+" SET totp_last_step = ? WHERE id = ? AND COALESCE(totp_last_step, 0) < ?",
-		step, id, step,
-	)
+	result, err := facades.Orm().Query().Table(table).
+		Where("id = ? AND COALESCE(totp_last_step, 0) < ?", id, step).
+		Update("totp_last_step", step)
 	if err != nil {
 		return fmt.Errorf("burn totp step: %w", err)
 	}

@@ -132,23 +132,21 @@ func (r *TeamController) activityRows(team *models.Team) []any {
 		ActorName   string
 		SubjectType string
 		SubjectID   uint64
-		CreatedAt   string
+		CreatedAt   *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Raw(`SELECT al.id, al.action,
-		to_char(al.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
-		COALESCE(al.subject_type, '') AS subject_type, COALESCE(al.subject_id, 0) AS subject_id,
-		COALESCE(u.name, '') AS actor_name
-	FROM activity_logs al
-	LEFT JOIN users u ON al.actor_type = 'user' AND u.id = al.actor_id
-	WHERE al.team_id = ?
-	ORDER BY al.id DESC LIMIT 10`, team.ID).Get(&entries)
+	_ = facades.Orm().Query().Table("activity_logs al").
+		Join("LEFT JOIN users u ON al.actor_type = 'user' AND u.id = al.actor_id").
+		Select("al.id", "al.action", "al.created_at",
+			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
+			"COALESCE(u.name, '') AS actor_name").
+		Where("al.team_id = ?", team.ID).OrderByDesc("al.id").Limit(10).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		rows = append(rows, map[string]any{
 			"id": entry.ID, "action": entry.Action, "actorName": entry.ActorName,
 			"subjectType": entry.SubjectType, "subjectId": entry.SubjectID,
-			"createdAt": entry.CreatedAt,
+			"createdAt": support.FormatTime(entry.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -157,14 +155,11 @@ func (r *TeamController) activityRows(team *models.Team) []any {
 
 // teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).
 func teamRenamed(team *models.Team) bool {
-	var row struct {
-		Changed bool
-	}
-	if err := facades.Orm().Query().Raw("SELECT updated_at > created_at AS changed FROM teams WHERE id = ?", team.ID).FirstOrFail(&row); err != nil {
+	if team.UpdatedAt == nil || team.CreatedAt == nil {
 		return false
 	}
 
-	return row.Changed
+	return team.UpdatedAt.Timestamp() > team.CreatedAt.Timestamp()
 }
 
 // SettingsGeneral renders rename/delete controls (§6).

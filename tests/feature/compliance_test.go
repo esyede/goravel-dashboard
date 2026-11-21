@@ -154,7 +154,9 @@ func (s *ComplianceTestSuite) TestDeleteLeavesAnonymizedRows() {
 	s.Nil(facades.Orm().Query().Where("action", "team.create").FirstOrFail(&mine))
 	s.Equal("system", mine.ActorType)
 	s.Nil(mine.ActorID)
-	s.Contains(string(mine.Properties), `"anonymized": true`)
+	var mineProps map[string]any
+	s.Nil(json.Unmarshal([]byte(mine.Properties), &mineProps))
+	s.Equal(true, mineProps["anonymized"])
 
 	// Other actors stay intact.
 	var theirs models.ActivityLog

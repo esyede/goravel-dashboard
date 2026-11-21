@@ -117,9 +117,9 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 // claim marks a token used atomically: of two concurrent clicks only one wins (I5).
 func (r *AuthService) claim(token *models.AuthToken) error {
 	now := carbon.NewDateTime(carbon.Now())
-	result, err := facades.Orm().Query().Exec(
-		"UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL", now, token.ID,
-	)
+	result, err := facades.Orm().Query().Table("auth_tokens").
+		Where("id = ? AND used_at IS NULL", token.ID).
+		Update("used_at", now)
 	if err != nil {
 		return fmt.Errorf("claim token: %w", err)
 	}

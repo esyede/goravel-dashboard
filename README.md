@@ -25,16 +25,18 @@ invariants (§2) are the source of truth for anything not covered here.
 | Backend | Goravel 1.18 (Go) — routing, GORM ORM, validation, sessions, mail, i18n |
 | Frontend | Inertia.js ([gonertia](https://github.com/romsar/gonertia)) + Svelte 5 runes |
 | UI kit | shadcn-svelte (vega preset, lucide icons) + Tailwind CSS |
-| Database | PostgreSQL |
+| Database | PostgreSQL (default), MySQL/MariaDB or SQLite — switched via `DB_CONNECTION` |
 | Bundler | Vite (client bundle) |
 
 ## Prerequisites
 
 - **Go** 1.24+ and **Node** 20+ (npm)
-- **PostgreSQL** — any recent version; with Flock: `localhost:5432`, user `postgres`
+- **Database** — PostgreSQL (default), MySQL or SQLite; switch with `DB_CONNECTION`.
+  With Flock's Postgres: `localhost:5432`, user `postgres`
 - **SMTP** — any provider; with Flock's mail catcher: `localhost:2525`, mails land as
   `.eml` files under `~/.local/share/flock/mail/default/`
-- Optional: **air** (Go hot reload, auto-installed by `./air.sh`), **psql** (test DB for `./qa.sh`)
+- Optional: **air** (Go hot reload, auto-installed by `./air.sh`), **psql** or **mysql**
+  client (test database creation for `./qa.sh`)
 
 ## Quick start (development)
 
@@ -114,6 +116,15 @@ npm run check                                              # svelte-check (must 
 `qa.sh` creates the `goravel_test` database if missing and reuses it (tests run
 `migrate:fresh` in their bootstrap). Test packages must run with `-p 1` — they share one
 database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
+
+The same gate runs against every supported engine — the code uses only the ORM query
+builder, so switching engines is a `.env` change:
+
+```bash
+DB_CONNECTION=mysql ./qa.sh                        # MySQL / MariaDB (port 3306, user root)
+DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh # SQLite (file path in DB_DATABASE)
+./qa.sh                                            # PostgreSQL (port 5432, user postgres)
+```
 
 ## Project layout
 

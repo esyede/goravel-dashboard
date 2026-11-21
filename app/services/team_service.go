@@ -6,6 +6,7 @@ import (
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
 )
@@ -120,7 +121,9 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 		return fmt.Errorf("delete team: %w", err)
 	}
 
-	if _, err := facades.Orm().Query().Exec("UPDATE users SET current_team_id = NULL WHERE current_team_id = ?", team.ID); err != nil {
+	if _, err := facades.Orm().Query().Table("users").
+		Where("current_team_id = ?", team.ID).
+		Update("current_team_id", nil); err != nil {
 		return fmt.Errorf("reset current team: %w", err)
 	}
 	user.CurrentTeamID = 0
@@ -153,10 +156,9 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 		return ErrTeamInvalidRole
 	}
 
-	result, err := facades.Orm().Query().Exec(
-		"UPDATE team_user SET role = ?, updated_at = NOW() WHERE team_id = ? AND user_id = ?",
-		role, team.ID, member.ID,
-	)
+	result, err := facades.Orm().Query().Table("team_user").
+		Where("team_id = ? AND user_id = ?", team.ID, member.ID).
+		Update(map[string]any{"role": role, "updated_at": carbon.NewDateTime(carbon.Now())})
 	if err != nil {
 		return fmt.Errorf("set role: %w", err)
 	}

@@ -2,24 +2,29 @@ package admin
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	inertia "github.com/romsar/gonertia/v3"
 
 	app "goravel/app/http"
+	"goravel/app/support"
 )
 
 const activityPerPage = 50
 
-// activityFrom joins the display names the list shows and searches.
-const activityFrom = `FROM activity_logs al
-	LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id
-	LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id
-	LEFT JOIN teams t ON t.id = al.team_id`
+// activityQuery joins the display names the list shows and searches.
+func activityQuery() orm.Query {
+	return facades.Orm().Query().Table("activity_logs al").
+		Join("LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id").
+		Join("LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id").
+		Join("LEFT JOIN teams t ON t.id = al.team_id")
+}
 
 var activityCategoryPattern = regexp.MustCompile(`^[a-z0-9_]+$`)
 
@@ -88,12 +93,9 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	where, args := filters.where()
 	perPage := r.perPage(ctx)
 
-	var count struct {
-		Count int64
-	}
-	_ = facades.Orm().Query().Raw("SELECT count(*) AS count "+activityFrom+" WHERE "+where, args...).FirstOrFail(&count)
+	total, _ := activityQuery().Where(where, args...).Count()
 
-	lastPage := int((count.Count + int64(perPage) - 1) / int64(perPage))
+	lastPage := int((total + int64(perPage) - 1) / int64(perPage))
 	if lastPage < 1 {
 		lastPage = 1
 	}
@@ -104,7 +106,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 
 	return app.NewInertiaResponse(ctx, "admin/activity-logs/index", inertia.Props{
 		"entries":    r.rows(where, args, perPage, (page-1)*perPage),
-		"pagination": activityPagination{Page: page, PerPage: perPage, Total: count.Count, LastPage: lastPage},
+		"pagination": activityPagination{Page: page, PerPage: perPage, Total: total, LastPage: lastPage},
 		"filters": activityFilterProps{
 			Action: filters.Action, ActorType: filters.ActorType, Category: filters.Category,
 			Query: filters.Query, From: filters.From, To: filters.To,
@@ -125,7 +127,8 @@ func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
 		ActorType string
 		Count     int64
 	}
-	_ = facades.Orm().Query().Raw("SELECT al.actor_type, count(*) AS count "+activityFrom+" WHERE "+where+" GROUP BY 1", args...).Get(&actors)
+	_ = activityQuery().Select("al.actor_type", "count(*) AS count").
+		Where(where, args...).Group("al.actor_type").Get(&actors)
 	for _, row := range actors {
 		facets.Actors[row.ActorType] = row.Count
 	}
@@ -134,34 +137,38 @@ func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
 	withoutCategory.Category = ""
 	withoutCategory.Action = ""
 	where, args = withoutCategory.where()
-	var categories []struct {
-		Name  string
-		Count int64
+	var actions []struct {
+		Action string
+		Count  int64
 	}
-	_ = facades.Orm().Query().Raw("SELECT split_part(al.action, '.', 1) AS name, count(*) AS count "+activityFrom+" WHERE "+where+" GROUP BY 1 ORDER BY 2 DESC, 1", args...).Get(&categories)
-	for _, row := range categories {
-		facets.Categories = append(facets.Categories, activityCategory{Name: row.Name, Count: row.Count})
+	_ = activityQuery().Select("al.action", "count(*) AS count").
+		Where(where, args...).Group("al.action").Get(&actions)
+
+	// Aggregate the <category>.<event> names into their category prefix in Go;
+	// the split is not expressible in portable SQL.
+	counts := map[string]int64{}
+	for _, row := range actions {
+		category, _, _ := strings.Cut(row.Action, ".")
+		counts[category] += row.Count
 	}
+	for name, count := range counts {
+		facets.Categories = append(facets.Categories, activityCategory{Name: name, Count: count})
+	}
+	sort.Slice(facets.Categories, func(i, j int) bool {
+		if facets.Categories[i].Count != facets.Categories[j].Count {
+			return facets.Categories[i].Count > facets.Categories[j].Count
+		}
+		return facets.Categories[i].Name < facets.Categories[j].Name
+	})
 
 	return facets
 }
 
 // rows queries one page of activity entries with actor/team display names (M8-2).
 func (r *ActivityLogController) rows(where string, args []any, limit, offset int) []activityRow {
-	query := `SELECT al.id,
-		to_char(al.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at,
-		al.actor_type, al.action,
-		COALESCE(al.subject_type, '') AS subject_type, COALESCE(al.subject_id, 0) AS subject_id,
-		COALESCE(al.ip, '') AS ip, COALESCE(al.user_agent, '') AS user_agent,
-		COALESCE(al.properties::text, '') AS properties,
-		COALESCE(au.name, uu.name, '') AS actor_name,
-		COALESCE(t.name, '') AS team_name
-	` + activityFrom + `
-	WHERE ` + where + ` ORDER BY al.id DESC LIMIT ` + strconv.Itoa(limit) + ` OFFSET ` + strconv.Itoa(offset)
-
 	var found []struct {
 		ID          uint
-		CreatedAt   string
+		CreatedAt   *carbon.DateTime
 		ActorType   string
 		Action      string
 		SubjectType string
@@ -172,12 +179,19 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 		ActorName   string
 		TeamName    string
 	}
-	_ = facades.Orm().Query().Raw(query, args...).Get(&found)
+	_ = activityQuery().
+		Select("al.id", "al.created_at", "al.actor_type", "al.action",
+			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
+			"COALESCE(al.ip, '') AS ip", "COALESCE(al.user_agent, '') AS user_agent",
+			"COALESCE("+support.AsText("al.properties")+", '') AS properties",
+			"COALESCE(au.name, uu.name, '') AS actor_name",
+			"COALESCE(t.name, '') AS team_name").
+		Where(where, args...).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&found)
 
 	rows := make([]activityRow, 0, len(found))
 	for _, row := range found {
 		rows = append(rows, activityRow{
-			ID: row.ID, CreatedAt: row.CreatedAt, ActorType: row.ActorType,
+			ID: row.ID, CreatedAt: support.FormatTime(row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
 			ActorName: row.ActorName, Action: row.Action,
 			SubjectType: row.SubjectType, SubjectID: row.SubjectID,
 			TeamName: row.TeamName, IP: row.IP, UserAgent: row.UserAgent,
@@ -193,7 +207,7 @@ func (r *ActivityLogController) actions() []string {
 	var rows []struct {
 		Action string
 	}
-	_ = facades.Orm().Query().Raw("SELECT DISTINCT action FROM activity_logs ORDER BY action").Get(&rows)
+	_ = facades.Orm().Query().Table("activity_logs").Distinct("action").OrderBy("action").Get(&rows)
 
 	actions := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -254,14 +268,16 @@ func (r activityFilters) where() (string, []any) {
 	}
 
 	if r.Category != "" {
-		clauses = append(clauses, "split_part(al.action, '.', 1) = ?")
-		args = append(args, r.Category)
+		// The category is the <category>.<event> prefix; matching it here avoids
+		// a per-driver string split function in SQL.
+		clauses = append(clauses, "(al.action = ? OR al.action LIKE ? ESCAPE '!')")
+		args = append(args, r.Category, escapeLike(r.Category)+".%")
 	}
 
 	if r.Query != "" {
-		// Literal match: escape LIKE wildcards in the user's text.
-		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(r.Query) + "%"
-		clauses = append(clauses, "(al.action ILIKE ? OR COALESCE(au.name, uu.name, '') ILIKE ? OR COALESCE(t.name, '') ILIKE ? OR COALESCE(al.properties::text, '') ILIKE ?)")
+		// Case-insensitive literal match: escape LIKE wildcards in the user's text.
+		like := strings.ToLower("%" + escapeLike(r.Query) + "%")
+		clauses = append(clauses, "(LOWER(al.action) LIKE ? ESCAPE '!' OR LOWER(COALESCE(au.name, uu.name, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(t.name, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE("+support.AsText("al.properties")+", '')) LIKE ? ESCAPE '!')")
 		args = append(args, like, like, like, like)
 	}
 

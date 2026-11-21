@@ -73,12 +73,12 @@ func (r *DashboardController) topTeams() []any {
 		Members  int64
 		Projects int64
 	}
-	_ = facades.Orm().Query().Raw(`SELECT t.id, t.name,
-		(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members,
-		(SELECT count(*) FROM projects p WHERE p.team_id = t.id) AS projects
-	FROM teams t
-	ORDER BY projects DESC, members DESC, t.id
-	LIMIT 5`).Get(&teams)
+	_ = facades.Orm().Query().Table("teams t").
+		Select("t.id", "t.name",
+			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members",
+			"(SELECT count(*) FROM projects p WHERE p.team_id = t.id) AS projects").
+		OrderByDesc("projects").OrderByDesc("members").OrderBy("t.id").
+		Limit(5).Get(&teams)
 
 	rows := make([]any, 0, len(teams))
 	for _, team := range teams {
@@ -96,16 +96,17 @@ func (r *DashboardController) recentSignups() []any {
 		ID        uint
 		Name      string
 		Email     string
-		CreatedAt string
+		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Raw(`SELECT id, name, email,
-		to_char(created_at, 'YYYY-MM-DD HH24:MI') AS created_at
-	FROM users ORDER BY id DESC LIMIT 5`).Get(&users)
+	_ = facades.Orm().Query().Table("users").
+		Select("id", "name", "email", "created_at").
+		OrderByDesc("id").Limit(5).Get(&users)
 
 	rows := make([]any, 0, len(users))
 	for _, user := range users {
 		rows = append(rows, map[string]any{
-			"id": user.ID, "name": user.Name, "email": user.Email, "createdAt": user.CreatedAt,
+			"id": user.ID, "name": user.Name, "email": user.Email,
+			"createdAt": appsupport.FormatTime(user.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -119,21 +120,21 @@ func (r *DashboardController) recentActivity() []any {
 		Action    string
 		ActorType string
 		ActorName string
-		CreatedAt string
+		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Raw(`SELECT al.id, al.action, al.actor_type,
-		to_char(al.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
-		COALESCE(au.name, uu.name, '') AS actor_name
-	FROM activity_logs al
-	LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id
-	LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id
-	ORDER BY al.id DESC LIMIT 10`).Get(&entries)
+	_ = facades.Orm().Query().Table("activity_logs al").
+		Join("LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id").
+		Join("LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id").
+		Select("al.id", "al.action", "al.actor_type", "al.created_at",
+			"COALESCE(au.name, uu.name, '') AS actor_name").
+		OrderByDesc("al.id").Limit(10).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		rows = append(rows, map[string]any{
 			"id": entry.ID, "action": entry.Action, "actorType": entry.ActorType,
-			"actorName": entry.ActorName, "createdAt": entry.CreatedAt,
+			"actorName": entry.ActorName,
+			"createdAt": appsupport.FormatTime(entry.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -154,12 +155,11 @@ func (r *DashboardController) stats() map[string]any {
 	// so the KPI and the chart never disagree because of the DB session timezone.
 	current := carbon.NewDateTime(carbon.Now().SubDays(29).StartOfDay())
 	previous := carbon.NewDateTime(carbon.Now().SubDays(59).StartOfDay())
-	_ = facades.Orm().Query().Raw(`SELECT
-		count(*) AS total,
-		count(*) FILTER (WHERE created_at >= ?) AS new30,
-		count(*) FILTER (WHERE created_at >= ? AND created_at < ?) AS prev30,
-		count(*) FILTER (WHERE suspended_at IS NOT NULL) AS suspended
-	FROM users`, current, previous, current).FirstOrFail(&row)
+	row.Total, _ = facades.Orm().Query().Table("users").Count()
+	row.New30, _ = facades.Orm().Query().Table("users").Where("created_at >= ?", current).Count()
+	row.Prev30, _ = facades.Orm().Query().Table("users").
+		Where("created_at >= ? AND created_at < ?", previous, current).Count()
+	row.Suspended, _ = facades.Orm().Query().Table("users").Where("suspended_at IS NOT NULL").Count()
 
 	var delta any
 	if row.Prev30 > 0 {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -227,15 +228,41 @@ func rawJSON(raw models.JSON) json.RawMessage {
 
 // anonymizeActivity strips the deleted user from their activity rows (I17).
 func (r *UserService) anonymizeActivity(user *models.User) error {
-	_, err := facades.Orm().Query().Exec(
-		`UPDATE activity_logs SET actor_id = NULL, actor_type = 'system',
-			properties = COALESCE(properties, '{}'::jsonb) || '{"anonymized": true}'::jsonb
-		WHERE actor_id = ? AND actor_type = 'user'`,
-		user.ID,
-	)
-	if err != nil {
-		return fmt.Errorf("anonymize activity rows: %w", err)
+	var logs []models.ActivityLog
+	if err := facades.Orm().Query().Table("activity_logs").
+		Select("id", "properties").
+		Where("actor_id = ? AND actor_type = 'user'", user.ID).
+		Get(&logs); err != nil {
+		return fmt.Errorf("load activity rows: %w", err)
 	}
 
-	return nil
+	return facades.Orm().Transaction(func(tx orm.Query) error {
+		for _, log := range logs {
+			if _, err := tx.Table("activity_logs").Where("id = ?", log.ID).Update(map[string]any{
+				"actor_id":   nil,
+				"actor_type": "system",
+				"properties": anonymizedProperties(log.Properties),
+			}); err != nil {
+				return fmt.Errorf("anonymize activity rows: %w", err)
+			}
+		}
+
+		return nil
+	})
+}
+
+// anonymizedProperties merges the anonymized flag into a properties document.
+func anonymizedProperties(properties models.JSON) models.JSON {
+	doc := map[string]any{}
+	if properties != "" {
+		_ = json.Unmarshal([]byte(properties), &doc)
+	}
+	doc["anonymized"] = true
+
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return models.JSON(`{"anonymized": true}`)
+	}
+
+	return models.JSON(raw)
 }

@@ -126,10 +126,9 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	}
 
 	expiresAt := carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL.Hours())))
-	if _, err := facades.Orm().Query().Exec(
-		"UPDATE team_invitations SET token_hash = ?, expires_at = ? WHERE id = ?",
-		hash, expiresAt, invitation.ID,
-	); err != nil {
+	if _, err := facades.Orm().Query().Table("team_invitations").
+		Where("id = ?", invitation.ID).
+		Update(map[string]any{"token_hash": hash, "expires_at": expiresAt}); err != nil {
 		return "", fmt.Errorf("resend invitation: %w", err)
 	}
 
@@ -196,10 +195,9 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
 		// Claim the invitation atomically so a link can never be used twice (I3, I5).
-		result, err := tx.Exec(
-			"UPDATE team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL",
-			carbon.NewDateTime(carbon.Now()), invitation.ID,
-		)
+		result, err := tx.Table("team_invitations").
+			Where("id = ? AND accepted_at IS NULL", invitation.ID).
+			Update("accepted_at", carbon.NewDateTime(carbon.Now()))
 		if err != nil {
 			return fmt.Errorf("mark invitation accepted: %w", err)
 		}

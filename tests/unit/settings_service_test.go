@@ -25,7 +25,7 @@ func (s *SettingsServiceTestSuite) SetupTest() {
 }
 
 func (s *SettingsServiceTestSuite) truncate() {
-	_, _ = facades.Orm().Query().Exec("DELETE FROM settings")
+	_, _ = facades.Orm().Query().Table("settings").Where("1 = 1").Delete()
 }
 
 func (s *SettingsServiceTestSuite) set(key, value string) {
@@ -79,10 +79,7 @@ func (s *SettingsServiceTestSuite) TestUpdatePersistsAndReadsBack() {
 }
 
 func (s *SettingsServiceTestSuite) count() int64 {
-	var result struct {
-		Count int64
-	}
-	_ = facades.Orm().Query().Raw("SELECT count(*) AS count FROM settings").FirstOrFail(&result)
+	count, _ := facades.Orm().Query().Table("settings").Count()
 
-	return result.Count
+	return count
 }

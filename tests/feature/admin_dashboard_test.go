@@ -101,7 +101,7 @@ func (s *AdminDashboardTestSuite) userAt(name, email string, daysAgo int) *model
 
 	if daysAgo != 0 {
 		stamp := carbon.Now().AddDays(daysAgo).ToDateTimeString()
-		_, err := facades.Orm().Query().Exec("UPDATE users SET created_at = ? WHERE id = ?", stamp, user.ID)
+		_, err := facades.Orm().Query().Table("users").Where("id = ?", user.ID).Update("created_at", stamp)
 		s.Nil(err)
 	}
 

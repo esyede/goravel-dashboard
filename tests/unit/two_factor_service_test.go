@@ -83,7 +83,7 @@ func (s *TwoFactorServiceTestSuite) TestTOTPCodeIsSingleUse() {
 
 // resetStep forgets the burnt TOTP step so window edges can be probed one by one.
 func (s *TwoFactorServiceTestSuite) resetStep() {
-	_, err := facades.Orm().Query().Exec("UPDATE users SET totp_last_step = 0 WHERE id = ?", s.user.ID)
+	_, err := facades.Orm().Query().Table("users").Where("id = ?", s.user.ID).Update("totp_last_step", 0)
 	s.Nil(err)
 }
 

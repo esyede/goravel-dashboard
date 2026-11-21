@@ -101,10 +101,9 @@ func (r *NotificationService) MarkAllRead(user *models.User) error {
 		return nil
 	}
 
-	if _, err := facades.Orm().Query().Exec(
-		"UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL",
-		carbon.NewDateTime(carbon.Now()), user.ID,
-	); err != nil {
+	if _, err := facades.Orm().Query().Table("notifications").
+		Where("user_id = ? AND read_at IS NULL", user.ID).
+		Update("read_at", carbon.NewDateTime(carbon.Now())); err != nil {
 		return fmt.Errorf("mark notifications read: %w", err)
 	}
 

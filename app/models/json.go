@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// JSON stores a nullable JSON document in a jsonb column (empty = NULL).
+// JSON stores a nullable JSON document in a JSON column (empty = NULL).
 type JSON string
 
 func (j JSON) Value() (driver.Value, error) {

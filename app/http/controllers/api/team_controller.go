@@ -48,10 +48,10 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		Role     string
 		JoinedAt *carbon.DateTime
 	}
-	if err := facades.Orm().Query().Raw(
-		`SELECT u.id, u.name, u.email, tu.role, tu.created_at AS joined_at
-			FROM team_user tu JOIN users u ON u.id = tu.user_id
-			WHERE tu.team_id = ? ORDER BY tu.id`, team.ID).Scan(&rows); err != nil {
+	if err := facades.Orm().Query().Table("team_user tu").
+		Join("JOIN users u ON u.id = tu.user_id").
+		Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at").
+		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&rows); err != nil {
 		return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)
 	}
 

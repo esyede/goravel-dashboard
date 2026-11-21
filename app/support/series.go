@@ -23,19 +23,19 @@ type DayCount struct {
 func DailyCounts(table, column, where string, days int, args ...any) []DayCount {
 	start := carbon.Now().SubDays(days - 1).StartOfDay()
 
-	query := fmt.Sprintf(
-		"SELECT to_char(%s, 'YYYY-MM-DD') AS day, count(*) AS count FROM %s WHERE %s >= ?",
-		column, table, column,
-	)
-	bindings := []any{carbon.NewDateTime(start.Copy())}
+	// DATE() buckets by day on every engine; the cast makes the key scan as a
+	// plain "YYYY-MM-DD" string wherever the connection runs.
+	day := "DATE(" + column + ")"
+
+	query := facades.Orm().Query().Table(table).
+		Select(AsText(day)+" AS day", "count(*) AS count").
+		Where(column+" >= ?", carbon.NewDateTime(start.Copy()))
 	if where != "" {
-		query += " AND (" + where + ")"
-		bindings = append(bindings, args...)
+		query = query.Where(where, args...)
 	}
-	query += " GROUP BY 1"
 
 	var rows []DayCount
-	if err := facades.Orm().Query().Raw(query, bindings...).Get(&rows); err != nil {
+	if err := query.Group(day).Get(&rows); err != nil {
 		facades.Log().Error(fmt.Sprintf("daily counts %s: %v", table, err))
 	}
 

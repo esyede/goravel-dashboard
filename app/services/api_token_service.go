@@ -76,10 +76,9 @@ func (r *ApiTokenService) Revoke(actor *models.User, team *models.Team, token *m
 // RevokeForUser revokes every token a user holds inside one team — called when
 // the membership ends (I15).
 func (r *ApiTokenService) RevokeForUser(userID, teamID uint) error {
-	if _, err := facades.Orm().Query().Exec(
-		`UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND team_id = ? AND revoked_at IS NULL`,
-		carbon.NewDateTime(carbon.Now()), userID, teamID,
-	); err != nil {
+	if _, err := facades.Orm().Query().Table("api_tokens").
+		Where("user_id = ? AND team_id = ? AND revoked_at IS NULL", userID, teamID).
+		Update("revoked_at", carbon.NewDateTime(carbon.Now())); err != nil {
 		return fmt.Errorf("revoke api tokens: %w", err)
 	}
 

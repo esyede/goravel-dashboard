@@ -3,6 +3,7 @@ package config
 import (
 	"github.com/goravel/framework/contracts/database/driver"
 	"github.com/goravel/framework/facades"
+	mysqlfacades "github.com/goravel/mysql/facades"
 	postgresfacades "github.com/goravel/postgres/facades"
 	sqlitefacades "github.com/goravel/sqlite/facades"
 )
@@ -29,10 +30,27 @@ func init() {
 			},
 			"sqlite": map[string]any{
 				"database": config.Env("DB_DATABASE", "forge"),
+				// URI DSN so per-connection pragmas apply to every pooled
+				// connection: foreign keys are enforced (ON DELETE CASCADE
+				// parity with Postgres/MySQL) and the busy timeout stays on.
+				"dsn":      "file:" + config.EnvString("DB_DATABASE", "forge") + "?_pragma=busy_timeout(60000)&_pragma=foreign_keys(1)",
 				"prefix":   "",
 				"singular": false,
 				"via": func() (driver.Driver, error) {
 					return sqlitefacades.Sqlite("sqlite")
+				},
+			},
+			"mysql": map[string]any{
+				"host":     config.Env("DB_HOST", "127.0.0.1"),
+				"port":     config.Env("DB_PORT", 3306),
+				"database": config.Env("DB_DATABASE", "forge"),
+				"username": config.Env("DB_USERNAME", "forge"),
+				"password": config.Env("DB_PASSWORD", ""),
+				"charset":  "utf8mb4", // empty charset makes the driver send SET charset='' (SQL error)
+				"prefix":   "",
+				"singular": false,
+				"via": func() (driver.Driver, error) {
+					return mysqlfacades.Mysql("mysql")
 				},
 			},
 		},

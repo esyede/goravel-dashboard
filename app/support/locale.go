@@ -3,6 +3,8 @@ package support
 import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+
+	"goravel/app/models"
 )
 
 var allowedLocales = []string{"en", "id"}
@@ -46,10 +48,10 @@ func SwitchLocale(ctx http.Context, locale string) {
 	session.Put("locale", locale)
 
 	if userID := session.Get("user_id"); userID != nil {
-		facades.Orm().Query().Exec("UPDATE users SET locale = ? WHERE id = ?", locale, userID)
+		facades.Orm().Query().Table("users").Where("id = ?", userID).Update("locale", locale)
 	}
 	if adminID := session.Get("admin_id"); adminID != nil {
-		facades.Orm().Query().Exec("UPDATE admins SET locale = ? WHERE id = ?", locale, adminID)
+		facades.Orm().Query().Table("admins").Where("id = ?", adminID).Update("locale", locale)
 	}
 }
 
@@ -59,18 +61,16 @@ func accountLocale(ctx http.Context) string {
 		return ""
 	}
 
-	var row struct {
-		Locale string
-	}
-
 	if userID := session.Get("user_id"); userID != nil {
-		if err := facades.Orm().Query().Raw("SELECT locale FROM users WHERE id = ?", userID).Scan(&row); err == nil {
-			return row.Locale
+		var user models.User
+		if err := facades.Orm().Query().Where("id = ?", userID).First(&user); err == nil {
+			return user.Locale
 		}
 	}
 	if adminID := session.Get("admin_id"); adminID != nil {
-		if err := facades.Orm().Query().Raw("SELECT locale FROM admins WHERE id = ?", adminID).Scan(&row); err == nil {
-			return row.Locale
+		var admin models.Admin
+		if err := facades.Orm().Query().Where("id = ?", adminID).First(&admin); err == nil {
+			return admin.Locale
 		}
 	}
 
