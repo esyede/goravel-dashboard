@@ -45,8 +45,6 @@ func (receiver *InertiaServiceProvider) Boot(app foundation.Application) {
 }
 
 func initInertia(app foundation.Application) *inertia.Inertia {
-	app.MakeRoute().Static("/build", filepath.Join(support.RelativePath, "public/build"))
-
 	viteHotFile := filepath.Join(support.RelativePath, "public/hot")
 	rootViewFile := filepath.Join(support.RelativePath, "resources/views/root.html")
 

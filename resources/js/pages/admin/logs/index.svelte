@@ -1,4 +1,5 @@
 <script>
+	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
@@ -26,12 +27,9 @@
 	}
 </script>
 
-<div>
-	<h1 class="text-2xl font-semibold">{$t("admin.logs.title")}</h1>
-	<p class="mt-1 text-sm text-muted-foreground">{$t("admin.logs.subtitle")}</p>
-</div>
+<PageHeader title={$t("admin.logs.title")} description={$t("admin.logs.subtitle")} />
 
-<Card.Root class="mt-6">
+<Card.Root>
 	<Card.Content>
 		{#if files.length === 0}
 			<p class="text-sm text-muted-foreground">{$t("admin.logs.empty")}</p>

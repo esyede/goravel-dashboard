@@ -7,17 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support"
 	"github.com/stretchr/testify/suite"
 
-	"goravel/app/models"
 	"goravel/app/services"
 )
 
+// fixtureLocale is a locale no real template ships with, so fixtures written
+// for it never shadow the real files (and fall back to en when absent).
+const fixtureLocale = "zz"
+
 type MailServiceTestSuite struct {
 	suite.Suite
-	mail *services.MailService
+	mail     *services.MailService
+	fixtures []string
 }
 
 func TestMailServiceTestSuite(t *testing.T) {
@@ -26,27 +29,33 @@ func TestMailServiceTestSuite(t *testing.T) {
 
 func (s *MailServiceTestSuite) SetupTest() {
 	s.mail = services.NewMailService()
-	_, _ = facades.Orm().Query().Exec("DELETE FROM email_templates")
-	s.seedRow("auth.magic_link", "en", "File subject", "<p>file body</p>", false)
 }
 
-func (s *MailServiceTestSuite) seedRow(key, locale, subject, body string, customized bool) {
-	s.Nil(facades.Orm().Query().Create(&models.EmailTemplate{
-		Key: key, Locale: locale, Subject: subject, BodyHTML: body, IsCustomized: customized,
-	}))
+func (s *MailServiceTestSuite) TearDownTest() {
+	for _, path := range s.fixtures {
+		_ = os.Remove(path)
+	}
+	s.fixtures = nil
 }
 
-// Acceptance: a customized DB row wins over the file default.
-func (s *MailServiceTestSuite) TestDBOverrideWins() {
-	s.seedRow("auth.magic_link", "id", "DB {{app}}", "<p>db body {{link}}</p>", true)
+// fixture writes a throwaway template file for key in fixtureLocale.
+func (s *MailServiceTestSuite) fixture(key, subject, body string) {
+	path := filepath.Join(support.RelativePath, "resources", "views", "mail", "templates", key+"."+fixtureLocale+".tmpl")
+	s.Nil(os.WriteFile(path, []byte("Subject: "+subject+"\n"+body+"\n"), 0o644))
+	s.fixtures = append(s.fixtures, path)
+}
 
-	subject, body, err := s.mail.Render("auth.magic_link", "id", map[string]string{"app": "App", "link": "https://x.test/l"})
+// The locale's own file wins over the en fallback.
+func (s *MailServiceTestSuite) TestLocaleFileWins() {
+	s.fixture("auth.magic_link", "ZZ {{app}}", "<p>zz body {{link}}</p>")
+
+	subject, body, err := s.mail.Render("auth.magic_link", fixtureLocale, map[string]string{"app": "App", "link": "https://x.test/l"})
 	s.Nil(err)
-	s.Equal("DB App", subject)
-	s.Equal(`<p>db body https://x.test/l</p>`, body)
+	s.Equal("ZZ App", subject)
+	s.Equal(`<p>zz body https://x.test/l</p>`, body)
 }
 
-// Acceptance: rows that are not customized fall back to the file default.
+// Acceptance: the shipped file templates render, with en as the fallback.
 func (s *MailServiceTestSuite) TestFallsBackToFile() {
 	subject, body, err := s.mail.Render("auth.magic_link", "en", map[string]string{"app": "App", "link": "https://x.test/l"})
 	s.Nil(err)
@@ -62,9 +71,9 @@ func (s *MailServiceTestSuite) TestFallsBackToFile() {
 
 // Acceptance: unknown placeholders become empty and are logged (I18).
 func (s *MailServiceTestSuite) TestUnknownPlaceholderEmptyAndLogged() {
-	s.seedRow("auth.magic_link", "fr", "S {{evil}}", "<p>x {{link}} {{evil}}</p>", true)
+	s.fixture("auth.magic_link", "S {{evil}}", "<p>x {{link}} {{evil}}</p>")
 
-	_, body, err := s.mail.Render("auth.magic_link", "fr", map[string]string{"link": "https://x.test/l"})
+	_, body, err := s.mail.Render("auth.magic_link", fixtureLocale, map[string]string{"link": "https://x.test/l"})
 	s.Nil(err)
 	s.Equal(`<p>x https://x.test/l </p>`, body)
 
@@ -90,9 +99,9 @@ func (s *MailServiceTestSuite) TestMissingKeyErrorsLoudly() {
 
 // Whitelisted placeholders missing from data resolve to empty, not literal text.
 func (s *MailServiceTestSuite) TestMissingDataResolvesEmpty() {
-	s.seedRow("invite.member", "en", "T {{team}}", "<p>{{email}}|{{team}}</p>", true)
+	s.fixture("invite.member", "T {{team}}", "<p>{{email}}|{{team}}</p>")
 
-	subject, body, err := s.mail.Render("invite.member", "en", map[string]string{"team": "Acme"})
+	subject, body, err := s.mail.Render("invite.member", fixtureLocale, map[string]string{"team": "Acme"})
 	s.Nil(err)
 	s.Equal("T Acme", subject)
 	s.Equal("<p>|Acme</p>", body)
@@ -100,9 +109,9 @@ func (s *MailServiceTestSuite) TestMissingDataResolvesEmpty() {
 
 // Body values are HTML-escaped so arbitrary team names cannot inject markup.
 func (s *MailServiceTestSuite) TestBodyValuesEscaped() {
-	s.seedRow("invite.member", "en", "T {{team}}", "<p>{{team}}</p>", true)
+	s.fixture("invite.member", "T {{team}}", "<p>{{team}}</p>")
 
-	_, body, err := s.mail.Render("invite.member", "en", map[string]string{"team": "<b>x</b>"})
+	_, body, err := s.mail.Render("invite.member", fixtureLocale, map[string]string{"team": "<b>x</b>"})
 	s.Nil(err)
 	s.Equal("<p>&lt;b&gt;x&lt;/b&gt;</p>", body)
 }

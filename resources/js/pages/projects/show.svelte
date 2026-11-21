@@ -2,32 +2,42 @@
 	import { t } from "svelte-i18n";
 	import { Button } from "@/components/ui/button";
 	import * as Card from "@/components/ui/card";
-	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+	import PageHeader from "@/components/app/page-header.svelte";
+	import PencilIcon from "@lucide/svelte/icons/pencil";
 
-	let { currentTeam, project, flash = {} } = $props();
+	let { currentTeam, project } = $props();
 
+	const base = $derived(`/teams/${currentTeam.id}`);
 	const canWrite = $derived(currentTeam.isOwner || currentTeam.permissions.manage_projects);
 </script>
 
-<nav class="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
-	<a href={`/teams/${currentTeam.id}/dashboard`} class="hover:underline">{currentTeam.name}</a>
-	<ChevronRightIcon class="size-4" />
-	<a href={`/teams/${currentTeam.id}/projects`} class="hover:underline">{$t("project.title")}</a>
-	<ChevronRightIcon class="size-4" />
-	<span class="text-foreground">{project.name}</span>
-</nav>
-
-<Card.Root class="mx-auto max-w-md">
-	<Card.Header>
-		<Card.Title>{project.name}</Card.Title>
-		<Card.Description>{$t("project.subtitle")}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<p class="text-sm text-muted-foreground">{project.description || $t("project.empty_description")}</p>
+<PageHeader
+	title={project.name}
+	breadcrumbs={[
+		{ label: currentTeam.name, href: `${base}/dashboard` },
+		{ label: $t("project.title"), href: `${base}/projects` },
+		{ label: project.name },
+	]}
+>
+	{#snippet actions()}
 		{#if canWrite}
-			<Button class="mt-4 w-full" href={`/teams/${currentTeam.id}/projects/${project.id}/edit`}>
+			<Button variant="outline" href={`${base}/projects/${project.id}/edit`}>
+				<PencilIcon />
 				{$t("project.actions.edit")}
 			</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
+
+<Card.Root class="max-w-3xl">
+	<Card.Header>
+		<Card.Description>{$t("project.description")}</Card.Description>
+	</Card.Header>
+	<Card.Content>
+		{#if project.description}
+			<p class="text-sm whitespace-pre-line">{project.description}</p>
+		{:else}
+			<p class="text-sm text-muted-foreground">{$t("project.empty_description")}</p>
 		{/if}
 	</Card.Content>
 </Card.Root>

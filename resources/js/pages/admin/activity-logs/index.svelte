@@ -1,4 +1,5 @@
 <script>
+	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
@@ -54,12 +55,9 @@
 	}
 </script>
 
-<div>
-	<h1 class="text-2xl font-semibold">{$t("admin.activity.title")}</h1>
-	<p class="mt-1 text-sm text-muted-foreground">{$t("admin.activity.subtitle")}</p>
-</div>
+<PageHeader title={$t("admin.activity.title")} description={$t("admin.activity.subtitle")} />
 
-<Card.Root class="mt-6">
+<Card.Root>
 	<Card.Header>
 		<form {onsubmit} class="flex flex-wrap items-end gap-2">
 			<div class="grid gap-1">

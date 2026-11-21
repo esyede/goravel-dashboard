@@ -1,17 +1,21 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
-	import { ModeWatcher, toggleMode, mode } from "mode-watcher";
 	import { Button } from "@/components/ui/button";
 	import * as DropdownMenu from "@/components/ui/dropdown-menu";
 	import * as Avatar from "@/components/ui/avatar";
-	import { Toaster } from "@/components/ui/sonner";
-	import { toast } from "svelte-sonner";
-	import MoonIcon from "@lucide/svelte/icons/moon";
-	import SunIcon from "@lucide/svelte/icons/sun";
-	import UserIcon from "@lucide/svelte/icons/user";
-	import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+	import LayoutDashboardIcon from "@lucide/svelte/icons/layout-dashboard";
+	import FolderKanbanIcon from "@lucide/svelte/icons/folder-kanban";
+	import UsersIcon from "@lucide/svelte/icons/users";
+	import SettingsIcon from "@lucide/svelte/icons/settings";
+	import KeyRoundIcon from "@lucide/svelte/icons/key-round";
 	import PlusIcon from "@lucide/svelte/icons/plus";
+	import UserIcon from "@lucide/svelte/icons/user";
+	import BellIcon from "@lucide/svelte/icons/bell";
+	import LogOutIcon from "@lucide/svelte/icons/log-out";
+	import AppShell from "@/components/app/app-shell.svelte";
+	import FlashToasts from "@/components/app/flash-toasts.svelte";
+	import PreferenceControls from "@/components/app/preference-controls.svelte";
 	import ImpersonationBanner from "@/components/app/impersonation-banner.svelte";
 	import NotificationBell from "@/components/app/notification-bell.svelte";
 
@@ -25,155 +29,125 @@
 		notifications = { unread: 0, latest: [] },
 	} = $props();
 
-	// Toast each flash exactly once per response (M5-2).
-	let lastFlash = $state(undefined);
-	$effect(() => {
-		if (flash === lastFlash || (!flash.success && !flash.error)) {
-			return;
-		}
-		lastFlash = flash;
-		if (flash.success) {
-			toast.success($t(flash.success));
-		} else {
-			toast.error($t(flash.error));
-		}
-	});
-
-	// One team per user (D3): the header shows that team, not a switcher.
+	// One team per user (D3): the sidebar shows that team, not a switcher.
 	const team = $derived(currentTeam ?? auth.teams[0] ?? null);
+	const role = $derived(currentTeam?.role ?? (team?.isOwner ? "owner" : null));
 	const canManageSettings = $derived(
 		currentTeam ? currentTeam.isOwner || currentTeam.permissions.manage_settings : Boolean(team?.isOwner),
 	);
 
-	const locales = [
-		{ code: "en", label: "app.locale.en" },
-		{ code: "id", label: "app.locale.id" },
-	];
+	const displayName = $derived(auth.user.name || auth.user.email);
+	const initials = $derived(
+		displayName
+			.split(/[\s@.]+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0].toUpperCase())
+			.join(""),
+	);
 
-	function switchLocale(code) {
-		window.location.href = `/locale/${code}`;
-	}
+	const groups = $derived([
+		{
+			label: "app.nav.workspace",
+			items: team
+				? [
+						{ href: `/teams/${team.id}/dashboard`, label: "app.nav.dashboard", icon: LayoutDashboardIcon },
+						{ href: `/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon },
+						{ href: `/teams/${team.id}/settings/members`, label: "app.nav.members", icon: UsersIcon },
+						{ href: `/teams/${team.id}/settings/general`, label: "app.nav.settings", icon: SettingsIcon },
+						...(canManageSettings
+							? [{ href: `/teams/${team.id}/settings/api`, label: "app.nav.api", icon: KeyRoundIcon }]
+							: []),
+					]
+				: [{ href: "/teams/create", label: "app.nav.create_team", icon: PlusIcon }],
+		},
+		{
+			label: "app.account.label",
+			items: [
+				{ href: "/settings/profile", match: "/settings", label: "app.account.profile", icon: UserIcon },
+				{
+					href: "/notifications",
+					label: "app.account.notifications",
+					icon: BellIcon,
+					badge: notifications.unread > 0 ? notifications.unread : null,
+				},
+			],
+		},
+	]);
 
 	function logout() {
 		router.post("/logout");
 	}
 </script>
 
-<ModeWatcher />
-<Toaster />
+<FlashToasts {flash} />
 
-{#if impersonation}
-	<ImpersonationBanner {auth} {impersonation} />
-{/if}
+<AppShell {appName} {groups}>
+	{#snippet banner()}
+		{#if impersonation}
+			<ImpersonationBanner {auth} {impersonation} />
+		{/if}
+	{/snippet}
 
-<div class="min-h-screen bg-background text-foreground">
-	<header class="border-b">
-		<div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-			<a href="/dashboard" class="font-semibold">{appName || $t("app.brand")}</a>
-
-			{#if team}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button variant="ghost" size="sm" {...props}>
-								{team.name}
-								<ChevronDownIcon />
-							</Button>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content>
-						<DropdownMenu.Label>{$t("app.nav.teams")}</DropdownMenu.Label>
-						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/dashboard`)}>
-							{$t("app.nav.dashboard")}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/projects`)}>
-							{$t("app.nav.projects")}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/members`)}>
-							{$t("app.nav.members")}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/general`)}>
-							{$t("app.nav.settings")}
-						</DropdownMenu.Item>
-						{#if canManageSettings}
-							<DropdownMenu.Item onclick={() => router.visit(`/teams/${team.id}/settings/api`)}>
-								{$t("app.nav.api")}
-							</DropdownMenu.Item>
-						{/if}
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			{:else}
-				<Button variant="ghost" size="sm" href="/teams/create">
-					<PlusIcon />
-					{$t("app.nav.create_team")}
-				</Button>
-			{/if}
-
-			<div class="flex-1"></div>
-
-			<NotificationBell {notifications} />
-
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button variant="ghost" size="sm" {...props}>
-							{$t("app.locale.label")}
-							<ChevronDownIcon />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					{#each locales as item (item.code)}
-						<DropdownMenu.Item onclick={() => switchLocale(item.code)}>
-							{$t(item.label)}
-						</DropdownMenu.Item>
-					{/each}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-
-			<Button variant="ghost" size="icon" onclick={toggleMode} aria-label={$t("app.theme.toggle")}>
-				{#if mode.current === "light"}
-					<MoonIcon />
-				{:else}
-					<SunIcon />
+	{#snippet sidebarTop()}
+		{#if team}
+			<div class="rounded-lg border bg-background px-3 py-2.5">
+				<p class="truncate text-sm font-medium">{team.name}</p>
+				{#if role}
+					<p class="text-xs text-muted-foreground">{$t(`team.roles.${role}`)}</p>
 				{/if}
-			</Button>
+			</div>
+		{/if}
+	{/snippet}
 
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button variant="ghost" size="sm" {...props}>
-							<Avatar.Root class="size-6">
-								<Avatar.Fallback>
-									<UserIcon class="size-4" />
-								</Avatar.Fallback>
-							</Avatar.Root>
-							{auth.user.name || auth.user.email}
-							<ChevronDownIcon />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.Label>{auth.user.email}</DropdownMenu.Label>
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item onclick={() => router.visit("/settings/profile")}>
-						{$t("app.account.profile")}
-					</DropdownMenu.Item>
-					<DropdownMenu.Item onclick={() => router.visit("/notifications")}>
-						{$t("app.account.notifications")}
-					</DropdownMenu.Item>
-					<DropdownMenu.Item onclick={logout}>{$t("app.account.logout")}</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+	{#snippet sidebarFooter()}
+		<div class="flex gap-4 px-3 text-xs text-muted-foreground">
+			<a href="/terms" class="hover:text-foreground">{$t("app.footer.terms")}</a>
+			<a href="/privacy" class="hover:text-foreground">{$t("app.footer.privacy")}</a>
 		</div>
-	</header>
+	{/snippet}
 
-	<main class="mx-auto max-w-6xl px-4 py-8">
-		{@render children()}
-	</main>
+	{#snippet actions()}
+		<NotificationBell {notifications} />
+		<PreferenceControls />
 
-	<footer class="flex justify-center gap-4 border-t py-4 text-sm text-muted-foreground">
-		<a href="/terms" class="hover:underline">{$t("app.footer.terms")}</a>
-		<a href="/privacy" class="hover:underline">{$t("app.footer.privacy")}</a>
-	</footer>
-</div>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button variant="ghost" class="ml-1 gap-2 px-1.5" {...props}>
+						<Avatar.Root class="size-7">
+							<Avatar.Fallback class="bg-primary/10 text-xs font-medium text-primary">
+								{initials || "?"}
+							</Avatar.Fallback>
+						</Avatar.Root>
+						<span class="hidden max-w-40 truncate sm:inline">{displayName}</span>
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-56">
+				<DropdownMenu.Label class="font-normal">
+					<p class="truncate text-sm font-medium">{auth.user.name || auth.user.email}</p>
+					{#if auth.user.name}
+						<p class="truncate text-xs text-muted-foreground">{auth.user.email}</p>
+					{/if}
+				</DropdownMenu.Label>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onclick={() => router.visit("/settings/profile")}>
+					<UserIcon />
+					{$t("app.account.profile")}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => router.visit("/notifications")}>
+					<BellIcon />
+					{$t("app.account.notifications")}
+				</DropdownMenu.Item>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onclick={logout}>
+					<LogOutIcon />
+					{$t("app.account.logout")}
+				</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{/snippet}
+
+	{@render children()}
+</AppShell>

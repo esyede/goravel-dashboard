@@ -1,17 +1,8 @@
 <script>
 	import { t } from "svelte-i18n";
-	import { Button } from "@/components/ui/button";
+	import ErrorView from "@/components/app/error-view.svelte";
 
 	let { auth } = $props();
-
-	const signedIn = $derived(Boolean(auth && auth.user));
 </script>
 
-<div class="mx-auto max-w-md py-10 text-center">
-	<p class="text-5xl font-bold">404</p>
-	<h1 class="mt-4 text-xl font-semibold">{$t("app.errors.not_found_title")}</h1>
-	<p class="mt-2 text-sm text-muted-foreground">{$t("app.errors.not_found_body")}</p>
-	<Button class="mt-6" href={signedIn ? "/dashboard" : "/"}>
-		{signedIn ? $t("app.errors.back_dashboard") : $t("app.errors.back_home")}
-	</Button>
-</div>
+<ErrorView code="404" title={$t("app.errors.not_found_title")} body={$t("app.errors.not_found_body")} {auth} />

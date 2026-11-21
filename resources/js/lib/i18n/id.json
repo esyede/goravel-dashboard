@@ -9,7 +9,9 @@
       "projects": "Proyek",
       "members": "Anggota",
       "settings": "Pengaturan tim",
-      "api": "Token API"
+      "api": "Token API",
+      "workspace": "Ruang kerja",
+      "open_menu": "Menu navigasi"
     },
     "account": {
       "label": "Akun",
@@ -54,7 +56,8 @@
       "email": "Email",
       "submit": "Kirim tautan masuk",
       "check_email_title": "Periksa email Anda",
-      "check_email_body": "Kami mengirimkan tautan ajaib ke kotak masuk Anda. Tautan berlaku 30 menit."
+      "check_email_body": "Kami mengirimkan tautan ajaib ke kotak masuk Anda. Tautan berlaku 30 menit.",
+      "use_other_email": "Gunakan email lain"
     },
     "magic_link_sent": "Jika alamat email tersebut terdaftar, Anda akan segera menerima tautan masuk.",
     "invalid_link": "Tautan masuk ini tidak valid atau sudah kedaluwarsa.",
@@ -112,7 +115,35 @@
       "checklist_rename": "Ganti nama tim",
       "activity": "Aktivitas",
       "activity_empty": "Belum ada aktivitas untuk tim ini.",
-      "activity_project": "proyek"
+      "activity_project": "proyek",
+      "activity_actions": {
+        "team": {
+          "create": "membuat tim",
+          "rename": "mengganti nama tim",
+          "delete": "menghapus tim"
+        },
+        "project": {
+          "create": "membuat proyek",
+          "update": "memperbarui proyek",
+          "delete": "menghapus proyek"
+        },
+        "invite": {
+          "create": "mengirim undangan",
+          "accept": "bergabung ke tim",
+          "revoke": "mencabut undangan"
+        },
+        "member": {
+          "permissions_changed": "mengubah peran anggota",
+          "remove": "mengeluarkan anggota",
+          "left": "keluar dari tim"
+        },
+        "api_token": {
+          "created": "membuat token API",
+          "revoked": "mencabut token API"
+        },
+        "someone": "Seseorang",
+        "open_project": "Buka proyek"
+      }
     },
     "settings": {
       "general": {
@@ -195,7 +226,15 @@
       "role": "Peran",
       "invite_role": "Peran",
       "expired": "kedaluwarsa",
-      "pending_role": "Peran"
+      "pending_role": "Peran",
+      "confirm_remove_title": "Keluarkan {name}?",
+      "confirm_remove_body": "Akses mereka ke tim ini langsung dicabut. Anda bisa mengundangnya lagi nanti.",
+      "confirm_leave_title": "Keluar dari tim ini?",
+      "confirm_leave_body": "Anda kehilangan akses ke tim ini dan proyeknya sampai ada yang mengundang Anda lagi.",
+      "confirm_revoke_title": "Cabut undangan?",
+      "confirm_revoke_body": "Tautan undangan untuk {name} tidak lagi berlaku.",
+      "cancel": "Batal",
+      "you": "Anda"
     },
     "permissions_updated": "Peran diperbarui.",
     "member_removed": "Anggota dihapus.",
@@ -277,7 +316,7 @@
   "settings": {
     "profile": {
       "title": "Pengaturan akun",
-      "subtitle": "Perbarui nama, bahasa, tema, dan alamat email Anda.",
+      "subtitle": "Kelola profil, email masuk, keamanan, dan data Anda.",
       "name": "Nama",
       "locale": "Bahasa",
       "theme": "Tema",
@@ -301,7 +340,8 @@
       "delete_owns_teams": "Anda masih memiliki tim. Hapus atau serahkan tim tersebut terlebih dahulu.",
       "deleted": "Akun Anda telah dihapus.",
       "cancel": "Batal",
-      "two_factor_manage": "Kelola autentikasi dua faktor"
+      "two_factor_manage": "Kelola autentikasi dua faktor",
+      "details_title": "Profil"
     },
     "two_factor": {
       "title": "Autentikasi dua faktor",
@@ -370,9 +410,9 @@
       "users": "Pengguna",
       "activity_logs": "Log aktivitas",
       "logs": "Log server",
-      "email_templates": "Template email",
       "settings": "Pengaturan",
-      "admins": "Admin"
+      "section": "Platform",
+      "badge": "Panel admin"
     },
     "placeholder": {
       "body": "Bagian ini akan hadir pada milestone berikutnya."
@@ -516,70 +556,6 @@
       "field_two_factor_enabled": "Autentikasi dua faktor tersedia",
       "field_two_factor_enabled_hint": "Nonaktif secara bawaan: 2FA tetap tersembunyi dan tidak dapat dipakai pengguna maupun admin sampai Anda mengaktifkannya.",
       "two_factor_manage": "Kelola autentikasi dua faktor"
-    },
-    "admins": {
-      "title": "Admin",
-      "subtitle": "Akun yang dapat mengakses panel admin. Login pertama memakai tautan ajaib via email.",
-      "create": "Admin baru",
-      "create_title": "Buat admin",
-      "field_name": "Nama",
-      "field_email": "Email",
-      "field_active": "Aktif (dapat masuk)",
-      "column_admin": "Admin",
-      "column_status": "Status",
-      "column_last_login": "Login terakhir",
-      "column_actions": "Aksi",
-      "status_active": "Aktif",
-      "status_inactive": "Dinonaktifkan",
-      "never": "Belum pernah",
-      "you": "Anda",
-      "edit": "Ubah",
-      "edit_title": "Ubah admin",
-      "save": "Simpan",
-      "cancel": "Batal",
-      "deactivate": "Nonaktifkan",
-      "deactivate_title": "Nonaktifkan admin",
-      "deactivate_confirm": "Nonaktifkan {admin}? Mereka akan keluar dan tidak dapat masuk.",
-      "created": "Admin dibuat. Mereka dapat masuk dengan tautan ajaib via email.",
-      "updated": "Admin diperbarui.",
-      "deactivated": "Admin dinonaktifkan.",
-      "self_deactivate": "Anda tidak dapat menonaktifkan diri sendiri.",
-      "last_active": "Admin aktif terakhir tidak dapat dinonaktifkan.",
-      "email_taken": "Alamat email tersebut sudah digunakan."
-    },
-    "emailTemplates": {
-      "title": "Template email",
-      "subtitle": "Copy email transaksional. Suntingan database menimpa bawaan berkas; reset mengembalikannya.",
-      "column_key": "Template",
-      "column_locale": "Bahasa",
-      "column_subject": "Subjek",
-      "column_status": "Status",
-      "column_actions": "Aksi",
-      "open": "Sunting",
-      "status_customized": "Disesuaikan",
-      "status_default": "Bawaan",
-      "show_title": "Sunting template",
-      "editor_title": "Subjek dan isi",
-      "field_subject": "Subjek",
-      "field_body": "Isi HTML",
-      "placeholders_title": "Placeholder",
-      "placeholders_hint": "Hanya placeholder berikut yang diganti. Selain itu dikosongkan.",
-      "preview_title": "Pratinjau",
-      "preview_hint": "Dirender dengan data contoh dalam layout email asli.",
-      "save": "Simpan template",
-      "updated": "Template disimpan.",
-      "test": "Kirim email uji",
-      "test_sent": "Email uji dikirim ke email dukungan.",
-      "test_no_recipient": "Atur email dukungan di pengaturan sistem terlebih dahulu.",
-      "reset": "Kembalikan ke bawaan",
-      "reset_title": "Reset template",
-      "reset_confirm": "Kembalikan ke bawaan berkas? Penyesuaian akan hilang.",
-      "reset_done": "Template dikembalikan ke bawaan berkas.",
-      "cancel": "Batal",
-      "errors": {
-        "subject_required": "Subjek wajib diisi.",
-        "body_required": "Isi HTML wajib diisi."
-      }
     },
     "two_factor": {
       "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

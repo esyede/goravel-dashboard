@@ -3,6 +3,9 @@
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
 	import * as Card from "@/components/ui/card";
+	import PageHeader from "@/components/app/page-header.svelte";
+	import BellIcon from "@lucide/svelte/icons/bell";
+	import CheckCheckIcon from "@lucide/svelte/icons/check-check";
 
 	let { inbox = [] } = $props();
 
@@ -13,47 +16,49 @@
 	}
 
 	function markAll() {
-		router.post("/notifications/read-all");
+		router.post("/notifications/read-all", {}, { preserveScroll: true });
 	}
 </script>
 
-<div class="flex items-start justify-between gap-4">
-	<div>
-		<h1 class="text-2xl font-semibold">{$t("notifications.title")}</h1>
-		<p class="mt-1 text-sm text-muted-foreground">{$t("notifications.subtitle")}</p>
-	</div>
-	{#if hasUnread}
-		<Button variant="outline" onclick={markAll}>{$t("notifications.mark_all")}</Button>
-	{/if}
-</div>
-
-<Card.Root class="mt-6">
-	<Card.Content>
-		{#if inbox.length === 0}
-			<p class="py-8 text-center text-sm text-muted-foreground">{$t("notifications.empty")}</p>
-		{:else}
-			<ul class="divide-y">
-				{#each inbox as item (item.id)}
-					<li>
-						<button
-							type="button"
-							class="flex w-full items-start gap-3 py-3 text-left hover:bg-muted/50"
-							onclick={() => open(item)}
-						>
-							{#if !item.read}
-								<span class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"></span>
-							{:else}
-								<span class="mt-1.5 size-2 shrink-0"></span>
-							{/if}
-							<div class="min-w-0 flex-1">
-								<p class="font-medium">{item.title}</p>
-								<p class="text-sm text-muted-foreground">{item.body}</p>
-								<p class="mt-1 text-xs text-muted-foreground">{item.createdAt}</p>
-							</div>
-						</button>
-					</li>
-				{/each}
-			</ul>
+<PageHeader title={$t("notifications.title")} description={$t("notifications.subtitle")}>
+	{#snippet actions()}
+		{#if hasUnread}
+			<Button variant="outline" onclick={markAll}>
+				<CheckCheckIcon />
+				{$t("notifications.mark_all")}
+			</Button>
 		{/if}
-	</Card.Content>
+	{/snippet}
+</PageHeader>
+
+<Card.Root class="max-w-3xl py-0">
+	{#if inbox.length === 0}
+		<div class="flex flex-col items-center gap-3 py-12 text-center">
+			<div class="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+				<BellIcon class="size-6" />
+			</div>
+			<p class="text-sm text-muted-foreground">{$t("notifications.empty")}</p>
+		</div>
+	{:else}
+		<ul class="divide-y">
+			{#each inbox as item (item.id)}
+				<li>
+					<button
+						type="button"
+						class="flex w-full items-start gap-3 px-6 py-4 text-left transition-colors hover:bg-muted/50 {item.read
+							? ''
+							: 'bg-primary/5'}"
+						onclick={() => open(item)}
+					>
+						<span class="mt-1.5 size-2 shrink-0 rounded-full {item.read ? '' : 'bg-primary'}"></span>
+						<div class="min-w-0 flex-1">
+							<p class="text-sm {item.read ? '' : 'font-medium'}">{item.title}</p>
+							<p class="text-sm text-muted-foreground">{item.body}</p>
+							<p class="mt-1 text-xs text-muted-foreground tabular-nums">{item.createdAt}</p>
+						</div>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 </Card.Root>

@@ -26,7 +26,7 @@ func (s *DatabaseSeeder) Run() error {
 	projects := services.NewProjectService()
 	invitations := services.NewInvitationService()
 
-	// Platform admin (D8: created only by seeder, admin:create or /admin/admins).
+	// Platform admin (D8: created only by the seeder or `artisan admin:create`).
 	s.admin("Root", "admin@saas.test")
 
 	demo := s.user("Demo", "demo@saas.test")

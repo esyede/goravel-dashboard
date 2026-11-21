@@ -17,8 +17,6 @@ func Admin() {
 	activityLogController := admin.NewActivityLogController()
 	logController := admin.NewLogController()
 	settingsController := admin.NewSettingsController()
-	adminController := admin.NewAdminController()
-	emailTemplateController := admin.NewEmailTemplateController()
 
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
@@ -49,19 +47,10 @@ func Admin() {
 	panel.Get("/admin/logs/{file}/download", logController.Download)
 	panel.Get("/admin/logs/{file}", logController.Show)
 	panel.Delete("/admin/logs/{file}", logController.Destroy)
-	panel.Get("/admin/email-templates", emailTemplateController.Index)
-	panel.Get("/admin/email-templates/{template}", emailTemplateController.Show)
-	panel.Patch("/admin/email-templates/{template}", emailTemplateController.Update)
-	panel.Post("/admin/email-templates/{template}/reset", emailTemplateController.Reset)
-	panel.Post("/admin/email-templates/{template}/test", emailTemplateController.Test)
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
 	panel.Get("/admin/settings/two-factor", settingsController.ShowTwoFactor)
 	panel.Post("/admin/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	panel.Post("/admin/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	panel.Post("/admin/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
-	panel.Get("/admin/admins", adminController.Index)
-	panel.Post("/admin/admins", adminController.Store)
-	panel.Patch("/admin/admins/{admin}", adminController.Update)
-	panel.Post("/admin/admins/{admin}/deactivate", adminController.Deactivate)
 }

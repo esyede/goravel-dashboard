@@ -1,4 +1,5 @@
 <script>
+	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Badge } from "@/components/ui/badge";
@@ -34,13 +35,10 @@
 	}
 </script>
 
-<div>
-	<h1 class="text-2xl font-semibold">{$t("settings.two_factor.title")}</h1>
-	<p class="mt-1 text-sm text-muted-foreground">{$t("settings.two_factor.subtitle")}</p>
-</div>
+<PageHeader title={$t("settings.two_factor.title")} description={$t("settings.two_factor.subtitle")} />
 
 {#if recoveryCodes.length > 0}
-	<Card.Root class="mt-6 border-primary">
+	<Card.Root class="border-primary">
 		<Card.Header>
 			<Card.Title>{$t("settings.two_factor.recovery_title")}</Card.Title>
 			<Card.Description>{$t("settings.two_factor.recovery_warning")}</Card.Description>

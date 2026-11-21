@@ -1,12 +1,14 @@
 package providers
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/goravel/framework/contracts/foundation"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	limit "github.com/goravel/framework/http/limit"
+	frameworksupport "github.com/goravel/framework/support"
 
 	apphttp "goravel/app/http"
 	"goravel/app/http/middleware"
@@ -32,6 +34,11 @@ func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 	routes.Web()
 	routes.Admin()
 	routes.Api()
+
+	// Built assets (npm run build). Must stay last: the fiber driver rebuilds
+	// its router on every GlobalMiddleware() and Recover() call (routes.Web
+	// calls Recover), silently dropping any route registered before that.
+	facades.Route().Static("/build", filepath.Join(frameworksupport.RelativePath, "public", "build"))
 }
 
 func (receiver *RouteServiceProvider) configureRateLimiting() {

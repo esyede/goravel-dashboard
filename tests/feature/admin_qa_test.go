@@ -68,8 +68,6 @@ func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 		"/admin/activity-logs",
 		"/admin/logs",
 		"/admin/settings",
-		"/admin/admins",
-		"/admin/email-templates", // placeholder until M10
 	} {
 		s.get(cookie, path).AssertOk()
 	}
@@ -81,22 +79,6 @@ func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 	s.delete(cookie, "/admin/logs/qa.log").AssertFound()
 
 	// Write routes from the §6 map.
-	form := url.Values{"name": {"QA"}, "email": {"qa@saas.test"}}.Encode()
-	s.postForm(cookie, "/admin/admins", form).AssertFound()
-
-	var created models.Admin
-	s.Nil(facades.Orm().Query().Where("email", "qa@saas.test").FirstOrFail(&created))
-
-	edit := url.Values{"name": {"QA Edit"}, "email": {"qa@saas.test"}}.Encode()
-	s.patchForm(cookie, "/admin/admins/"+sid(created.ID), edit).AssertFound()
-
-	s.postForm(cookie, "/admin/admins/"+sid(created.ID)+"/deactivate", "").AssertFound()
-
-	s.postForm(cookie, "/admin/admins", url.Values{"name": {"QA2"}, "email": {"qa2@saas.test"}}.Encode()).AssertFound()
-	var second models.Admin
-	s.Nil(facades.Orm().Query().Where("email", "qa2@saas.test").FirstOrFail(&second))
-	s.postForm(cookie, "/admin/admins/"+sid(second.ID)+"/deactivate", "").AssertFound()
-
 	settings := url.Values{
 		"name": {"SaaS Starter"}, "support_email": {"help@saas.test"},
 		"default_locale": {"en"}, "signup_enabled": {"true"},

@@ -9,7 +9,9 @@
       "projects": "Projects",
       "members": "Members",
       "settings": "Team settings",
-      "api": "API tokens"
+      "api": "API tokens",
+      "workspace": "Workspace",
+      "open_menu": "Navigation menu"
     },
     "account": {
       "label": "Account",
@@ -54,7 +56,8 @@
       "email": "Email",
       "submit": "Email me a login link",
       "check_email_title": "Check your email",
-      "check_email_body": "We sent a magic link to your inbox. It expires in 30 minutes."
+      "check_email_body": "We sent a magic link to your inbox. It expires in 30 minutes.",
+      "use_other_email": "Use a different email"
     },
     "magic_link_sent": "If that email address is in our system, you will receive a login link shortly.",
     "invalid_link": "This login link is invalid or has expired.",
@@ -112,7 +115,35 @@
       "checklist_rename": "Rename your team",
       "activity": "Activity",
       "activity_empty": "No activity for this team yet.",
-      "activity_project": "project"
+      "activity_project": "project",
+      "activity_actions": {
+        "team": {
+          "create": "created the team",
+          "rename": "renamed the team",
+          "delete": "deleted the team"
+        },
+        "project": {
+          "create": "created a project",
+          "update": "updated a project",
+          "delete": "deleted a project"
+        },
+        "invite": {
+          "create": "sent an invitation",
+          "accept": "joined the team",
+          "revoke": "revoked an invitation"
+        },
+        "member": {
+          "permissions_changed": "changed a member's role",
+          "remove": "removed a member",
+          "left": "left the team"
+        },
+        "api_token": {
+          "created": "created an API token",
+          "revoked": "revoked an API token"
+        },
+        "someone": "Someone",
+        "open_project": "Open project"
+      }
     },
     "settings": {
       "general": {
@@ -195,7 +226,15 @@
       "role": "Role",
       "invite_role": "Role",
       "expired": "expired",
-      "pending_role": "Role"
+      "pending_role": "Role",
+      "confirm_remove_title": "Remove {name}?",
+      "confirm_remove_body": "They lose access to this team immediately. You can invite them again later.",
+      "confirm_leave_title": "Leave this team?",
+      "confirm_leave_body": "You lose access to this team and its projects until someone invites you again.",
+      "confirm_revoke_title": "Revoke invitation?",
+      "confirm_revoke_body": "The invitation link for {name} stops working.",
+      "cancel": "Cancel",
+      "you": "you"
     },
     "permissions_updated": "Role updated.",
     "member_removed": "Member removed.",
@@ -277,7 +316,7 @@
   "settings": {
     "profile": {
       "title": "Account settings",
-      "subtitle": "Update your name, language, theme and email address.",
+      "subtitle": "Manage your profile, sign-in email, security and data.",
       "name": "Name",
       "locale": "Language",
       "theme": "Theme",
@@ -301,7 +340,8 @@
       "delete_owns_teams": "You own teams. Delete or transfer those teams first.",
       "deleted": "Your account has been deleted.",
       "cancel": "Cancel",
-      "two_factor_manage": "Manage two-factor authentication"
+      "two_factor_manage": "Manage two-factor authentication",
+      "details_title": "Profile"
     },
     "two_factor": {
       "title": "Two-factor authentication",
@@ -370,9 +410,9 @@
       "users": "Users",
       "activity_logs": "Activity log",
       "logs": "Server logs",
-      "email_templates": "Email templates",
       "settings": "Settings",
-      "admins": "Admins"
+      "section": "Platform",
+      "badge": "Admin panel"
     },
     "placeholder": {
       "body": "This section is coming in a later milestone."
@@ -516,70 +556,6 @@
       "field_two_factor_enabled": "Two-factor authentication available",
       "field_two_factor_enabled_hint": "Off by default: 2FA stays hidden and unusable for users and admins until you turn it on.",
       "two_factor_manage": "Manage two-factor authentication"
-    },
-    "admins": {
-      "title": "Admins",
-      "subtitle": "Accounts that can access the admin panel. First login uses an emailed magic link.",
-      "create": "New admin",
-      "create_title": "Create admin",
-      "field_name": "Name",
-      "field_email": "Email",
-      "field_active": "Active (can log in)",
-      "column_admin": "Admin",
-      "column_status": "Status",
-      "column_last_login": "Last login",
-      "column_actions": "Actions",
-      "status_active": "Active",
-      "status_inactive": "Deactivated",
-      "never": "Never",
-      "you": "you",
-      "edit": "Edit",
-      "edit_title": "Edit admin",
-      "save": "Save",
-      "cancel": "Cancel",
-      "deactivate": "Deactivate",
-      "deactivate_title": "Deactivate admin",
-      "deactivate_confirm": "Deactivate {admin}? They will be signed out and cannot log in.",
-      "created": "Admin created. They can log in with an emailed magic link.",
-      "updated": "Admin updated.",
-      "deactivated": "Admin deactivated.",
-      "self_deactivate": "You cannot deactivate yourself.",
-      "last_active": "The last active admin cannot be deactivated.",
-      "email_taken": "That email address is already in use."
-    },
-    "emailTemplates": {
-      "title": "Email templates",
-      "subtitle": "Transactional mail copy. Database edits override the file defaults; reset restores them.",
-      "column_key": "Template",
-      "column_locale": "Locale",
-      "column_subject": "Subject",
-      "column_status": "Status",
-      "column_actions": "Actions",
-      "open": "Edit",
-      "status_customized": "Customized",
-      "status_default": "Default",
-      "show_title": "Edit template",
-      "editor_title": "Subject and body",
-      "field_subject": "Subject",
-      "field_body": "HTML body",
-      "placeholders_title": "Placeholders",
-      "placeholders_hint": "Only these placeholders are replaced. Unknown ones become empty.",
-      "preview_title": "Preview",
-      "preview_hint": "Rendered with sample data in the real mail layout.",
-      "save": "Save template",
-      "updated": "Template saved.",
-      "test": "Send test mail",
-      "test_sent": "Test mail sent to the support email.",
-      "test_no_recipient": "Set a support email in system settings first.",
-      "reset": "Reset to default",
-      "reset_title": "Reset template",
-      "reset_confirm": "Restore the file default? Customizations are lost.",
-      "reset_done": "Template reset to the file default.",
-      "cancel": "Cancel",
-      "errors": {
-        "subject_required": "Subject is required.",
-        "body_required": "HTML body is required."
-      }
     },
     "two_factor": {
       "required": "Set up two-factor authentication to continue using the admin panel."

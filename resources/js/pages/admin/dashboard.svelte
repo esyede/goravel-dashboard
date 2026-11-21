@@ -1,4 +1,5 @@
 <script>
+	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import * as Card from "@/components/ui/card";
 	import { Badge } from "@/components/ui/badge";
@@ -20,14 +21,9 @@
 	}
 </script>
 
-<div>
-	<h1 class="text-2xl font-semibold">{$t("admin.dashboard.title")}</h1>
-	<p class="mt-1 text-sm text-muted-foreground">
-		{$t("admin.dashboard.welcome", { values: { name: auth.admin.name } })}
-	</p>
-</div>
+<PageHeader title={$t("admin.dashboard.title")} description={$t("admin.dashboard.welcome", { values: { name: auth.admin.name } })} />
 
-<div class="mt-6 flex flex-wrap items-center gap-2 text-sm">
+<div class="flex flex-wrap items-center gap-2 text-sm">
 	<span class="text-muted-foreground">{$t("admin.dashboard.status_title")}:</span>
 	<Badge variant={status.maintenance ? "destructive" : "secondary"}>
 		{$t("admin.dashboard.status_maintenance")}

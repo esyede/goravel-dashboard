@@ -11,7 +11,7 @@ Inertia.js and Svelte 5:
 - **Account** — profile, locale (EN/ID), email change, 2FA management, notifications inbox,
   self-service JSON data export and account deletion (GDPR-style, audit rows anonymized)
 - **Admin panel** — users (search, suspend, impersonate, CSV/JSON export), system settings,
-  activity log, server log viewer, transactional email template editor (DB over file defaults)
+  activity log, server log viewer, system settings
 - **Public REST API** — versioned `/api/v1` with team-scoped Bearer tokens ([docs](./docs/api.md))
 - **Platform** — terms & privacy pages with recorded consent, maintenance mode, i18n (EN/ID), dark mode
 
@@ -88,8 +88,9 @@ template engine + layout end to end:
 go run . artisan mail:preview you@example.com
 ```
 
-Mail copy lives in `resources/views/mail/templates/*.tmpl` and can be overridden per
-locale in the admin panel (Email templates); all mail goes through `MailService.Send`.
+Mail copy lives in `resources/views/mail/templates/{key}.{locale}.tmpl` (first line
+`Subject: …`, the rest is the HTML body); edit those files to change any email. All mail
+goes through `MailService.Send`.
 
 ### Console commands
 
@@ -106,7 +107,7 @@ locale in the admin panel (Email templates); all mail goes through `MailService.
 ### Tests & QA gate
 
 ```bash
-./qa.sh                                                    # full gate: tests + svelte-check + builds
+./qa.sh                                                    # full gate: svelte-check + builds + tests
 APP_ENV=testing DB_DATABASE=goravel_test go test -p 1 ./... # Go tests only
 APP_ENV=testing DB_DATABASE=goravel_test go test ./tests/feature/ -run TestFinalQATestSuite -v
 npm run check                                              # svelte-check (must be 0 errors, 0 warnings)
@@ -114,7 +115,9 @@ npm run check                                              # svelte-check (must 
 
 `qa.sh` creates the `goravel_test` database if missing and reuses it (tests run
 `migrate:fresh` in their bootstrap). Test packages must run with `-p 1` — they share one
-database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
+database. Several feature tests assert on server-rendered HTML, so running `go test` by hand
+needs a fresh `npm run build` and a running `node resources/bootstrap/assets/ssr.js`
+(`qa.sh` does both). Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
 
 ## Project layout
 
@@ -131,7 +134,7 @@ database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `t
 | `database/migrations/` | schema; register new ones in `database/kernel.go` |
 | `database/seeders/` | demo dataset |
 | `lang/{en,id}/` | server-side strings (notifications, API errors) via `facades.Lang` |
-| `resources/views/mail/templates/` | file-default mail templates (DB rows override) |
+| `resources/views/mail/templates/` | mail templates, one file per key × locale |
 | `resources/js/pages/` | Inertia pages (Svelte 5 runes) |
 | `resources/js/layouts/` | `app` (member), `guest` (auth/legal), `admin`, `shell` (errors) |
 | `resources/js/components/ui/` | shadcn-svelte components — generated, never hand-edit |
@@ -139,7 +142,7 @@ database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `t
 | `routes/` | route map — must match §6 of `PRD.md` |
 | `docs/api.md` | public REST API reference (`/api/v1`, Bearer tokens) |
 | `tests/` | feature suites (HTTP + DB) and unit suites |
-| `qa.sh` | `go test` + `npm run check` + `npm run build` — must stay green |
+| `qa.sh` | `npm run check` + `npm run build` + `go test` (with SSR running) — must stay green |
 
 ## How to add a team-scoped module
 
@@ -232,8 +235,8 @@ server {
 - **Maintenance** — a setting in the admin panel returns a friendly 503 to the member app
   (admin panel and `/api/v1` stay reachable); `./bin/server artisan down` is the
   framework-level variant.
-- **Mail** — configure real SMTP before launch; templates are editable/resettable in the
-  admin panel, and `mail:preview` sends a sample through the full pipeline.
+- **Mail** — configure real SMTP before launch; templates are files under
+  `resources/views/mail/templates/`, and `mail:preview` sends a sample through the full pipeline.
 - **Upgrades** — pull, `npm ci && npm run build`, `go build`, restart app **and** SSR
   processes, then `./bin/server artisan migrate`.
 

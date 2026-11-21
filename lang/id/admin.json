@@ -13,27 +13,6 @@
       "default_locale_invalid": "Pilih bahasa yang didukung."
     }
   },
-  "admins": {
-    "created": "Admin dibuat. Mereka dapat masuk dengan tautan ajaib via email.",
-    "updated": "Admin diperbarui.",
-    "deactivated": "Admin dinonaktifkan.",
-    "self_deactivate": "Anda tidak dapat menonaktifkan diri sendiri.",
-    "last_active": "Admin aktif terakhir tidak dapat dinonaktifkan.",
-    "email_taken": "Alamat email tersebut sudah digunakan."
-  },
-  "emailTemplates": {
-    "updated": "Template disimpan.",
-    "test_sent": "Email uji dikirim ke email dukungan.",
-    "test_no_recipient": "Atur email dukungan di pengaturan sistem terlebih dahulu.",
-    "reset_done": "Template dikembalikan ke bawaan berkas.",
-    "cancel": "Batal",
-    "reset": "Kembalikan ke bawaan",
-    "test": "Kirim email uji",
-    "errors": {
-      "subject_required": "Subjek wajib diisi.",
-      "body_required": "Isi HTML wajib diisi."
-    }
-  },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."
   }

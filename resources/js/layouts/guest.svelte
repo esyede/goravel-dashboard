@@ -1,66 +1,36 @@
 <script>
 	import { t } from "svelte-i18n";
-	import { ModeWatcher, toggleMode, mode } from "mode-watcher";
-	import { Button } from "@/components/ui/button";
 	import * as Card from "@/components/ui/card";
-	import * as DropdownMenu from "@/components/ui/dropdown-menu";
-	import { Toaster } from "@/components/ui/sonner";
-	import MoonIcon from "@lucide/svelte/icons/moon";
-	import SunIcon from "@lucide/svelte/icons/sun";
-	import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+	import Brand from "@/components/app/brand.svelte";
+	import FlashToasts from "@/components/app/flash-toasts.svelte";
+	import PreferenceControls from "@/components/app/preference-controls.svelte";
 
-	let { children, wide = false } = $props();
-
-	const locales = [
-		{ code: "en", label: "app.locale.en" },
-		{ code: "id", label: "app.locale.id" },
-	];
-
-	function switchLocale(code) {
-		window.location.href = `/locale/${code}`;
-	}
+	let { children, wide = false, appName = "" } = $props();
 </script>
 
-<ModeWatcher />
-<Toaster />
+<FlashToasts />
 
-<div class="flex min-h-screen flex-col bg-background text-foreground">
-	<div class="flex justify-end gap-2 p-4">
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button variant="ghost" size="sm" {...props}>
-						{$t("app.locale.label")}
-						<ChevronDownIcon />
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end">
-				{#each locales as item (item.code)}
-					<DropdownMenu.Item onclick={() => switchLocale(item.code)}>
-						{$t(item.label)}
-					</DropdownMenu.Item>
-				{/each}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+<div class="relative flex min-h-screen flex-col overflow-hidden bg-muted/40 text-foreground">
+	<div
+		class="pointer-events-none absolute inset-x-0 -top-40 h-80 bg-[radial-gradient(ellipse_at_center,var(--color-primary)_0%,transparent_70%)] opacity-15"
+		aria-hidden="true"
+	></div>
 
-		<Button variant="ghost" size="icon" onclick={toggleMode} aria-label={$t("app.theme.toggle")}>
-			{#if mode.current === "light"}
-				<MoonIcon />
-			{:else}
-				<SunIcon />
-			{/if}
-		</Button>
-	</div>
+	<header class="relative flex items-center justify-between px-4 py-4 sm:px-6">
+		<Brand name={appName} href="/" />
+		<div class="flex items-center gap-1">
+			<PreferenceControls />
+		</div>
+	</header>
 
-	<div class="flex flex-1 items-center justify-center px-4 pb-16">
-		<Card.Root class={wide ? "w-full max-w-2xl" : "w-full max-w-sm"}>
+	<main class="relative flex flex-1 items-center justify-center px-4 py-8">
+		<Card.Root class={wide ? "w-full max-w-3xl" : "w-full max-w-md shadow-lg"}>
 			{@render children()}
 		</Card.Root>
-	</div>
+	</main>
 
-	<footer class="flex justify-center gap-4 border-t py-4 text-sm text-muted-foreground">
-		<a href="/terms" class="hover:underline">{$t("app.footer.terms")}</a>
-		<a href="/privacy" class="hover:underline">{$t("app.footer.privacy")}</a>
+	<footer class="relative flex justify-center gap-4 py-6 text-sm text-muted-foreground">
+		<a href="/terms" class="hover:text-foreground">{$t("app.footer.terms")}</a>
+		<a href="/privacy" class="hover:text-foreground">{$t("app.footer.privacy")}</a>
 	</footer>
 </div>

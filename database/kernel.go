@@ -24,11 +24,10 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000009CreateAdminAuthTokensTable{},
 		&migrations.M20210101000010CreateActivityLogsTable{},
 		&migrations.M20210101000011CreateSettingsTable{},
-		&migrations.M20210101000012CreateEmailTemplatesTable{},
-		&migrations.M20210101000013SeedEmailTemplatesTable{},
 		&migrations.M20210101000014CreateNotificationsTable{},
 		&migrations.M20210101000015CreateApiTokensTable{},
 		&migrations.M20210101000016AddTotpLastStepColumns{},
+		&migrations.M20210101000017DropEmailTemplatesTable{},
 	}
 }
 

@@ -14,12 +14,10 @@ import (
 	"github.com/goravel/framework/facades"
 	mailtemplate "github.com/goravel/framework/mail/template"
 	"github.com/goravel/framework/support"
-
-	"goravel/app/models"
 )
 
-// ErrTemplateMissing is returned when neither a customized row nor a file
-// default exists for a key/locale (M10-1: fail loudly).
+// ErrTemplateMissing is returned when no template file exists for a
+// key/locale (fail loudly).
 var ErrTemplateMissing = errors.New("mail.template_missing")
 
 // TemplateKeys lists every mail template key (D16).
@@ -71,8 +69,8 @@ func (r *MailService) Send(key, locale, to string, data map[string]string) error
 		Send()
 }
 
-// Render resolves the template (customized DB row → file default, I18) and
-// replaces whitelisted placeholders with escaped values.
+// Render loads the file template (locale → en fallback) and replaces
+// whitelisted placeholders with escaped values.
 func (r *MailService) Render(key, locale string, data map[string]string) (string, string, error) {
 	if locale == "" {
 		locale = "en"
@@ -93,22 +91,6 @@ func (r *MailService) Render(key, locale string, data map[string]string) (string
 	return fill(key, subject, data, false), fill(key, body, data, true), nil
 }
 
-// Effective returns the raw template content Send would use (I18), with the
-// {{placeholders}} untouched — what the editor shows (M10-3).
-func (r *MailService) Effective(key, locale string) (string, string, error) {
-	return resolveTemplate(key, locale)
-}
-
-// Preview renders the template with data through the real mail layout (M10-3).
-func (r *MailService) Preview(key, locale string, data map[string]string) (string, error) {
-	subject, body, err := r.Render(key, locale, data)
-	if err != nil {
-		return "", err
-	}
-
-	return renderLayout(subject, body)
-}
-
 // ReadTemplateFile loads one file default: first line "Subject: …", rest body HTML.
 func ReadTemplateFile(key, locale string) (string, string, error) {
 	path := filepath.Join(support.RelativePath, "resources", "views", "mail", "templates", key+"."+locale+".tmpl")
@@ -126,14 +108,9 @@ func ReadTemplateFile(key, locale string) (string, string, error) {
 	return strings.TrimPrefix(subject, "Subject: "), strings.TrimSpace(body), nil
 }
 
-// resolveTemplate applies I18: customized DB row → file default, then en fallback.
+// resolveTemplate reads the file template for locale, falling back to en.
 func resolveTemplate(key, locale string) (string, string, error) {
 	for _, loc := range []string{locale, "en"} {
-		var row models.EmailTemplate
-		if err := facades.Orm().Query().Where("key", key).Where("locale", loc).FirstOrFail(&row); err == nil && row.IsCustomized {
-			return row.Subject, row.BodyHTML, nil
-		}
-
 		if subject, body, err := ReadTemplateFile(key, loc); err == nil {
 			return subject, body, nil
 		}
@@ -169,7 +146,7 @@ func fill(key, text string, data map[string]string, escape bool) string {
 	})
 }
 
-// renderLayout wraps rendered body HTML in the shared mail layout (M10-3).
+// renderLayout wraps rendered body HTML in the shared mail layout.
 func renderLayout(subject, body string) (string, error) {
 	return mailtemplate.NewHtml("resources/views/mail").Render("layout.tmpl", map[string]any{
 		"subject": subject,

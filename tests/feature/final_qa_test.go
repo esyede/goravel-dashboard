@@ -426,17 +426,6 @@ func (s *FinalQATestSuite) TestEveryAdminRouteClicksThrough() {
 	s.admin()
 	cookie := s.adminLogin()
 
-	template := models.EmailTemplate{Key: "auth.magic_link", Locale: "en", Subject: "Hi", BodyHTML: "<p>Body</p>"}
-	s.Nil(facades.Orm().Query().Create(&template))
-	tid := fmt.Sprintf("%d", template.ID)
-
-	// Email templates (M10).
-	s.get(cookie, "/admin/email-templates").AssertOk()
-	s.get(cookie, "/admin/email-templates/"+tid).AssertOk()
-	s.patch(cookie, "/admin/email-templates/"+tid, "subject=Hi&body=<p>Body</p>").AssertFound()
-	s.post(cookie, "/admin/email-templates/"+tid+"/reset", "").AssertFound()
-	s.post(cookie, "/admin/email-templates/"+tid+"/test", "").AssertFound()
-
 	// Admin 2FA settings (M12).
 	s.get(cookie, "/admin/settings/two-factor").AssertOk()
 	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()

@@ -6,6 +6,6 @@
 	let { content = "" } = $props();
 </script>
 
-<article class="p-6 text-foreground">
+<article class="legal-content px-6 py-8 sm:px-10">
 	{@html content}
 </article>

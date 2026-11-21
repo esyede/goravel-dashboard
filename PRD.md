@@ -20,8 +20,8 @@
 A **reusable SaaS starter kit** with two faces plus platform services:
 
 - **Member app** — passwordless auth (+2FA), one team per user with per-member roles (owner + max 5 invited people), invitations, in-app notifications, example module, dashboards, self-service data export/delete.
-- **Admin panel** — user management, impersonation, activity log, server log viewer, system settings, email templates, admins management.
-- **Platform services** — public REST API with tokens, transactional email templates, GDPR tooling.
+- **Admin panel** — user management, impersonation, activity log, server log viewer, system settings.
+- **Platform services** — public REST API with tokens, file-based transactional email templates, GDPR tooling.
 
 Code a beginner can read (small files, clear names, Goravel idioms, almost no comments), issues small enough for an AI agent to execute independently.
 
@@ -50,7 +50,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D5 — UI in English + Indonesian.** Language switcher in the app header; persisted per user (admins too).
 - **D6 — Team context comes from the URL.** Team-scoped pages live under `/teams/{team}/…` where `{team}` is the numeric team **id**. `users.current_team_id` mirrors the user's single team (informational; membership is the source of truth).
 - **D7 — Two account types, fully separated.** `users` (member app) and `admins` (platform panel): separate tables, separate logins, separate sessions (`user_id` vs `admin_id`), separate dashboards/layouts. Admins never appear in member lists and never belong to teams.
-- **D8 — Admin accounts are never self-registered.** Created only by: seeder, `admin:create` artisan command, or another admin in `/admin/admins`.
+- **D8 — Admin accounts are never self-registered.** Created only by: seeder or the `admin:create` artisan command (there is no in-panel admin management).
 - **D9 — Impersonation is first-class.** Session-based user switch with a permanent visible banner, one-click exit, and mandatory activity logging of start/end.
 - **D10 — Runtime settings live in DB.** Only safe, runtime-editable values go to the `settings` table (strict key whitelist). Infrastructure config (DB, mail, `APP_KEY`) stays in env.
 - **D11 — Per-member roles.** The **head user** (= team owner, `teams.owner_id`, role `owner`) gives each member one role — at invite time or later: `admin` (all capabilities), `editor` (`manage_projects`), `viewer` (read-only). Capabilities (`manage_projects`, `manage_members`, `manage_settings`) are derived from the role in `team_permission.go`. Only the owner assigns `admin`; admins may invite/remove editors and viewers only. The owner role is never assignable or editable.
@@ -58,7 +58,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D13 — Public API is versioned REST `/api/v1` with Bearer tokens.** Token = the creator's *current* effective permissions within one team. No scopes/abilities field in v1. JSON in/out, token rate limited.
 - **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
 - **D15 — Compliance is self-service.** Users download their own data (JSON) and delete their own account; admins can export/delete for a user; terms & privacy pages are public and consent is recorded at onboarding (`terms_accepted_at`). Terms version history is out of scope.
-- **D16 — Email template system.** `email_templates` DB rows override file defaults; `{{placeholder}}` syntax; editable + resettable in the admin panel; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` in features).
+- **D16 — Email template system.** Mail copy lives only in the file templates `resources/views/mail/templates/{key}.{locale}.tmpl` (no DB overrides, no in-panel editor); `{{placeholder}}` syntax; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` calls in features).
 
 ### Assumptions
 - Dev mail = Flock catcher (`127.0.0.1:2525`); prod = SMTP via `MAIL_*` env. Mail sent synchronously (no queue).
@@ -71,9 +71,9 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 
 **In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · one team per user (create, rename, delete) · head user + per-member roles · cap of 5 invited people · invitations (email + link) · API token management · example team-scoped module "Projects" · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
 
-**In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filter, pagination, CSV export), user edit, suspend/unsuspend, delete, data export · impersonate user with banner + exit · activity log · server log viewer · system settings · email template editor · admins management.
+**In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filter, pagination, CSV export), user edit, suspend/unsuspend, delete, data export · impersonate user with banner + exit · activity log · server log viewer · system settings.
 
-**In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (DB-overridable) · terms & privacy pages · GDPR export/delete flows.
+**In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (file templates) · terms & privacy pages · GDPR export/delete flows.
 
 **Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, queues/jobs, subdomains, file uploads, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
 
@@ -139,7 +139,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - Server translations: JSON files under **`lang/{locale}/{group}.json`** (Goravel default `lang_path: "lang"` in `config/app.go`). Groups: `auth`, `team`, `invite`, `app`, `admin`, `activity`, `settings`, `notification`, `api`.
 - Client translations: `resources/js/lib/i18n/en.json`, `id.json` (mirroring server groups).
 - Locale resolution order: `users.locale`/`admins.locale` (logged in) → session `locale` → `settings[app.default_locale]` (M9) → `APP_LOCALE` env (default `en`).
-- Emails render in the recipient's locale (default `en` for unknown addresses); email template rows exist per locale (D16).
+- Emails render in the recipient's locale (default `en` for unknown addresses); email template files exist per locale (D16).
 
 ### 4.6 Testing & QA
 - `./qa.sh` (created in M0-5): 1) ensure DB `goravel_test` exists on local Postgres; 2) `APP_ENV=testing DB_DATABASE=goravel_test go test ./...` (migrations run fresh in test bootstrap); 3) `npm run check`; 4) `npm run build`.
@@ -171,8 +171,6 @@ notifications      id, user_id → users, type, title, body, data (jsonb), read_
                    index (user_id, read_at), index (created_at)
 api_tokens         id, user_id → users, team_id → teams, name, token_hash (unique),
                    last_used_at (nullable), expires_at (nullable), revoked_at (nullable), created_at
-email_templates    id, key, locale (en|id), subject, body_html, is_customized (bool), timestamps,
-                   unique(key, locale)
 admins             id, name, email (unique), locale (en|id), email_verified_at (nullable),
                    last_login_at (nullable), suspended_at (nullable),
                    totp_secret (nullable, encrypted), totp_confirmed_at (nullable),
@@ -223,7 +221,7 @@ Capabilities per role (team-level; unrelated to platform admins):
 - **I15** API tokens: `sk_` + 32 random bytes hex, SHA-256 at rest, raw shown once on creation; the token acts with the creator's **current** effective permissions inside its `team_id` only; 401 for missing/revoked/expired tokens; 60 req/min/token; removing a member auto-revokes their API tokens for that team; token create/manage requires owner or `manage_settings`.
 - **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
 - **I17** Compliance: export = JSON of the user's own data only (profile, consents, memberships + roles, invitations sent to their email, notifications, API token metadata, their `activity_logs` rows). Delete = hard delete user + cascades; their `activity_logs` rows are **anonymized** (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`) to keep the audit trail intact. Same owner-block rule as I9. Consent `terms_accepted_at` is required at onboarding.
-- **I18** Email templates resolve DB (`is_customized = true`) → file default (`resources/views/mail/templates/{key}.{locale}.tmpl`); placeholders are `{{name}}` and whitelisted per template key (unknown placeholder → empty + `Log().Warning`); features never call `facades.Mail()` directly — only `MailService.Send`.
+- **I18** Email templates resolve the file `resources/views/mail/templates/{key}.{locale}.tmpl`, falling back to `en`; placeholders are `{{name}}` and whitelisted per template key (unknown placeholder → empty + `Log().Warning`); features never call `facades.Mail()` directly — only `MailService.Send`.
 
 ## 6. Route map (canonical — routes outside this table are forbidden)
 
@@ -277,8 +275,6 @@ Admin panel (`AuthenticateAdmin` unless noted):
 | GET | `/admin/logs/{file}` · GET `/admin/logs/{file}/download` · DELETE `/admin/logs/{file}` | view tail / download / delete |
 | GET | `/admin/settings` · PATCH `/admin/settings` | system settings form |
 | GET | `/admin/settings/two-factor` · POST `/admin/settings/two-factor/{enable,disable,recovery-codes}` | admin 2FA (M12) |
-| GET | `/admin/email-templates` · GET/PATCH `/admin/email-templates/{template}` · POST `/admin/email-templates/{template}/reset` | email template editor (M10) |
-| GET | `/admin/admins` · POST `/admin/admins` · PATCH `/admin/admins/{admin}` · POST `/admin/admins/{admin}/deactivate` | admins management |
 
 Public API (`AuthenticateToken`, JSON — §4.7):
 | Method | Path | Purpose |
@@ -657,3 +653,4 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 | 2026-11-20 | post-M15 | **One team per user + roles** (user request): `team_user.permissions`/`team_invitations.permissions` jsonb replaced by a `role` column (`owner`/`admin`/`editor`/`viewer`), `unique(team_user.user_id)`; no personal team at signup (I7), no team switcher; invite cap = 5 invited people excluding the owner (D3/I4). Migrations were edited in place — existing databases need `migrate:fresh`. Shared `currentTeam` gained `role`. | Accepted |
 | 2026-11-20 | post-M15 | Bug-fix sweep: atomic single-use claim for magic links / email-change / admin links / invitations (I5); session id regenerated on login (fixation); 5-attempt cap on `/login/2fa`; 2FA setup refuses to re-run while armed (could disarm 2FA without a code); `/login/2fa` exempt from maintenance for admin challenges (I13); `POST /settings/email` throttled; resend of expired invites respects the cap; admins can no longer grant themselves/others higher rights through invites; account deletion UI now sends `confirm`; CSV export neutralises formulas; API tokens stamp `last_used_at` and appear in the data export (I17); API `page` clamped; impersonate button added to the admin user page; header links to profile, notifications and team pages. | Accepted |
 | 2026-11-20 | post-M15 | Low-risk sweep: `/api/*` skips the cookie session (stateless, no Set-Cookie); TOTP time steps are burnt in new `users/admins.totp_last_step` (migration `20210101000016`, ORM read-only, atomic `UPDATE … WHERE totp_last_step < ?`) so a code can't be replayed inside the ±1 window; a wrong confirm code re-flashes the same pending QR/secret; admin edits (`admin.admin_updated`), PATCH activate/deactivate (`admin.admin_reactivated` / `admin.admin_deactivated`) and template update/reset (`admin.email_template_updated` / `_reset`) are logged; `support.FlashServiceError` passes only dotted lang keys to the toast — anything else is logged and shown as `app.errors.server`. | Accepted |
+| 2026-11-21 | post-M15 | **Trimmed + UI refresh** (user request): removed the admin email-template editor (mail always renders the file templates; migration `20210101000017` drops `email_templates`) and in-panel admins management (admins come from the seeder / `admin:create` only). Member app and admin panel share one sidebar shell (mobile drawer, active state); same-origin links go through Inertia (`lib/navigation.js`); pages are code-split. Fixed: `/build` static route was dropped by the fiber driver (registered before `Recover()`/`GlobalMiddleware()` rebuild the router), so production assets 404'd; 2FA challenge now shows its flash error; error pages see the session user's team. | Done |

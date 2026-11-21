@@ -80,9 +80,14 @@ func notificationsProps(ctx http.Context) map[string]any {
 	}
 }
 
-// teamsProps lists the user's teams for the switcher (§4.4).
+// teamsProps lists the user's teams (§4.4). Like userProps it falls back to
+// the session user, so error pages outside the auth middleware still know the
+// visitor's team.
 func teamsProps(ctx http.Context) []any {
 	user := User(ctx)
+	if user == nil {
+		user = SessionUser(ctx)
+	}
 	if user == nil {
 		return []any{}
 	}
