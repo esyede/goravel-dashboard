@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"html"
 	"html/template"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"regexp"
 	"strings"
 
 	"github.com/goravel/framework/contracts/mail"
 	"github.com/goravel/framework/facades"
-	mailtemplate "github.com/goravel/framework/mail/template"
-	"github.com/goravel/framework/support"
+
+	"goravel/app/support"
 )
 
 // ErrTemplateMissing is returned when no template file exists for a
@@ -93,9 +92,9 @@ func (r *MailService) Render(key, locale string, data map[string]string) (string
 
 // ReadTemplateFile loads one file default: first line "Subject: …", rest body HTML.
 func ReadTemplateFile(key, locale string) (string, string, error) {
-	path := filepath.Join(support.RelativePath, "resources", "views", "mail", "templates", key+"."+locale+".tmpl")
+	name := "resources/views/mail/templates/" + key + "." + locale + ".tmpl"
 
-	raw, err := os.ReadFile(path)
+	raw, err := fs.ReadFile(support.Assets, name)
 	if err != nil {
 		return "", "", fmt.Errorf("mail template %s.%s: %w", key, locale, ErrTemplateMissing)
 	}
@@ -148,11 +147,26 @@ func fill(key, text string, data map[string]string, escape bool) string {
 
 // renderLayout wraps rendered body HTML in the shared mail layout.
 func renderLayout(subject, body string) (string, error) {
-	return mailtemplate.NewHtml("resources/views/mail").Render("layout.tmpl", map[string]any{
+	raw, err := fs.ReadFile(support.Assets, "resources/views/mail/layout.tmpl")
+	if err != nil {
+		return "", err
+	}
+
+	tmpl, err := template.New("layout.tmpl").Parse(string(raw))
+	if err != nil {
+		return "", err
+	}
+
+	var out strings.Builder
+	if err := tmpl.Execute(&out, map[string]any{
 		"subject": subject,
 		"appName": NewSettingsService().String(nil, "app.name"),
 		"title":   "",
 		"content": template.HTML(body),
 		"footer":  "",
-	})
+	}); err != nil {
+		return "", err
+	}
+
+	return out.String(), nil
 }

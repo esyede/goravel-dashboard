@@ -7,7 +7,7 @@ storage/framework
 node_modules
 bun.lock
 package-lock.json
-resources/bootstrap
 public/hot
 public/build
+bin/
 tests/*/storage

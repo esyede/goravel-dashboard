@@ -1,6 +1,8 @@
 package config
 
 import (
+	"io/fs"
+
 	"github.com/goravel/fiber"
 	"github.com/goravel/framework/auth"
 	"github.com/goravel/framework/cache"
@@ -28,7 +30,11 @@ import (
 	"github.com/goravel/sqlite"
 
 	"goravel/app/providers"
+	"goravel/app/support"
 )
+
+// langFS serves lang/ (see "app.lang_fs"); nil if the sub-filesystem fails.
+var langFS, _ = fs.Sub(support.Assets, "lang")
 
 // Boot Start all init methods of the current folder to bootstrap all config.
 func Boot() {}
@@ -79,6 +85,13 @@ func init() {
 		// The path to the language files for the application. You may change
 		// the path to a different directory if you would like to customize it.
 		"lang_path": "lang",
+
+		// Application Lang FS
+		//
+		// The language files as a filesystem, tried before lang_path. Serves
+		// files from disk in development and from the embedded copy when the
+		// server runs as a standalone binary.
+		"lang_fs": langFS,
 
 		// Encryption Key
 		//

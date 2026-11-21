@@ -26,14 +26,15 @@ invariants (§2) are the source of truth for anything not covered here.
 | Frontend | Inertia.js ([gonertia](https://github.com/romsar/gonertia)) + Svelte 5 runes |
 | UI kit | shadcn-svelte (vega preset, lucide icons) + Tailwind CSS |
 | Database | PostgreSQL |
-| Bundler | Vite (client bundle + optional SSR bundle) |
+| Bundler | Vite (client bundle) |
 
 ## Prerequisites
 
-- **Go** 1.24+ and **Node** 20+
+- **Go** 1.24+ and **Node** 20+ (npm)
 - **PostgreSQL** — any recent version; with Flock: `localhost:5432`, user `postgres`
 - **SMTP** — any provider; with Flock's mail catcher: `localhost:2525`, mails land as
   `.eml` files under `~/.local/share/flock/mail/default/`
+- Optional: **air** (Go hot reload, auto-installed by `./air.sh`), **psql** (test DB for `./qa.sh`)
 
 ## Quick start (development)
 
@@ -53,12 +54,11 @@ go run . artisan migrate              # create tables
 go run . artisan db:seed              # optional: demo data
 ```
 
-Run three processes (each in its own terminal):
+Run two processes (each in its own terminal):
 
 ```bash
 npm run dev                           # Vite dev server (HMR) on :3200
 go run .                              # app server on :3000 — or ./air.sh for Go hot reload
-node resources/bootstrap/assets/ssr.js   # optional SSR on :13714 (needs npm run build first)
 ```
 
 Open <http://localhost:3000> and log in as `demo@saas.test` — the magic link arrives in the
@@ -74,9 +74,7 @@ Dimas (viewer) and one pending invitation. The admin panel is at
   (installs `air` via `go install github.com/air-verse/air@latest` if missing).
 - `npm run dev` — frontend side: Vite HMR; the app serves assets from the dev server
   as long as `public/hot` exists (created by `npm run dev`).
-- SSR is **optional**: when `node resources/bootstrap/assets/ssr.js` is not reachable,
-  pages fall back to client-side rendering. Rebuild (`npm run build`) and restart the SSR
-  process after changing frontend code, otherwise it serves the old bundle.
+- Pages render client-side (Inertia + Svelte); there is no SSR process.
 
 ### Mail in development
 
@@ -115,9 +113,7 @@ npm run check                                              # svelte-check (must 
 
 `qa.sh` creates the `goravel_test` database if missing and reuses it (tests run
 `migrate:fresh` in their bootstrap). Test packages must run with `-p 1` — they share one
-database. Several feature tests assert on server-rendered HTML, so running `go test` by hand
-needs a fresh `npm run build` and a running `node resources/bootstrap/assets/ssr.js`
-(`qa.sh` does both). Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
+database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
 
 ## Project layout
 
@@ -142,7 +138,7 @@ needs a fresh `npm run build` and a running `node resources/bootstrap/assets/ssr
 | `routes/` | route map — must match §6 of `PRD.md` |
 | `docs/api.md` | public REST API reference (`/api/v1`, Bearer tokens) |
 | `tests/` | feature suites (HTTP + DB) and unit suites |
-| `qa.sh` | `npm run check` + `npm run build` + `go test` (with SSR running) — must stay green |
+| `qa.sh` | `npm run check` + `npm run build` + `go test` — must stay green |
 
 ## How to add a team-scoped module
 
@@ -171,12 +167,22 @@ Mirror the Projects module (M4):
 ### Build
 
 ```bash
-npm ci && npm run build        # → public/build/ (client + manifest) and resources/bootstrap/assets/ssr.js
-go build -o bin/server .       # → single deployable binary
+./prod.sh              # linux/amd64 (default) → bin/server-linux-amd64
+./prod.sh arm64        # linux/arm64 → bin/server-linux-arm64
 ```
 
-Ship: `bin/server`, `public/build/`, `resources/` (views + lang + ssr.js), `.env`.
-`public/hot` must **not** exist in production (it is only created by `npm run dev`).
+Output: static, stripped, single binary (lang + views + `public/build` embedded).
+Or manually:
+
+```bash
+npm ci && npm run build                                   # → public/build/ (client + manifest)
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o bin/server-linux-amd64 .
+```
+
+Ship: `bin/server-linux-<arch>`, `.env` and a writable `storage/` (sessions + logs). `lang/`,
+`resources/views/` and `public/build/` are compiled into the binary (disk copies take
+precedence in development, see `app/support/assets.go`). `public/hot` must **not** exist
+in production (it is only created by `npm run dev`).
 
 ### Configure
 
@@ -196,18 +202,17 @@ SESSION_DRIVER=file                      # sessions land on disk — keep storag
 ### First boot and every deploy
 
 ```bash
-./bin/server artisan migrate             # run after every release (never destructive)
-./bin/server artisan admin:create admin@your-domain.example "Your Name"   # once
+./bin/server-linux-amd64 artisan migrate             # run after every release (never destructive)
+./bin/server-linux-amd64 artisan admin:create admin@your-domain.example "Your Name"   # once
 ```
 
 ### Processes
 
 | Process | Command | Notes |
 |---|---|---|
-| App | `./bin/server` | listens on `APP_HOST:APP_PORT`, also serves `/build` assets |
-| SSR (optional) | `node resources/bootstrap/assets/ssr.js` | internal port 13714; restart it after every `npm run build`; without it pages render client-side |
+| App | `./bin/server-linux-amd64` | listens on `APP_HOST:APP_PORT`, also serves `/build` assets |
 
-Run both under systemd/supervisor/Docker. A reverse proxy (nginx, Caddy) terminates TLS
+Run it under systemd/supervisor/Docker. A reverse proxy (nginx, Caddy) terminates TLS
 and forwards to the app port; no websocket config is needed (HMR is dev-only).
 
 Sketch for nginx:
@@ -233,12 +238,12 @@ server {
   Users can export their own data and delete their account at any time (admin panel can
   do it for them too).
 - **Maintenance** — a setting in the admin panel returns a friendly 503 to the member app
-  (admin panel and `/api/v1` stay reachable); `./bin/server artisan down` is the
+  (admin panel and `/api/v1` stay reachable); `./bin/server-linux-amd64 artisan down` is the
   framework-level variant.
 - **Mail** — configure real SMTP before launch; templates are files under
   `resources/views/mail/templates/`, and `mail:preview` sends a sample through the full pipeline.
-- **Upgrades** — pull, `npm ci && npm run build`, `go build`, restart app **and** SSR
-  processes, then `./bin/server artisan migrate`.
+- **Upgrades** — pull, `npm ci && npm run build`, `go build`, restart the app,
+  then `./bin/server-linux-amd64 artisan migrate`.
 
 ## Public API
 

@@ -20,6 +20,7 @@ createInertiaApp({
   layout: (name) => resolveLayout(name),
   progress: { color: "var(--color-primary)", delay: 150 },
   setup({ el, App, props }) {
+    document.getElementById("app-splash")?.remove();
     setupI18n(props.initialPage.props.locale);
     interceptLinks();
 

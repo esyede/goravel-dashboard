@@ -1,12 +1,14 @@
 <script>
 	import { t } from "svelte-i18n";
-	import { page } from "@inertiajs/svelte";
+	import { page, router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
 	import * as Sheet from "@/components/ui/sheet";
 	import MenuIcon from "@lucide/svelte/icons/menu";
 	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
 	import SidebarNav from "@/components/app/sidebar-nav.svelte";
+	import PageSkeleton from "@/components/app/page-skeleton.svelte";
 	import { isActive } from "@/lib/navigation";
+	import { skeletonVariant } from "@/lib/page-skeletons.js";
 	import { pageMeta } from "@/lib/page-meta.svelte.js";
 
 	// Floating sidebar + inset content panel (shadcn sidebar "floating"/"inset").
@@ -22,6 +24,25 @@
 	} = $props();
 
 	let mobileOpen = $state(false);
+
+	// Content skeleton while navigating to another page. GET visits to a new
+	// pathname only: form submits keep the current page and reloads/partial
+	// loads refresh in place. The path picks the skeleton shape.
+	let visitPath = $state("");
+	$effect(() => {
+		const offStart = router.on("start", (event) => {
+			const visit = event.detail.visit;
+			const path = new URL(visit.url, location.origin).pathname;
+			visitPath =
+				visit.method === "get" && !visit.async && path !== new URL(page.url, location.origin).pathname ? path : "";
+		});
+		const offFinish = router.on("finish", () => (visitPath = ""));
+
+		return () => {
+			offStart();
+			offFinish();
+		};
+	});
 
 	const navCrumbs = $derived.by(() => {
 		for (const group of groups) {
@@ -101,7 +122,11 @@
 		</header>
 
 		<main class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-			{@render children()}
+			{#if visitPath}
+				<PageSkeleton variant={skeletonVariant(visitPath)} />
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 </div>

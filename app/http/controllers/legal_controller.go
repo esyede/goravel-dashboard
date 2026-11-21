@@ -1,11 +1,9 @@
 package controllers
 
 import (
-	"os"
-	"path/filepath"
+	"io/fs"
 
 	"github.com/goravel/framework/contracts/http"
-	frameworksupport "github.com/goravel/framework/support"
 	inertia "github.com/romsar/gonertia/v3"
 
 	app "goravel/app/http"
@@ -42,11 +40,9 @@ func (r *LegalController) render(ctx http.Context, name string) http.Response {
 
 // readLegalPage loads resources/views/legal/{name}.{locale}.tmpl (en fallback).
 func readLegalPage(name, locale string) string {
-	dir := filepath.Join(frameworksupport.RelativePath, "resources", "views", "legal")
-
-	raw, err := os.ReadFile(filepath.Join(dir, name+"."+locale+".tmpl"))
+	raw, err := fs.ReadFile(support.Assets, "resources/views/legal/"+name+"."+locale+".tmpl")
 	if err != nil {
-		raw, err = os.ReadFile(filepath.Join(dir, name+".en.tmpl"))
+		raw, err = fs.ReadFile(support.Assets, "resources/views/legal/"+name+".en.tmpl")
 		if err != nil {
 			return ""
 		}

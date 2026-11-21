@@ -7,10 +7,14 @@ import (
 
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/support"
 	"goravel/bootstrap"
 )
 
 func main() {
+	// Compile-in lang/, resources/views/ and public/ for single-binary deploys.
+	support.Embedded = embeddedAssets
+
 	// This bootstraps the framework and gets it ready for use.
 	bootstrap.Boot()
 

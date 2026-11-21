@@ -11,6 +11,27 @@
 
 <body>
     {{ .inertia }}
+    <!-- Initial-paint skeleton (CSR): shown until the client bundle mounts the
+         app; removed by app.js in setup(). -->
+    <div id="app-splash" aria-hidden="true">
+        <div class="flex h-svh w-full bg-muted dark:bg-black">
+            <div class="m-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-sm ring-1 ring-border">
+                <div class="flex h-12 shrink-0 items-center gap-3 border-b px-4">
+                    <div class="h-5 w-32 animate-pulse rounded-md bg-muted"></div>
+                    <div class="ml-auto size-8 animate-pulse rounded-full bg-muted"></div>
+                </div>
+                <div class="flex flex-1 flex-col gap-4 p-4">
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+                        <div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+                        <div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+                        <div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+                    </div>
+                    <div class="h-64 animate-pulse rounded-lg bg-muted"></div>
+                </div>
+            </div>
+        </div>
+    </div>
     <script type="module" src='{{ vite "resources/js/app.js" }}'></script>
 </body>
 

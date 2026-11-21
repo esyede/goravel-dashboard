@@ -109,7 +109,8 @@ func (s *ApiTokensUITestSuite) TestRevokeKillsCredential() {
 
 	body := s.content(s.get(cookie, s.page))
 	s.Contains(body, `"team.api.revoked"`)
-	s.Contains(body, "Revoked")
+	// The "Revoked" badge is gated on token.revoked_at in the payload (CSR).
+	s.Contains(body, `"revoked_at":"`)
 }
 
 // Acceptance M14-3: the page is gated to owner / manage_settings (I15).

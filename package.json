@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --config ssr.config.js",
+    "build": "vite build && cp public/build/.vite/manifest.json public/build/manifest.json",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./jsconfig.json"
   },
