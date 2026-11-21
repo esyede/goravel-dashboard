@@ -14,7 +14,13 @@
 	import { activityLabel } from "@/lib/activity";
 	import CheckIcon from "@lucide/svelte/icons/check";
 	import DownloadIcon from "@lucide/svelte/icons/download";
-	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+	import * as Tabs from "@/components/ui/tabs";
+	import { hashTab } from "@/lib/hash-tab.svelte.js";
+	import { pageMeta } from "@/lib/page-meta.svelte.js";
+	import UserIcon from "@lucide/svelte/icons/user";
+	import EyeIcon from "@lucide/svelte/icons/eye";
+	import BanIcon from "@lucide/svelte/icons/ban";
+	import TrashIcon from "@lucide/svelte/icons/trash-2";
 	import XIcon from "@lucide/svelte/icons/x";
 
 	let { user, memberships, activity, errors = {} } = $props();
@@ -35,6 +41,31 @@
 			.map((part) => part[0].toUpperCase())
 			.join(""),
 	);
+
+	const tabs = [
+		{ value: "profile", label: "admin.users.profile_title", icon: UserIcon },
+		{ value: "impersonate", label: "admin.users.tab_impersonate", icon: EyeIcon },
+		{ value: "suspension", label: "admin.users.tab_suspension", icon: BanIcon },
+		{ value: "delete", label: "admin.users.tab_delete", icon: TrashIcon },
+	];
+	const tab = hashTab(tabs.map((item) => item.value));
+
+	$effect(() => {
+		if (errors.name || errors.email) {
+			tab.value = "profile";
+		}
+	});
+
+	$effect(() => {
+		pageMeta.crumbs = [
+			{ label: $t("admin.nav.manage") },
+			{ label: $t("admin.nav.users"), href: "/admin/users" },
+			{ label: user.name || user.email },
+		];
+		return () => {
+			pageMeta.crumbs = [];
+		};
+	});
 
 	function save(event) {
 		event.preventDefault();
@@ -57,12 +88,6 @@
 		router.delete(`/admin/users/${user.id}`);
 	}
 </script>
-
-<nav class="mb-2 flex items-center gap-1 text-sm text-muted-foreground" aria-label="Breadcrumb">
-	<a href="/admin/users" class="hover:text-foreground">{$t("admin.users.title")}</a>
-	<ChevronRightIcon class="size-3.5" />
-	<span class="truncate text-foreground">{user.name || user.email}</span>
-</nav>
 
 <div class="flex flex-wrap items-center gap-4">
 	<Avatar.Root class="size-12">
@@ -90,8 +115,19 @@
 	</div>
 </div>
 
-<div class="grid gap-4">
-	<Frame title={$t("admin.users.profile_title")} description={$t("admin.users.profile_subtitle")}>
+<Tabs.Root bind:value={tab.value} class="gap-4">
+	<Tabs.List variant="line" class="w-full justify-start gap-4 border-b px-0">
+		{#each tabs as item (item.value)}
+			{@const Icon = item.icon}
+			<Tabs.Trigger value={item.value} class="flex-none px-1">
+				<Icon />
+				{$t(item.label)}
+			</Tabs.Trigger>
+		{/each}
+	</Tabs.List>
+
+	<Tabs.Content value="profile">
+		<Frame title={$t("admin.users.profile_title")} description={$t("admin.users.profile_subtitle")}>
 			<form onsubmit={save} class="grid max-w-xl gap-4">
 				<div class="grid gap-2">
 					<Label for="name">{$t("admin.users.field_name")}</Label>
@@ -130,95 +166,26 @@
 					<Button type="submit">{$t("admin.users.save")}</Button>
 				</div>
 			</form>
-	</Frame>
+		</Frame>
+	</Tabs.Content>
 
-	<Frame title={$t("admin.users.danger_title")} description={$t("admin.users.danger_subtitle")} tone="danger">
-		<div class="space-y-6">
-			<div>
-				<h3 class="text-sm font-medium">{$t("admin.users.impersonate_action")}</h3>
-				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.impersonate_body")}</p>
-				{#if user.suspended}
-					<p class="mt-3 text-sm text-muted-foreground">{$t("admin.users.impersonate_suspended")}</p>
-				{:else}
-					<Dialog.Root>
-						<Dialog.Trigger>
-							{#snippet child({ props })}
-								<Button variant="outline" class="mt-3" {...props}>
-									{$t("admin.users.impersonate_action")}
-								</Button>
-							{/snippet}
-						</Dialog.Trigger>
-						<Dialog.Content>
-							<Dialog.Header>
-								<Dialog.Title>{$t("admin.users.impersonate_action")}</Dialog.Title>
-								<Dialog.Description>{$t("admin.users.impersonate_confirm")}</Dialog.Description>
-							</Dialog.Header>
-							<Dialog.Footer>
-								<Dialog.Close>
-									{#snippet child({ props })}
-										<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
-									{/snippet}
-								</Dialog.Close>
-								<Button onclick={impersonate}>{$t("admin.users.impersonate_action")}</Button>
-							</Dialog.Footer>
-						</Dialog.Content>
-					</Dialog.Root>
-				{/if}
-			</div>
-
-			<div>
-				<h3 class="text-sm font-medium">{$t("admin.users.suspend_title")}</h3>
-				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.suspend_body")}</p>
-				{#if user.suspended}
-					<Button variant="outline" class="mt-3" onclick={unsuspend}>
-						{$t("admin.users.unsuspend_action")}
-					</Button>
-				{:else}
-					<Dialog.Root>
-						<Dialog.Trigger>
-							{#snippet child({ props })}
-								<Button variant="destructive" class="mt-3" {...props}>
-									{$t("admin.users.suspend_action")}
-								</Button>
-							{/snippet}
-						</Dialog.Trigger>
-						<Dialog.Content>
-							<Dialog.Header>
-								<Dialog.Title>{$t("admin.users.suspend_title")}</Dialog.Title>
-								<Dialog.Description>{$t("admin.users.suspend_confirm")}</Dialog.Description>
-							</Dialog.Header>
-							<Dialog.Footer>
-								<Dialog.Close>
-									{#snippet child({ props })}
-										<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
-									{/snippet}
-								</Dialog.Close>
-								<Button variant="destructive" onclick={suspend}>
-									{$t("admin.users.suspend_action")}
-								</Button>
-							</Dialog.Footer>
-						</Dialog.Content>
-					</Dialog.Root>
-				{/if}
-			</div>
-
-			<hr class="border-t" />
-
-			<div>
-				<h3 class="text-sm font-medium">{$t("admin.users.delete_title")}</h3>
-				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.delete_body")}</p>
+	<Tabs.Content value="impersonate">
+		<Frame title={$t("admin.users.impersonate_action")} description={$t("admin.users.impersonate_body")}>
+			{#if user.suspended}
+				<p class="text-sm text-muted-foreground">{$t("admin.users.impersonate_suspended")}</p>
+			{:else}
 				<Dialog.Root>
 					<Dialog.Trigger>
 						{#snippet child({ props })}
-							<Button variant="destructive" class="mt-3" {...props}>
-								{$t("admin.users.delete_action")}
+							<Button variant="outline" {...props}>
+								{$t("admin.users.impersonate_action")}
 							</Button>
 						{/snippet}
 					</Dialog.Trigger>
 					<Dialog.Content>
 						<Dialog.Header>
-							<Dialog.Title>{$t("admin.users.delete_title")}</Dialog.Title>
-							<Dialog.Description>{$t("admin.users.delete_confirm")}</Dialog.Description>
+							<Dialog.Title>{$t("admin.users.impersonate_action")}</Dialog.Title>
+							<Dialog.Description>{$t("admin.users.impersonate_confirm")}</Dialog.Description>
 						</Dialog.Header>
 						<Dialog.Footer>
 							<Dialog.Close>
@@ -226,16 +193,80 @@
 									<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
 								{/snippet}
 							</Dialog.Close>
-							<Button variant="destructive" onclick={destroy}>
-								{$t("admin.users.delete_action")}
+							<Button onclick={impersonate}>{$t("admin.users.impersonate_action")}</Button>
+						</Dialog.Footer>
+					</Dialog.Content>
+				</Dialog.Root>
+			{/if}
+		</Frame>
+	</Tabs.Content>
+
+	<Tabs.Content value="suspension">
+		<Frame title={$t("admin.users.suspend_title")} description={$t("admin.users.suspend_body")}>
+			{#if user.suspended}
+				<Button variant="outline" onclick={unsuspend}>
+					{$t("admin.users.unsuspend_action")}
+				</Button>
+			{:else}
+				<Dialog.Root>
+					<Dialog.Trigger>
+						{#snippet child({ props })}
+							<Button variant="destructive" {...props}>
+								{$t("admin.users.suspend_action")}
+							</Button>
+						{/snippet}
+					</Dialog.Trigger>
+					<Dialog.Content>
+						<Dialog.Header>
+							<Dialog.Title>{$t("admin.users.suspend_title")}</Dialog.Title>
+							<Dialog.Description>{$t("admin.users.suspend_confirm")}</Dialog.Description>
+						</Dialog.Header>
+						<Dialog.Footer>
+							<Dialog.Close>
+								{#snippet child({ props })}
+									<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
+								{/snippet}
+							</Dialog.Close>
+							<Button variant="destructive" onclick={suspend}>
+								{$t("admin.users.suspend_action")}
 							</Button>
 						</Dialog.Footer>
 					</Dialog.Content>
 				</Dialog.Root>
-			</div>
-		</div>
-	</Frame>
-</div>
+			{/if}
+		</Frame>
+	</Tabs.Content>
+
+	<Tabs.Content value="delete">
+		<Frame title={$t("admin.users.delete_title")} description={$t("admin.users.delete_body")} tone="danger">
+			<Dialog.Root>
+				<Dialog.Trigger>
+					{#snippet child({ props })}
+						<Button variant="destructive" {...props}>
+							{$t("admin.users.delete_action")}
+						</Button>
+					{/snippet}
+				</Dialog.Trigger>
+				<Dialog.Content>
+					<Dialog.Header>
+						<Dialog.Title>{$t("admin.users.delete_title")}</Dialog.Title>
+						<Dialog.Description>{$t("admin.users.delete_confirm")}</Dialog.Description>
+					</Dialog.Header>
+					<Dialog.Footer>
+						<Dialog.Close>
+							{#snippet child({ props })}
+								<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
+							{/snippet}
+						</Dialog.Close>
+						<Button variant="destructive" onclick={destroy}>
+							{$t("admin.users.delete_action")}
+						</Button>
+					</Dialog.Footer>
+				</Dialog.Content>
+			</Dialog.Root>
+		</Frame>
+	</Tabs.Content>
+</Tabs.Root>
 
 <Panel title={$t("admin.users.memberships_title")} flush>
 		{#if memberships.length === 0}

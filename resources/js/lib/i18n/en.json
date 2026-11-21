@@ -371,7 +371,9 @@
       "details_title": "Profile",
       "details_help": "Your display name and the language the app and emails use.",
       "security_help": "Add a second sign-in step with an authenticator app.",
-      "current_email": "Current:"
+      "current_email": "Current:",
+      "data_tab": "Data & privacy",
+      "export_title": "Export your data"
     },
     "two_factor": {
       "title": "Two-factor authentication",
@@ -540,7 +542,10 @@
       "impersonate_confirm": "Start impersonating this user?",
       "impersonate_suspended": "Suspended users cannot be impersonated.",
       "export_data": "Export data (JSON)",
-      "list_title": "All users"
+      "list_title": "All users",
+      "tab_impersonate": "Impersonate",
+      "tab_suspension": "Suspension",
+      "tab_delete": "Delete account"
     },
     "activity": {
       "title": "Activity log",
@@ -571,7 +576,23 @@
       "page_of": "Page {page} of {last}",
       "prev": "Previous",
       "next": "Next",
-      "list_title": "Audit trail"
+      "list_title": "Audit trail",
+      "filters_title": "Filters",
+      "filter_category": "Category",
+      "category_all": "All categories",
+      "filter_dates": "Date range",
+      "search_placeholder": "Search actor, action, team or properties…",
+      "categories": {
+        "auth": "Sign-in",
+        "team": "Teams",
+        "project": "Projects",
+        "invite": "Invitations",
+        "member": "Members",
+        "api_token": "API tokens",
+        "admin": "Admin panel",
+        "impersonation": "Impersonation",
+        "user": "Accounts"
+      }
     },
     "logs": {
       "title": "Server logs",
@@ -653,7 +674,13 @@
       },
       "field_two_factor_enabled": "Two-factor authentication available",
       "field_two_factor_enabled_hint": "Off by default: 2FA stays hidden and unusable for users and admins until you turn it on.",
-      "two_factor_manage": "Manage two-factor authentication"
+      "two_factor_manage": "Manage two-factor authentication",
+      "save_hint": "Saves every tab at once.",
+      "group_app_desc": "Name, support contact and default language.",
+      "group_access_desc": "Who can create an account.",
+      "group_maintenance_desc": "Take the member app offline while you work on it.",
+      "group_security_desc": "Two-factor authentication for users and admins.",
+      "two_factor_manage_hint": "Set up two-factor authentication for your own admin account."
     },
     "two_factor": {
       "required": "Set up two-factor authentication to continue using the admin panel."

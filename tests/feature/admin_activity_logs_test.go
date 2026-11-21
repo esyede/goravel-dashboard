@@ -95,6 +95,40 @@ func (s *AdminActivityLogsTestSuite) TestArbitraryPropertiesRenderSafely() {
 	s.NotContains(body, "<script>alert(1)</script>")
 }
 
+// The viewer sidebar: category filter, free-text search and facet counts.
+func (s *AdminActivityLogsTestSuite) TestCategorySearchAndFacets() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	actor := uint(1)
+	s.log("user", &actor, "team.create", "", nil, nil, map[string]any{"name": "Zebra Squad"})
+	s.log("user", &actor, "team.rename", "", nil, nil, nil)
+	s.log("admin", &actor, "admin.login", "", nil, nil, nil)
+	s.log("system", nil, "user.deleted", "", nil, nil, nil)
+
+	// The admin's own login is logged too: 5 entries, 2 of them by admins.
+	body := s.content(s.get(cookie, "/admin/activity-logs"))
+	s.Contains(body, `"actors":{"admin":2,"system":1,"user":2}`)
+	s.Contains(body, `{"name":"team","count":2}`)
+
+	team := s.content(s.get(cookie, "/admin/activity-logs?category=team"))
+	s.Contains(team, `"action":"team.rename"`)
+	s.NotContains(team, `"action":"admin.login"`)
+	// Category counts ignore the category filter itself.
+	s.Contains(team, `{"name":"admin","count":2}`)
+
+	found := s.content(s.get(cookie, "/admin/activity-logs?q=zebra"))
+	s.Contains(found, `"total":1`)
+	s.Contains(found, `"action":"team.create"`)
+
+	// LIKE wildcards in the search text are literal.
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?q=%25")), `"total":0`)
+
+	// Unknown categories are ignored rather than injected.
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?category=x'%20OR%201=1")), `"total":5`)
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?per_page=25")), `"perPage":25`)
+}
+
 func (s *AdminActivityLogsTestSuite) TestPagination50PerPage() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")

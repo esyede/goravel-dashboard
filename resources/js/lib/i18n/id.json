@@ -371,7 +371,9 @@
       "details_title": "Profil",
       "details_help": "Nama tampilan dan bahasa yang dipakai aplikasi serta email.",
       "security_help": "Tambahkan langkah login kedua dengan aplikasi authenticator.",
-      "current_email": "Saat ini:"
+      "current_email": "Saat ini:",
+      "data_tab": "Data & privasi",
+      "export_title": "Ekspor data Anda"
     },
     "two_factor": {
       "title": "Autentikasi dua faktor",
@@ -540,7 +542,10 @@
       "impersonate_confirm": "Mulai impersonasi pengguna ini?",
       "impersonate_suspended": "Pengguna yang ditangguhkan tidak dapat di-impersonasi.",
       "export_data": "Ekspor data (JSON)",
-      "list_title": "Semua pengguna"
+      "list_title": "Semua pengguna",
+      "tab_impersonate": "Menyamar",
+      "tab_suspension": "Penangguhan",
+      "tab_delete": "Hapus akun"
     },
     "activity": {
       "title": "Log aktivitas",
@@ -571,7 +576,23 @@
       "page_of": "Halaman {page} dari {last}",
       "prev": "Sebelumnya",
       "next": "Berikutnya",
-      "list_title": "Jejak audit"
+      "list_title": "Jejak audit",
+      "filters_title": "Filter",
+      "filter_category": "Kategori",
+      "category_all": "Semua kategori",
+      "filter_dates": "Rentang tanggal",
+      "search_placeholder": "Cari aktor, aksi, tim, atau properti…",
+      "categories": {
+        "auth": "Masuk",
+        "team": "Tim",
+        "project": "Proyek",
+        "invite": "Undangan",
+        "member": "Anggota",
+        "api_token": "Token API",
+        "admin": "Panel admin",
+        "impersonation": "Penyamaran",
+        "user": "Akun"
+      }
     },
     "logs": {
       "title": "Log server",
@@ -653,7 +674,13 @@
       },
       "field_two_factor_enabled": "Autentikasi dua faktor tersedia",
       "field_two_factor_enabled_hint": "Nonaktif secara bawaan: 2FA tetap tersembunyi dan tidak dapat dipakai pengguna maupun admin sampai Anda mengaktifkannya.",
-      "two_factor_manage": "Kelola autentikasi dua faktor"
+      "two_factor_manage": "Kelola autentikasi dua faktor",
+      "save_hint": "Menyimpan semua tab sekaligus.",
+      "group_app_desc": "Nama, kontak dukungan, dan bahasa bawaan.",
+      "group_access_desc": "Siapa yang boleh membuat akun.",
+      "group_maintenance_desc": "Matikan aplikasi member sementara saat perawatan.",
+      "group_security_desc": "Autentikasi dua faktor untuk pengguna dan admin.",
+      "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri."
     },
     "two_factor": {
       "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."
