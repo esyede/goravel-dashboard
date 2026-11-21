@@ -182,11 +182,21 @@ func projectRow(project *models.Project) map[string]any {
 		description = *project.Description
 	}
 
-	return map[string]any{
+	row := map[string]any{
 		"id":          project.ID,
 		"name":        project.Name,
 		"description": description,
+		"updatedAt":   "",
+		"createdAt":   "",
 	}
+	if project.UpdatedAt != nil {
+		row["updatedAt"] = project.UpdatedAt.ToDateTimeString()
+	}
+	if project.CreatedAt != nil {
+		row["createdAt"] = project.CreatedAt.ToDateTimeString()
+	}
+
+	return row
 }
 
 // projectNotFound answers cross-team or missing ids with a branded 404 (D6, M5-2).

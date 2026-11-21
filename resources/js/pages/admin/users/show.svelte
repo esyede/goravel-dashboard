@@ -1,14 +1,20 @@
 <script>
+	import Frame from "@/components/app/frame.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
 	import { Badge } from "@/components/ui/badge";
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
-	import * as Card from "@/components/ui/card";
+	import Panel from "@/components/app/panel.svelte";
 	import * as Table from "@/components/ui/table";
 	import * as Dialog from "@/components/ui/dialog";
+	import * as Avatar from "@/components/ui/avatar";
+	import * as Select from "@/components/ui/select";
+	import { activityLabel } from "@/lib/activity";
 	import CheckIcon from "@lucide/svelte/icons/check";
+	import DownloadIcon from "@lucide/svelte/icons/download";
+	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
 	import XIcon from "@lucide/svelte/icons/x";
 
 	let { user, memberships, activity, errors = {} } = $props();
@@ -21,6 +27,14 @@
 	let locale = $state(user.locale);
 
 	const flags = ["manage_projects", "manage_members", "manage_settings"];
+	const initials = $derived(
+		(user.name || user.email)
+			.split(/[\s@.]+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0].toUpperCase())
+			.join(""),
+	);
 
 	function save(event) {
 		event.preventDefault();
@@ -44,26 +58,41 @@
 	}
 </script>
 
-<div class="flex items-center gap-3">
-	<div class="flex-1">
-		<h1 class="text-2xl font-semibold">{user.name || user.email}</h1>
-		<p class="mt-1 text-sm text-muted-foreground">{user.email}</p>
+<nav class="mb-2 flex items-center gap-1 text-sm text-muted-foreground" aria-label="Breadcrumb">
+	<a href="/admin/users" class="hover:text-foreground">{$t("admin.users.title")}</a>
+	<ChevronRightIcon class="size-3.5" />
+	<span class="truncate text-foreground">{user.name || user.email}</span>
+</nav>
+
+<div class="flex flex-wrap items-center gap-4">
+	<Avatar.Root class="size-12">
+		<Avatar.Fallback class="text-base font-semibold">{initials}</Avatar.Fallback>
+	</Avatar.Root>
+	<div class="min-w-0 flex-1">
+		<h1 class="truncate text-xl font-semibold">{user.name || user.email}</h1>
+		<p class="truncate text-sm text-muted-foreground">{user.email}</p>
 	</div>
-	{#if user.suspended}
-		<Badge variant="destructive">{$t("admin.users.status_suspended")}</Badge>
-	{:else}
-		<Badge variant="secondary">{$t("admin.users.status_active")}</Badge>
-	{/if}
+	<div class="flex items-center gap-2">
+		{#if user.suspended}
+			<Badge variant="destructive">{$t("admin.users.status_suspended")}</Badge>
+		{:else}
+			<Badge variant="secondary" class="gap-1.5">
+				<span class="size-1.5 rounded-full bg-emerald-500"></span>
+				{$t("admin.users.status_active")}
+			</Badge>
+		{/if}
+		<form method="post" action={`/admin/users/${user.id}/export`}>
+			<Button type="submit" variant="outline" size="sm">
+				<DownloadIcon />
+				{$t("admin.users.export_data")}
+			</Button>
+		</form>
+	</div>
 </div>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-2">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>{$t("admin.users.profile_title")}</Card.Title>
-			<Card.Description>{$t("admin.users.profile_subtitle")}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form onsubmit={save} class="grid gap-4">
+<div class="grid gap-4">
+	<Frame title={$t("admin.users.profile_title")} description={$t("admin.users.profile_subtitle")}>
+			<form onsubmit={save} class="grid max-w-xl gap-4">
 				<div class="grid gap-2">
 					<Label for="name">{$t("admin.users.field_name")}</Label>
 					<Input id="name" name="name" bind:value={name} required />
@@ -80,15 +109,15 @@
 				</div>
 				<div class="grid gap-2">
 					<Label for="locale">{$t("settings.profile.locale")}</Label>
-					<select
-						id="locale"
-						name="locale"
-						bind:value={locale}
-						class="border-input bg-background flex h-9 w-full rounded-md border px-3 py-1 text-sm"
-					>
-						<option value="en">{$t("app.locale.en")}</option>
-						<option value="id">{$t("app.locale.id")}</option>
-					</select>
+					<Select.Root type="single" bind:value={locale}>
+						<Select.Trigger id="locale" class="w-full">
+							{$t(locale === "id" ? "app.locale.id" : "app.locale.en")}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="en">{$t("app.locale.en")}</Select.Item>
+							<Select.Item value="id">{$t("app.locale.id")}</Select.Item>
+						</Select.Content>
+					</Select.Root>
 				</div>
 				<div class="text-sm text-muted-foreground">
 					{#if user.emailVerifiedAt}
@@ -97,20 +126,14 @@
 						{$t("admin.users.unverified")}
 					{/if}
 				</div>
-				<Button type="submit">{$t("admin.users.save")}</Button>
+				<div>
+					<Button type="submit">{$t("admin.users.save")}</Button>
+				</div>
 			</form>
-			<form method="post" action={`/admin/users/${user.id}/export`} class="mt-4">
-				<Button type="submit" variant="outline" class="w-full">{$t("admin.users.export_data")}</Button>
-			</form>
-		</Card.Content>
-	</Card.Root>
+	</Frame>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>{$t("admin.users.danger_title")}</Card.Title>
-			<Card.Description>{$t("admin.users.danger_subtitle")}</Card.Description>
-		</Card.Header>
-		<Card.Content class="space-y-6">
+	<Frame title={$t("admin.users.danger_title")} description={$t("admin.users.danger_subtitle")} tone="danger">
+		<div class="space-y-6">
 			<div>
 				<h3 class="text-sm font-medium">{$t("admin.users.impersonate_action")}</h3>
 				<p class="mt-1 text-sm text-muted-foreground">{$t("admin.users.impersonate_body")}</p>
@@ -210,22 +233,19 @@
 					</Dialog.Content>
 				</Dialog.Root>
 			</div>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</Frame>
 </div>
 
-<Card.Root class="mt-6">
-	<Card.Header>
-		<Card.Title>{$t("admin.users.memberships_title")}</Card.Title>
-	</Card.Header>
-	<Card.Content>
+<Panel title={$t("admin.users.memberships_title")} flush>
 		{#if memberships.length === 0}
-			<p class="text-sm text-muted-foreground">{$t("admin.users.memberships_empty")}</p>
+			<p class="px-4 py-6 text-sm text-muted-foreground">{$t("admin.users.memberships_empty")}</p>
 		{:else}
 			<Table.Root>
 				<Table.Header>
-					<Table.Row>
+					<Table.Row class="hover:bg-transparent [&_th]:h-9 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Head>{$t("admin.users.memberships_team")}</Table.Head>
+						<Table.Head>{$t("team.members.role")}</Table.Head>
 						{#each flags as flag (flag)}
 							<Table.Head class="text-center">{$t(`team.members.flags.${flag}`)}</Table.Head>
 						{/each}
@@ -234,13 +254,11 @@
 				<Table.Body>
 					{#each memberships as membership (membership.teamId)}
 						<Table.Row>
+							<Table.Cell class="font-medium">{membership.teamName}</Table.Cell>
 							<Table.Cell>
-								{membership.teamName}
-								{#if membership.isOwner}
-									<span class="ml-1 text-xs text-muted-foreground">
-										({$t("team.members.owner")})
-									</span>
-								{/if}
+								<Badge variant={membership.isOwner ? "secondary" : "outline"}>
+									{$t(`team.roles.${membership.isOwner ? "owner" : membership.role}`)}
+								</Badge>
 							</Table.Cell>
 							{#each flags as flag (flag)}
 								<Table.Cell class="text-center">
@@ -256,20 +274,15 @@
 				</Table.Body>
 			</Table.Root>
 		{/if}
-	</Card.Content>
-</Card.Root>
+</Panel>
 
-<Card.Root class="mt-6">
-	<Card.Header>
-		<Card.Title>{$t("admin.users.activity_title")}</Card.Title>
-	</Card.Header>
-	<Card.Content>
+<Panel title={$t("admin.users.activity_title")} flush>
 		{#if activity.length === 0}
-			<p class="text-sm text-muted-foreground">{$t("admin.users.activity_empty")}</p>
+			<p class="px-4 py-6 text-sm text-muted-foreground">{$t("admin.users.activity_empty")}</p>
 		{:else}
 			<Table.Root>
 				<Table.Header>
-					<Table.Row>
+					<Table.Row class="hover:bg-transparent [&_th]:h-9 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Head>{$t("admin.users.activity_time")}</Table.Head>
 						<Table.Head>{$t("admin.users.activity_action")}</Table.Head>
 						<Table.Head>{$t("admin.users.activity_actor")}</Table.Head>
@@ -279,16 +292,16 @@
 					{#each activity as row (row.id)}
 						<Table.Row>
 							<Table.Cell class="text-muted-foreground">{row.createdAt}</Table.Cell>
-							<Table.Cell>{row.action}</Table.Cell>
 							<Table.Cell>
-								<Badge variant={row.actorType === "admin" ? "secondary" : "outline"}>
-									{row.actorType}
-								</Badge>
+								<p class="first-letter:uppercase">{activityLabel($t, row.action)}</p>
+								<code class="text-[11px] text-muted-foreground">{row.action}</code>
+							</Table.Cell>
+							<Table.Cell>
+								<span class="text-xs text-muted-foreground">{$t(`admin.activity.actor_${row.actorType}`)}</span>
 							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
 		{/if}
-	</Card.Content>
-</Card.Root>
+</Panel>

@@ -1,66 +1,76 @@
 <script>
 	import { t } from "svelte-i18n";
+	import { page } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
 	import * as Sheet from "@/components/ui/sheet";
 	import MenuIcon from "@lucide/svelte/icons/menu";
-	import Brand from "@/components/app/brand.svelte";
+	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
 	import SidebarNav from "@/components/app/sidebar-nav.svelte";
+	import { isActive } from "@/lib/navigation";
+	import { pageMeta } from "@/lib/page-meta.svelte.js";
 
-	// Sidebar layout shared by the member app and the admin panel: a fixed
-	// sidebar on desktop, a slide-in sheet on small screens.
+	// Floating sidebar + inset content panel (shadcn sidebar "floating"/"inset").
+	// The page scrolls inside the panel; the panel header carries breadcrumbs
+	// and global actions.
 	let {
-		appName = "",
-		brandHref = "/dashboard",
 		groups = [],
 		banner = undefined,
-		sidebarTop = undefined,
-		sidebarFooter = undefined,
+		brand,
+		userMenu = undefined,
 		actions = undefined,
 		children,
 	} = $props();
 
 	let mobileOpen = $state(false);
+
+	const navCrumbs = $derived.by(() => {
+		for (const group of groups) {
+			for (const item of group.items) {
+				if (isActive(page.url, item.match ?? item.href, item.exact)) {
+					return [{ label: $t(group.label) }, { label: $t(item.label), href: item.href }];
+				}
+			}
+		}
+		return [];
+	});
+	const crumbs = $derived(pageMeta.crumbs.length ? pageMeta.crumbs : navCrumbs);
 </script>
 
 {#snippet sidebar(onnavigate)}
-	<div class="flex h-14 shrink-0 items-center border-b px-4">
-		<Brand name={appName} href={brandHref} />
+	<div class="flex h-12 shrink-0 items-center px-2">
+		{@render brand()}
 	</div>
-	<div class="flex flex-1 flex-col gap-6 overflow-y-auto p-3">
-		{#if sidebarTop}
-			{@render sidebarTop()}
-		{/if}
+	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-1">
 		<SidebarNav {groups} {onnavigate} />
 	</div>
-	{#if sidebarFooter}
-		<div class="border-t p-3">
-			{@render sidebarFooter()}
+	{#if userMenu}
+		<div class="shrink-0 p-2">
+			{@render userMenu()}
 		</div>
 	{/if}
 {/snippet}
 
-<div class="min-h-screen bg-background text-foreground">
-	{#if banner}
-		{@render banner()}
-	{/if}
-
-	<aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar lg:flex">
-		{@render sidebar(() => {})}
+<div class="flex h-svh w-full overflow-hidden bg-muted text-foreground dark:bg-black">
+	<aside class="hidden w-64 shrink-0 p-2 md:flex">
+		<div class="flex size-full flex-col rounded-lg bg-background shadow-sm ring-1 ring-border">
+			{@render sidebar(() => {})}
+		</div>
 	</aside>
 
-	<div class="flex min-h-screen flex-col lg:pl-64">
-		<header
-			class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6"
-		>
+	<div class="m-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-sm ring-1 ring-border md:ml-0">
+		{#if banner}
+			{@render banner()}
+		{/if}
+		<header class="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/70 px-4 backdrop-blur-md">
 			<Sheet.Root bind:open={mobileOpen}>
 				<Sheet.Trigger>
 					{#snippet child({ props })}
-						<Button variant="ghost" size="icon" class="-ml-2 lg:hidden" aria-label={$t("app.nav.open_menu")} {...props}>
+						<Button variant="ghost" size="icon-sm" class="-ml-1.5 md:hidden" aria-label={$t("app.nav.open_menu")} {...props}>
 							<MenuIcon />
 						</Button>
 					{/snippet}
 				</Sheet.Trigger>
-				<Sheet.Content side="left" class="w-72 gap-0 bg-sidebar p-0">
+				<Sheet.Content side="left" class="w-72 gap-0 p-0" showCloseButton={false}>
 					<Sheet.Title class="sr-only">{$t("app.nav.open_menu")}</Sheet.Title>
 					<div class="flex h-full flex-col">
 						{@render sidebar(() => (mobileOpen = false))}
@@ -68,16 +78,29 @@
 				</Sheet.Content>
 			</Sheet.Root>
 
-			<Brand name={appName} href={brandHref} class="lg:hidden" />
+			<nav class="flex min-w-0 flex-1 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+				{#each crumbs as crumb, index (index)}
+					{#if index > 0}
+						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground" />
+					{/if}
+					{#if index === crumbs.length - 1}
+						<span class="truncate text-foreground">{crumb.label}</span>
+					{:else if crumb.href}
+						<a href={crumb.href} class="truncate text-muted-foreground hover:text-foreground">{crumb.label}</a>
+					{:else}
+						<span class="truncate text-muted-foreground">{crumb.label}</span>
+					{/if}
+				{/each}
+			</nav>
 
-			<div class="flex flex-1 items-center justify-end gap-1">
+			<div class="flex shrink-0 items-center gap-0.5">
 				{#if actions}
 					{@render actions()}
 				{/if}
 			</div>
 		</header>
 
-		<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+		<main class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
 			{@render children()}
 		</main>
 	</div>

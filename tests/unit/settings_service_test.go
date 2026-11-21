@@ -33,7 +33,8 @@ func (s *SettingsServiceTestSuite) set(key, value string) {
 }
 
 func (s *SettingsServiceTestSuite) TestDefaultsWhenRowsMissing() {
-	s.Equal("Goravel", s.settings.String(nil, "app.name"))
+	// Falls back to APP_NAME (config app.name), whatever the local .env sets.
+	s.Equal(facades.Config().GetString("app.name"), s.settings.String(nil, "app.name"))
 	s.Equal("en", s.settings.String(nil, "app.default_locale"))
 	s.True(s.settings.Bool(nil, "auth.signup_enabled"))
 	s.False(s.settings.Bool(nil, "app.maintenance"))

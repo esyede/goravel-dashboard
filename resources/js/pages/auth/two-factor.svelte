@@ -6,7 +6,6 @@
 	import { Label } from "@/components/ui/label";
 	import { Switch } from "@/components/ui/switch";
 	import * as Card from "@/components/ui/card";
-	import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
 
 	let { flash = {} } = $props();
 
@@ -30,11 +29,8 @@
 	}
 </script>
 
-<Card.Header class="items-center text-center">
-	<div class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-		<ShieldCheckIcon class="size-6" />
-	</div>
-	<Card.Title class="text-xl">{$t("auth.two_factor.title")}</Card.Title>
+<Card.Header>
+	<Card.Title class="text-lg">{$t("auth.two_factor.title")}</Card.Title>
 	<Card.Description>
 		{useRecovery ? $t("auth.two_factor.recovery_hint") : $t("auth.two_factor.subtitle")}
 	</Card.Description>

@@ -2,14 +2,13 @@
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
 	import PageHeader from "@/components/app/page-header.svelte";
-	import BellIcon from "@lucide/svelte/icons/bell";
+	import Panel from "@/components/app/panel.svelte";
 	import CheckCheckIcon from "@lucide/svelte/icons/check-check";
 
 	let { inbox = [] } = $props();
 
-	const hasUnread = $derived(inbox.some((item) => !item.read));
+	const unread = $derived(inbox.filter((item) => !item.read).length);
 
 	function open(notification) {
 		router.post(`/notifications/${notification.id}/read`);
@@ -22,7 +21,7 @@
 
 <PageHeader title={$t("notifications.title")} description={$t("notifications.subtitle")}>
 	{#snippet actions()}
-		{#if hasUnread}
+		{#if unread > 0}
 			<Button variant="outline" onclick={markAll}>
 				<CheckCheckIcon />
 				{$t("notifications.mark_all")}
@@ -31,34 +30,27 @@
 	{/snippet}
 </PageHeader>
 
-<Card.Root class="max-w-3xl py-0">
+<Panel flush>
 	{#if inbox.length === 0}
-		<div class="flex flex-col items-center gap-3 py-12 text-center">
-			<div class="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-				<BellIcon class="size-6" />
-			</div>
-			<p class="text-sm text-muted-foreground">{$t("notifications.empty")}</p>
-		</div>
+		<p class="px-4 py-10 text-sm text-muted-foreground">{$t("notifications.empty")}</p>
 	{:else}
-		<ul class="divide-y">
+		<ul>
 			{#each inbox as item (item.id)}
-				<li>
+				<li class="border-b last:border-0">
 					<button
 						type="button"
-						class="flex w-full items-start gap-3 px-6 py-4 text-left transition-colors hover:bg-muted/50 {item.read
-							? ''
-							: 'bg-primary/5'}"
+						class="grid w-full grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
 						onclick={() => open(item)}
 					>
-						<span class="mt-1.5 size-2 shrink-0 rounded-full {item.read ? '' : 'bg-primary'}"></span>
-						<div class="min-w-0 flex-1">
-							<p class="text-sm {item.read ? '' : 'font-medium'}">{item.title}</p>
-							<p class="text-sm text-muted-foreground">{item.body}</p>
-							<p class="mt-1 text-xs text-muted-foreground tabular-nums">{item.createdAt}</p>
-						</div>
+						<span class="size-2 rounded-full {item.read ? '' : 'bg-primary'}" aria-hidden="true"></span>
+						<span class="min-w-0">
+							<span class="block truncate text-sm {item.read ? 'text-muted-foreground' : 'font-medium'}">{item.title}</span>
+							<span class="block truncate text-sm text-muted-foreground">{item.body}</span>
+						</span>
+						<time class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{item.createdAt}</time>
 					</button>
 				</li>
 			{/each}
 		</ul>
 	{/if}
-</Card.Root>
+</Panel>

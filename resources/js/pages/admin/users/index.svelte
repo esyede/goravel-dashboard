@@ -1,15 +1,15 @@
 <script>
+	import Frame from "@/components/app/frame.svelte";
 	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
 	import { Badge } from "@/components/ui/badge";
 	import { Input } from "@/components/ui/input";
-	import * as Card from "@/components/ui/card";
 	import * as Table from "@/components/ui/table";
 	import * as Avatar from "@/components/ui/avatar";
 	import * as Select from "@/components/ui/select";
-	import UserIcon from "@lucide/svelte/icons/user";
+	import SearchIcon from "@lucide/svelte/icons/search";
 	import DownloadIcon from "@lucide/svelte/icons/download";
 
 	let { users, pagination, filters } = $props();
@@ -38,6 +38,15 @@
 		apply();
 	}
 
+	function initials(name) {
+		return (name || "?")
+			.split(/[\s@.]+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0].toUpperCase())
+			.join("");
+	}
+
 	function exportHref() {
 		const params = new URLSearchParams();
 		if (filters.q) {
@@ -52,52 +61,46 @@
 	}
 </script>
 
-<PageHeader title={$t("admin.users.title")} description={$t("admin.users.subtitle")} />
+<PageHeader title={$t("admin.users.title")} description={$t("admin.users.subtitle")}>
+	{#snippet actions()}
+		<Button href={exportHref()} variant="outline" download>
+			<DownloadIcon />
+			{$t("admin.users.export")}
+		</Button>
+	{/snippet}
+</PageHeader>
 
-<Card.Root>
-	<Card.Header>
-		<div class="flex flex-wrap items-center gap-2">
-			<form {onsubmit} class="flex items-center gap-2">
-				<Input
-					type="search"
-					name="q"
-					placeholder={$t("admin.users.search_placeholder")}
-					bind:value={search}
-					class="w-64"
-				/>
-				<Button type="submit" variant="secondary">{$t("admin.users.search")}</Button>
-			</form>
-
-			<Select.Root
-				type="single"
-				value={filters.status}
-				onValueChange={(value) => apply({ status: value })}
-			>
-				<Select.Trigger class="w-40">
-					{$t(`admin.users.status_${filters.status}`)}
-				</Select.Trigger>
-				<Select.Content>
-					{#each statuses as status (status)}
-						<Select.Item value={status}>{$t(`admin.users.status_${status}`)}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-
-			<div class="flex-1"></div>
-
-			<Button href={exportHref()} variant="outline" download>
-				<DownloadIcon />
-				{$t("admin.users.export")}
-			</Button>
-		</div>
-	</Card.Header>
-	<Card.Content>
+<Frame title={$t("admin.users.list_title")} description={$t("admin.users.total", { values: { total: pagination.total } })} flush>
+	{#snippet toolbar()}
+		<form {onsubmit} class="relative">
+			<SearchIcon class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+			<Input
+				type="search"
+				name="q"
+				placeholder={$t("admin.users.search_placeholder")}
+				aria-label={$t("admin.users.search")}
+				bind:value={search}
+				class="h-8 w-56 pl-8 text-xs"
+			/>
+		</form>
+		<Select.Root type="single" value={filters.status} onValueChange={(value) => apply({ status: value })}>
+			<Select.Trigger size="sm" class="w-36 text-xs" aria-label={$t("admin.users.column_status")}>
+				{$t(`admin.users.status_${filters.status}`)}
+			</Select.Trigger>
+			<Select.Content>
+				{#each statuses as status (status)}
+					<Select.Item value={status}>{$t(`admin.users.status_${status}`)}</Select.Item>
+				{/each}
+			</Select.Content>
+		</Select.Root>
+	{/snippet}
+	<div>
 		{#if users.length === 0}
-			<p class="text-sm text-muted-foreground">{$t("admin.users.empty")}</p>
+			<p class="px-4 py-10 text-sm text-muted-foreground">{$t("admin.users.empty")}</p>
 		{:else}
 			<Table.Root>
 				<Table.Header>
-					<Table.Row>
+					<Table.Row class="hover:bg-transparent [&_th]:h-9 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Head>{$t("admin.users.column_user")}</Table.Head>
 						<Table.Head>{$t("admin.users.column_teams")}</Table.Head>
 						<Table.Head>{$t("admin.users.column_status")}</Table.Head>
@@ -110,8 +113,8 @@
 							<Table.Cell>
 								<div class="flex items-center gap-3">
 									<Avatar.Root class="size-8">
-										<Avatar.Fallback>
-											<UserIcon class="size-4" />
+										<Avatar.Fallback class="text-xs font-medium">
+											{initials(user.name || user.email)}
 										</Avatar.Fallback>
 									</Avatar.Root>
 									<div>
@@ -138,8 +141,9 @@
 				</Table.Body>
 			</Table.Root>
 		{/if}
-	</Card.Content>
-	<Card.Footer class="flex items-center justify-between">
+	</div>
+	{#snippet footer()}
+	<div class="flex w-full flex-wrap items-center justify-between gap-2">
 		<p class="text-sm text-muted-foreground">
 			{$t("admin.users.total", { values: { total: pagination.total } })}
 		</p>
@@ -164,5 +168,6 @@
 				{$t("admin.users.next")}
 			</Button>
 		</div>
-	</Card.Footer>
-</Card.Root>
+	</div>
+	{/snippet}
+</Frame>

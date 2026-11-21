@@ -2,12 +2,12 @@
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
 	import * as Dialog from "@/components/ui/dialog";
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import { Textarea } from "@/components/ui/textarea";
 	import PageHeader from "@/components/app/page-header.svelte";
+	import SettingsSection from "@/components/app/settings-section.svelte";
 
 	let { currentTeam, project, errors = {} } = $props();
 
@@ -34,7 +34,6 @@
 
 <PageHeader
 	title={$t("project.edit.title")}
-	description={$t("project.edit.subtitle")}
 	breadcrumbs={[
 		{ label: currentTeam.name, href: `${base}/dashboard` },
 		{ label: $t("project.title"), href: `${base}/projects` },
@@ -43,81 +42,73 @@
 	]}
 />
 
-<div class="grid max-w-2xl gap-6">
-	<Card.Root>
-		<Card.Content>
-			<form {onsubmit} class="grid gap-5">
-				<div class="grid gap-2">
-					<Label for="name">{$t("project.name")}</Label>
-					<Input
-						id="name"
-						name="name"
-						bind:value={name}
-						maxlength={120}
-						required
-						disabled={!canWrite}
-						aria-invalid={Boolean(errors.name)}
-					/>
-					{#if errors.name}
-						<p class="text-sm text-destructive">{errors.name}</p>
-					{/if}
-				</div>
-				<div class="grid gap-2">
-					<Label for="description">{$t("project.description")}</Label>
-					<Textarea
-						id="description"
-						name="description"
-						rows={5}
-						bind:value={description}
-						maxlength={2000}
-						disabled={!canWrite}
-						aria-invalid={Boolean(errors.description)}
-					/>
-					{#if errors.description}
-						<p class="text-sm text-destructive">{errors.description}</p>
-					{/if}
-				</div>
-				{#if canWrite}
-					<div class="flex justify-end gap-2">
-						<Button variant="outline" href={`${base}/projects/${project.id}`}>{$t("project.delete.cancel")}</Button>
-						<Button type="submit" disabled={processing}>{$t("project.edit.submit")}</Button>
-					</div>
+<div class="grid gap-4">
+	<SettingsSection title={$t("project.details")} description={$t("project.edit.subtitle")}>
+		<form {onsubmit} class="grid gap-5">
+			<div class="grid gap-2">
+				<Label for="name">{$t("project.name")}</Label>
+				<Input
+					id="name"
+					name="name"
+					bind:value={name}
+					maxlength={120}
+					required
+					disabled={!canWrite}
+					aria-invalid={Boolean(errors.name)}
+				/>
+				{#if errors.name}
+					<p class="text-sm text-destructive">{errors.name}</p>
 				{/if}
-			</form>
-		</Card.Content>
-	</Card.Root>
+			</div>
+			<div class="grid gap-2">
+				<Label for="description">{$t("project.description")}</Label>
+				<Textarea
+					id="description"
+					name="description"
+					rows={6}
+					bind:value={description}
+					maxlength={2000}
+					disabled={!canWrite}
+					aria-invalid={Boolean(errors.description)}
+				/>
+				{#if errors.description}
+					<p class="text-sm text-destructive">{errors.description}</p>
+				{/if}
+			</div>
+			{#if canWrite}
+				<div class="flex gap-2">
+					<Button type="submit" disabled={processing}>{$t("project.edit.submit")}</Button>
+					<Button variant="ghost" href={`${base}/projects/${project.id}`}>{$t("project.delete.cancel")}</Button>
+				</div>
+			{/if}
+		</form>
+	</SettingsSection>
 
 	{#if canWrite}
-		<Card.Root class="border-destructive/30">
-			<Card.Header>
-				<Card.Title>{$t("project.delete.title")}</Card.Title>
-				<Card.Description>{$t("project.delete.body")}</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				<Dialog.Root>
-					<Dialog.Trigger>
-						{#snippet child({ props })}
-							<Button variant="destructive" class="self-start" {...props}>{$t("project.delete.title")}</Button>
-						{/snippet}
-					</Dialog.Trigger>
-					<Dialog.Content>
-						<Dialog.Header>
-							<Dialog.Title>{$t("project.delete.title")}</Dialog.Title>
-							<Dialog.Description>{$t("project.delete.body")}</Dialog.Description>
-						</Dialog.Header>
-						<Dialog.Footer>
-							<Dialog.Close>
-								{#snippet child({ props })}
-									<Button variant="outline" {...props}>{$t("project.delete.cancel")}</Button>
-								{/snippet}
-							</Dialog.Close>
-							<Button variant="destructive" disabled={processing} onclick={destroy}>
-								{$t("project.delete.confirm")}
-							</Button>
-						</Dialog.Footer>
-					</Dialog.Content>
-				</Dialog.Root>
-			</Card.Content>
-		</Card.Root>
+		<SettingsSection title={$t("project.delete.title")} description={$t("project.delete.body")} danger>
+			<Dialog.Root>
+				<Dialog.Trigger>
+					{#snippet child({ props })}
+						<Button variant="destructive" {...props}>{$t("project.delete.title")}</Button>
+					{/snippet}
+				</Dialog.Trigger>
+				<Dialog.Content>
+					<Dialog.Header>
+						<Dialog.Title>{$t("project.delete.title")}</Dialog.Title>
+						<Dialog.Description>{$t("project.delete.body")}</Dialog.Description>
+					</Dialog.Header>
+					<Dialog.Footer>
+						<Dialog.Close>
+							{#snippet child({ props })}
+								<Button variant="outline" {...props}>{$t("project.delete.cancel")}</Button>
+							{/snippet}
+						</Dialog.Close>
+						<Button variant="destructive" disabled={processing} onclick={destroy}>
+							{$t("project.delete.confirm")}
+						</Button>
+					</Dialog.Footer>
+				</Dialog.Content>
+			</Dialog.Root>
+		</SettingsSection>
 	{/if}
 </div>

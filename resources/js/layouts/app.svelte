@@ -1,9 +1,6 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
-	import { Button } from "@/components/ui/button";
-	import * as DropdownMenu from "@/components/ui/dropdown-menu";
-	import * as Avatar from "@/components/ui/avatar";
 	import LayoutDashboardIcon from "@lucide/svelte/icons/layout-dashboard";
 	import FolderKanbanIcon from "@lucide/svelte/icons/folder-kanban";
 	import UsersIcon from "@lucide/svelte/icons/users";
@@ -18,6 +15,7 @@
 	import PreferenceControls from "@/components/app/preference-controls.svelte";
 	import ImpersonationBanner from "@/components/app/impersonation-banner.svelte";
 	import NotificationBell from "@/components/app/notification-bell.svelte";
+	import UserMenu from "@/components/app/user-menu.svelte";
 
 	let {
 		children,
@@ -35,6 +33,7 @@
 	const canManageSettings = $derived(
 		currentTeam ? currentTeam.isOwner || currentTeam.permissions.manage_settings : Boolean(team?.isOwner),
 	);
+	const brandName = $derived(appName || $t("app.brand"));
 
 	const displayName = $derived(auth.user.name || auth.user.email);
 	const initials = $derived(
@@ -53,13 +52,20 @@
 				? [
 						{ href: `/teams/${team.id}/dashboard`, label: "app.nav.dashboard", icon: LayoutDashboardIcon },
 						{ href: `/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon },
+					]
+				: [{ href: "/teams/create", label: "app.nav.create_team", icon: PlusIcon }],
+		},
+		{
+			label: "app.nav.team_group",
+			items: team
+				? [
 						{ href: `/teams/${team.id}/settings/members`, label: "app.nav.members", icon: UsersIcon },
 						{ href: `/teams/${team.id}/settings/general`, label: "app.nav.settings", icon: SettingsIcon },
 						...(canManageSettings
 							? [{ href: `/teams/${team.id}/settings/api`, label: "app.nav.api", icon: KeyRoundIcon }]
 							: []),
 					]
-				: [{ href: "/teams/create", label: "app.nav.create_team", icon: PlusIcon }],
+				: [],
 		},
 		{
 			label: "app.account.label",
@@ -75,78 +81,41 @@
 		},
 	]);
 
-	function logout() {
-		router.post("/logout");
-	}
+	const menuItems = $derived([
+		{ label: $t("app.account.profile"), icon: UserIcon, onSelect: () => router.visit("/settings/profile") },
+		{ label: $t("app.account.notifications"), icon: BellIcon, onSelect: () => router.visit("/notifications") },
+		{ label: $t("app.account.logout"), icon: LogOutIcon, onSelect: () => router.post("/logout"), separatorBefore: true },
+	]);
 </script>
 
 <FlashToasts {flash} />
 
-<AppShell {appName} {groups}>
+<AppShell {groups}>
 	{#snippet banner()}
 		{#if impersonation}
 			<ImpersonationBanner {auth} {impersonation} />
 		{/if}
 	{/snippet}
 
-	{#snippet sidebarTop()}
-		{#if team}
-			<div class="rounded-lg border bg-background px-3 py-2.5">
-				<p class="truncate text-sm font-medium">{team.name}</p>
-				{#if role}
-					<p class="text-xs text-muted-foreground">{$t(`team.roles.${role}`)}</p>
-				{/if}
-			</div>
-		{/if}
+	{#snippet brand()}
+		<a href={team ? `/teams/${team.id}/dashboard` : "/dashboard"} class="flex min-w-0 items-center gap-2 rounded-md p-1 pr-2 hover:bg-muted">
+			<span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+				{(team?.name ?? brandName).charAt(0).toUpperCase()}
+			</span>
+			<span class="grid min-w-0 leading-tight">
+				<span class="truncate text-sm font-semibold">{team?.name ?? brandName}</span>
+				<span class="truncate text-xs text-muted-foreground">{role ? $t(`team.roles.${role}`) : brandName}</span>
+			</span>
+		</a>
 	{/snippet}
 
-	{#snippet sidebarFooter()}
-		<div class="flex gap-4 px-3 text-xs text-muted-foreground">
-			<a href="/terms" class="hover:text-foreground">{$t("app.footer.terms")}</a>
-			<a href="/privacy" class="hover:text-foreground">{$t("app.footer.privacy")}</a>
-		</div>
+	{#snippet userMenu()}
+		<UserMenu name={displayName} email={auth.user.email} {initials} items={menuItems} />
 	{/snippet}
 
 	{#snippet actions()}
 		<NotificationBell {notifications} />
 		<PreferenceControls />
-
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button variant="ghost" class="ml-1 gap-2 px-1.5" {...props}>
-						<Avatar.Root class="size-7">
-							<Avatar.Fallback class="bg-primary/10 text-xs font-medium text-primary">
-								{initials || "?"}
-							</Avatar.Fallback>
-						</Avatar.Root>
-						<span class="hidden max-w-40 truncate sm:inline">{displayName}</span>
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end" class="w-56">
-				<DropdownMenu.Label class="font-normal">
-					<p class="truncate text-sm font-medium">{auth.user.name || auth.user.email}</p>
-					{#if auth.user.name}
-						<p class="truncate text-xs text-muted-foreground">{auth.user.email}</p>
-					{/if}
-				</DropdownMenu.Label>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => router.visit("/settings/profile")}>
-					<UserIcon />
-					{$t("app.account.profile")}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => router.visit("/notifications")}>
-					<BellIcon />
-					{$t("app.account.notifications")}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={logout}>
-					<LogOutIcon />
-					{$t("app.account.logout")}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
 	{/snippet}
 
 	{@render children()}

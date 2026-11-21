@@ -1,4 +1,5 @@
 <script>
+	import Frame from "@/components/app/frame.svelte";
 	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
@@ -6,7 +7,6 @@
 	import { Button } from "@/components/ui/button";
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
-	import * as Card from "@/components/ui/card";
 
 	let { twoFactor = { confirmed: false }, flash = {} } = $props();
 
@@ -38,28 +38,18 @@
 <PageHeader title={$t("settings.two_factor.title")} description={$t("settings.two_factor.subtitle")} />
 
 {#if recoveryCodes.length > 0}
-	<Card.Root class="border-primary">
-		<Card.Header>
-			<Card.Title>{$t("settings.two_factor.recovery_title")}</Card.Title>
-			<Card.Description>{$t("settings.two_factor.recovery_warning")}</Card.Description>
-		</Card.Header>
-		<Card.Content>
+	<Frame title={$t("settings.two_factor.recovery_title")} description={$t("settings.two_factor.recovery_warning")}>
 			<ul class="grid gap-1 font-mono text-sm sm:grid-cols-2">
 				{#each recoveryCodes as code (code)}
 					<li>{code}</li>
 				{/each}
 			</ul>
-		</Card.Content>
-	</Card.Root>
+	</Frame>
 {/if}
 
 {#if setup}
-	<Card.Root class="mt-6">
-		<Card.Header>
-			<Card.Title>{$t("settings.two_factor.enable_title")}</Card.Title>
-			<Card.Description>{$t("settings.two_factor.scan_hint")}</Card.Description>
-		</Card.Header>
-		<Card.Content class="grid gap-4 sm:max-w-md">
+	<Frame title={$t("settings.two_factor.enable_title")} description={$t("settings.two_factor.scan_hint")}>
+		<div class="grid max-w-md gap-4">
 			<img src={setup.qr} alt="QR" class="size-44 rounded-md border bg-white p-2" />
 			<div class="grid gap-2">
 				<Label>{$t("settings.two_factor.manual_secret")}</Label>
@@ -74,18 +64,13 @@
 					<Button type="submit">{$t("settings.two_factor.confirm")}</Button>
 				</div>
 			</form>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</Frame>
 {:else if twoFactor.confirmed}
-	<Card.Root class="mt-6">
-		<Card.Header>
-			<Card.Title>
-				{$t("settings.two_factor.status_title")}
-				<Badge>{$t("settings.two_factor.status_on")}</Badge>
-			</Card.Title>
-			<Card.Description>{$t("settings.two_factor.recovery_hint")}</Card.Description>
-		</Card.Header>
-		<Card.Content class="grid gap-4 sm:max-w-md">
+	<Frame description={$t("settings.two_factor.recovery_hint")}>
+		{#snippet heading()}{$t("settings.two_factor.status_title")}
+				<Badge>{$t("settings.two_factor.status_on")}</Badge>{/snippet}
+		<div class="grid max-w-md gap-4">
 			<div>
 				<Button variant="outline" onclick={regenerate}>{$t("settings.two_factor.regenerate")}</Button>
 			</div>
@@ -99,16 +84,11 @@
 					<Button type="submit" variant="destructive">{$t("settings.two_factor.disable")}</Button>
 				</div>
 			</form>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</Frame>
 {:else}
-	<Card.Root class="mt-6">
-		<Card.Header>
-			<Card.Title>{$t("settings.two_factor.status_title")} <Badge variant="secondary">{$t("settings.two_factor.status_off")}</Badge></Card.Title>
-			<Card.Description>{$t("settings.two_factor.enable_hint")}</Card.Description>
-		</Card.Header>
-		<Card.Content>
+	<Frame description={$t("settings.two_factor.enable_hint")}>
+		{#snippet heading()}{$t("settings.two_factor.status_title")} <Badge variant="secondary">{$t("settings.two_factor.status_off")}</Badge>{/snippet}
 			<Button onclick={enable}>{$t("settings.two_factor.enable")}</Button>
-		</Card.Content>
-	</Card.Root>
+	</Frame>
 {/if}

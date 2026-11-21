@@ -8,14 +8,12 @@
 	const signedIn = $derived(Boolean(auth && auth.user));
 </script>
 
-<div class="mx-auto flex max-w-md flex-col items-center px-6 py-12 text-center">
-	<p class="bg-gradient-to-b from-primary to-primary/40 bg-clip-text text-7xl font-bold tracking-tight text-transparent">
-		{code}
-	</p>
-	<h1 class="mt-4 text-xl font-semibold">{title}</h1>
+<div class="flex max-w-md flex-col items-start px-2 py-16">
+	<p class="font-mono text-sm text-muted-foreground">{code}</p>
+	<h1 class="mt-2 text-xl font-semibold">{title}</h1>
 	<p class="mt-2 text-sm text-muted-foreground">{body}</p>
 	{#if showBack}
-		<Button class="mt-8" href={signedIn ? "/dashboard" : "/"}>
+		<Button class="mt-6" variant="outline" href={signedIn ? "/dashboard" : "/"}>
 			{signedIn ? $t("app.errors.back_dashboard") : $t("app.errors.back_home")}
 		</Button>
 	{/if}

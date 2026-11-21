@@ -16,7 +16,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button variant="ghost" size="icon" class="relative" {...props} aria-label={$t("notifications.bell")}>
+			<Button variant="ghost" size="icon-sm" class="relative" {...props} aria-label={$t("notifications.bell")}>
 				<BellIcon />
 				{#if notifications.unread > 0}
 					<Badge variant="destructive" class="absolute -top-1 -right-1 px-1.5 text-xs">

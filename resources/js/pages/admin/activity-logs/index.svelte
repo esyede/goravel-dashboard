@@ -1,11 +1,11 @@
 <script>
+	import Frame from "@/components/app/frame.svelte";
+	import { activityLabel } from "@/lib/activity";
 	import PageHeader from "@/components/app/page-header.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
-	import { Badge } from "@/components/ui/badge";
 	import { Input } from "@/components/ui/input";
-	import * as Card from "@/components/ui/card";
 	import * as Table from "@/components/ui/table";
 	import * as Dialog from "@/components/ui/dialog";
 	import * as Select from "@/components/ui/select";
@@ -57,59 +57,43 @@
 
 <PageHeader title={$t("admin.activity.title")} description={$t("admin.activity.subtitle")} />
 
-<Card.Root>
-	<Card.Header>
-		<form {onsubmit} class="flex flex-wrap items-end gap-2">
-			<div class="grid gap-1">
-				<label class="text-xs text-muted-foreground" for="action">{$t("admin.activity.filter_action")}</label>
-				<Select.Root
-					type="single"
-					value={filters.action || "all"}
-					onValueChange={(value) => apply({ action: value })}
-				>
-					<Select.Trigger class="w-56" id="action">
-						{filters.action || $t("admin.activity.action_all")}
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="all">{$t("admin.activity.action_all")}</Select.Item>
-						{#each actions as item (item)}
-							<Select.Item value={item}>{item}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-
-			<div class="grid gap-1">
-				<label class="text-xs text-muted-foreground" for="actorType">{$t("admin.activity.filter_actor")}</label>
-				<Select.Root
-					type="single"
-					value={filters.actorType}
-					onValueChange={(value) => apply({ actorType: value })}
-				>
-					<Select.Trigger class="w-40" id="actorType">
-						{$t(`admin.activity.actor_${filters.actorType}`)}
-					</Select.Trigger>
-					<Select.Content>
-						{#each actorTypes as type (type)}
-							<Select.Item value={type}>{$t(`admin.activity.actor_${type}`)}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-
-			<div class="grid gap-1">
-				<label class="text-xs text-muted-foreground" for="from">{$t("admin.activity.filter_from")}</label>
-				<Input id="from" type="date" bind:value={from} class="w-40" />
-			</div>
-			<div class="grid gap-1">
-				<label class="text-xs text-muted-foreground" for="to">{$t("admin.activity.filter_to")}</label>
-				<Input id="to" type="date" bind:value={to} class="w-40" />
-			</div>
-
-			<Button type="submit" variant="secondary">{$t("admin.activity.filter_apply")}</Button>
+<Frame title={$t("admin.activity.list_title")} description={$t("admin.activity.total", { values: { total: pagination.total } })} flush>
+	{#snippet toolbar()}
+		<form {onsubmit} class="flex flex-wrap items-center gap-1.5">
+			<Select.Root type="single" value={filters.action || "all"} onValueChange={(value) => apply({ action: value })}>
+				<Select.Trigger size="sm" class="w-48 text-xs" aria-label={$t("admin.activity.filter_action")}>
+					<span class="truncate">{filters.action ? activityLabel($t, filters.action) : $t("admin.activity.action_all")}</span>
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="all">{$t("admin.activity.action_all")}</Select.Item>
+					{#each actions as item (item)}
+						<Select.Item value={item}>
+							<span class="flex flex-col">
+								<span>{activityLabel($t, item)}</span>
+								<code class="text-[11px] text-muted-foreground">{item}</code>
+							</span>
+						</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			<Select.Root type="single" value={filters.actorType} onValueChange={(value) => apply({ actorType: value })}>
+				<Select.Trigger size="sm" class="w-32 text-xs" aria-label={$t("admin.activity.filter_actor")}>
+					{$t(`admin.activity.actor_${filters.actorType}`)}
+				</Select.Trigger>
+				<Select.Content>
+					{#each actorTypes as type (type)}
+						<Select.Item value={type}>{$t(`admin.activity.actor_${type}`)}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			<Input type="date" bind:value={from} class="h-8 w-36 text-xs" aria-label={$t("admin.activity.filter_from")} />
+			<span class="text-xs text-muted-foreground">–</span>
+			<Input type="date" bind:value={to} class="h-8 w-36 text-xs" aria-label={$t("admin.activity.filter_to")} />
+			<Button type="submit" variant="outline" size="sm">{$t("admin.activity.filter_apply")}</Button>
 			<Button
 				type="button"
 				variant="ghost"
+				size="sm"
 				onclick={() => {
 					from = "";
 					to = "";
@@ -119,14 +103,14 @@
 				{$t("admin.activity.filter_reset")}
 			</Button>
 		</form>
-	</Card.Header>
-	<Card.Content>
+	{/snippet}
+	<div>
 		{#if entries.length === 0}
-			<p class="text-sm text-muted-foreground">{$t("admin.activity.empty")}</p>
+			<p class="px-4 py-10 text-sm text-muted-foreground">{$t("admin.activity.empty")}</p>
 		{:else}
 			<Table.Root>
 				<Table.Header>
-					<Table.Row>
+					<Table.Row class="hover:bg-transparent [&_th]:h-9 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Head>{$t("admin.activity.column_time")}</Table.Head>
 						<Table.Head>{$t("admin.activity.column_actor")}</Table.Head>
 						<Table.Head>{$t("admin.activity.column_action")}</Table.Head>
@@ -140,14 +124,13 @@
 						<Table.Row>
 							<Table.Cell class="whitespace-nowrap text-muted-foreground">{entry.createdAt}</Table.Cell>
 							<Table.Cell>
-								<Badge variant={entry.actorType === "admin" ? "secondary" : entry.actorType === "system" ? "outline" : "default"}>
-									{$t(`admin.activity.actor_${entry.actorType}`)}
-								</Badge>
-								{#if entry.actorName}
-									<span class="ml-1 text-xs text-muted-foreground">{entry.actorName}</span>
-								{/if}
+								<p class="font-medium">{entry.actorName || "—"}</p>
+								<p class="text-xs text-muted-foreground">{$t(`admin.activity.actor_${entry.actorType}`)}</p>
 							</Table.Cell>
-							<Table.Cell><code class="text-xs">{entry.action}</code></Table.Cell>
+							<Table.Cell>
+								<p class="first-letter:uppercase">{activityLabel($t, entry.action)}</p>
+								<code class="text-[11px] text-muted-foreground">{entry.action}</code>
+							</Table.Cell>
 							<Table.Cell class="text-muted-foreground">
 								{#if entry.subjectType}
 									{entry.subjectType} #{entry.subjectId}
@@ -201,8 +184,9 @@
 				</Table.Body>
 			</Table.Root>
 		{/if}
-	</Card.Content>
-	<Card.Footer class="flex items-center justify-between">
+	</div>
+	{#snippet footer()}
+	<div class="flex w-full flex-wrap items-center justify-between gap-2">
 		<p class="text-sm text-muted-foreground">
 			{$t("admin.activity.total", { values: { total: pagination.total } })}
 		</p>
@@ -227,5 +211,6 @@
 				{$t("admin.activity.next")}
 			</Button>
 		</div>
-	</Card.Footer>
-</Card.Root>
+	</div>
+	{/snippet}
+</Frame>

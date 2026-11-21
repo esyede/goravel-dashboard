@@ -3,7 +3,7 @@
 	import { router } from "@inertiajs/svelte";
 	import { Badge } from "@/components/ui/badge";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
+	import Panel from "@/components/app/panel.svelte";
 	import * as Dialog from "@/components/ui/dialog";
 	import * as Table from "@/components/ui/table";
 	import { Input } from "@/components/ui/input";
@@ -11,7 +11,6 @@
 	import PageHeader from "@/components/app/page-header.svelte";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 	import CopyIcon from "@lucide/svelte/icons/copy";
-	import KeyRoundIcon from "@lucide/svelte/icons/key-round";
 
 	let { currentTeam, tokens = [], flash = {}, errors = {} } = $props();
 
@@ -72,34 +71,24 @@
 
 <div class="grid gap-6">
 	{#if rawToken}
-		<Card.Root class="border-primary/50 bg-primary/5">
-			<Card.Header>
-				<Card.Title>{$t("team.settings.api.raw_title")}</Card.Title>
-				<Card.Description>{$t("team.settings.api.raw_warning")}</Card.Description>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-2 sm:flex-row sm:items-center">
-				<code class="flex-1 overflow-x-auto rounded-md border bg-background px-3 py-2 font-mono text-sm">{rawToken}</code>
+		<Panel title={$t("team.settings.api.raw_title")} description={$t("team.settings.api.raw_warning")} class="border-amber-500/50">
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+				<code class="flex-1 overflow-x-auto rounded-md border bg-muted px-3 py-2 font-mono text-sm">{rawToken}</code>
 				<Button variant="outline" onclick={copyRaw}>
 					<CopyIcon />
 					{rawCopied ? $t("team.settings.api.raw_copied") : $t("team.settings.api.raw_copy")}
 				</Button>
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</Panel>
 	{/if}
 
-	<Card.Root>
-		<Card.Content>
+	<Panel flush>
 			{#if tokens.length === 0}
-				<div class="flex flex-col items-center gap-3 py-8 text-center">
-					<div class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-						<KeyRoundIcon class="size-6" />
-					</div>
-					<p class="text-sm text-muted-foreground">{$t("team.settings.api.empty")}</p>
-				</div>
+				<p class="px-4 py-10 text-sm text-muted-foreground">{$t("team.settings.api.empty")}</p>
 			{:else}
 				<Table.Root>
 					<Table.Header>
-						<Table.Row>
+						<Table.Row class="hover:bg-transparent [&_th]:h-9 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 							<Table.Head>{$t("team.settings.api.name")}</Table.Head>
 							<Table.Head>{$t("team.settings.api.created")}</Table.Head>
 							<Table.Head>{$t("team.settings.api.last_used")}</Table.Head>
@@ -134,8 +123,7 @@
 					</Table.Body>
 				</Table.Root>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+	</Panel>
 </div>
 
 <Dialog.Root bind:open={createOpen}>

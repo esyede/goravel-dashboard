@@ -11,7 +11,8 @@
       "settings": "Pengaturan tim",
       "api": "Token API",
       "workspace": "Ruang kerja",
-      "open_menu": "Menu navigasi"
+      "open_menu": "Menu navigasi",
+      "team_group": "Tim"
     },
     "account": {
       "label": "Akun",
@@ -47,6 +48,22 @@
     "footer": {
       "terms": "Ketentuan",
       "privacy": "Privasi"
+    },
+    "chart": {
+      "show_table": "Tampilkan tabel data",
+      "total": "total {total}",
+      "date": "Tanggal",
+      "value": "Nilai",
+      "empty": "Belum ada data pada periode ini.",
+      "keyboard_hint": "Gunakan tombol panah kiri dan kanan untuk membaca tiap hari.",
+      "this_week": "Minggu ini",
+      "today": "Hari ini"
+    },
+    "more": "Aksi lainnya",
+    "pagination": {
+      "label": "Navigasi halaman",
+      "previous": "Halaman sebelumnya",
+      "next": "Halaman berikutnya"
     }
   },
   "auth": {
@@ -116,34 +133,38 @@
       "activity": "Aktivitas",
       "activity_empty": "Belum ada aktivitas untuk tim ini.",
       "activity_project": "proyek",
-      "activity_actions": {
-        "team": {
-          "create": "membuat tim",
-          "rename": "mengganti nama tim",
-          "delete": "menghapus tim"
-        },
-        "project": {
-          "create": "membuat proyek",
-          "update": "memperbarui proyek",
-          "delete": "menghapus proyek"
-        },
-        "invite": {
-          "create": "mengirim undangan",
-          "accept": "bergabung ke tim",
-          "revoke": "mencabut undangan"
-        },
-        "member": {
-          "permissions_changed": "mengubah peran anggota",
-          "remove": "mengeluarkan anggota",
-          "left": "keluar dari tim"
-        },
-        "api_token": {
-          "created": "membuat token API",
-          "revoked": "mencabut token API"
-        },
-        "someone": "Seseorang",
-        "open_project": "Buka proyek"
-      }
+      "someone": "Seseorang",
+      "open_project": "Buka proyek",
+      "activity_30d": "Aktivitas (30 hari)",
+      "activity_chart_title": "Aktivitas tim",
+      "activity_chart_subtitle": "Jumlah kejadian per hari selama 30 hari terakhir.",
+      "members_title": "Anggota tim",
+      "manage": "Kelola",
+      "recent_projects": "Proyek terbaru",
+      "recent_projects_empty": "Belum ada proyek. Buat yang pertama untuk memulai.",
+      "view_all": "Lihat semua",
+      "updated": "Diperbarui {date}",
+      "slots_hint": "{used} dari {limit} slot undangan terpakai",
+      "recent_activity": "Kejadian terbaru di tim ini.",
+      "usage_full_short": "Batas undangan tercapai",
+      "kpi_activity": "Aktivitas tim",
+      "kpi_activity_desc": "Kejadian 30 hari terakhir",
+      "kpi_activity_caption": "{count} kejadian minggu ini",
+      "peak": "Puncak",
+      "kpi_projects_desc": "Dibuat dalam 30 hari terakhir",
+      "kpi_projects_caption": "{count} dibuat dalam 30 hari terakhir",
+      "latest": "Terbaru",
+      "total": "Total",
+      "kpi_seats": "Slot undangan",
+      "kpi_seats_desc": "Pemilik ditambah hingga 5 orang",
+      "full": "Penuh",
+      "seats_left": "Sisa {count}",
+      "members_label": "Anggota",
+      "band_events": "Kejadian (30 hari)",
+      "band_busiest": "Hari tersibuk",
+      "band_average": "Rata-rata harian",
+      "members_desc": "{count} orang di tim ini",
+      "recent_projects_desc": "Yang terakhir diperbarui di atas"
     },
     "settings": {
       "general": {
@@ -154,7 +175,8 @@
         "delete_title": "Hapus tim",
         "delete_body": "Menghapus tim akan menghapus semua keanggotaannya. Tindakan ini tidak dapat dibatalkan.",
         "delete_confirm": "Anda yakin ingin menghapus tim ini?",
-        "delete_cancel": "Batal"
+        "delete_cancel": "Batal",
+        "name_help": "Ditampilkan ke anggota, di sidebar, dan di email undangan."
       },
       "api": {
         "title": "Token API",
@@ -311,7 +333,12 @@
     "created": "Proyek dibuat.",
     "updated": "Proyek diperbarui.",
     "deleted": "Proyek dihapus.",
-    "not_found": "Proyek ini tidak ada."
+    "not_found": "Proyek ini tidak ada.",
+    "column_updated": "Diperbarui",
+    "details": "Detail",
+    "team": "Tim",
+    "column_created": "Dibuat",
+    "count": "{count} proyek"
   },
   "settings": {
     "profile": {
@@ -341,7 +368,10 @@
       "deleted": "Akun Anda telah dihapus.",
       "cancel": "Batal",
       "two_factor_manage": "Kelola autentikasi dua faktor",
-      "details_title": "Profil"
+      "details_title": "Profil",
+      "details_help": "Nama tampilan dan bahasa yang dipakai aplikasi serta email.",
+      "security_help": "Tambahkan langkah login kedua dengan aplikasi authenticator.",
+      "current_email": "Saat ini:"
     },
     "two_factor": {
       "title": "Autentikasi dua faktor",
@@ -388,7 +418,7 @@
       "total_projects": "Total proyek",
       "new_users": "Pengguna baru",
       "suspended_users": "Pengguna ditangguhkan",
-      "delta_new": "baru minggu ini",
+      "delta_new": "belum ada data pembanding",
       "chart_title": "Pendaftaran",
       "chart_empty": "Belum ada pendaftaran.",
       "chart_tooltip": "{count} pendaftaran pada {day}",
@@ -403,7 +433,41 @@
       "status_signup": "Pendaftaran",
       "status_maintenance": "Pemeliharaan",
       "status_on": "Aktif",
-      "status_off": "Nonaktif"
+      "status_off": "Nonaktif",
+      "chart_subtitle": "Akun baru per hari selama 30 hari terakhir.",
+      "delta_label": "dibanding 30 hari sebelumnya",
+      "top_teams_title": "Tim teratas",
+      "top_teams_subtitle": "Diurutkan berdasarkan jumlah proyek.",
+      "top_teams_empty": "Belum ada tim.",
+      "someone": "Seseorang",
+      "system": "Sistem",
+      "added_30d": "+{count} dalam 30 hari terakhir",
+      "status_logs_label": "Log",
+      "status_version_label": "Versi",
+      "column_team": "Tim",
+      "column_members": "Anggota",
+      "column_projects": "Proyek",
+      "view_users": "Semua pengguna",
+      "kpi_vs_previous": "vs 30 hari sebelumnya",
+      "kpi_new_caption": "{count} bergabung dalam 30 hari terakhir",
+      "suspended_short": "Ditangguhkan",
+      "view_suspended": "Lihat pengguna ditangguhkan",
+      "kpi_30_days": "30 hari terakhir",
+      "largest": "Terbesar",
+      "per_team": "Per tim",
+      "column_teams": "Tim",
+      "kpi_activity": "Aktivitas platform",
+      "kpi_activity_desc": "Kejadian audit, 30 hari terakhir",
+      "kpi_activity_caption": "{count} kejadian minggu ini",
+      "peak": "Puncak",
+      "band_signups": "Pendaftaran (30 hari)",
+      "band_busiest": "Hari tersibuk",
+      "status_open": "Dibuka",
+      "status_closed": "Ditutup",
+      "system_title": "Sistem",
+      "system_desc": "Status runtime",
+      "recent_signups_desc": "Akun terbaru di atas",
+      "recent_activity_desc": "Kejadian audit terbaru"
     },
     "nav": {
       "dashboard": "Dasbor",
@@ -411,8 +475,10 @@
       "activity_logs": "Log aktivitas",
       "logs": "Log server",
       "settings": "Pengaturan",
-      "section": "Platform",
-      "badge": "Panel admin"
+      "badge": "Panel admin",
+      "overview": "Ringkasan",
+      "manage": "Kelola",
+      "system": "Sistem"
     },
     "placeholder": {
       "body": "Bagian ini akan hadir pada milestone berikutnya."
@@ -473,7 +539,8 @@
       "impersonate_body": "Jelajahi aplikasi anggota sebagai pengguna ini. Setiap perubahan yang Anda buat dicatat di akun admin Anda.",
       "impersonate_confirm": "Mulai impersonasi pengguna ini?",
       "impersonate_suspended": "Pengguna yang ditangguhkan tidak dapat di-impersonasi.",
-      "export_data": "Ekspor data (JSON)"
+      "export_data": "Ekspor data (JSON)",
+      "list_title": "Semua pengguna"
     },
     "activity": {
       "title": "Log aktivitas",
@@ -503,7 +570,8 @@
       "total": "Total {total} entri",
       "page_of": "Halaman {page} dari {last}",
       "prev": "Sebelumnya",
-      "next": "Berikutnya"
+      "next": "Berikutnya",
+      "list_title": "Jejak audit"
     },
     "logs": {
       "title": "Log server",
@@ -525,7 +593,37 @@
       "search_placeholder": "Cari di dalam berkas ini…",
       "search_empty": "Tidak ada baris yang cocok dengan pencarian Anda.",
       "search_results": "{count} baris cocok",
-      "follow": "Muat ulang"
+      "follow": "Muat ulang",
+      "content_title": "Baris terakhir",
+      "files_title": "File log",
+      "sort_newest": "Terbaru dulu",
+      "sort_oldest": "Terlama dulu",
+      "sort_name": "Nama",
+      "search_all": "Cari di semua file",
+      "search_file_placeholder": "Cari di {file}…",
+      "search_all_placeholder": "Cari di semua file log…",
+      "empty_select": "Pilih file atau mulai mencari…",
+      "delete_multiple": "Hapus beberapa",
+      "selected": "{count} dipilih",
+      "delete_selected": "Hapus terpilih",
+      "delete_many_title": "Hapus file log",
+      "delete_many_confirm": "Hapus {count} file log secara permanen? Tindakan ini tidak bisa dibatalkan.",
+      "deleted_many": "File log dihapus.",
+      "results_title": "{count} hasil untuk “{query}”",
+      "results_capped": "menampilkan {limit} pertama",
+      "no_results": "Tidak ada baris yang cocok dengan “{query}”.",
+      "no_entries": "File ini kosong.",
+      "all_levels": "Semua",
+      "level_error": "Error",
+      "level_warning": "Peringatan",
+      "level_info": "Info",
+      "level_debug": "Debug",
+      "link_copied": "Tautan disalin.",
+      "copy_link": "Salin tautan ke entri ini",
+      "no_details": "Tidak ada stack trace atau baris tambahan.",
+      "entries_range": "{from}–{to} dari {total}",
+      "per_page": "Entri per halaman",
+      "per_page_option": "{count} / halaman"
     },
     "settings": {
       "title": "Pengaturan sistem",
@@ -572,5 +670,55 @@
     "mark_all": "Tandai semua dibaca",
     "empty": "Belum ada notifikasi.",
     "view_all": "Lihat semua"
+  },
+  "activity": {
+    "team": {
+      "create": "membuat tim",
+      "rename": "mengganti nama tim",
+      "delete": "menghapus tim"
+    },
+    "project": {
+      "create": "membuat proyek",
+      "update": "memperbarui proyek",
+      "delete": "menghapus proyek"
+    },
+    "invite": {
+      "create": "mengirim undangan",
+      "accept": "bergabung ke tim",
+      "revoke": "mencabut undangan"
+    },
+    "member": {
+      "permissions_changed": "mengubah peran anggota",
+      "remove": "mengeluarkan anggota",
+      "left": "keluar dari tim"
+    },
+    "api_token": {
+      "created": "membuat token API",
+      "revoked": "mencabut token API"
+    },
+    "admin": {
+      "login": "masuk ke panel admin",
+      "log_file_deleted": "menghapus file log",
+      "settings_changed": "mengubah pengaturan sistem",
+      "user_edited": "mengubah data pengguna",
+      "user_suspended": "menangguhkan pengguna",
+      "user_unsuspended": "mengaktifkan kembali pengguna"
+    },
+    "auth": {
+      "login": "masuk",
+      "logout": "keluar",
+      "magic_link": "meminta tautan login"
+    },
+    "impersonation": {
+      "start": "mulai menyamar sebagai pengguna",
+      "stop": "berhenti menyamar",
+      "write": "membuat perubahan saat menyamar"
+    },
+    "user": {
+      "deleted": "menghapus akunnya",
+      "email_change_requested": "meminta perubahan email",
+      "exported": "mengekspor data akun",
+      "onboarding_completed": "menyelesaikan onboarding"
+    }
   }
 }

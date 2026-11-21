@@ -2,10 +2,10 @@
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
-	import UsersIcon from "@lucide/svelte/icons/users";
+	import PageHeader from "@/components/app/page-header.svelte";
+	import SettingsSection from "@/components/app/settings-section.svelte";
 
 	let { errors = {} } = $props();
 
@@ -18,26 +18,19 @@
 	}
 </script>
 
-<div class="flex justify-center py-6 sm:py-12">
-	<Card.Root class="w-full max-w-md">
-		<Card.Header class="items-center text-center">
-			<div class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-				<UsersIcon class="size-6" />
+<PageHeader title={$t("team.create.title")} />
+
+<div class="grid gap-4">
+	<SettingsSection title={$t("team.create.name")} description={$t("team.create.subtitle")}>
+		<form {onsubmit} class="grid max-w-md gap-3">
+			<Label for="name" class="sr-only">{$t("team.create.name")}</Label>
+			<Input id="name" name="name" bind:value={name} required autofocus aria-invalid={Boolean(errors.name)} />
+			{#if errors.name}
+				<p class="text-sm text-destructive">{errors.name}</p>
+			{/if}
+			<div>
+				<Button type="submit" disabled={processing}>{$t("team.create.submit")}</Button>
 			</div>
-			<Card.Title class="text-xl">{$t("team.create.title")}</Card.Title>
-			<Card.Description>{$t("team.create.subtitle")}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form {onsubmit} class="grid gap-4">
-				<div class="grid gap-2">
-					<Label for="name">{$t("team.create.name")}</Label>
-					<Input id="name" name="name" bind:value={name} required aria-invalid={Boolean(errors.name)} />
-					{#if errors.name}
-						<p class="text-sm text-destructive">{errors.name}</p>
-					{/if}
-				</div>
-				<Button type="submit" class="w-full" disabled={processing}>{$t("team.create.submit")}</Button>
-			</form>
-		</Card.Content>
-	</Card.Root>
+		</form>
+	</SettingsSection>
 </div>

@@ -1,6 +1,7 @@
 package feature
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -34,7 +35,9 @@ func (s *AdminLogsTestSuite) SetupTest() {
 }
 
 func (s *AdminLogsTestSuite) TearDownTest() {
-	_ = os.Remove(filepath.Join(services.LogDir, "m8-fe.log"))
+	for _, name := range []string{"m8-fe.log", "m8-a.log", "m8-b.log"} {
+		_ = os.Remove(filepath.Join(services.LogDir, name))
+	}
 }
 
 func (s *AdminLogsTestSuite) write(name, content string) {
@@ -54,8 +57,10 @@ func (s *AdminLogsTestSuite) TestListShowSearchDelete() {
 	s.Contains(show, "alpha")
 	s.Contains(show, "needle here")
 
+	// Lines without a log header belong to the entry before them.
 	found := s.content(s.get(cookie, "/admin/logs/m8-fe.log?q=needle"))
-	s.Contains(found, `"matches":["2: needle here"]`)
+	s.Contains(found, `"total":1`)
+	s.Contains(found, `"extra":"needle here"`)
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Delete("/admin/logs/m8-fe.log", nil)
 	s.Nil(err)
@@ -113,6 +118,107 @@ func (s *AdminLogsTestSuite) TestPathTraversalRejected() {
 	// Legitimate files keep working afterwards.
 	s.write("m8-fe.log", "ok\n")
 	s.get(cookie, "/admin/logs/m8-fe.log").AssertOk()
+}
+
+// "Search all files" returns matches with their file and line number.
+func (s *AdminLogsTestSuite) TestSearchAllFiles() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.write("m8-a.log", "first\nzebra-marker in a\n")
+	s.write("m8-b.log", "zebra-marker in b\n")
+
+	body := s.content(s.get(cookie, "/admin/logs?q=zebra-marker"))
+	s.Contains(body, `{"file":"m8-a.log","line":2,"text":"zebra-marker in a"}`)
+	s.Contains(body, `{"file":"m8-b.log","line":1,"text":"zebra-marker in b"}`)
+
+	// The file viewer also receives the sidebar list.
+	show := s.content(s.get(cookie, "/admin/logs/m8-a.log"))
+	s.Contains(show, `"name":"m8-b.log"`)
+}
+
+// "Delete multiple" removes every listed file and skips names outside the whitelist.
+func (s *AdminLogsTestSuite) TestDeleteMultiple() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.write("m8-a.log", "a\n")
+	s.write("m8-b.log", "b\n")
+
+	form := url.Values{"files[]": {"m8-a.log", "m8-b.log", "../.env"}}.Encode()
+	res, err := s.Http(s.T()).WithCookie(cookie).
+		WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		Delete("/admin/logs", strings.NewReader(form))
+	s.Nil(err)
+	res.AssertFound()
+
+	for _, name := range []string{"m8-a.log", "m8-b.log"} {
+		_, statErr := os.Stat(filepath.Join(services.LogDir, name))
+		s.True(os.IsNotExist(statErr), name)
+	}
+	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.log_file_deleted").Count()
+	s.Nil(err)
+	s.Equal(int64(2), count)
+}
+
+// Inertia writes must redirect with 303 so the browser follows up with a GET
+// (with 302 the XHR repeats DELETE against the redirect target).
+func (s *AdminLogsTestSuite) TestInertiaDeleteRedirectsWith303() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.write("m8-a.log", "a\n")
+	res, err := s.Http(s.T()).WithCookie(cookie).WithHeader("X-Inertia", "true").Delete("/admin/logs/m8-a.log", nil)
+	s.Nil(err)
+	res.AssertStatus(http.StatusSeeOther)
+	s.Equal("/admin/logs", res.Headers().Get("Location"))
+
+	// Plain (non-Inertia) requests keep the classic 302.
+	s.write("m8-b.log", "b\n")
+	res, err = s.Http(s.T()).WithCookie(cookie).Delete("/admin/logs/m8-b.log", nil)
+	s.Nil(err)
+	res.AssertFound()
+}
+
+// The viewer pages through the whole file, newest entry first, with level
+// filters, a literal search and stack traces kept with their entry.
+func (s *AdminLogsTestSuite) TestEntriesArePaginated() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	var b strings.Builder
+	for i := 1; i <= 30; i++ {
+		level := "info"
+		if i%10 == 0 {
+			level = "error"
+		}
+		fmt.Fprintf(&b, "[2026-11-21 10:00:%02d.000] local.%s: entry %d\n", i, level, i)
+		if level == "error" {
+			fmt.Fprintf(&b, "[Trace] frame for %d\n", i)
+		}
+	}
+	s.write("m8-a.log", b.String())
+
+	first := s.content(s.get(cookie, "/admin/logs/m8-a.log"))
+	s.Contains(first, `"total":30`)
+	s.Contains(first, `"lastPage":2`)
+	s.Contains(first, `"counts":{"debug":0,"error":3,"info":27,"warning":0}`)
+	s.Contains(first, `"index":30`)
+	s.NotContains(first, `"index":5,`)
+	s.Contains(first, `"extra":"[Trace] frame for 30"`)
+
+	second := s.content(s.get(cookie, "/admin/logs/m8-a.log?page=2"))
+	s.Contains(second, `"page":2`)
+	s.Contains(second, `"index":5,`)
+	s.Contains(second, `"index":1,`)
+
+	errorsOnly := s.content(s.get(cookie, "/admin/logs/m8-a.log?levels=error"))
+	s.Contains(errorsOnly, `"total":3`)
+	s.NotContains(errorsOnly, `"level":"info"`)
+
+	found := s.content(s.get(cookie, "/admin/logs/m8-a.log?q=entry+2"))
+	s.Contains(found, `"message":"entry 2"`)
+	s.NotContains(found, `"message":"entry 3"`)
 }
 
 func (s *AdminLogsTestSuite) TestGuestsRedirectedToAdminLogin() {

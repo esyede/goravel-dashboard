@@ -9,39 +9,37 @@
 	let { groups = [], onnavigate = () => {} } = $props();
 </script>
 
-<nav class="flex flex-col gap-6">
+<nav class="flex flex-col">
 	{#each groups as group, index (group.label ?? index)}
 		{#if group.items.length > 0}
-			<div class="flex flex-col gap-1">
+			<div class="flex flex-col py-1">
 				{#if group.label}
-					<p class="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-						{$t(group.label)}
-					</p>
+					<p class="flex h-8 items-center px-2 text-xs text-muted-foreground">{$t(group.label)}</p>
 				{/if}
-				{#each group.items as item (item.href)}
-					{@const active = isActive(page.url, item.match ?? item.href, item.exact)}
-					<a
-						href={item.href}
-						onclick={onnavigate}
-						aria-current={active ? "page" : undefined}
-						class={cn(
-							"flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-							active
-								? "bg-primary/10 text-primary"
-								: "text-muted-foreground hover:bg-muted hover:text-foreground",
-						)}
-					>
-						<item.icon class="size-4 shrink-0" />
-						<span class="flex-1 truncate">{$t(item.label)}</span>
-						{#if item.badge}
-							<span
-								class="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs leading-5 text-primary-foreground"
+				<ul class="flex flex-col gap-px">
+					{#each group.items as item (item.href)}
+						{@const active = isActive(page.url, item.match ?? item.href, item.exact)}
+						<li>
+							<a
+								href={item.href}
+								onclick={onnavigate}
+								aria-current={active ? "page" : undefined}
+								class={cn(
+									"flex h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+									active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60 hover:text-foreground",
+								)}
 							>
-								{item.badge}
-							</span>
-						{/if}
-					</a>
-				{/each}
+								<item.icon class={active ? "" : "text-muted-foreground"} />
+								<span class="flex-1 truncate">{$t(item.label)}</span>
+								{#if item.badge}
+									<span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-primary-foreground tabular-nums">
+										{item.badge}
+									</span>
+								{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	{/each}

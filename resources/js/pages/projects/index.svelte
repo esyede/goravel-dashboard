@@ -1,10 +1,8 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
 	import PageHeader from "@/components/app/page-header.svelte";
-	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-	import FolderKanbanIcon from "@lucide/svelte/icons/folder-kanban";
+	import Panel from "@/components/app/panel.svelte";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 
 	let { currentTeam, projects } = $props();
@@ -28,43 +26,44 @@
 	{/snippet}
 </PageHeader>
 
-{#if projects.length === 0}
-	<Card.Root>
-		<Card.Content class="flex flex-col items-center gap-3 py-12 text-center">
-			<div class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-				<FolderKanbanIcon class="size-6" />
-			</div>
+<Panel flush>
+	{#if projects.length === 0}
+		<div class="flex flex-col items-start gap-3 px-4 py-10 sm:flex-row sm:items-center sm:justify-between">
 			<p class="text-sm text-muted-foreground">{$t("project.empty")}</p>
 			{#if canWrite}
-				<Button href={`${base}/projects/create`} variant="outline">
+				<Button variant="outline" href={`${base}/projects/create`}>
 					<PlusIcon />
 					{$t("project.new")}
 				</Button>
 			{/if}
-		</Card.Content>
-	</Card.Root>
-{:else}
-	<Card.Root class="py-0">
-		<ul class="divide-y">
-			{#each projects as project (project.id)}
-				<li>
-					<a
-						href={`${base}/projects/${project.id}`}
-						class="flex items-center gap-4 px-6 py-4 transition-colors hover:bg-muted/50"
-					>
-						<div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-							<FolderKanbanIcon class="size-4" />
-						</div>
-						<div class="min-w-0 flex-1">
-							<p class="truncate font-medium">{project.name}</p>
-							{#if project.description}
-								<p class="truncate text-sm text-muted-foreground">{project.description}</p>
-							{/if}
-						</div>
-						<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</Card.Root>
-{/if}
+		</div>
+	{:else}
+		<table class="w-full text-sm">
+			<thead>
+				<tr class="border-b text-left text-xs text-muted-foreground">
+					<th class="px-4 py-2.5 font-medium">{$t("project.name")}</th>
+					<th class="hidden px-4 py-2.5 font-medium md:table-cell">{$t("project.description")}</th>
+					<th class="px-4 py-2.5 text-right font-medium">{$t("project.column_updated")}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each projects as project (project.id)}
+					<tr class="border-b last:border-0 hover:bg-muted/40">
+						<td class="px-4 py-3 font-medium whitespace-nowrap">
+							<a href={`${base}/projects/${project.id}`} class="hover:underline">{project.name}</a>
+						</td>
+						<td class="hidden w-full max-w-0 truncate px-4 py-3 text-muted-foreground md:table-cell">
+							{project.description || "—"}
+						</td>
+						<td class="px-4 py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+							{project.updatedAt?.slice(0, 16) || "—"}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+		<p class="border-t px-4 py-2.5 text-xs text-muted-foreground">
+			{$t("project.count", { values: { count: projects.length } })}
+		</p>
+	{/if}
+</Panel>

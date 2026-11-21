@@ -7,9 +7,9 @@
 	const label = $derived(name || $t("app.brand"));
 </script>
 
-<a {href} class={cn("flex items-center gap-2 font-semibold tracking-tight", className)}>
+<a {href} class={cn("flex items-center gap-2 text-sm font-semibold", className)}>
 	<span
-		class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground"
+		class="flex size-6 shrink-0 items-center justify-center rounded bg-foreground text-xs font-bold text-background"
 		aria-hidden="true"
 	>
 		{label.charAt(0).toUpperCase()}

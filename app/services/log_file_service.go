@@ -146,6 +146,46 @@ func (r *LogFileService) Search(name, query string) ([]string, error) {
 	return matches, nil
 }
 
+// LogMatch is one line that matched a search across every log file.
+type LogMatch struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+// SearchAll runs a literal search over the tail of every log file, newest
+// first, stopping after limit matches (I11: same whitelist and tail cap).
+func (r *LogFileService) SearchAll(query string, limit int) ([]LogMatch, error) {
+	matches := []LogMatch{}
+	if strings.TrimSpace(query) == "" {
+		return matches, nil
+	}
+
+	files, err := r.List()
+	if err != nil {
+		return matches, err
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Modified > files[j].Modified })
+
+	for _, file := range files {
+		content, err := r.Tail(file.Name)
+		if err != nil {
+			continue
+		}
+		for i, line := range strings.Split(content, "\n") {
+			if !strings.Contains(line, query) {
+				continue
+			}
+			matches = append(matches, LogMatch{File: file.Name, Line: i + 1, Text: line})
+			if len(matches) >= limit {
+				return matches, nil
+			}
+		}
+	}
+
+	return matches, nil
+}
+
 // Delete removes a whitelisted log file (I11).
 func (r *LogFileService) Delete(name string) error {
 	path, err := r.resolve(name)

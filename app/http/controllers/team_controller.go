@@ -91,12 +91,37 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		"pending":     len(pending),
 		"slotsUsed":   slotsUsed,
 		"activity":    r.activityRows(team),
+		// Richer widgets: 30-day activity chart, avatars, latest projects.
+		"activitySeries": support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID),
+		"projectSeries":  support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID),
+		"memberList":     members,
+		"recentProjects": r.recentProjectRows(team),
 		"checklist": map[string]any{
 			"project": len(projects) > 0,
 			"invite":  slotsUsed > 0,
 			"rename":  teamRenamed(team),
 		},
 	})
+}
+
+// recentProjectRows lists the team's 4 most recently touched projects.
+func (r *TeamController) recentProjectRows(team *models.Team) []any {
+	var projects []models.Project
+	_ = facades.Orm().Query().Where("team_id", team.ID).OrderBy("updated_at", "desc").OrderBy("id", "desc").Limit(4).Get(&projects)
+
+	rows := make([]any, 0, len(projects))
+	for _, project := range projects {
+		row := map[string]any{"id": project.ID, "name": project.Name, "description": ""}
+		if project.Description != nil {
+			row["description"] = *project.Description
+		}
+		if project.UpdatedAt != nil {
+			row["updatedAt"] = project.UpdatedAt.ToDateString()
+		}
+		rows = append(rows, row)
+	}
+
+	return rows
 }
 
 // activityRows lists the team's 10 latest audit entries (M8-4).

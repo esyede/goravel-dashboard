@@ -10,6 +10,7 @@ import (
 	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
+	appsupport "goravel/app/support"
 )
 
 type DashboardController struct {
@@ -23,7 +24,9 @@ func NewDashboardController() *DashboardController {
 func (r *DashboardController) Index(ctx http.Context) http.Response {
 	return app.NewInertiaResponse(ctx, "admin/dashboard", inertia.Props{
 		"stats":          r.stats(),
-		"signups":        r.signups(),
+		"signups":        appsupport.DailyCounts("users", "created_at", "", 30),
+		"trends":         r.trends(),
+		"topTeams":       r.topTeams(),
 		"recentSignups":  r.recentSignups(),
 		"recentActivity": r.recentActivity(),
 		"status":         r.status(ctx),
@@ -40,6 +43,51 @@ func (r *DashboardController) status(ctx http.Context) map[string]any {
 		"logSize":     services.NewLogFileService().TotalSize(),
 		"version":     support.Version,
 	}
+}
+
+// trends feeds the KPI sparklines: plain daily counts aligned with the
+// signups chart days (kept as bare numbers so `signups` stays the only
+// {day,count} series on the page).
+func (r *DashboardController) trends() map[string][]int64 {
+	counts := func(series []appsupport.DayCount) []int64 {
+		out := make([]int64, len(series))
+		for i, bucket := range series {
+			out[i] = bucket.Count
+		}
+
+		return out
+	}
+
+	return map[string][]int64{
+		"teams":    counts(appsupport.DailyCounts("teams", "created_at", "", 30)),
+		"projects": counts(appsupport.DailyCounts("projects", "created_at", "", 30)),
+		"activity": counts(appsupport.DailyCounts("activity_logs", "created_at", "", 30)),
+	}
+}
+
+// topTeams ranks the 5 biggest teams by projects, then members.
+func (r *DashboardController) topTeams() []any {
+	var teams []struct {
+		ID       uint
+		Name     string
+		Members  int64
+		Projects int64
+	}
+	_ = facades.Orm().Query().Raw(`SELECT t.id, t.name,
+		(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members,
+		(SELECT count(*) FROM projects p WHERE p.team_id = t.id) AS projects
+	FROM teams t
+	ORDER BY projects DESC, members DESC, t.id
+	LIMIT 5`).Get(&teams)
+
+	rows := make([]any, 0, len(teams))
+	for _, team := range teams {
+		rows = append(rows, map[string]any{
+			"id": team.ID, "name": team.Name, "members": team.Members, "projects": team.Projects,
+		})
+	}
+
+	return rows
 }
 
 // recentSignups lists the 5 newest accounts (M8-4).
@@ -102,12 +150,16 @@ func (r *DashboardController) stats() map[string]any {
 		Prev30    int64
 		Suspended int64
 	}
+	// Window bounds come from carbon (app.timezone), like the chart buckets,
+	// so the KPI and the chart never disagree because of the DB session timezone.
+	current := carbon.NewDateTime(carbon.Now().SubDays(29).StartOfDay())
+	previous := carbon.NewDateTime(carbon.Now().SubDays(59).StartOfDay())
 	_ = facades.Orm().Query().Raw(`SELECT
 		count(*) AS total,
-		count(*) FILTER (WHERE created_at >= CURRENT_DATE - interval '29 days') AS new30,
-		count(*) FILTER (WHERE created_at >= CURRENT_DATE - interval '59 days' AND created_at < CURRENT_DATE - interval '29 days') AS prev30,
+		count(*) FILTER (WHERE created_at >= ?) AS new30,
+		count(*) FILTER (WHERE created_at >= ? AND created_at < ?) AS prev30,
 		count(*) FILTER (WHERE suspended_at IS NOT NULL) AS suspended
-	FROM users`).FirstOrFail(&row)
+	FROM users`, current, previous, current).FirstOrFail(&row)
 
 	var delta any
 	if row.Prev30 > 0 {
@@ -125,36 +177,4 @@ func (r *DashboardController) stats() map[string]any {
 		"totalProjects":  projects,
 		"suspendedUsers": row.Suspended,
 	}
-}
-
-// signupBucket is one day of the signup chart (M6-3).
-type signupBucket struct {
-	Day   string `json:"day"`
-	Count int64  `json:"count"`
-}
-
-// signups returns one bucket per day for the last 30 days (single GROUP BY query, M6-3).
-func (r *DashboardController) signups() []signupBucket {
-	var rows []struct {
-		Day   string
-		Count int64
-	}
-	_ = facades.Orm().Query().Raw(`SELECT to_char(created_at, 'YYYY-MM-DD') AS day, count(*) AS count
-	FROM users
-	WHERE created_at >= CURRENT_DATE - interval '29 days'
-	GROUP BY 1 ORDER BY 1`).Get(&rows)
-
-	counts := make(map[string]int64, len(rows))
-	for _, row := range rows {
-		counts[row.Day] = row.Count
-	}
-
-	buckets := make([]signupBucket, 0, 30)
-	for i := 29; i >= 0; i-- {
-		// carbon follows app.timezone, matching the DB session timezone (§9).
-		day := carbon.Now().SubDays(i).ToDateString()
-		buckets = append(buckets, signupBucket{Day: day, Count: counts[day]})
-	}
-
-	return buckets
 }

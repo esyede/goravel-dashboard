@@ -1,17 +1,15 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
-	import { Badge } from "@/components/ui/badge";
 	import { Button } from "@/components/ui/button";
 	import * as Avatar from "@/components/ui/avatar";
-	import * as Card from "@/components/ui/card";
+	import Panel from "@/components/app/panel.svelte";
 	import * as Dialog from "@/components/ui/dialog";
 	import * as Select from "@/components/ui/select";
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import PageHeader from "@/components/app/page-header.svelte";
 	import UserPlusIcon from "@lucide/svelte/icons/user-plus";
-	import MailIcon from "@lucide/svelte/icons/mail";
 	import CopyIcon from "@lucide/svelte/icons/copy";
 
 	let {
@@ -161,90 +159,102 @@
 </PageHeader>
 
 <div class="grid gap-6">
-	<Card.Root class="py-0">
-		<ul class="divide-y">
-			{#each members as member (member.id)}
-				<li class="flex flex-wrap items-center gap-3 px-6 py-4">
-					<Avatar.Root class="size-9">
-						<Avatar.Fallback class="bg-primary/10 text-xs font-medium text-primary">{initials(member)}</Avatar.Fallback>
-					</Avatar.Root>
-					<div class="min-w-0 flex-1">
-						<p class="truncate font-medium">
-							{member.name || member.email}
-							{#if member.id === auth.user.id}
-								<span class="font-normal text-muted-foreground">({$t("team.members.you")})</span>
-							{/if}
-						</p>
-						<p class="truncate text-sm text-muted-foreground">{member.email}</p>
-					</div>
-					<div class="flex items-center gap-2">
-						{#if isOwner && !member.isOwner}
-							<Select.Root type="single" value={member.role} onValueChange={(value) => setRole(member, value)}>
-								<Select.Trigger class="w-32" aria-label={$t("team.members.role")}>
-									{$t(`team.roles.${member.role}`)}
-								</Select.Trigger>
-								<Select.Content>
-									{#each roles as role (role)}
-										<Select.Item value={role}>{$t(`team.roles.${role}`)}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						{:else}
-							<Badge variant={member.isOwner ? "default" : "secondary"}>
-								{$t(`team.roles.${member.role}`)}
-							</Badge>
-						{/if}
-						{#if member.id === auth.user.id && !member.isOwner}
-							<Button variant="outline" size="sm" onclick={askLeave}>{$t("team.members.leave")}</Button>
-						{:else if canManage(member.role)}
-							<Button variant="destructive" size="sm" onclick={() => askRemove(member)}>
-								{$t("team.members.remove")}
-							</Button>
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
-	</Card.Root>
-
-	{#if canInvite}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>{$t("team.members.pending_title")}</Card.Title>
-			</Card.Header>
-			<Card.Content>
-				{#if pending.length === 0}
-					<p class="text-sm text-muted-foreground">{$t("team.members.pending_empty")}</p>
-				{:else}
-					<ul class="-my-3 divide-y">
-						{#each pending as invitation (invitation.id)}
-							<li class="flex flex-wrap items-center gap-3 py-3">
-								<MailIcon class="size-4 shrink-0 text-muted-foreground" />
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm font-medium">
-										{invitation.email}
-										{#if invitation.expired}
-											<Badge variant="outline" class="ml-2">{$t("team.members.expired")}</Badge>
+	<Panel flush>
+		<table class="w-full text-sm">
+			<thead>
+				<tr class="border-b text-left text-xs text-muted-foreground">
+					<th class="px-4 py-2.5 font-medium">{$t("team.members.member")}</th>
+					<th class="px-4 py-2.5 font-medium">{$t("team.members.role")}</th>
+					<th class="px-4 py-2.5 text-right font-medium"><span class="sr-only">{$t("team.members.actions")}</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each members as member (member.id)}
+					<tr class="border-b last:border-0">
+						<td class="w-full max-w-0 px-4 py-3">
+							<div class="flex items-center gap-3">
+								<Avatar.Root class="size-8">
+									<Avatar.Fallback class="text-xs font-medium">{initials(member)}</Avatar.Fallback>
+								</Avatar.Root>
+								<div class="min-w-0">
+									<p class="truncate font-medium">
+										{member.name || member.email}
+										{#if member.id === auth.user.id}
+											<span class="font-normal text-muted-foreground">({$t("team.members.you")})</span>
 										{/if}
 									</p>
-									<p class="text-xs text-muted-foreground">{$t(`team.roles.${invitation.role}`)}</p>
+									<p class="truncate text-xs text-muted-foreground">{member.email}</p>
 								</div>
-								{#if canManage(invitation.role)}
-									<div class="flex gap-2">
-										<Button variant="outline" size="sm" onclick={() => resend(invitation)}>
-											{$t("team.members.resend")}
-										</Button>
-										<Button variant="destructive" size="sm" onclick={() => askRevoke(invitation)}>
+							</div>
+						</td>
+						<td class="px-4 py-3">
+							{#if isOwner && !member.isOwner}
+								<Select.Root type="single" value={member.role} onValueChange={(value) => setRole(member, value)}>
+									<Select.Trigger size="sm" class="w-28" aria-label={$t("team.members.role")}>
+										{$t(`team.roles.${member.role}`)}
+									</Select.Trigger>
+									<Select.Content>
+										{#each roles as role (role)}
+											<Select.Item value={role}>{$t(`team.roles.${role}`)}</Select.Item>
+										{/each}
+									</Select.Content>
+								</Select.Root>
+							{:else}
+								<span class={member.isOwner ? "font-medium" : "text-muted-foreground"}>{$t(`team.roles.${member.role}`)}</span>
+							{/if}
+						</td>
+						<td class="px-4 py-3 text-right whitespace-nowrap">
+							{#if member.id === auth.user.id && !member.isOwner}
+								<Button variant="outline" size="sm" onclick={askLeave}>{$t("team.members.leave")}</Button>
+							{:else if canManage(member.role)}
+								<Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" onclick={() => askRemove(member)}>
+									{$t("team.members.remove")}
+								</Button>
+							{/if}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</Panel>
+
+	{#if canInvite}
+		<Panel title={$t("team.members.pending_title")} flush>
+			{#if pending.length === 0}
+				<p class="px-4 py-6 text-sm text-muted-foreground">{$t("team.members.pending_empty")}</p>
+			{:else}
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="border-b text-left text-xs text-muted-foreground">
+							<th class="px-4 py-2.5 font-medium">{$t("team.members.invite_email")}</th>
+							<th class="px-4 py-2.5 font-medium">{$t("team.members.pending_role")}</th>
+							<th class="px-4 py-2.5 text-right font-medium"><span class="sr-only">{$t("team.members.actions")}</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each pending as invitation (invitation.id)}
+							<tr class="border-b last:border-0">
+								<td class="w-full max-w-0 truncate px-4 py-3 font-medium">
+									{invitation.email}
+									{#if invitation.expired}
+										<span class="ml-2 text-xs font-normal text-destructive">{$t("team.members.expired")}</span>
+									{/if}
+								</td>
+								<td class="px-4 py-3 text-muted-foreground">{$t(`team.roles.${invitation.role}`)}</td>
+								<td class="px-4 py-3 text-right whitespace-nowrap">
+									{#if canManage(invitation.role)}
+										<Button variant="outline" size="sm" onclick={() => resend(invitation)}>{$t("team.members.resend")}</Button>
+										<Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" onclick={() => askRevoke(invitation)}>
 											{$t("team.members.revoke")}
 										</Button>
-									</div>
-								{/if}
-							</li>
+									{/if}
+								</td>
+							</tr>
 						{/each}
-					</ul>
-				{/if}
-			</Card.Content>
-		</Card.Root>
+					</tbody>
+				</table>
+			{/if}
+		</Panel>
 	{/if}
 </div>
 

@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -26,30 +29,60 @@ func NewLogController() *LogController {
 
 // Index lists storage/logs/*.log (I11, M8-3).
 func (r *LogController) Index(ctx http.Context) http.Response {
+	query := ctx.Request().Query("q")
+	results, _ := r.logs.SearchAll(query, logSearchLimit)
+
+	return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{
+		"files":   r.files(ctx),
+		"query":   query,
+		"results": results,
+		"limit":   logSearchLimit,
+	})
+}
+
+// logSearchLimit caps "search all files" results.
+const logSearchLimit = 300
+
+// files lists the log files for the viewer's sidebar; never nil.
+func (r *LogController) files(ctx http.Context) []services.LogFile {
 	files, err := r.logs.List()
 	if err != nil {
 		support.FlashError(ctx, "app.errors.server")
-		return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{"files": []any{}})
+		return []services.LogFile{}
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{"files": files})
+	return files
 }
 
-// Show renders the tail viewer with optional in-file search (I11, M8-3).
+// Show renders the viewer for one file: a page of parsed entries, newest
+// first, optionally filtered by level groups and a literal search (I11).
 func (r *LogController) Show(ctx http.Context) http.Response {
 	name := ctx.Request().Route("file")
+	query := ctx.Request().Query("q")
 
-	content, err := r.logs.Tail(name)
+	levels := []string{}
+	for _, level := range strings.Split(ctx.Request().Query("levels"), ",") {
+		if slices.Contains(services.LogLevelGroups, level) {
+			levels = append(levels, level)
+		}
+	}
+	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
+	if !slices.Contains([]int{25, 50, 100}, perPage) {
+		perPage = 25
+	}
+	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
+
+	page, err := r.logs.Entries(name, services.LogPageQuery{Page: pageNumber, PerPage: perPage, Query: query, Levels: levels})
 	if err != nil {
 		return r.notFound(ctx)
 	}
 
-	matches, _ := r.logs.Search(name, ctx.Request().Query("q"))
 	return app.NewInertiaResponse(ctx, "admin/logs/show", inertia.Props{
-		"file":    name,
-		"content": content,
-		"query":   ctx.Request().Query("q"),
-		"matches": matches,
+		"files":  r.files(ctx),
+		"file":   name,
+		"log":    page,
+		"query":  query,
+		"levels": levels,
 	})
 }
 
@@ -104,6 +137,29 @@ func (r *LogController) Destroy(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "admin.logs.deleted")
+	return ctx.Response().Redirect(http.StatusFound, "/admin/logs")
+}
+
+// DestroyMany deletes several log files at once ("Delete multiple").
+// Names failing the I11 whitelist are skipped, never resolved.
+func (r *LogController) DestroyMany(ctx http.Context) http.Response {
+	deleted := 0
+	for _, name := range ctx.Request().InputArray("files") {
+		if err := r.logs.Delete(name); err != nil {
+			continue
+		}
+		deleted++
+		if err := services.Log(ctx, "admin.log_file_deleted", "", nil, nil, map[string]any{"file": name}); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+	}
+
+	if deleted == 0 {
+		support.FlashError(ctx, "admin.logs.not_found")
+	} else {
+		support.FlashSuccess(ctx, "admin.logs.deleted_many")
+	}
+
 	return ctx.Response().Redirect(http.StatusFound, "/admin/logs")
 }
 

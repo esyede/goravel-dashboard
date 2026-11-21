@@ -1,8 +1,8 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { Button } from "@/components/ui/button";
-	import * as Card from "@/components/ui/card";
 	import PageHeader from "@/components/app/page-header.svelte";
+	import Panel from "@/components/app/panel.svelte";
 	import PencilIcon from "@lucide/svelte/icons/pencil";
 
 	let { currentTeam, project } = $props();
@@ -29,15 +29,29 @@
 	{/snippet}
 </PageHeader>
 
-<Card.Root class="max-w-3xl">
-	<Card.Header>
-		<Card.Description>{$t("project.description")}</Card.Description>
-	</Card.Header>
-	<Card.Content>
+<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+	<Panel title={$t("project.description")}>
 		{#if project.description}
-			<p class="text-sm whitespace-pre-line">{project.description}</p>
+			<p class="text-sm leading-relaxed whitespace-pre-line">{project.description}</p>
 		{:else}
 			<p class="text-sm text-muted-foreground">{$t("project.empty_description")}</p>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</Panel>
+
+	<Panel title={$t("project.details")} flush>
+		<dl class="text-sm">
+			<div class="flex justify-between gap-4 border-b px-4 py-2.5">
+				<dt class="text-muted-foreground">{$t("project.team")}</dt>
+				<dd class="truncate font-medium">{currentTeam.name}</dd>
+			</div>
+			<div class="flex justify-between gap-4 border-b px-4 py-2.5">
+				<dt class="text-muted-foreground">{$t("project.column_created")}</dt>
+				<dd class="tabular-nums">{project.createdAt?.slice(0, 16) || "—"}</dd>
+			</div>
+			<div class="flex justify-between gap-4 px-4 py-2.5">
+				<dt class="text-muted-foreground">{$t("project.column_updated")}</dt>
+				<dd class="tabular-nums">{project.updatedAt?.slice(0, 16) || "—"}</dd>
+			</div>
+		</dl>
+	</Panel>
+</div>

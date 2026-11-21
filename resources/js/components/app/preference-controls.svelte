@@ -23,7 +23,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button variant="ghost" size="icon" aria-label={$t("app.locale.label")} {...props}>
+			<Button variant="ghost" size="icon-sm" aria-label={$t("app.locale.label")} {...props}>
 				<LanguagesIcon />
 			</Button>
 		{/snippet}
@@ -41,7 +41,7 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<Button variant="ghost" size="icon" onclick={toggleMode} aria-label={$t("app.theme.toggle")}>
+<Button variant="ghost" size="icon-sm" onclick={toggleMode} aria-label={$t("app.theme.toggle")}>
 	{#if mode.current === "dark"}
 		<SunIcon />
 	{:else}

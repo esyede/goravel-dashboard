@@ -1,0 +1,176 @@
+package services
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+)
+
+// logEntryHeader matches the first line of a Goravel log entry:
+// "[2026-11-20 13:30:14.746] local.error: message".
+var logEntryHeader = regexp.MustCompile(`^\[(\d{4}-\d{2}-\d{2}[ T][\d:.]+)\]\s+([\w-]+)\.(\w+):\s?(.*)$`)
+
+// LogLevelGroups are the buckets the viewer filters and counts by.
+var LogLevelGroups = []string{"error", "warning", "info", "debug"}
+
+// LogLevelGroup folds a raw level into one of LogLevelGroups.
+func LogLevelGroup(level string) string {
+	switch strings.ToLower(level) {
+	case "error", "critical", "alert", "emergency", "panic", "fatal":
+		return "error"
+	case "warning", "warn":
+		return "warning"
+	case "info", "notice":
+		return "info"
+	default:
+		return "debug"
+	}
+}
+
+// LogEntry is one parsed entry. Index is its 1-based position in the file.
+type LogEntry struct {
+	Index   int    `json:"index"`
+	Time    string `json:"time"`
+	Env     string `json:"env"`
+	Level   string `json:"level"`
+	Group   string `json:"group"`
+	Message string `json:"message"`
+	Extra   string `json:"extra"`
+}
+
+// LogPage is one page of entries plus the numbers the viewer needs.
+type LogPage struct {
+	Entries  []LogEntry     `json:"entries"`
+	Counts   map[string]int `json:"counts"`
+	Total    int            `json:"total"`
+	Page     int            `json:"page"`
+	PerPage  int            `json:"perPage"`
+	LastPage int            `json:"lastPage"`
+}
+
+// LogPageQuery selects a page: newest entries first, optionally narrowed to
+// some level groups and to entries containing a literal string.
+type LogPageQuery struct {
+	Page    int
+	PerPage int
+	Query   string
+	Levels  []string
+}
+
+// entryRef locates an entry on disk without keeping its text in memory.
+type entryRef struct {
+	start, end int64
+	group      string
+	hit        bool
+}
+
+// Entries pages through the whole file (not just the tail). One streaming
+// pass records each entry's byte range, level group and query hit; only the
+// requested page is then read back (I11: same whitelist/resolve rules).
+func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
+	page := LogPage{Entries: []LogEntry{}, Counts: map[string]int{}}
+	for _, group := range LogLevelGroups {
+		page.Counts[group] = 0
+	}
+
+	path, err := r.resolve(name)
+	if err != nil {
+		return page, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return page, fmt.Errorf("open log file: %w", err)
+	}
+	defer file.Close()
+
+	refs := []entryRef{}
+	reader := bufio.NewReaderSize(file, 64*1024)
+	var offset int64
+	for {
+		line, readErr := reader.ReadString('\n')
+		if len(line) > 0 {
+			trimmed := strings.TrimRight(line, "\r\n")
+			if m := logEntryHeader.FindStringSubmatch(trimmed); m != nil || len(refs) == 0 {
+				group := "debug"
+				if m != nil {
+					group = LogLevelGroup(m[3])
+				} else if strings.TrimSpace(trimmed) == "" {
+					offset += int64(len(line))
+					if readErr != nil {
+						break
+					}
+					continue
+				}
+				refs = append(refs, entryRef{start: offset, group: group})
+			}
+			current := &refs[len(refs)-1]
+			current.end = offset + int64(len(line))
+			if q.Query != "" && !current.hit && strings.Contains(trimmed, q.Query) {
+				current.hit = true
+			}
+			offset += int64(len(line))
+		}
+		if readErr != nil {
+			if readErr != io.EOF {
+				return page, fmt.Errorf("read log file: %w", readErr)
+			}
+			break
+		}
+	}
+
+	wanted := map[string]bool{}
+	for _, level := range q.Levels {
+		wanted[level] = true
+	}
+
+	// Newest first: walk the refs backwards, keeping their file positions.
+	selected := []int{}
+	for i := len(refs) - 1; i >= 0; i-- {
+		ref := refs[i]
+		if q.Query != "" && !ref.hit {
+			continue
+		}
+		page.Counts[ref.group]++
+		if len(wanted) > 0 && !wanted[ref.group] {
+			continue
+		}
+		selected = append(selected, i)
+	}
+
+	perPage := q.PerPage
+	if perPage < 1 {
+		perPage = 25
+	}
+	page.PerPage = perPage
+	page.Total = len(selected)
+	page.LastPage = max(1, (len(selected)+perPage-1)/perPage)
+	page.Page = min(max(1, q.Page), page.LastPage)
+
+	from := (page.Page - 1) * perPage
+	to := min(from+perPage, len(selected))
+	for _, i := range selected[from:to] {
+		ref := refs[i]
+		buf := make([]byte, ref.end-ref.start)
+		if _, err := file.ReadAt(buf, ref.start); err != nil && err != io.EOF {
+			return page, fmt.Errorf("read log entry: %w", err)
+		}
+		page.Entries = append(page.Entries, parseEntry(i+1, string(buf)))
+	}
+
+	return page, nil
+}
+
+func parseEntry(index int, raw string) LogEntry {
+	raw = strings.TrimRight(raw, "\r\n")
+	head, extra, _ := strings.Cut(raw, "\n")
+	entry := LogEntry{Index: index, Level: "log", Group: "debug", Message: head, Extra: strings.TrimRight(extra, "\r\n \t")}
+	if m := logEntryHeader.FindStringSubmatch(strings.TrimRight(head, "\r")); m != nil {
+		entry.Time, entry.Env, entry.Level, entry.Message = m[1], m[2], strings.ToLower(m[3]), m[4]
+		entry.Group = LogLevelGroup(m[3])
+	}
+
+	return entry
+}

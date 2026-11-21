@@ -44,6 +44,7 @@ func Admin() {
 	panel.Post("/admin/users/{user}/export", userController.ExportData)
 	panel.Get("/admin/activity-logs", activityLogController.Index)
 	panel.Get("/admin/logs", logController.Index)
+	panel.Delete("/admin/logs", logController.DestroyMany)
 	panel.Get("/admin/logs/{file}/download", logController.Download)
 	panel.Get("/admin/logs/{file}", logController.Show)
 	panel.Delete("/admin/logs/{file}", logController.Destroy)
