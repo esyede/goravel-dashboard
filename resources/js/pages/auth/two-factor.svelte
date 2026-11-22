@@ -6,6 +6,7 @@
 	import { Label } from "@/components/ui/label";
 	import { Switch } from "@/components/ui/switch";
 	import * as Card from "@/components/ui/card";
+	import PageTitle from "@/components/app/page-title.svelte";
 
 	let { flash = {} } = $props();
 
@@ -28,6 +29,8 @@
 		);
 	}
 </script>
+
+<PageTitle title={$t("auth.two_factor.title")} />
 
 <Card.Header>
 	<Card.Title class="text-lg">{$t("auth.two_factor.title")}</Card.Title>

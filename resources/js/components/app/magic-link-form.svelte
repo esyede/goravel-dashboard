@@ -6,6 +6,7 @@
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+	import PageTitle from "@/components/app/page-title.svelte";
 
 	// Shared by the member and admin login pages: both mail a magic link.
 	// prefix is the i18n namespace ("auth.login" / "admin.login").
@@ -31,6 +32,8 @@
 		);
 	}
 </script>
+
+<PageTitle title={$t(sent ? `${prefix}.check_email_title` : `${prefix}.title`)} />
 
 {#if sent}
 	<Card.Header>

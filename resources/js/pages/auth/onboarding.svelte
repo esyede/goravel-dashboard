@@ -6,6 +6,7 @@
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import * as Select from "@/components/ui/select";
+	import PageTitle from "@/components/app/page-title.svelte";
 
 	let { errors = {}, auth } = $props();
 
@@ -24,6 +25,8 @@
 		);
 	}
 </script>
+
+<PageTitle title={$t("auth.onboarding.title")} />
 
 <Card.Header class="text-center">
 	<Card.Title class="text-xl">{$t("auth.onboarding.title")}</Card.Title>

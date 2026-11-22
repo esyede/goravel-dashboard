@@ -1,6 +1,7 @@
 <script>
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
+	import PageTitle from "@/components/app/page-title.svelte";
 	import { Badge } from "@/components/ui/badge";
 	import { Button } from "@/components/ui/button";
 	import * as Card from "@/components/ui/card";
@@ -15,6 +16,8 @@
 		router.post(`/invitations/${invitation.token}/decline`);
 	}
 </script>
+
+<PageTitle title={$t("invitation.show.title", { values: { team: invitation.teamName } })} />
 
 <Card.Header>
 	<Card.Title class="text-lg">{$t("invitation.show.title", { values: { team: invitation.teamName } })}</Card.Title>

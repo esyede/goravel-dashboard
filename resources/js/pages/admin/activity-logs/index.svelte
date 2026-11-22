@@ -6,6 +6,7 @@
 	import { Input } from "@/components/ui/input";
 	import * as Select from "@/components/ui/select";
 	import Pagination from "@/components/app/pagination.svelte";
+	import PageTitle from "@/components/app/page-title.svelte";
 	import { activityLabel } from "@/lib/activity";
 	import { cn } from "@/lib/utils.js";
 	import SearchIcon from "@lucide/svelte/icons/search";
@@ -94,6 +95,8 @@
 
 	const facetButton = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors";
 </script>
+
+<PageTitle title={$t("admin.activity.title")} />
 
 <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
 	<!-- Facets -->

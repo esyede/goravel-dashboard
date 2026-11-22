@@ -25,6 +25,7 @@
 	import LinkIcon from "@lucide/svelte/icons/link";
 	import { toast } from "svelte-sonner";
 	import Pagination from "@/components/app/pagination.svelte";
+	import PageTitle from "@/components/app/page-title.svelte";
 
 	// Two-pane log viewer: file list on the left, the selected file's parsed
 	// entries (or "search all files" results) on the right.
@@ -178,6 +179,8 @@
 		};
 	});
 </script>
+
+<PageTitle title={$t("admin.logs.title")} />
 
 <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
 	<!-- File list -->

@@ -1,4 +1,5 @@
 <script>
+	import PageTitle from "@/components/app/page-title.svelte";
 	import { pageMeta } from "@/lib/page-meta.svelte.js";
 
 	// Page title row inside the content panel. breadcrumbs ([{ label, href? }],
@@ -12,6 +13,8 @@
 		};
 	});
 </script>
+
+<PageTitle {title} />
 
 <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 	<div class="min-w-0">

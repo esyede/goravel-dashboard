@@ -1,5 +1,6 @@
 <script>
 	import Frame from "@/components/app/frame.svelte";
+	import PageTitle from "@/components/app/page-title.svelte";
 	import { t } from "svelte-i18n";
 	import { router } from "@inertiajs/svelte";
 	import { Button } from "@/components/ui/button";
@@ -88,6 +89,8 @@
 		router.delete(`/admin/users/${user.id}`);
 	}
 </script>
+
+<PageTitle title={user.name || user.email} />
 
 <div class="flex flex-wrap items-center gap-4">
 	<Avatar.Root class="size-12">
