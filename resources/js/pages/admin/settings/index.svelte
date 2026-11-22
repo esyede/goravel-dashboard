@@ -73,13 +73,13 @@
 	</div>
 {/snippet}
 
-{#snippet toggleRow(id, label, hint, checked, onchange)}
+{#snippet toggleRow(id, label, hint, checked, onchange, disabled = false)}
 	<div class="flex items-center justify-between gap-6 py-1">
 		<div class="min-w-0">
 			<Label for={id}>{$t(label)}</Label>
 			<p class="mt-1 text-sm text-muted-foreground">{$t(hint)}</p>
 		</div>
-		<Switch {id} {checked} onCheckedChange={onchange} />
+		<Switch {id} {checked} {disabled} onCheckedChange={onchange} />
 	</div>
 {/snippet}
 
@@ -155,7 +155,11 @@
 						"admin.settings.field_two_factor_enabled",
 						"admin.settings.field_two_factor_enabled_hint",
 						twoFactorEnabled,
-						(v) => (twoFactorEnabled = v),
+						(v) => {
+							twoFactorEnabled = v;
+							// Requiring 2FA is meaningless while the feature is off.
+							if (!v) require2fa = false;
+						},
 					)}
 					{@render toggleRow(
 						"require_admin_2fa",
@@ -163,6 +167,7 @@
 						"admin.settings.field_require_admin_2fa_hint",
 						require2fa,
 						(v) => (require2fa = v),
+						!twoFactorEnabled,
 					)}
 					{#if twoFactorEnabled}
 						<div class="flex items-center justify-between gap-4">

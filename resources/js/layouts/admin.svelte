@@ -4,6 +4,7 @@
 	import ShieldIcon from "@lucide/svelte/icons/shield";
 	import LayoutDashboardIcon from "@lucide/svelte/icons/layout-dashboard";
 	import UsersIcon from "@lucide/svelte/icons/users";
+	import Building2Icon from "@lucide/svelte/icons/building-2";
 	import ScrollTextIcon from "@lucide/svelte/icons/scroll-text";
 	import FileTextIcon from "@lucide/svelte/icons/file-text";
 	import SettingsIcon from "@lucide/svelte/icons/settings";
@@ -26,12 +27,13 @@
 			label: "admin.nav.manage",
 			items: [
 				{ href: "/admin/users", label: "admin.nav.users", icon: UsersIcon },
-				{ href: "/admin/activity-logs", label: "admin.nav.activity_logs", icon: ScrollTextIcon },
+				{ href: "/admin/teams", label: "admin.nav.teams", icon: Building2Icon },
 			],
 		},
 		{
 			label: "admin.nav.system",
 			items: [
+				{ href: "/admin/activity-logs", label: "admin.nav.activity_logs", icon: ScrollTextIcon },
 				{ href: "/admin/logs", label: "admin.nav.logs", icon: FileTextIcon },
 				{ href: "/admin/settings", label: "admin.nav.settings", icon: SettingsIcon },
 			],

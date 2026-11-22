@@ -285,7 +285,9 @@
 				<Table.Body>
 					{#each memberships as membership (membership.teamId)}
 						<Table.Row>
-							<Table.Cell class="font-medium">{membership.teamName}</Table.Cell>
+							<Table.Cell>
+								<a class="font-medium hover:underline" href={`/admin/teams/${membership.teamId}`}>{membership.teamName}</a>
+							</Table.Cell>
 							<Table.Cell>
 								<Badge variant={membership.isOwner ? "secondary" : "outline"}>
 									{$t(`team.roles.${membership.isOwner ? "owner" : membership.role}`)}

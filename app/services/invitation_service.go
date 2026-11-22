@@ -94,7 +94,8 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 
 	// M11-1: existing users get the invite in their inbox too.
 	if invitee, err := FindUserByEmail(email); err == nil {
-		notify(invitee, "invite.received", map[string]string{"team": team.Name}, nil)
+		notify(invitee, "invite.received", map[string]string{"team": team.Name},
+			map[string]any{"url": "/invitations/" + raw})
 	}
 
 	return raw, nil

@@ -208,7 +208,7 @@
 				<ul class="grid gap-3">
 					{#each topTeams as team (team.id)}
 						<li class="grid grid-cols-[minmax(0,1fr)_6rem_2rem] items-center gap-3 text-sm">
-							<span class="truncate">{team.name}</span>
+							<a href={`/admin/teams/${team.id}`} class="truncate hover:underline">{team.name}</a>
 							<span class="h-1.5 rounded-full bg-muted">
 								<span class="block h-full rounded-full bg-chart-4" style="width: {(team.projects / maxTeamProjects) * 100}%"></span>
 							</span>

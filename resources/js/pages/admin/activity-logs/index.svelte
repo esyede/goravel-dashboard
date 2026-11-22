@@ -241,7 +241,13 @@
 									{$t(`admin.activity.actor_${entry.actorType}`)}
 								</button>
 								<span class="hidden whitespace-nowrap text-muted-foreground tabular-nums lg:block">{entry.createdAt}</span>
-								<span class="hidden truncate lg:block">{entry.actorName || "—"}</span>
+								<span class="hidden truncate lg:block">
+									{#if entry.actorType === "user" && entry.actorId}
+										<a href={`/admin/users/${entry.actorId}`} class="hover:underline">{entry.actorName || "—"}</a>
+									{:else}
+										{entry.actorName || "—"}
+									{/if}
+								</span>
 								<button type="button" class="min-w-0 text-left" onclick={() => toggle(entry.id)} aria-expanded={open}>
 									<span class="block truncate first-letter:uppercase">
 										<span class="lg:hidden">{entry.actorName || $t(`admin.activity.actor_${entry.actorType}`)} · </span>{activityLabel($t, entry.action)}
@@ -266,7 +272,15 @@
 										<dt class="text-muted-foreground lg:hidden">{$t("admin.activity.column_time")}</dt>
 										<dd class="tabular-nums lg:hidden">{entry.createdAt}</dd>
 										<dt class="text-muted-foreground">{$t("admin.activity.column_subject")}</dt>
-										<dd>{entry.subjectType ? `${entry.subjectType} #${entry.subjectId}` : "—"}</dd>
+										<dd>
+											{#if entry.subjectType === "user" && entry.subjectId}
+												<a href={`/admin/users/${entry.subjectId}`} class="hover:underline">{entry.subjectType} #{entry.subjectId}</a>
+											{:else if entry.subjectType === "team" && entry.subjectId}
+												<a href={`/admin/teams/${entry.subjectId}`} class="hover:underline">{entry.subjectType} #{entry.subjectId}</a>
+											{:else}
+												{entry.subjectType ? `${entry.subjectType} #${entry.subjectId}` : "—"}
+											{/if}
+										</dd>
 										<dt class="text-muted-foreground">{$t("admin.activity.column_team")}</dt>
 										<dd>{entry.teamName || "—"}</dd>
 										<dt class="text-muted-foreground">{$t("admin.activity.field_ip")}</dt>

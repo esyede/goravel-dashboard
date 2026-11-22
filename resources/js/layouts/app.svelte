@@ -10,6 +10,9 @@
 	import UserIcon from "@lucide/svelte/icons/user";
 	import BellIcon from "@lucide/svelte/icons/bell";
 	import LogOutIcon from "@lucide/svelte/icons/log-out";
+	import ShieldIcon from "@lucide/svelte/icons/shield";
+	import FileTextIcon from "@lucide/svelte/icons/file-text";
+	import ScrollTextIcon from "@lucide/svelte/icons/scroll-text";
 	import AppShell from "@/components/app/app-shell.svelte";
 	import FlashToasts from "@/components/app/flash-toasts.svelte";
 	import PreferenceControls from "@/components/app/preference-controls.svelte";
@@ -24,6 +27,7 @@
 		impersonation = null,
 		flash = {},
 		appName = "",
+		features = { twoFactor: false },
 		notifications = { unread: 0, latest: [] },
 	} = $props();
 
@@ -70,7 +74,10 @@
 		{
 			label: "app.account.label",
 			items: [
-				{ href: "/settings/profile", match: "/settings", label: "app.account.profile", icon: UserIcon },
+				{ href: "/settings/profile", match: "/settings/profile", label: "app.account.profile", icon: UserIcon },
+				...(features.twoFactor
+					? [{ href: "/settings/two-factor", label: "app.account.security", icon: ShieldIcon }]
+					: []),
 				{
 					href: "/notifications",
 					label: "app.account.notifications",
@@ -83,7 +90,8 @@
 
 	const menuItems = $derived([
 		{ label: $t("app.account.profile"), icon: UserIcon, onSelect: () => router.visit("/settings/profile") },
-		{ label: $t("app.account.notifications"), icon: BellIcon, onSelect: () => router.visit("/notifications") },
+		{ label: $t("app.footer.terms"), icon: FileTextIcon, onSelect: () => router.visit("/terms") },
+		{ label: $t("app.footer.privacy"), icon: ScrollTextIcon, onSelect: () => router.visit("/privacy") },
 		{ label: $t("app.account.logout"), icon: LogOutIcon, onSelect: () => router.post("/logout"), separatorBefore: true },
 	]);
 </script>

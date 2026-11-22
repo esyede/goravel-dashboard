@@ -9,6 +9,7 @@
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import PageHeader from "@/components/app/page-header.svelte";
+	import TeamSettingsNav from "@/components/app/team-settings-nav.svelte";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 	import CopyIcon from "@lucide/svelte/icons/copy";
 
@@ -60,7 +61,11 @@
 	}
 </script>
 
-<PageHeader title={$t("team.settings.api.title")} description={$t("team.settings.api.subtitle")}>
+<PageHeader
+	title={$t("team.settings.api.title")}
+	description={$t("team.settings.api.subtitle")}
+	breadcrumbs={[{ label: currentTeam.name, href: `/teams/${currentTeam.id}/dashboard` }, { label: $t("team.settings.api.title") }]}
+>
 	{#snippet actions()}
 		<Button onclick={() => (createOpen = true)}>
 			<PlusIcon />
@@ -68,6 +73,8 @@
 		</Button>
 	{/snippet}
 </PageHeader>
+
+<TeamSettingsNav team={currentTeam} active="api" />
 
 <div class="grid gap-6">
 	{#if rawToken}

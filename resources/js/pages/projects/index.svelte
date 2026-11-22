@@ -4,6 +4,7 @@
 	import PageHeader from "@/components/app/page-header.svelte";
 	import Panel from "@/components/app/panel.svelte";
 	import PlusIcon from "@lucide/svelte/icons/plus";
+	import PencilIcon from "@lucide/svelte/icons/pencil";
 
 	let { currentTeam, projects } = $props();
 
@@ -44,6 +45,9 @@
 					<th class="px-4 py-2.5 font-medium">{$t("project.name")}</th>
 					<th class="hidden px-4 py-2.5 font-medium md:table-cell">{$t("project.description")}</th>
 					<th class="px-4 py-2.5 text-right font-medium">{$t("project.column_updated")}</th>
+					{#if canWrite}
+						<th class="w-12 px-4 py-2.5"><span class="sr-only">{$t("project.actions.edit")}</span></th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody>
@@ -55,9 +59,21 @@
 						<td class="hidden w-full max-w-0 truncate px-4 py-3 text-muted-foreground md:table-cell">
 							{project.description || "—"}
 						</td>
-						<td class="px-4 py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+							<td class="px-4 py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">
 							{project.updatedAt?.slice(0, 16) || "—"}
 						</td>
+						{#if canWrite}
+							<td class="px-2 py-2 text-right">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									href={`${base}/projects/${project.id}/edit`}
+									aria-label={$t("project.actions.edit")}
+								>
+									<PencilIcon />
+								</Button>
+							</td>
+						{/if}
 					</tr>
 				{/each}
 			</tbody>

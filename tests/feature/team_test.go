@@ -378,6 +378,39 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 	s.Contains(s.content(follow), `"rename":true`)
 }
 
+// M8-4: the full audit trail is browsable and paginated (§6).
+func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
+	owner := s.user("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	cookie := s.login("ayu@example.com")
+
+	for i := 0; i < 25; i++ {
+		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{
+			ActorType: "user", ActorID: &owner.ID,
+			TeamID: &team.ID, SubjectType: "team", SubjectID: &team.ID,
+			Action: "team.create",
+		}))
+	}
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
+	s.Nil(err)
+	res.AssertOk()
+	s.Contains(s.content(res), `"total":25`)
+	s.Contains(s.content(res), `"pages":2`)
+
+	tail, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity?page=2", team.ID))
+	s.Nil(err)
+	tail.AssertOk()
+	s.Contains(s.content(tail), `"page":2`)
+
+	// Non-members stay out (TeamAccess).
+	s.user("Budi", "budi@example.com")
+	outsider, err := s.Http(s.T()).WithCookie(s.login("budi@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
+	s.Nil(err)
+	outsider.AssertStatus(403)
+}
+
 func (s *TeamFlowTestSuite) content(res testinghttp.Response) string {
 	body, err := res.Content()
 	s.Nil(err)

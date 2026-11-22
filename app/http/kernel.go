@@ -81,6 +81,7 @@ func (receiver *InertiaResponse) Render() error {
 		receiver.ctx,
 		settings.String(receiver.ctx, "app.name"),
 		settings.String(receiver.ctx, "app.default_locale"),
+		services.TwoFactorEnabled(receiver.ctx),
 	)
 	for _, p := range receiver.props {
 		maps.Copy(props, p)

@@ -7,6 +7,7 @@
 	import { Label } from "@/components/ui/label";
 	import PageHeader from "@/components/app/page-header.svelte";
 	import SettingsSection from "@/components/app/settings-section.svelte";
+	import TeamSettingsNav from "@/components/app/team-settings-nav.svelte";
 
 	let { currentTeam, errors = {} } = $props();
 
@@ -28,7 +29,13 @@
 	}
 </script>
 
-<PageHeader title={$t("team.settings.general.title")} description={$t("team.settings.general.subtitle")} />
+<PageHeader
+	title={$t("team.settings.general.title")}
+	description={$t("team.settings.general.subtitle")}
+	breadcrumbs={[{ label: currentTeam.name, href: `/teams/${currentTeam.id}/dashboard` }, { label: $t("team.settings.general.title") }]}
+/>
+
+<TeamSettingsNav team={currentTeam} active="general" />
 
 <div class="grid gap-4">
 	<SettingsSection title={$t("team.settings.general.name")} description={$t("team.settings.general.name_help")}>

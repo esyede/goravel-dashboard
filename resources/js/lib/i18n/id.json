@@ -17,6 +17,7 @@
     "account": {
       "label": "Akun",
       "profile": "Profil",
+      "security": "Keamanan",
       "logout": "Keluar",
       "notifications": "Notifikasi"
     },
@@ -211,6 +212,15 @@
         "raw_copy": "Salin",
         "raw_copied": "Tersalin"
       }
+    },
+    "activity": {
+      "title": "Log aktivitas",
+      "subtitle": "Semua yang terjadi di tim ini.",
+      "empty": "Belum ada aktivitas.",
+      "view_all": "Lihat semua",
+      "prev": "Sebelumnya",
+      "next": "Berikutnya",
+      "page": "Halaman {page} dari {pages}"
     },
     "created": "Tim dibuat.",
     "renamed": "Nama tim diubah.",
@@ -476,6 +486,7 @@
     "nav": {
       "dashboard": "Dasbor",
       "users": "Pengguna",
+      "teams": "Tim",
       "activity_logs": "Log aktivitas",
       "logs": "Log server",
       "settings": "Pengaturan",
@@ -548,6 +559,29 @@
       "tab_impersonate": "Menyamar",
       "tab_suspension": "Penangguhan",
       "tab_delete": "Hapus akun"
+    },
+    "teams": {
+      "title": "Tim",
+      "subtitle": "Semua tim di platform.",
+      "list_title": "Semua tim",
+      "total": "{total} tim",
+      "empty": "Tim tidak ditemukan.",
+      "search": "Cari",
+      "search_placeholder": "Cari tim…",
+      "column_team": "Tim",
+      "column_owner": "Pemilik",
+      "column_members": "Anggota",
+      "column_projects": "Proyek",
+      "column_created": "Dibuat",
+      "column_member": "Anggota",
+      "show_subtitle": "Dimiliki oleh {owner}.",
+      "pending": "{count} menunggu",
+      "created": "Dibuat",
+      "members_title": "Anggota",
+      "members_desc": "Siapa saja yang tergabung di tim ini.",
+      "projects_title": "Proyek",
+      "projects_desc": "Proyek yang dibuat oleh tim ini.",
+      "projects_empty": "Belum ada proyek."
     },
     "activity": {
       "title": "Log aktivitas",

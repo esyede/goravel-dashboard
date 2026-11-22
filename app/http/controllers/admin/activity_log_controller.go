@@ -49,6 +49,7 @@ type activityRow struct {
 	ID          uint   `json:"id"`
 	CreatedAt   string `json:"createdAt"`
 	ActorType   string `json:"actorType"`
+	ActorID     uint64 `json:"actorId"`
 	ActorName   string `json:"actorName"`
 	Action      string `json:"action"`
 	SubjectType string `json:"subjectType"`
@@ -170,6 +171,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 		ID          uint
 		CreatedAt   *carbon.DateTime
 		ActorType   string
+		ActorID     uint64
 		Action      string
 		SubjectType string
 		SubjectID   uint64
@@ -181,6 +183,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 	}
 	_ = activityQuery().
 		Select("al.id", "al.created_at", "al.actor_type", "al.action",
+			"COALESCE(al.actor_id, 0) AS actor_id",
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
 			"COALESCE(al.ip, '') AS ip", "COALESCE(al.user_agent, '') AS user_agent",
 			"COALESCE("+support.AsText("al.properties")+", '') AS properties",
@@ -192,6 +195,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 	for _, row := range found {
 		rows = append(rows, activityRow{
 			ID: row.ID, CreatedAt: support.FormatTime(row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
+			ActorID:   row.ActorID,
 			ActorName: row.ActorName, Action: row.Action,
 			SubjectType: row.SubjectType, SubjectID: row.SubjectID,
 			TeamName: row.TeamName, IP: row.IP, UserAgent: row.UserAgent,

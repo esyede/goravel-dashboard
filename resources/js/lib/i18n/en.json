@@ -17,6 +17,7 @@
     "account": {
       "label": "Account",
       "profile": "Profile",
+      "security": "Security",
       "logout": "Logout",
       "notifications": "Notifications"
     },
@@ -211,6 +212,15 @@
         "raw_copy": "Copy",
         "raw_copied": "Copied"
       }
+    },
+    "activity": {
+      "title": "Activity log",
+      "subtitle": "Everything that happened in this team.",
+      "empty": "No activity yet.",
+      "view_all": "View all",
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}"
     },
     "created": "Team created.",
     "renamed": "Team renamed.",
@@ -476,6 +486,7 @@
     "nav": {
       "dashboard": "Dashboard",
       "users": "Users",
+      "teams": "Teams",
       "activity_logs": "Activity log",
       "logs": "Server logs",
       "settings": "Settings",
@@ -548,6 +559,29 @@
       "tab_impersonate": "Impersonate",
       "tab_suspension": "Suspension",
       "tab_delete": "Delete account"
+    },
+    "teams": {
+      "title": "Teams",
+      "subtitle": "Every team on the platform.",
+      "list_title": "All teams",
+      "total": "{total} teams",
+      "empty": "No teams found.",
+      "search": "Search",
+      "search_placeholder": "Search teams…",
+      "column_team": "Team",
+      "column_owner": "Owner",
+      "column_members": "Members",
+      "column_projects": "Projects",
+      "column_created": "Created",
+      "column_member": "Member",
+      "show_subtitle": "Owned by {owner}.",
+      "pending": "{count} pending",
+      "created": "Created",
+      "members_title": "Members",
+      "members_desc": "Who belongs to this team.",
+      "projects_title": "Projects",
+      "projects_desc": "Projects created by this team.",
+      "projects_empty": "No projects yet."
     },
     "activity": {
       "title": "Activity log",

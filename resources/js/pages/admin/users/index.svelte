@@ -8,14 +8,17 @@
 	import { Input } from "@/components/ui/input";
 	import * as Table from "@/components/ui/table";
 	import * as Avatar from "@/components/ui/avatar";
+	import * as Dialog from "@/components/ui/dialog";
 	import * as Select from "@/components/ui/select";
 	import SearchIcon from "@lucide/svelte/icons/search";
 	import DownloadIcon from "@lucide/svelte/icons/download";
+	import EyeIcon from "@lucide/svelte/icons/eye";
 
 	let { users, pagination, filters } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let search = $state(filters.q);
+	let impersonating = $state(null);
 
 	const statuses = ["all", "active", "suspended"];
 
@@ -36,6 +39,12 @@
 	function onsubmit(event) {
 		event.preventDefault();
 		apply();
+	}
+
+	function impersonate() {
+		const user = impersonating;
+		impersonating = null;
+		router.post(`/admin/users/${user.id}/impersonate`);
 	}
 
 	function initials(name) {
@@ -105,6 +114,7 @@
 						<Table.Head>{$t("admin.users.column_teams")}</Table.Head>
 						<Table.Head>{$t("admin.users.column_status")}</Table.Head>
 						<Table.Head>{$t("admin.users.column_last_login")}</Table.Head>
+						<Table.Head class="w-10"><span class="sr-only">{$t("admin.users.impersonate_action")}</span></Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
@@ -125,7 +135,13 @@
 									</div>
 								</div>
 							</Table.Cell>
-							<Table.Cell>{user.teams}</Table.Cell>
+							<Table.Cell>
+								{#if user.teamList && user.teamList.length > 0}
+									<a class="hover:underline" href={`/admin/teams/${user.teamList[0].id}`}>{user.teamList[0].name}</a>
+								{:else}
+									<span class="text-muted-foreground">—</span>
+								{/if}
+							</Table.Cell>
 							<Table.Cell>
 								{#if user.status === "suspended"}
 									<Badge variant="destructive">{$t("admin.users.status_suspended")}</Badge>
@@ -136,10 +152,44 @@
 							<Table.Cell class="text-muted-foreground">
 								{user.lastLogin || $t("admin.users.never")}
 							</Table.Cell>
+							<Table.Cell class="text-right">
+								{#if user.status !== "suspended"}
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										aria-label={$t("admin.users.impersonate_action")}
+										onclick={() => (impersonating = user)}
+									>
+										<EyeIcon />
+									</Button>
+								{/if}
+							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
+
+			<Dialog.Root
+				open={impersonating !== null}
+				onOpenChange={(open) => {
+					if (!open) impersonating = null;
+				}}
+			>
+				<Dialog.Content>
+					<Dialog.Header>
+						<Dialog.Title>{$t("admin.users.impersonate_action")}</Dialog.Title>
+						<Dialog.Description>{$t("admin.users.impersonate_confirm")}</Dialog.Description>
+					</Dialog.Header>
+					<Dialog.Footer>
+						<Dialog.Close>
+							{#snippet child({ props })}
+								<Button variant="outline" {...props}>{$t("admin.users.cancel")}</Button>
+							{/snippet}
+						</Dialog.Close>
+						<Button onclick={impersonate}>{$t("admin.users.impersonate_action")}</Button>
+					</Dialog.Footer>
+				</Dialog.Content>
+			</Dialog.Root>
 		{/if}
 	</div>
 	{#snippet footer()}

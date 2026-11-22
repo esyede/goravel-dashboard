@@ -259,6 +259,9 @@
 	</Frame>
 
 	<Frame title={$t("team.dashboard.activity")} description={$t("team.dashboard.recent_activity")} flush>
+		{#snippet actions()}
+			<Button size="sm" variant="outline" href={`${base}/activity`}>{$t("team.activity.view_all")}</Button>
+		{/snippet}
 		{#if activity.length === 0}
 			<p class="px-4 py-6 text-sm text-muted-foreground">{$t("team.dashboard.activity_empty")}</p>
 		{:else}

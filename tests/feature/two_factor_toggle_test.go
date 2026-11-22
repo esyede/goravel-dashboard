@@ -124,6 +124,25 @@ func (s *TwoFactorToggleTestSuite) enableFeature() {
 	s.Empty(s.settings.Update(map[string]string{"security.two_factor_enabled": "true"}))
 }
 
+// Coherence: require_admin_2fa never persists while the feature is off.
+func (s *TwoFactorToggleTestSuite) TestRequireAdminTwoFANeverStoredWhileFeatureOff() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.adminLogin("admin@saas.test")
+
+	form := url.Values{
+		"name":               {"SaaS Starter"},
+		"support_email":      {"help@saas.test"},
+		"default_locale":     {"en"},
+		"signup_enabled":     {"true"},
+		"maintenance":        {"false"},
+		"two_factor_enabled": {"false"},
+		"require_admin_2fa":  {"true"},
+	}.Encode()
+	s.patch(cookie, "/admin/settings", form).AssertFound()
+
+	s.Equal("false", s.settings.String(nil, "security.require_admin_2fa"))
+}
+
 // assertNotChallenged logs in through a magic link and expects no 2FA bounce.
 func (s *TwoFactorToggleTestSuite) assertNotChallenged(asAdmin bool, email, want string) {
 	path := "/login/magic/"

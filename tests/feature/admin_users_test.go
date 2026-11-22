@@ -53,6 +53,31 @@ func (s *AdminUsersListTestSuite) TestListShowsUsersWithTeamsAndStatus() {
 	s.Contains(body, `"total":2`)
 }
 
+// M7-1: teams are inspectable in the panel (read-only).
+func (s *AdminUsersListTestSuite) TestTeamsListAndDetailAreReadable() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	owner := s.user("Budi", "budi@example.com")
+	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
+	s.Nil(err)
+	_, err = services.NewProjectService().Create(owner, team, "Website", "Site")
+	s.Nil(err)
+
+	list := s.content(s.get(cookie, "/admin/teams"))
+	s.Contains(list, `"name":"Acme"`)
+	s.Contains(list, `"ownerName":"Budi"`)
+
+	// The user list carries the team link payload (M7-1).
+	s.Contains(s.content(s.get(cookie, "/admin/users")), `"teamList"`)
+
+	detail := s.content(s.get(cookie, "/admin/teams/"+strconv.FormatUint(uint64(team.ID), 10)))
+	s.Contains(detail, `"name":"Acme"`)
+	s.Contains(detail, "Website")
+
+	s.get(cookie, "/admin/teams/99999").AssertNotFound()
+}
+
 func (s *AdminUsersListTestSuite) TestSearchIsCaseInsensitiveOnNameAndEmail() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")

@@ -39,13 +39,14 @@ type userFilters struct {
 
 // userRow is one rendered row of the user list (M7-1).
 type userRow struct {
-	ID        uint   `json:"id"`
-	Name      string `json:"name"`
-	Email     string `json:"email"`
-	Teams     int64  `json:"teams"`
-	Status    string `json:"status"`
-	LastLogin string `json:"lastLogin"`
-	CreatedAt string `json:"createdAt"`
+	ID        uint             `json:"id"`
+	Name      string           `json:"name"`
+	Email     string           `json:"email"`
+	Teams     int64            `json:"teams"`
+	TeamList  []map[string]any `json:"teamList"`
+	Status    string           `json:"status"`
+	LastLogin string           `json:"lastLogin"`
+	CreatedAt string           `json:"createdAt"`
 }
 
 type userPagination struct {
@@ -76,8 +77,11 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		page = lastPage
 	}
 
+	rows := r.rows(where, args, usersPerPage, (page-1)*usersPerPage)
+	r.attachTeams(rows)
+
 	return app.NewInertiaResponse(ctx, "admin/users/index", inertia.Props{
-		"users": r.rows(where, args, usersPerPage, (page-1)*usersPerPage),
+		"users": rows,
 		"pagination": userPagination{
 			Page:     page,
 			PerPage:  usersPerPage,
@@ -417,6 +421,37 @@ func (r *UserController) activityRows(user *models.User) []any {
 	}
 
 	return activity
+}
+
+// attachTeams fills each row's team list (id + name) so the panel can link to
+// team pages (M7-1). One query for the whole page.
+func (r *UserController) attachTeams(rows []userRow) {
+	ids := make([]any, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	var found []struct {
+		UserID uint
+		TeamID uint
+		Name   string
+	}
+	_ = facades.Orm().Query().Table("team_user tu").
+		Join("JOIN teams t ON t.id = tu.team_id").
+		Select("tu.user_id", "t.id AS team_id", "t.name").
+		WhereIn("tu.user_id", ids).Get(&found)
+
+	byUser := map[uint][]map[string]any{}
+	for _, row := range found {
+		byUser[row.UserID] = append(byUser[row.UserID], map[string]any{"id": row.TeamID, "name": row.Name})
+	}
+
+	for i := range rows {
+		rows[i].TeamList = byUser[rows[i].ID]
+	}
 }
 
 func (r *UserController) filters(ctx http.Context) userFilters {

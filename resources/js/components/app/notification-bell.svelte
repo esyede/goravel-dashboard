@@ -5,10 +5,12 @@
 	import { Button } from "@/components/ui/button";
 	import * as DropdownMenu from "@/components/ui/dropdown-menu";
 	import BellIcon from "@lucide/svelte/icons/bell";
+	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
 
 	let { notifications = { unread: 0, latest: [] } } = $props();
 
 	function open(notification) {
+		// The read endpoint follows data.url when present (deep link).
 		router.post(`/notifications/${notification.id}/read`);
 	}
 </script>
@@ -38,6 +40,9 @@
 						<p class="font-medium">{item.title}</p>
 						<p class="truncate text-xs text-muted-foreground">{item.body}</p>
 					</div>
+					{#if item.data?.url}
+						<ChevronRightIcon class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+					{/if}
 				</div>
 			</DropdownMenu.Item>
 		{/each}

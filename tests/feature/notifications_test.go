@@ -51,6 +51,8 @@ func (s *NotificationsTestSuite) TestInviteShowsBellBadge() {
 	s.Contains(body, `"unread":1`)
 	s.Contains(body, "Team invitation")
 	s.Contains(body, "invited you to join")
+	// The bell preview deep-links to the invitation landing page (M11-2).
+	s.Contains(body, "/invitations/")
 }
 
 // Acceptance: clicking through marks read and follows the deep link.

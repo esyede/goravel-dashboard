@@ -9,6 +9,7 @@
 	import { Input } from "@/components/ui/input";
 	import { Label } from "@/components/ui/label";
 	import PageHeader from "@/components/app/page-header.svelte";
+	import TeamSettingsNav from "@/components/app/team-settings-nav.svelte";
 	import UserPlusIcon from "@lucide/svelte/icons/user-plus";
 	import CopyIcon from "@lucide/svelte/icons/copy";
 
@@ -142,7 +143,11 @@
 	}
 </script>
 
-<PageHeader title={$t("team.members.title")} description={$t("team.members.subtitle")}>
+<PageHeader
+	title={$t("team.members.title")}
+	description={$t("team.members.subtitle")}
+	breadcrumbs={[{ label: currentTeam.name, href: `/teams/${currentTeam.id}/dashboard` }, { label: $t("team.members.title") }]}
+>
 	{#snippet actions()}
 		{#if canInvite}
 			<div class="flex items-center gap-3">
@@ -157,6 +162,8 @@
 		{/if}
 	{/snippet}
 </PageHeader>
+
+<TeamSettingsNav team={currentTeam} active="members" />
 
 <div class="grid gap-6">
 	<Panel flush>

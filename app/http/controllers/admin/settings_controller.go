@@ -48,6 +48,12 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 		values[key] = ctx.Request().Input(field)
 	}
 
+	// Coherence: requiring admin 2FA means nothing while the feature itself is
+	// off (the middleware no-ops) — never store that combination.
+	if values["security.two_factor_enabled"] != "true" {
+		values["security.require_admin_2fa"] = "false"
+	}
+
 	if errors := r.settings.Update(values); len(errors) > 0 {
 		fieldErrors := map[string]string{}
 		for field, key := range settingsForm {

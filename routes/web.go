@@ -96,6 +96,7 @@ func Web() {
 	team := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess())
 
 	team.Get("/teams/{team}/dashboard", teamController.Dashboard)
+	team.Get("/teams/{team}/activity", teamController.Activity)
 	team.Get("/teams/{team}/settings/general", teamController.SettingsGeneral)
 	team.Get("/teams/{team}/settings/api", teamController.SettingsApi)
 	team.Post("/teams/{team}/settings/api", teamController.StoreApiToken)

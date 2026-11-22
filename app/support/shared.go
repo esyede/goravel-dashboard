@@ -12,7 +12,7 @@ import (
 // SharedProps builds the Inertia shared props exactly as PRD §4.4.
 // appName/defaultLocale come from SettingsService (support cannot read settings
 // directly — I12 — and importing services here would cycle).
-func SharedProps(ctx http.Context, appName, defaultLocale string) map[string]any {
+func SharedProps(ctx http.Context, appName, defaultLocale string, twoFactor bool) map[string]any {
 	locale := ResolveLocale(ctx, defaultLocale)
 	facades.Lang(ctx).SetLocale(locale)
 
@@ -54,6 +54,7 @@ func SharedProps(ctx http.Context, appName, defaultLocale string) map[string]any
 		"currentTeam":   currentTeamProps(ctx),
 		"impersonation": impersonationProps(ctx),
 		"notifications": notificationsProps(ctx),
+		"features":      map[string]any{"twoFactor": twoFactor},
 		"locale":        locale,
 		"appName":       appName,
 		"flash":         flash,

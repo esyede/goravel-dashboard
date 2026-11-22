@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
@@ -90,7 +91,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		"projects":    len(projects),
 		"pending":     len(pending),
 		"slotsUsed":   slotsUsed,
-		"activity":    r.activityRows(team),
+		"activity":    r.activityRows(team, 10, 0),
 		// Richer widgets: 30-day activity chart, avatars, latest projects.
 		"activitySeries": support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID),
 		"projectSeries":  support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID),
@@ -124,8 +125,8 @@ func (r *TeamController) recentProjectRows(team *models.Team) []any {
 	return rows
 }
 
-// activityRows lists the team's 10 latest audit entries (M8-4).
-func (r *TeamController) activityRows(team *models.Team) []any {
+// activityRows lists the team's latest audit entries (M8-4).
+func (r *TeamController) activityRows(team *models.Team, limit, offset int) []any {
 	var entries []struct {
 		ID          uint
 		Action      string
@@ -139,7 +140,7 @@ func (r *TeamController) activityRows(team *models.Team) []any {
 		Select("al.id", "al.action", "al.created_at",
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
 			"COALESCE(u.name, '') AS actor_name").
-		Where("al.team_id = ?", team.ID).OrderByDesc("al.id").Limit(10).Get(&entries)
+		Where("al.team_id = ?", team.ID).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
@@ -151,6 +152,36 @@ func (r *TeamController) activityRows(team *models.Team) []any {
 	}
 
 	return rows
+}
+
+// Activity lists the team's full audit trail with pagination (§6, M8-4).
+func (r *TeamController) Activity(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+
+	const perPage = 20
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	if page < 1 {
+		page = 1
+	}
+
+	total, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("team_id", team.ID).Count()
+	if err != nil {
+		total = 0
+	}
+	pages := int((total + perPage - 1) / perPage)
+	if pages < 1 {
+		pages = 1
+	}
+	if page > pages {
+		page = pages
+	}
+
+	return app.NewInertiaResponse(ctx, "teams/activity", inertia.Props{
+		"entries": r.activityRows(team, perPage, (page-1)*perPage),
+		"page":    page,
+		"pages":   pages,
+		"total":   total,
+	})
 }
 
 // teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).
