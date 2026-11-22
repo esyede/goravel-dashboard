@@ -189,8 +189,9 @@ func (s *InvitationServiceTestSuite) TestOneTeamPerUser() {
 	_, err = services.NewTeamService().CreateTeam(budi, "Budi's own")
 	s.Nil(err)
 
+	// Becoming a team head voids the pending invitation (D3).
 	_, err = s.invites.Accept(budi, raw)
-	s.Equal(services.ErrInvitationHasTeam, err)
+	s.Equal(services.ErrInvitationNotFound, err)
 
 	_, err = s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.NotNil(err)
@@ -202,6 +203,23 @@ func (s *InvitationServiceTestSuite) TestOneTeamPerUser() {
 	s.Nil(err)
 	_, err = s.invites.Invite(s.owner, s.team, "citra@example.com", services.RoleEditor)
 	s.Equal(services.ErrInvitationInOtherTeam, err)
+}
+
+// D3: declining frees the seat and tells the inviter (M11-1).
+func (s *InvitationServiceTestSuite) TestDeclineDropsInviteAndNotifiesInviter() {
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+
+	_, err = s.invites.Decline(raw)
+	s.Nil(err)
+
+	s.False(s.invites.HasPendingForEmail("budi@example.com"))
+	s.Equal(int64(0), s.invites.SlotsUsed(s.team))
+
+	var notification models.Notification
+	s.Nil(facades.Orm().Query().
+		Where("user_id", s.owner.ID).Where("type", "invite.declined").
+		FirstOrFail(&notification))
 }
 
 // I4: an expired invitation frees its seat, so resending it must fit the cap.

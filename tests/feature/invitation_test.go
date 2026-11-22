@@ -165,6 +165,38 @@ func (s *InvitationFlowTestSuite) TestMismatchLandingAndForcedAcceptRejected() {
 	s.Nil(invitation.AcceptedAt)
 }
 
+// D3: declining hands the logged-in invitee a head account of their own.
+func (s *InvitationFlowTestSuite) TestDeclineHandsInviteeTheirOwnTeam() {
+	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
+	cookie := s.login("ayu@example.com")
+
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+
+	budi := s.login("budi@example.com")
+	declined, err := s.Http(s.T()).WithCookie(budi).Post("/invitations/"+raw+"/decline", nil)
+	s.Nil(err)
+	declined.AssertFound()
+	s.Equal("/dashboard", declined.Headers().Get("Location"))
+
+	var budiUser models.User
+	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budiUser))
+	s.True(services.HasTeam(&budiUser))
+}
+
+// D3: a guest can decline too — the raw link is the credential (I5).
+func (s *InvitationFlowTestSuite) TestGuestDeclineCancelsInvite() {
+	cookie := s.login("ayu@example.com")
+
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+
+	declined, err := s.Http(s.T()).Post("/invitations/"+raw+"/decline", nil)
+	s.Nil(err)
+	declined.AssertFound()
+	s.Equal("/login", declined.Headers().Get("Location"))
+
+	s.False(services.NewInvitationService().HasPendingForEmail("budi@example.com"))
+}
+
 func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
 	cookie := s.login("ayu@example.com")

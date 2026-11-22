@@ -98,6 +98,41 @@ func (r *InvitationController) accept(ctx http.Context, token string, team *mode
 	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/dashboard", team.ID))
 }
 
+// Decline cancels the invitation on the invitee's behalf (D3). A logged-in
+// invitee without a team becomes a head user right away; guests are sent to
+// register and get their team at onboarding.
+func (r *InvitationController) Decline(ctx http.Context) http.Response {
+	token := ctx.Request().Route("token")
+
+	invitation, err := r.invitations.Decline(token)
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/")
+	}
+
+	if err := services.Log(ctx, "invite.decline", "team", &invitation.TeamID, &invitation.TeamID, map[string]any{"email": invitation.Email}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
+	// A dead link must never auto-accept after the next login (M3-2).
+	if session := ctx.Request().Session(); session != nil {
+		if intent, _ := session.Get("login.intent").(string); intent == "/invitations/"+token {
+			session.Forget("login.intent")
+		}
+	}
+
+	support.FlashSuccess(ctx, "invitation.declined")
+
+	if user := support.SessionUser(ctx); user != nil {
+		if _, err := services.NewTeamService().AutoCreateTeam(user); err != nil {
+			facades.Log().Error(fmt.Sprintf("auto-create team: %v", err))
+		}
+		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
 // Store invites an email to the team with captured permissions (§6, I3–I5).
 func (r *InvitationController) Store(ctx http.Context) http.Response {
 	team := support.Team(ctx)

@@ -7,6 +7,10 @@
     "accepted": {
       "title": "Invitation accepted",
       "body": ":name accepted your invitation to :team."
+    },
+    "declined": {
+      "title": "Invitation declined",
+      "body": "The invitation for :email to join :team was declined."
     }
   },
   "member": {

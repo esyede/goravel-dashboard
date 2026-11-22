@@ -159,6 +159,65 @@ func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invita
 	return nil
 }
 
+// Decline cancels a pending invitation on the invitee's behalf; the raw join
+// link is the credential (I5). The inviter hears back (M11-1).
+func (r *InvitationService) Decline(raw string) (*models.TeamInvitation, error) {
+	var invitation models.TeamInvitation
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&invitation); err != nil {
+		return nil, ErrInvitationNotFound
+	}
+
+	if invitation.AcceptedAt != nil {
+		return nil, ErrInvitationUsed
+	}
+
+	if err := r.dropInvitation(&invitation); err != nil {
+		return nil, err
+	}
+
+	return &invitation, nil
+}
+
+// CancelPendingForEmail voids every pending invitation for the email (D3): the
+// user just became a team head and can never accept them.
+func (r *InvitationService) CancelPendingForEmail(email string) {
+	var invitations []models.TeamInvitation
+	_ = facades.Orm().Query().
+		Where("email", NormalizeEmail(email)).
+		WhereNull("accepted_at").
+		Get(&invitations)
+
+	for i := range invitations {
+		if err := r.dropInvitation(&invitations[i]); err != nil {
+			facades.Log().Error(fmt.Sprintf("cancel invitation: %v", err))
+		}
+	}
+}
+
+// dropInvitation deletes one pending invitation and notifies its inviter (M11-1).
+func (r *InvitationService) dropInvitation(invitation *models.TeamInvitation) error {
+	result, err := facades.Orm().Query().
+		Where("id", invitation.ID).WhereNull("accepted_at").
+		Delete(&models.TeamInvitation{})
+	if err != nil {
+		return fmt.Errorf("drop invitation: %w", err)
+	}
+	// A concurrent accept wins: the inviter must not hear "declined" (I3).
+	if result.RowsAffected == 0 {
+		return ErrInvitationUsed
+	}
+
+	if inviter := userByID(invitation.InvitedBy); inviter != nil {
+		var team models.Team
+		if err := facades.Orm().Query().Where("id", invitation.TeamID).FirstOrFail(&team); err == nil {
+			notify(inviter, "invite.declined", map[string]string{"email": invitation.Email, "team": team.Name},
+				map[string]any{"url": fmt.Sprintf("/teams/%d/settings/members", team.ID)})
+		}
+	}
+
+	return nil
+}
+
 // Accept joins the logged-in user to the team with the invitation's captured permissions (I3).
 func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team, error) {
 	var invitation models.TeamInvitation
@@ -230,6 +289,10 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 		return nil, fmt.Errorf("set current team: %w", err)
 	}
 
+	// Membership voids every other pending invitation (D3): they can never be
+	// accepted now, so drop them and let those inviters know.
+	r.CancelPendingForEmail(user.Email)
+
 	// M11-1 triggers: the inviter hears back, the owner sees the join.
 	name := user.Name
 	if name == "" {
@@ -273,6 +336,18 @@ func (r *InvitationService) hasPending(team *models.Team, email string) bool {
 	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", team.ID).
 		Where("email", email).
+		WhereNull("accepted_at").
+		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
+		Count()
+
+	return err == nil && total > 0
+}
+
+// HasPendingForEmail reports whether a live invitation waits for the email in
+// any team (D3): such a user must not get a team of their own auto-created.
+func (r *InvitationService) HasPendingForEmail(email string) bool {
+	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
+		Where("email", NormalizeEmail(email)).
 		WhereNull("accepted_at").
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
 		Count()

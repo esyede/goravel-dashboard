@@ -42,6 +42,7 @@ func Web() {
 	facades.Route().Get("/privacy", legalController.Privacy)
 
 	facades.Route().Get("/invitations/{token}", invitationController.Show)
+	facades.Route().Post("/invitations/{token}/decline", invitationController.Decline)
 
 	impersonationController := controllers.NewImpersonationController()
 	facades.Route().Post("/impersonation/exit", impersonationController.Exit)

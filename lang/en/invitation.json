@@ -9,6 +9,7 @@
   "resent": "Invitation sent again.",
   "revoked": "Invitation revoked.",
   "accepted": "Invitation accepted.",
+  "declined": "Invitation declined.",
   "in_other_team": "That person already belongs to another team.",
   "has_team": "You already belong to a team. Leave or delete it before accepting this invitation.",
   "show": {

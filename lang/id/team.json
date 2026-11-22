@@ -10,6 +10,7 @@
   "member_removed": "Anggota dihapus.",
   "already_in_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut terlebih dahulu.",
   "invalid_role": "Pilih peran yang valid.",
+  "default_name": "Tim :name",
   "roles": {
     "owner": "Pemilik",
     "admin": "Admin",

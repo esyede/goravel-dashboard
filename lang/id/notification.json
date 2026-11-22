@@ -7,6 +7,10 @@
     "accepted": {
       "title": "Undangan diterima",
       "body": ":name menerima undangan Anda ke :team."
+    },
+    "declined": {
+      "title": "Undangan ditolak",
+      "body": "Undangan untuk :email bergabung ke :team ditolak."
     }
   },
   "member": {

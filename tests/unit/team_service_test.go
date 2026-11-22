@@ -58,6 +58,42 @@ func (s *TeamServiceTestSuite) TestCreateTeamMakesOwnerAllTrue() {
 	s.Equal(services.AllPermissions(), flags)
 }
 
+// D2: a fresh head user gets their default team named in their locale.
+func (s *TeamServiceTestSuite) TestAutoCreateTeamNamesItInUserLocale() {
+	budi := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "id"}
+	s.Nil(facades.Orm().Query().Create(budi))
+
+	team, err := s.teams.AutoCreateTeam(budi)
+	s.Nil(err)
+	s.Equal("Tim Budi", team.Name)
+	s.Equal(team.ID, budi.CurrentTeamID)
+}
+
+// D3: an invitee stays teamless — the invitation decides instead.
+func (s *TeamServiceTestSuite) TestAutoCreateTeamSkipsPendingInvitee() {
+	_, err := services.NewInvitationService().Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+
+	budi := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(budi))
+
+	team, err := s.teams.AutoCreateTeam(budi)
+	s.Nil(err)
+	s.Nil(team)
+	s.False(services.HasTeam(budi))
+}
+
+// D2: an account still inside onboarding gets its team elsewhere — the name is
+// unknown here.
+func (s *TeamServiceTestSuite) TestAutoCreateTeamSkipsUnnamedUser() {
+	unnamed := &models.User{Email: "baru@example.com", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(unnamed))
+
+	team, err := s.teams.AutoCreateTeam(unnamed)
+	s.Nil(err)
+	s.Nil(team)
+}
+
 // D3: a user owns or belongs to one team only.
 func (s *TeamServiceTestSuite) TestOneTeamPerUser() {
 	_, err := s.teams.CreateTeam(s.owner, "Second")

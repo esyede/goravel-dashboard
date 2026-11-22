@@ -287,6 +287,7 @@
       "permissions_title": "Peran Anda",
       "login_cta": "Masuk untuk menerima",
       "accept_cta": "Terima undangan",
+      "decline_cta": "Tolak undangan",
       "mismatch": "Anda masuk sebagai {email}, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya.",
       "has_team": "Anda sudah tergabung dalam tim. Setiap akun hanya bisa berada di satu tim — keluar atau hapus tim Anda saat ini terlebih dahulu."
     },
@@ -300,6 +301,7 @@
     "resent": "Undangan dikirim ulang.",
     "revoked": "Undangan dicabut.",
     "accepted": "Undangan diterima.",
+    "declined": "Undangan ditolak.",
     "in_other_team": "Orang tersebut sudah tergabung dalam tim lain.",
     "has_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut sebelum menerima undangan ini."
   },
@@ -712,6 +714,7 @@
     "invite": {
       "create": "mengirim undangan",
       "accept": "bergabung ke tim",
+      "decline": "menolak undangan",
       "revoke": "mencabut undangan"
     },
     "member": {

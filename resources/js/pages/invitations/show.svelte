@@ -10,6 +10,10 @@
 	function accept() {
 		router.post(`/invitations/${invitation.token}/accept`);
 	}
+
+	function decline() {
+		router.post(`/invitations/${invitation.token}/decline`);
+	}
 </script>
 
 <Card.Header>
@@ -37,5 +41,9 @@
 		<Button class="mt-6 w-full" onclick={accept}>{$t("invitation.show.accept_cta")}</Button>
 	{:else}
 		<Button class="mt-6 w-full" href="/login">{$t("invitation.show.login_cta")}</Button>
+	{/if}
+
+	{#if !invitation.mismatch}
+		<Button variant="outline" class="mt-2 w-full" onclick={decline}>{$t("invitation.show.decline_cta")}</Button>
 	{/if}
 </Card.Content>

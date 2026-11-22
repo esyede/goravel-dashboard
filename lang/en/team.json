@@ -10,6 +10,7 @@
   "member_removed": "Member removed.",
   "already_in_team": "You already belong to a team. Leave or delete it first.",
   "invalid_role": "Pick a valid role.",
+  "default_name": ":name's Team",
   "roles": {
     "owner": "Owner",
     "admin": "Admin",

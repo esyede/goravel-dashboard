@@ -175,6 +175,20 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
+	// The head user gets their team right away (D2); invitees are skipped and
+	// join by link instead (D3).
+	team, err := services.NewTeamService().AutoCreateTeam(user)
+	if err != nil {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+	}
+	if team != nil {
+		if err := services.Log(ctx, "team.create", "team", &team.ID, &team.ID, nil); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+		support.FlashSuccess(ctx, "team.created")
+	}
+
 	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 }
 

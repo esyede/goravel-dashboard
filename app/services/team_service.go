@@ -1,10 +1,13 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
+	translationcontract "github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -53,6 +56,27 @@ func HasTeam(user *models.User) bool {
 	return err != nil || total > 0
 }
 
+// AutoCreateTeam creates the user's default team right after onboarding (D2).
+// It stays out of the way of invitations (D3): an invitee joins someone else's
+// team by link and never gets a team of their own here.
+func (r *TeamService) AutoCreateTeam(user *models.User) (*models.Team, error) {
+	// An unnamed account is still inside onboarding (D2): the team belongs to
+	// CompleteOnboarding, where the name is known.
+	if user.Name == "" || HasTeam(user) || NewInvitationService().HasPendingForEmail(user.Email) {
+		return nil, nil
+	}
+
+	name := facades.Lang(context.Background()).Get("team.default_name", translationcontract.Option{
+		Locale:  user.Locale,
+		Replace: map[string]string{"name": user.Name},
+	})
+	if strings.TrimSpace(name) == "" {
+		name = user.Name
+	}
+
+	return r.CreateTeam(user, name)
+}
+
 // CreateTeam makes the actor the head user (D11). A user holds one team only (D3).
 func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, error) {
 	if HasTeam(user) {
@@ -84,6 +108,10 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 	if err := facades.Orm().Query().Save(user); err != nil {
 		return nil, fmt.Errorf("set current team: %w", err)
 	}
+
+	// Becoming a team head voids any pending invitations (D3): they can never
+	// be accepted now, so drop them and let the inviter know.
+	NewInvitationService().CancelPendingForEmail(user.Email)
 
 	return &team, nil
 }
