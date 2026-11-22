@@ -38,6 +38,11 @@ type TestCase struct {
 // truncate exists. The table list always comes from the schema, never from a
 // driver catalog.
 func (r *TestCase) TruncateAllTables() {
+	// Never let a test run wipe a real database (DB wipes are testing-only).
+	if facades.Config().GetString("app.env") != "testing" {
+		panic("refusing to truncate tables: run tests with APP_ENV=testing (and a test database)")
+	}
+
 	tables, err := facades.Schema().GetTables()
 	if err != nil {
 		panic(err)
