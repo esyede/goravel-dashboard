@@ -142,35 +142,71 @@
 </div>
 
 <div class="grid items-start gap-4 xl:grid-cols-3">
-	<Frame class="xl:col-span-2" title={$t("team.dashboard.activity_chart_title")} description={$t("team.dashboard.activity_chart_subtitle")} flush>
-		<div class="grid grid-cols-2 gap-px border-b bg-border lg:grid-cols-4">
-			<div class="flex flex-col gap-1 bg-card px-4 py-3">
-				<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_events")}</span>
-				<span class="text-xl font-semibold tabular-nums">{fmt.format(events)}</span>
+	<div class="grid gap-4 xl:col-span-2">
+		<Frame title={$t("team.dashboard.activity_chart_title")} description={$t("team.dashboard.activity_chart_subtitle")} flush>
+			<div class="grid grid-cols-2 gap-px border-b bg-border lg:grid-cols-4">
+				<div class="flex flex-col gap-1 bg-card px-4 py-3">
+					<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_events")}</span>
+					<span class="text-xl font-semibold tabular-nums">{fmt.format(events)}</span>
+				</div>
+				<div class="flex flex-col gap-1 bg-card px-4 py-3">
+					<span class="text-xs text-muted-foreground">{$t("app.chart.this_week")}</span>
+					<span class="flex items-center gap-2">
+						<span class="text-xl font-semibold tabular-nums">{fmt.format(thisWeek)}</span>
+						{#if trend}
+							<TrendBadge tone={trend.tone} direction={trend.direction}>{trend.text}</TrendBadge>
+						{/if}
+					</span>
+				</div>
+				<div class="flex flex-col gap-1 bg-card px-4 py-3">
+					<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_busiest")}</span>
+					<span class="text-xl font-semibold tabular-nums">{busiest && busiest.count ? shortDay(busiest.day) : "—"}</span>
+				</div>
+				<div class="flex flex-col gap-1 bg-card px-4 py-3">
+					<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_average")}</span>
+					<span class="text-xl font-semibold tabular-nums">{(events / Math.max(1, activitySeries.length)).toFixed(1)}</span>
+				</div>
 			</div>
-			<div class="flex flex-col gap-1 bg-card px-4 py-3">
-				<span class="text-xs text-muted-foreground">{$t("app.chart.this_week")}</span>
-				<span class="flex items-center gap-2">
-					<span class="text-xl font-semibold tabular-nums">{fmt.format(thisWeek)}</span>
-					{#if trend}
-						<TrendBadge tone={trend.tone} direction={trend.direction}>{trend.text}</TrendBadge>
-					{/if}
-				</span>
+			<div class="p-4">
+				<TimeSeriesChart data={activitySeries} kind="area" height={260} color="var(--color-chart-1)" label={$t("team.dashboard.activity_chart_title")} />
 			</div>
-			<div class="flex flex-col gap-1 bg-card px-4 py-3">
-				<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_busiest")}</span>
-				<span class="text-xl font-semibold tabular-nums">{busiest && busiest.count ? shortDay(busiest.day) : "—"}</span>
-			</div>
-			<div class="flex flex-col gap-1 bg-card px-4 py-3">
-				<span class="text-xs text-muted-foreground">{$t("team.dashboard.band_average")}</span>
-				<span class="text-xl font-semibold tabular-nums">{(events / Math.max(1, activitySeries.length)).toFixed(1)}</span>
-			</div>
-		</div>
-		<div class="p-4">
-			<TimeSeriesChart data={activitySeries} kind="area" height={260} color="var(--color-chart-1)" label={$t("team.dashboard.activity_chart_title")} />
-		</div>
-	</Frame>
+		</Frame>
 
+		<Frame title={$t("team.dashboard.recent_projects")} description={$t("team.dashboard.recent_projects_desc")} flush>
+			{#snippet actions()}
+				<Button variant="outline" size="xs" href={`${base}/projects`}>{$t("team.dashboard.view_all")}</Button>
+			{/snippet}
+			{#if recentProjects.length === 0}
+				<div class="flex items-center justify-between gap-4 px-4 py-6 text-sm text-muted-foreground">
+					{$t("team.dashboard.recent_projects_empty")}
+					{#if canProjects}
+						<Button size="sm" variant="outline" href={`${base}/projects/create`}>{$t("team.dashboard.new_project")}</Button>
+					{/if}
+				</div>
+			{:else}
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="border-b text-left text-xs text-muted-foreground">
+							<th class="px-4 py-2 font-medium">{$t("project.name")}</th>
+							<th class="hidden px-4 py-2 font-medium md:table-cell">{$t("project.description")}</th>
+							<th class="px-4 py-2 text-right font-medium">{$t("project.column_updated")}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each recentProjects as project (project.id)}
+							<tr class="border-b last:border-0 hover:bg-muted/40">
+								<td class="px-4 py-2.5 font-medium whitespace-nowrap">
+									<a href={`${base}/projects/${project.id}`} class="hover:underline">{project.name}</a>
+								</td>
+								<td class="hidden w-full max-w-0 truncate px-4 py-2.5 text-muted-foreground md:table-cell">{project.description || "—"}</td>
+								<td class="px-4 py-2.5 text-right whitespace-nowrap text-muted-foreground tabular-nums">{project.updatedAt}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</Frame>
+	</div>
 	<div class="grid gap-4">
 		<Frame title={$t("team.dashboard.members_title")} description={$t("team.dashboard.members_desc", { values: { count: memberList.length } })} flush>
 			{#snippet actions()}
@@ -219,63 +255,26 @@
 				</div>
 			</Frame>
 		{/if}
-	</div>
-</div>
 
-<div class="grid items-start gap-4 xl:grid-cols-3">
-	<Frame class="xl:col-span-2" title={$t("team.dashboard.recent_projects")} description={$t("team.dashboard.recent_projects_desc")} flush>
-		{#snippet actions()}
-			<Button variant="outline" size="xs" href={`${base}/projects`}>{$t("team.dashboard.view_all")}</Button>
-		{/snippet}
-		{#if recentProjects.length === 0}
-			<div class="flex items-center justify-between gap-4 px-4 py-6 text-sm text-muted-foreground">
-				{$t("team.dashboard.recent_projects_empty")}
-				{#if canProjects}
-					<Button size="sm" variant="outline" href={`${base}/projects/create`}>{$t("team.dashboard.new_project")}</Button>
-				{/if}
-			</div>
-		{:else}
-			<table class="w-full text-sm">
-				<thead>
-					<tr class="border-b text-left text-xs text-muted-foreground">
-						<th class="px-4 py-2 font-medium">{$t("project.name")}</th>
-						<th class="hidden px-4 py-2 font-medium md:table-cell">{$t("project.description")}</th>
-						<th class="px-4 py-2 text-right font-medium">{$t("project.column_updated")}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each recentProjects as project (project.id)}
-						<tr class="border-b last:border-0 hover:bg-muted/40">
-							<td class="px-4 py-2.5 font-medium whitespace-nowrap">
-								<a href={`${base}/projects/${project.id}`} class="hover:underline">{project.name}</a>
-							</td>
-							<td class="hidden w-full max-w-0 truncate px-4 py-2.5 text-muted-foreground md:table-cell">{project.description || "—"}</td>
-							<td class="px-4 py-2.5 text-right whitespace-nowrap text-muted-foreground tabular-nums">{project.updatedAt}</td>
-						</tr>
+		<Frame title={$t("team.dashboard.activity")} description={$t("team.dashboard.recent_activity")} flush>
+			{#snippet actions()}
+				<Button size="sm" variant="outline" href={`${base}/activity`}>{$t("team.activity.view_all")}</Button>
+			{/snippet}
+			{#if activity.length === 0}
+				<p class="px-4 py-6 text-sm text-muted-foreground">{$t("team.dashboard.activity_empty")}</p>
+			{:else}
+				<ul>
+					{#each activity as entry (entry.id)}
+						<li class="flex items-baseline justify-between gap-3 border-b px-4 py-2.5 text-sm last:border-0">
+							<p class="min-w-0 truncate">
+								<span class="font-medium">{entry.actorName || $t("team.dashboard.someone")}</span>
+								<span class="text-muted-foreground">{activityLabel($t, entry.action)}</span>
+							</p>
+							<time class="shrink-0 text-xs text-muted-foreground tabular-nums">{entry.createdAt.slice(5)}</time>
+						</li>
 					{/each}
-				</tbody>
-			</table>
-		{/if}
-	</Frame>
-
-	<Frame title={$t("team.dashboard.activity")} description={$t("team.dashboard.recent_activity")} flush>
-		{#snippet actions()}
-			<Button size="sm" variant="outline" href={`${base}/activity`}>{$t("team.activity.view_all")}</Button>
-		{/snippet}
-		{#if activity.length === 0}
-			<p class="px-4 py-6 text-sm text-muted-foreground">{$t("team.dashboard.activity_empty")}</p>
-		{:else}
-			<ul>
-				{#each activity as entry (entry.id)}
-					<li class="flex items-baseline justify-between gap-3 border-b px-4 py-2.5 text-sm last:border-0">
-						<p class="min-w-0 truncate">
-							<span class="font-medium">{entry.actorName || $t("team.dashboard.someone")}</span>
-							<span class="text-muted-foreground">{activityLabel($t, entry.action)}</span>
-						</p>
-						<time class="shrink-0 text-xs text-muted-foreground tabular-nums">{entry.createdAt.slice(5)}</time>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Frame>
+				</ul>
+			{/if}
+		</Frame>
+	</div>
 </div>
