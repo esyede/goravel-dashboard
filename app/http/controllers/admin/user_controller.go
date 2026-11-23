@@ -481,8 +481,8 @@ func (r userFilters) where() (string, []any) {
 	args := []any{}
 
 	if r.Query != "" {
-		pattern := strings.ToLower("%" + escapeLike(r.Query) + "%")
-		clauses = append(clauses, `(LOWER(u.name) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')`)
+		pattern := "%" + escapeLike(r.Query) + "%"
+		clauses = append(clauses, `(LOWER(u.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(u.email) LIKE LOWER(?) ESCAPE '!')`)
 		args = append(args, pattern, pattern)
 	}
 

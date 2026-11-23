@@ -280,8 +280,8 @@ func (r activityFilters) where() (string, []any) {
 
 	if r.Query != "" {
 		// Case-insensitive literal match: escape LIKE wildcards in the user's text.
-		like := strings.ToLower("%" + escapeLike(r.Query) + "%")
-		clauses = append(clauses, "(LOWER(al.action) LIKE ? ESCAPE '!' OR LOWER(COALESCE(au.name, uu.name, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(t.name, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE("+support.AsText("al.properties")+", '')) LIKE ? ESCAPE '!')")
+		like := "%" + escapeLike(r.Query) + "%"
+		clauses = append(clauses, "(LOWER(al.action) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(au.name, uu.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(t.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE("+support.AsText("al.properties")+", '')) LIKE LOWER(?) ESCAPE '!')")
 		args = append(args, like, like, like, like)
 	}
 
@@ -292,12 +292,14 @@ func (r activityFilters) where() (string, []any) {
 	}
 
 	if r.From != "" {
+		// Bind times, not strings: SQLite stores RFC3339 text ("…T…Z"), which
+		// never compares right against "YYYY-MM-DD HH:MM:SS".
 		clauses = append(clauses, "al.created_at >= ?")
-		args = append(args, r.From+" 00:00:00")
+		args = append(args, carbon.NewDateTime(carbon.Parse(r.From).StartOfDay()))
 	}
 	if r.To != "" {
-		clauses = append(clauses, "al.created_at <= ?")
-		args = append(args, r.To+" 23:59:59")
+		clauses = append(clauses, "al.created_at < ?")
+		args = append(args, carbon.NewDateTime(carbon.Parse(r.To).AddDay().StartOfDay()))
 	}
 
 	return strings.Join(clauses, " AND "), args

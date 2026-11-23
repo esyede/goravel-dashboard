@@ -1,6 +1,8 @@
 package support
 
 import (
+	"strings"
+
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 )
@@ -10,7 +12,9 @@ import (
 // date bucketing must scan as strings everywhere); everything else goes through
 // the ORM query builder.
 func AsText(column string) string {
-	if facades.Config().GetString("database.default") == "mysql" {
+	// Ask the driver, not the connection name: a MySQL connection may be
+	// registered under any name.
+	if strings.EqualFold(facades.Orm().Query().Driver(), "mysql") {
 		return "CAST(" + column + " AS CHAR)"
 	}
 
@@ -24,5 +28,6 @@ func FormatTime(at *carbon.DateTime, layout string) string {
 		return ""
 	}
 
-	return at.Format(layout)
+	// pgx scans timestamptz in the process's local zone: show app.timezone.
+	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).Format(layout)
 }

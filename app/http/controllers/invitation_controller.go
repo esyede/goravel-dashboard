@@ -124,8 +124,12 @@ func (r *InvitationController) Decline(ctx http.Context) http.Response {
 	support.FlashSuccess(ctx, "invitation.declined")
 
 	if user := support.SessionUser(ctx); user != nil {
-		if _, err := services.NewTeamService().AutoCreateTeam(user); err != nil {
-			facades.Log().Error(fmt.Sprintf("auto-create team: %v", err))
+		// Only the invitee themselves becomes a head user here; someone else
+		// holding a forwarded link (or a suspended account) does not.
+		if user.SuspendedAt == nil && services.NormalizeEmail(user.Email) == services.NormalizeEmail(invitation.Email) {
+			if _, err := services.NewTeamService().AutoCreateTeam(user); err != nil {
+				facades.Log().Error(fmt.Sprintf("auto-create team: %v", err))
+			}
 		}
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	}

@@ -43,7 +43,7 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 
 	where, args := "1 = 1", []any{}
 	if query != "" {
-		where, args = "t.name LIKE ?", []any{"%" + escapeLike(query) + "%"}
+		where, args = "LOWER(t.name) LIKE LOWER(?) ESCAPE '!'", []any{"%" + escapeLike(query) + "%"}
 	}
 
 	total, _ := facades.Orm().Query().Table("teams t").Where(where, args...).Count()
@@ -89,7 +89,8 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 	}
 
 	pending, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).
-		Where("team_id", team.ID).WhereNull("accepted_at").Count()
+		Where("team_id", team.ID).WhereNull("accepted_at").
+		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).Count()
 
 	return app.NewInertiaResponse(ctx, "admin/teams/show", inertia.Props{
 		"team": map[string]any{

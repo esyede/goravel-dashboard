@@ -222,6 +222,34 @@ func (s *InvitationServiceTestSuite) TestDeclineDropsInviteAndNotifiesInviter() 
 		FirstOrFail(&notification))
 }
 
+// I3: an expired link is dead for declining too; the row stays for a resend.
+func (s *InvitationServiceTestSuite) TestDeclineExpiredRejected() {
+	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+	s.Nil(s.expireInvitations())
+
+	_, err = s.invites.Decline(raw)
+	s.ErrorIs(err, services.ErrInvitationExpired)
+
+	count, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("email", "budi@example.com").Count()
+	s.Equal(int64(1), count)
+}
+
+// D3: becoming a head user drops expired invites without a false "declined".
+func (s *InvitationServiceTestSuite) TestCancelPendingSkipsNotifyForExpired() {
+	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+	s.Nil(s.expireInvitations())
+
+	s.invites.CancelPendingForEmail("budi@example.com")
+
+	count, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("email", "budi@example.com").Count()
+	s.Equal(int64(0), count)
+	notified, _ := facades.Orm().Query().Model(&models.Notification{}).
+		Where("user_id", s.owner.ID).Where("type", "invite.declined").Count()
+	s.Equal(int64(0), notified)
+}
+
 // I4: an expired invitation frees its seat, so resending it must fit the cap.
 func (s *InvitationServiceTestSuite) TestResendExpiredRespectsCap() {
 	_, err := s.invites.Invite(s.owner, s.team, "old@example.com", services.RoleEditor)

@@ -4,7 +4,19 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Put here your styles, meta and other stuff -->
+    <!-- Apply the saved colour mode before first paint (CSR: ModeWatcher only
+         runs after mount). Mirrors <ModeWatcher defaultMode="dark" />. -->
+    <script>
+        (function () {
+            var mode = "dark";
+            try { mode = localStorage.getItem("mode-watcher-mode") || "dark"; } catch (e) {}
+            var light = mode === "light" ||
+                (mode === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
+            var root = document.documentElement;
+            root.classList.toggle("dark", !light);
+            root.style.colorScheme = light ? "light" : "dark";
+        })();
+    </script>
     {{ .inertiaHead }}
     <link rel="stylesheet" href='{{ vite "resources/css/app.css" }}'>
 </head>

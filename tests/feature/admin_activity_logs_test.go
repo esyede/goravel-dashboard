@@ -2,6 +2,7 @@ package feature
 
 import (
 	"encoding/json"
+	"github.com/goravel/framework/support/carbon"
 	"net/http"
 	"strings"
 	"testing"
@@ -73,6 +74,11 @@ func (s *AdminActivityLogsTestSuite) TestFiltersCompose() {
 	composed := s.content(s.get(cookie, "/admin/activity-logs?action=team.create&actorType=user&from=2020-01-01&to=2100-01-01"))
 	s.Contains(composed, `"action":"team.create"`)
 	s.NotContains(composed, `"action":"auth.login"`)
+
+	// A single-day range (from = to = today) keeps today's rows on every engine.
+	today := carbon.Now().ToDateString()
+	sameDay := s.content(s.get(cookie, "/admin/activity-logs?action=team.create&from="+today+"&to="+today))
+	s.Contains(sameDay, `"action":"team.create"`)
 
 	// Date range outside any row.
 	outside := s.content(s.get(cookie, "/admin/activity-logs?from=2020-01-01&to=2020-01-02"))

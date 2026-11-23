@@ -8,6 +8,7 @@ import (
 	"github.com/goravel/framework/facades"
 	"goravel/app/models"
 	"goravel/app/services"
+	"goravel/tests"
 )
 
 type SettingsServiceTestSuite struct {
@@ -25,6 +26,7 @@ func (s *SettingsServiceTestSuite) SetupTest() {
 }
 
 func (s *SettingsServiceTestSuite) truncate() {
+	tests.RequireTestDatabase()
 	_, _ = facades.Orm().Query().Table("settings").Where("1 = 1").Delete()
 }
 

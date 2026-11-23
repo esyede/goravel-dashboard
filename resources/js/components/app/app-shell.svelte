@@ -124,9 +124,12 @@
 		<main class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
 			{#if visitPath}
 				<PageSkeleton variant={skeletonVariant(visitPath)} />
-			{:else}
-				{@render children()}
 			{/if}
+			<!-- Hidden, not unmounted: a failed or cancelled visit brings the
+			     page back with its state (typed input) intact. -->
+			<div class={visitPath ? "hidden" : "contents"}>
+				{@render children()}
+			</div>
 		</main>
 	</div>
 </div>

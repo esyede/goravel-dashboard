@@ -35,7 +35,9 @@ func DailyCounts(table, column, where string, days int, args ...any) []DayCount 
 	}
 
 	var rows []DayCount
-	if err := query.Group(day).Get(&rows); err != nil {
+	// Group by the selected expression itself: MySQL's ONLY_FULL_GROUP_BY
+	// rejects a select that only wraps the grouped one.
+	if err := query.Group(AsText(day)).Get(&rows); err != nil {
 		facades.Log().Error(fmt.Sprintf("daily counts %s: %v", table, err))
 	}
 

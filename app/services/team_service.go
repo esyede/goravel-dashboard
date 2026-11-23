@@ -190,8 +190,14 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 	if err != nil {
 		return fmt.Errorf("set role: %w", err)
 	}
+	// MySQL reports changed rows, not matched ones: a same-second repeat of
+	// the same role affects 0 rows, so confirm membership before failing.
 	if result.RowsAffected == 0 {
-		return ErrTeamNotFound
+		exists, _ := facades.Orm().Query().Table("team_user").
+			Where("team_id = ? AND user_id = ?", team.ID, member.ID).Exists()
+		if !exists {
+			return ErrTeamNotFound
+		}
 	}
 
 	notify(member, "permissions.changed", map[string]string{"team": team.Name},

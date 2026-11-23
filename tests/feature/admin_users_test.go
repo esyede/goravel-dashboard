@@ -78,6 +78,25 @@ func (s *AdminUsersListTestSuite) TestTeamsListAndDetailAreReadable() {
 	s.get(cookie, "/admin/teams/99999").AssertNotFound()
 }
 
+// Team search is case-insensitive and treats typed wildcards literally.
+func (s *AdminUsersListTestSuite) TestTeamSearchCaseInsensitiveAndLiteral() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	_, err := services.NewTeamService().CreateTeam(s.user("Budi", "budi@example.com"), "Acme 50%")
+	s.Nil(err)
+	_, err = services.NewTeamService().CreateTeam(s.user("Citra", "citra@example.com"), "Acme 500")
+	s.Nil(err)
+
+	byCase := s.content(s.get(cookie, "/admin/teams?q=acme"))
+	s.Contains(byCase, `"name":"Acme 50%"`)
+	s.Contains(byCase, `"name":"Acme 500"`)
+
+	literal := s.content(s.get(cookie, "/admin/teams?q=50%25"))
+	s.Contains(literal, `"name":"Acme 50%"`)
+	s.NotContains(literal, `"name":"Acme 500"`)
+}
+
 func (s *AdminUsersListTestSuite) TestSearchIsCaseInsensitiveOnNameAndEmail() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")

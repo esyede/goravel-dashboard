@@ -171,6 +171,10 @@ func (r *InvitationService) Decline(raw string) (*models.TeamInvitation, error) 
 	if invitation.AcceptedAt != nil {
 		return nil, ErrInvitationUsed
 	}
+	// A dead link is dead for declining too (I3): the inviter may still resend it.
+	if support.TokenExpired(invitation.ExpiresAt) {
+		return nil, ErrInvitationExpired
+	}
 
 	if err := r.dropInvitation(&invitation); err != nil {
 		return nil, err
@@ -189,6 +193,16 @@ func (r *InvitationService) CancelPendingForEmail(email string) {
 		Get(&invitations)
 
 	for i := range invitations {
+		// Expired invites were never live for this user: remove them quietly
+		// rather than telling the inviter they were declined.
+		if support.TokenExpired(invitations[i].ExpiresAt) {
+			if _, err := facades.Orm().Query().
+				Where("id", invitations[i].ID).WhereNull("accepted_at").
+				Delete(&models.TeamInvitation{}); err != nil {
+				facades.Log().Error(fmt.Sprintf("cancel expired invitation: %v", err))
+			}
+			continue
+		}
 		if err := r.dropInvitation(&invitations[i]); err != nil {
 			facades.Log().Error(fmt.Sprintf("cancel invitation: %v", err))
 		}

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -178,7 +179,8 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 	// The head user gets their team right away (D2); invitees are skipped and
 	// join by link instead (D3).
 	team, err := services.NewTeamService().AutoCreateTeam(user)
-	if err != nil {
+	// A double submit races the first one to the team: it already exists.
+	if err != nil && !errors.Is(err, services.ErrAlreadyInTeam) {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
 	}

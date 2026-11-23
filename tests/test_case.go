@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/goravel/framework/facades"
@@ -13,6 +14,7 @@ func init() {
 	bootstrap.Boot()
 
 	if facades.Config().GetString("app.env") == "testing" {
+		RequireTestDatabase()
 		// Seed the schema first when it is empty: migrate:fresh on an empty
 		// database trips a MySQL/MariaDB grammar quirk (DROP TABLE without
 		// tables fails, and the FOREIGN_KEY_CHECKS=0 sent before it stays on
@@ -29,6 +31,21 @@ func init() {
 	}
 }
 
+// RequireTestDatabase panics unless the run targets a test database: every
+// schema reset and table wipe goes through it, so a stray `go test` (or
+// APP_ENV=testing without DB_DATABASE) can never empty the dev database.
+func RequireTestDatabase() {
+	if facades.Config().GetString("app.env") != "testing" {
+		panic("refusing to wipe the database: run tests with APP_ENV=testing (see qa.sh)")
+	}
+
+	connection := facades.Config().GetString("database.default")
+	name := facades.Config().GetString("database.connections." + connection + ".database")
+	if !strings.Contains(strings.ToLower(name), "test") {
+		panic(fmt.Sprintf("refusing to wipe database %q: its name must contain \"test\" (e.g. DB_DATABASE=goravel_test)", name))
+	}
+}
+
 type TestCase struct {
 	testing.TestCase
 }
@@ -38,10 +55,7 @@ type TestCase struct {
 // truncate exists. The table list always comes from the schema, never from a
 // driver catalog.
 func (r *TestCase) TruncateAllTables() {
-	// Never let a test run wipe a real database (DB wipes are testing-only).
-	if facades.Config().GetString("app.env") != "testing" {
-		panic("refusing to truncate tables: run tests with APP_ENV=testing (and a test database)")
-	}
+	RequireTestDatabase()
 
 	tables, err := facades.Schema().GetTables()
 	if err != nil {
@@ -64,8 +78,9 @@ func (r *TestCase) TruncateAllTables() {
 		}
 	}
 
-	switch facades.Config().GetString("database.default") {
-	case "postgres":
+	// Driver names are the packages' own ("PostgreSQL", "MySQL", "SQLite").
+	switch strings.ToLower(facades.Orm().Query().Driver()) {
+	case "postgresql":
 		// One statement so foreign keys cascade and identities restart.
 		exec("TRUNCATE " + strings.Join(names, ", ") + " RESTART IDENTITY CASCADE")
 	case "mysql":
