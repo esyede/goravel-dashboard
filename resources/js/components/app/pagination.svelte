@@ -6,6 +6,7 @@
 
 	// Numbered pager: first page, a window around the current page and the
 	// last page, gaps collapsed into "…". onpage(n) is called with the target.
+	// Always rendered so single-page lists show "← 1 →" like multi-page ones.
 	let { page = 1, lastPage = 1, onpage } = $props();
 
 	const items = $derived.by(() => {
@@ -33,45 +34,43 @@
 	const base = "relative flex h-8 min-w-8 items-center justify-center px-2 text-sm tabular-nums transition-colors";
 </script>
 
-{#if lastPage > 1}
-	<nav class="flex flex-wrap items-center justify-center gap-0.5" aria-label={$t("app.pagination.label")}>
-		<button
-			type="button"
-			class={cn(base, "rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40")}
-			disabled={page <= 1}
-			onclick={() => onpage(page - 1)}
-			aria-label={$t("app.pagination.previous")}
-		>
-			<ArrowLeftIcon class="size-4" />
-		</button>
-		{#each items as item (item)}
-			{#if typeof item === "string"}
-				<span class={cn(base, "text-muted-foreground")} aria-hidden="true">…</span>
-			{:else}
-				<button
-					type="button"
-					class={cn(
-						base,
-						"rounded-md",
-						item === page
-							? "font-medium text-foreground after:absolute after:inset-x-1.5 after:-top-px after:h-0.5 after:rounded-full after:bg-foreground"
-							: "text-muted-foreground hover:bg-muted hover:text-foreground",
-					)}
-					aria-current={item === page ? "page" : undefined}
-					onclick={() => item !== page && onpage(item)}
-				>
-					{item}
-				</button>
-			{/if}
-		{/each}
-		<button
-			type="button"
-			class={cn(base, "rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40")}
-			disabled={page >= lastPage}
-			onclick={() => onpage(page + 1)}
-			aria-label={$t("app.pagination.next")}
-		>
-			<ArrowRightIcon class="size-4" />
-		</button>
-	</nav>
-{/if}
+<nav class="flex flex-wrap items-center justify-center gap-0.5" aria-label={$t("app.pagination.label")}>
+	<button
+		type="button"
+		class={cn(base, "rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40")}
+		disabled={page <= 1}
+		onclick={() => onpage(page - 1)}
+		aria-label={$t("app.pagination.previous")}
+	>
+		<ArrowLeftIcon class="size-4" />
+	</button>
+	{#each items as item (item)}
+		{#if typeof item === "string"}
+			<span class={cn(base, "text-muted-foreground")} aria-hidden="true">…</span>
+		{:else}
+			<button
+				type="button"
+				class={cn(
+					base,
+					"rounded-md",
+					item === page
+						? "font-medium text-foreground after:absolute after:inset-x-1.5 after:-top-px after:h-0.5 after:rounded-full after:bg-foreground"
+						: "text-muted-foreground hover:bg-muted hover:text-foreground",
+				)}
+				aria-current={item === page ? "page" : undefined}
+				onclick={() => item !== page && onpage(item)}
+			>
+				{item}
+			</button>
+		{/if}
+	{/each}
+	<button
+		type="button"
+		class={cn(base, "rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40")}
+		disabled={page >= lastPage}
+		onclick={() => onpage(page + 1)}
+		aria-label={$t("app.pagination.next")}
+	>
+		<ArrowRightIcon class="size-4" />
+	</button>
+</nav>

@@ -29,7 +29,7 @@
 
 	// Two-pane log viewer: file list on the left, the selected file's parsed
 	// entries (or "search all files" results) on the right.
-	let { files = [], file = null, log = null, levels = [], query = "", results = [], limit = 300 } = $props();
+	let { files = [], file = null, log = null, levels = [], query = "", searchPage = null, limit = 300 } = $props();
 
 	// ---- file list -------------------------------------------------------
 	let sort = $state("newest");
@@ -124,6 +124,24 @@
 		});
 	}
 
+	function visitSearch(next = {}) {
+		const params = {
+			q: query || undefined,
+			per_page: searchPage?.perPage !== 25 ? searchPage?.perPage : undefined,
+			page: searchPage?.page > 1 ? searchPage.page : undefined,
+			...next,
+		};
+		for (const key of Object.keys(params)) {
+			if (params[key] === undefined || params[key] === "" || (key === "page" && params[key] === 1)) {
+				delete params[key];
+			}
+		}
+		router.get("/admin/logs", params, {
+			preserveState: true,
+			onSuccess: () => document.getElementById("log-entries")?.scrollTo({ top: 0 }),
+		});
+	}
+
 	function toggleLevel(group) {
 		const next = levels.includes(group) ? levels.filter((l) => l !== group) : [...levels, group];
 		visit({ levels: next.length ? next.join(",") : undefined, page: undefined });
@@ -160,6 +178,7 @@
 		return text.split(query).flatMap((piece, i) => (i ? [{ text: query, hit: true }, { text: piece, hit: false }] : [{ text: piece, hit: false }]));
 	}
 
+	const results = $derived(searchPage?.matches ?? []);
 	const grouped = $derived(
 		results.reduce((acc, r) => {
 			(acc[r.file] ??= []).push(r);
@@ -440,10 +459,10 @@
 				<Pagination page={log.page} lastPage={log.lastPage} onpage={(n) => visit({ page: n })} />
 			</footer>
 		{:else if query}
-			<div class="min-h-0 flex-1 overflow-y-auto">
+			<div id="log-entries" class="min-h-0 flex-1 overflow-y-auto">
 				<p class="border-b px-4 py-2.5 text-xs text-muted-foreground">
-					{$t("admin.logs.results_title", { values: { count: fmt.format(results.length), query } })}
-					{#if results.length >= limit}
+					{$t("admin.logs.results_title", { values: { count: fmt.format(searchPage.total), query } })}
+					{#if searchPage.capped}
 						· {$t("admin.logs.results_capped", { values: { limit } })}
 					{/if}
 				</p>
@@ -473,6 +492,30 @@
 					{/each}
 				{/if}
 			</div>
+			<footer class="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2">
+				<div class="flex items-center gap-3">
+				<span class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+					{$t("admin.logs.entries_range", {
+						values: {
+							from: fmt.format(searchPage.total ? (searchPage.page - 1) * searchPage.perPage + 1 : 0),
+							to: fmt.format(Math.min(searchPage.page * searchPage.perPage, searchPage.total)),
+							total: fmt.format(searchPage.total),
+						},
+					})}
+				</span>
+				<select
+					class="h-7 rounded-md border bg-background px-2 text-xs"
+					value={searchPage.perPage}
+					onchange={(event) => visitSearch({ per_page: Number(event.currentTarget.value), page: undefined })}
+					aria-label={$t("admin.logs.per_page")}
+				>
+					{#each [25, 50, 100] as size (size)}
+						<option value={size}>{$t("admin.logs.per_page_option", { values: { count: size } })}</option>
+					{/each}
+				</select>
+				</div>
+				<Pagination page={searchPage.page} lastPage={searchPage.lastPage} onpage={(n) => visitSearch({ page: n })} />
+			</footer>
 		{:else}
 			<div class="flex flex-1 items-center justify-center p-10 text-sm text-muted-foreground">{$t("admin.logs.empty_select")}</div>
 		{/if}

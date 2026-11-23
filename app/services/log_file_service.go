@@ -153,20 +153,39 @@ type LogMatch struct {
 	Text string `json:"text"`
 }
 
+// LogMatchPage is one page of "search all" matches plus the numbers the
+// viewer needs to page through them (mirrors LogPage).
+type LogMatchPage struct {
+	Matches  []LogMatch `json:"matches"`
+	Total    int        `json:"total"`
+	Page     int        `json:"page"`
+	PerPage  int        `json:"perPage"`
+	LastPage int        `json:"lastPage"`
+	Capped   bool       `json:"capped"`
+}
+
 // SearchAll runs a literal search over the tail of every log file, newest
-// first, stopping after limit matches (I11: same whitelist and tail cap).
-func (r *LogFileService) SearchAll(query string, limit int) ([]LogMatch, error) {
-	matches := []LogMatch{}
+// first, collecting at most limit matches (I11: same whitelist and tail cap),
+// and returns the requested page of them.
+func (r *LogFileService) SearchAll(query string, limit, page, perPage int) (LogMatchPage, error) {
+	if perPage < 1 {
+		perPage = 25
+	}
+	if page < 1 {
+		page = 1
+	}
+	result := LogMatchPage{Matches: []LogMatch{}, Page: page, PerPage: perPage, LastPage: 1}
 	if strings.TrimSpace(query) == "" {
-		return matches, nil
+		return result, nil
 	}
 
 	files, err := r.List()
 	if err != nil {
-		return matches, err
+		return result, err
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Modified > files[j].Modified })
 
+	matches := []LogMatch{}
 	for _, file := range files {
 		content, err := r.Tail(file.Name)
 		if err != nil {
@@ -178,12 +197,35 @@ func (r *LogFileService) SearchAll(query string, limit int) ([]LogMatch, error) 
 			}
 			matches = append(matches, LogMatch{File: file.Name, Line: i + 1, Text: line})
 			if len(matches) >= limit {
-				return matches, nil
+				result.Capped = true
+				break
 			}
+		}
+		if result.Capped {
+			break
 		}
 	}
 
-	return matches, nil
+	total := len(matches)
+	lastPage := (total + perPage - 1) / perPage
+	if lastPage < 1 {
+		lastPage = 1
+	}
+	if page > lastPage {
+		page = lastPage
+	}
+	start := (page - 1) * perPage
+	end := start + perPage
+	if end > total {
+		end = total
+	}
+
+	result.Matches = matches[start:end]
+	result.Total = total
+	result.Page = page
+	result.LastPage = lastPage
+
+	return result, nil
 }
 
 // Delete removes a whitelisted log file (I11).

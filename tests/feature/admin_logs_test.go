@@ -137,6 +137,27 @@ func (s *AdminLogsTestSuite) TestSearchAllFiles() {
 	s.Contains(show, `"name":"m8-b.log"`)
 }
 
+// "Search all files" results are paginated like the activity log.
+func (s *AdminLogsTestSuite) TestSearchAllPaginated() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	content := strings.Builder{}
+	for i := 1; i <= 30; i++ {
+		fmt.Fprintf(&content, "marker line %d\n", i)
+	}
+	s.write("m8-a.log", content.String())
+
+	page2 := s.content(s.get(cookie, "/admin/logs?q=marker&per_page=25&page=2"))
+	s.Contains(page2, `"total":30,"page":2,"perPage":25,"lastPage":2`)
+	s.Contains(page2, `"text":"marker line 26"`)
+	s.NotContains(page2, `"text":"marker line 25"`)
+
+	page1 := s.content(s.get(cookie, "/admin/logs?q=marker&per_page=25"))
+	s.Contains(page1, `"text":"marker line 25"`)
+	s.NotContains(page1, `"text":"marker line 26"`)
+}
+
 // "Delete multiple" removes every listed file and skips names outside the whitelist.
 func (s *AdminLogsTestSuite) TestDeleteMultiple() {
 	s.admin("Root", "admin@saas.test")

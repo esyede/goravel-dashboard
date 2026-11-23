@@ -30,13 +30,20 @@ func NewLogController() *LogController {
 // Index lists storage/logs/*.log (I11, M8-3).
 func (r *LogController) Index(ctx http.Context) http.Response {
 	query := ctx.Request().Query("q")
-	results, _ := r.logs.SearchAll(query, logSearchLimit)
+
+	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
+	if !slices.Contains([]int{25, 50, 100}, perPage) {
+		perPage = 25
+	}
+	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
+
+	page, _ := r.logs.SearchAll(query, logSearchLimit, pageNumber, perPage)
 
 	return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{
-		"files":   r.files(ctx),
-		"query":   query,
-		"results": results,
-		"limit":   logSearchLimit,
+		"files":      r.files(ctx),
+		"query":      query,
+		"searchPage": page,
+		"limit":      logSearchLimit,
 	})
 }
 
