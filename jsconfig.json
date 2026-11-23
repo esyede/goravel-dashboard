@@ -30,5 +30,5 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "exclude": ["node_modules", "public", "resources/bootstrap"]
+  "exclude": ["node_modules", "public"]
 }

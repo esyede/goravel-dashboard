@@ -426,7 +426,7 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
   - Acceptance: cards match seeded data; checklist ticks correctly; no action visible without its flag
 - [x] **M5-4 — Seeders, demo & README**
   - [x] `database/seeders`: demo user `demo@saas.test` (name "Demo"), 2 teams (owner + members with varied permission flags, one pending invite), 3 sample projects
-  - [x] `README.md`: prerequisites (Flock DB + mail), setup steps, run commands (`npm run dev` + `go run .`, optional SSR `node resources/bootstrap/assets/ssr.js`, `./air.sh`, `./qa.sh`), architecture map of folders, **"how to add a team-scoped module"** 5-step guide mirroring M4
+  - [x] `README.md`: prerequisites (Flock DB + mail), setup steps, run commands (`npm run dev` + `go run .`, `./air.sh`, `./qa.sh`), architecture map of folders, **"how to add a team-scoped module"** 5-step guide mirroring M4
   - Acceptance: fresh clone + seed is demo-ready in <5 min following the README only
 - [x] **M5-5 — Member-app QA gate**
   - [x] `./qa.sh` green · no TODO/FIXME · every UI string in both locales · `npm run check` clean

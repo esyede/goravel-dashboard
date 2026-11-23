@@ -1,4 +1,4 @@
-import { hydrate, mount } from "svelte";
+import { mount } from "svelte";
 import { createInertiaApp } from "@inertiajs/svelte";
 import { resolveLayout } from "@/lib/layouts";
 import { setupI18n } from "@/lib/i18n";
@@ -24,10 +24,6 @@ createInertiaApp({
     setupI18n(props.initialPage.props.locale);
     interceptLinks();
 
-    if (props.serverRendered) {
-      hydrate(App, { target: el, props });
-    } else {
-      mount(App, { target: el, props });
-    }
+    mount(App, { target: el, props });
   },
 });
