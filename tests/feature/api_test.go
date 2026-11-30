@@ -270,3 +270,20 @@ func (s *ApiTestSuite) json(res testinghttp.Response) map[string]any {
 
 	return payload
 }
+
+// The admin project limit applies to the API too.
+func (s *ApiTestSuite) TestProjectLimitIs422() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.team_projects": "1"}))
+	defer func() { s.Empty(services.NewSettingsService().Update(map[string]string{"limits.team_projects": "0"})) }()
+	existing, err := facades.Orm().Query().Model(&models.Project{}).Where("team_id", s.team.ID).Count()
+	s.Nil(err)
+	if existing == 0 {
+		s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"First"}`).AssertCreated()
+	}
+
+	res := s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"Over"}`)
+	res.AssertStatus(422)
+	body, err := res.Content()
+	s.Nil(err)
+	s.Contains(body, `"code":"project_limit_reached"`)
+}

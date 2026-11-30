@@ -50,6 +50,7 @@ All errors use one envelope:
 | 403 | `forbidden` | token lacks the permission for this write |
 | 404 | `not_found` | missing row **or** a team/project outside the token's team |
 | 422 | `validation_failed` | invalid input (see `error.details`) |
+| 422 | `project_limit_reached` | the team already has the maximum number of projects (admin setting) |
 | 429 | `rate_limited` | more than 60 requests in one minute |
 | 500 | `server_error` | unexpected failure |
 

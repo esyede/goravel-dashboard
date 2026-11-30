@@ -21,6 +21,8 @@ var settingsForm = map[string]string{
 	"maintenance":        "app.maintenance",
 	"two_factor_enabled": "security.two_factor_enabled",
 	"require_admin_2fa":  "security.require_admin_2fa",
+	"team_invite_limit":  "limits.team_invites",
+	"team_project_limit": "limits.team_projects",
 }
 
 type SettingsController struct {
@@ -37,6 +39,9 @@ func NewSettingsController() *SettingsController {
 // value means "false".
 var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa"}
 
+// settingsLimits are the numeric per-team limits.
+var settingsLimits = []string{"team_invite_limit", "team_project_limit"}
+
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
 	p := r.page(ctx)
@@ -46,6 +51,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
+		InviteLimit: all["limits.team_invites"], ProjectLimit: all["limits.team_projects"],
 	}))
 }
 
@@ -65,10 +71,16 @@ func (r *SettingsController) notFound(ctx http.Context) http.Response {
 // Update stores the whitelisted settings and logs the change (§6, M9-1).
 func (r *SettingsController) Update(ctx http.Context) http.Response {
 	values := map[string]string{}
+	stored := r.settings.All(ctx)
+	posted := ctx.Request().All()
 	for field, key := range settingsForm {
 		values[key] = ctx.Request().Input(field)
 		if slices.Contains(settingsBools, field) && values[key] == "" {
 			values[key] = "false"
+		}
+		// A limit left out of the request keeps its stored value.
+		if _, sent := posted[field]; slices.Contains(settingsLimits, field) && !sent {
+			values[key] = stored[key]
 		}
 	}
 
@@ -94,6 +106,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
+				InviteLimit: values["limits.team_invites"], ProjectLimit: values["limits.team_projects"],
 			}))
 		}
 		support.FlashErrors(ctx, fieldErrors)

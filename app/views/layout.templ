@@ -88,10 +88,11 @@ func (p *Page) adminNav() []navGroup {
 		manage = append(manage, kyc)
 	}
 
-	system := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "file-text-o")}
+	logs := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o")}
 	if p.Feature("log_viewer") {
-		system = append(system, p.item("/admin/logs", "ui.admin.logs", "terminal"))
+		logs = append(logs, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
 	}
+	system := []navItem{p.group("ui.admin.logs_group", "file-text-o", logs...)}
 	system = append(system, p.group("ui.admin.settings", "cog",
 		p.item("/admin/settings", "ui.admin.settings_system", "circle-o"),
 		p.item("/admin/features", "ui.admin.features", "circle-o"),
@@ -255,6 +256,9 @@ templ layout(p *Page, nav []navGroup) {
 				if !p.IsAdmin && p.Impersonator != "" {
 					@impersonationBanner(p)
 				}
+				if p.needsKYC() {
+					@kycBanner(p)
+				}
 				{ children... }
 			</main>
 			<footer class="main-footer">
@@ -383,12 +387,41 @@ templ preferencesPanel(p *Page) {
 // impersonationBanner reminds an admin they act as this user; exiting is a
 // plain POST (full load back into the admin panel).
 templ impersonationBanner(p *Page) {
-	<div class="callout callout-warning" style="margin:15px 15px 0;display:flex;align-items:center;gap:12px;justify-content:space-between" data-impersonation>
-		<span><i class="fa fa-eye"></i> { p.Tf("impersonation.banner", map[string]string{"user": p.DisplayName(), "admin": p.Impersonator}) }</span>
+	<div class="alert alert-info alert-banner" role="status" data-impersonation>
+		<div>
+			<h4><i class="fa fa-eye"></i> { p.Tf("impersonation.banner", map[string]string{"user": p.DisplayName(), "admin": p.Impersonator}) }</h4>
+		</div>
 		<form method="post" action="/impersonation/exit" hx-boost="false">
 			@CSRFField(p)
 			<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> { p.T("impersonation.exit") }</button>
 		</form>
+	</div>
+}
+
+// needsKYC: KYC is on, the member has not been verified and has nothing
+// under review (no submission yet, or the last one was rejected), and they
+// are not already on the KYC page.
+func (p *Page) needsKYC() bool {
+	return !p.IsAdmin && (p.KYCStatus == "none" || p.KYCStatus == "rejected") && !p.Active("/settings/kyc")
+}
+
+// kycBanner asks the member to verify their identity, on every member page.
+templ kycBanner(p *Page) {
+	<div class={ "alert", templ.KV("alert-danger", p.KYCStatus == "rejected"), templ.KV("alert-warning", p.KYCStatus != "rejected"), "alert-banner" } role="alert" data-kyc-banner={ p.KYCStatus }>
+		<div>
+			<h4>
+				if p.KYCStatus == "rejected" {
+					<i class="fa fa-ban"></i>
+				} else {
+					<i class="fa fa-exclamation-triangle"></i>
+				}
+				{ p.T("kyc.banner." + p.KYCStatus + "_title") }
+			</h4>
+			<p>{ p.T("kyc.banner." + p.KYCStatus + "_body") }</p>
+		</div>
+		<a href="/settings/kyc" class={ "btn btn-sm", templ.KV("btn-danger", p.KYCStatus == "rejected"), templ.KV("btn-warning", p.KYCStatus != "rejected") }>
+			<i class="fa fa-id-card"></i> { p.T("kyc.banner." + p.KYCStatus + "_action") }
+		</a>
 	</div>
 }
 

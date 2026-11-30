@@ -10,7 +10,9 @@
       "name_required": "App name is required.",
       "name_too_long": "App name is too long.",
       "support_email_invalid": "Enter a valid email address.",
-      "default_locale_invalid": "Choose a supported locale."
+      "default_locale_invalid": "Choose a supported locale.",
+      "limits_team_invites_invalid": "Enter a whole number from 1 to 1000.",
+      "limits_team_projects_invalid": "Enter a whole number from 0 to 100000."
     },
     "title": "System settings",
     "subtitle": "Runtime settings stored in the database. Infrastructure config stays in env.",
@@ -36,7 +38,13 @@
     "group_access_desc": "Who can create an account.",
     "group_maintenance_desc": "Take the member app offline while you work on it.",
     "group_security_desc": "Two-factor authentication for users and admins.",
-    "two_factor_manage_hint": "Set up two-factor authentication for your own admin account."
+    "two_factor_manage_hint": "Set up two-factor authentication for your own admin account.",
+    "group_limits": "Team limits",
+    "group_limits_desc": "Applies to every team, immediately.",
+    "field_team_invite_limit": "Max invited people per team",
+    "field_team_invite_limit_help": "Members besides the owner plus open invitations (1–1000).",
+    "field_team_project_limit": "Max projects per team",
+    "field_team_project_limit_help": "0 = unlimited. Existing projects are kept if a team is already above the limit."
   },
   "two_factor": {
     "required": "Set up two-factor authentication to continue using the admin panel."

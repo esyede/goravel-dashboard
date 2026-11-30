@@ -1639,7 +1639,7 @@ func TeamAPI(p *Page, d TokensData) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if p.APIToken != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<div class=\"callout callout-warning\" x-data=\"{ copied: false }\"><h4>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<div class=\"alert alert-warning\" x-data=\"{ copied: false }\"><h4>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

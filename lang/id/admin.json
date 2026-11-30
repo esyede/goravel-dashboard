@@ -10,7 +10,9 @@
       "name_required": "Nama aplikasi wajib diisi.",
       "name_too_long": "Nama aplikasi terlalu panjang.",
       "support_email_invalid": "Masukkan alamat email yang valid.",
-      "default_locale_invalid": "Pilih bahasa yang didukung."
+      "default_locale_invalid": "Pilih bahasa yang didukung.",
+      "limits_team_invites_invalid": "Isi bilangan bulat dari 1 sampai 1000.",
+      "limits_team_projects_invalid": "Isi bilangan bulat dari 0 sampai 100000."
     },
     "title": "Pengaturan sistem",
     "subtitle": "Pengaturan runtime yang disimpan di database. Konfigurasi infrastruktur tetap di env.",
@@ -36,7 +38,13 @@
     "group_access_desc": "Siapa yang boleh membuat akun.",
     "group_maintenance_desc": "Matikan aplikasi member sementara saat perawatan.",
     "group_security_desc": "Autentikasi dua faktor untuk pengguna dan admin.",
-    "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri."
+    "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri.",
+    "group_limits": "Batas per tim",
+    "group_limits_desc": "Berlaku untuk semua tim, langsung.",
+    "field_team_invite_limit": "Maks. orang yang diundang per tim",
+    "field_team_invite_limit_help": "Anggota selain pemilik ditambah undangan yang masih terbuka (1–1000).",
+    "field_team_project_limit": "Maks. proyek per tim",
+    "field_team_project_limit_help": "0 = tanpa batas. Proyek yang sudah ada tetap disimpan meski tim sudah melewati batas."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

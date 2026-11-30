@@ -28,10 +28,6 @@ var (
 	ErrTeamMemberLimit         = errors.New("team.member_limit")
 )
 
-// TeamInviteLimit caps invited seats per team — accepted members (owner not
-// counted) + pending invitations (D3, I4). A team holds at most owner + 5.
-const TeamInviteLimit = 5
-
 // InvitationService owns the invitation rules (I3–I5).
 type InvitationService struct {
 }
@@ -70,7 +66,7 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		return "", ErrInvitationPending
 	}
 
-	if r.SlotsUsed(team) >= TeamInviteLimit {
+	if r.SlotsUsed(team) >= int64(TeamInviteLimit()) {
 		return "", ErrTeamMemberLimit
 	}
 
@@ -117,7 +113,7 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	}
 
 	// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
-	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= TeamInviteLimit {
+	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= int64(TeamInviteLimit()) {
 		return "", ErrTeamMemberLimit
 	}
 
@@ -284,7 +280,7 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 		if err != nil {
 			return fmt.Errorf("count members: %w", err)
 		}
-		if seated >= TeamInviteLimit {
+		if seated >= int64(TeamInviteLimit()) {
 			return ErrTeamMemberLimit
 		}
 
@@ -326,7 +322,7 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 }
 
 // SlotsUsed counts invited seats — accepted non-owner members + live
-// invitations — against TeamInviteLimit (I4).
+// invitations — against TeamInviteLimit() (I4).
 func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
 	members, err := facades.Orm().Query().Model(&models.TeamUser{}).
 		Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()

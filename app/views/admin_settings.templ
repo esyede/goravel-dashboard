@@ -9,6 +9,8 @@ type SettingsForm struct {
 	Maintenance    bool
 	TwoFactor      bool
 	RequireAdmin2F bool
+	InviteLimit    string // limits.team_invites
+	ProjectLimit   string // limits.team_projects (0 = unlimited)
 }
 
 templ AdminSettings(p *Page, f SettingsForm) {
@@ -31,6 +33,20 @@ templ AdminSettings(p *Page, f SettingsForm) {
 						}
 						@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
 							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
+						}
+						@Box(BoxProps{Title: p.T("admin.settings.group_limits"), Subtitle: p.T("admin.settings.group_limits_desc")}) {
+							<div class="row">
+								<div class="col-sm-6">
+									@FormGroup("team_invite_limit", p.T("admin.settings.field_team_invite_limit"), p.Errors["team_invite_limit"], p.T("admin.settings.field_team_invite_limit_help")) {
+										<input type="number" id="team_invite_limit" name="team_invite_limit" value={ f.InviteLimit } min="1" max="1000" step="1" class="form-control" required/>
+									}
+								</div>
+								<div class="col-sm-6">
+									@FormGroup("team_project_limit", p.T("admin.settings.field_team_project_limit"), p.Errors["team_project_limit"], p.T("admin.settings.field_team_project_limit_help")) {
+										<input type="number" id="team_project_limit" name="team_project_limit" value={ f.ProjectLimit } min="0" max="100000" step="1" class="form-control" required/>
+									}
+								</div>
+							</div>
 						}
 					</div>
 					<div class="col-md-6">

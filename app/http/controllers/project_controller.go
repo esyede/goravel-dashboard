@@ -80,10 +80,11 @@ func (r *ProjectController) Index(ctx http.Context) http.Response {
 		rows = append(rows, projectRow(&project))
 	}
 
-	all, _ := facades.Orm().Query().Model(&models.Project{}).Where("team_id", team.ID).Count()
+	all, limit, full := r.projects.Usage(team)
+	p.ProjectsFull = full
 	pager := views.Pager{Page: page, LastPage: lastPage, Total: total, Base: p.TeamURL("/projects"), Query: filters.Values()}
 
-	return views.Render(ctx, http.StatusOK, views.ProjectsIndex(p, rows, filters, pager, all))
+	return views.Render(ctx, http.StatusOK, views.ProjectsIndex(p, rows, filters, pager, all, limit))
 }
 
 func (r *ProjectController) Show(ctx http.Context) http.Response {
@@ -101,6 +102,10 @@ func (r *ProjectController) Show(ctx http.Context) http.Response {
 
 func (r *ProjectController) ShowCreate(ctx http.Context) http.Response {
 	p := r.page(ctx, "project.create.title")
+	if _, _, full := r.projects.Usage(support.Team(ctx)); full {
+		support.FlashError(ctx, "project.limit_reached")
+		return views.Redirect(ctx, p.TeamURL("/projects"))
+	}
 
 	return views.Render(ctx, http.StatusOK, views.ProjectCreate(p, views.ProjectForm{}))
 }

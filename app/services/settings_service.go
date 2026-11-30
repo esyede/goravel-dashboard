@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +24,7 @@ const settingsStoreKey = "settings.rows"
 
 // settingSpec describes one whitelisted setting key (I12).
 type settingSpec struct {
-	Kind    string // "string" | "bool"
+	Kind    string // "string" | "bool" | "int"
 	Group   string
 	Default string
 }
@@ -37,6 +38,16 @@ var settingSpecs = map[string]settingSpec{
 	"app.maintenance":             {"bool", "maintenance", "false"},
 	"security.two_factor_enabled": {"bool", "security", "false"},
 	"security.require_admin_2fa":  {"bool", "security", "false"},
+	// Per-team limits: invited seats (members besides the owner plus open
+	// invitations) and projects; a project limit of 0 means unlimited.
+	"limits.team_invites":  {"int", "limits", "5"},
+	"limits.team_projects": {"int", "limits", "0"},
+}
+
+// settingRanges bounds the "int" settings (inclusive).
+var settingRanges = map[string][2]int{
+	"limits.team_invites":  {1, 1000},
+	"limits.team_projects": {0, 100000},
 }
 
 type SettingsService struct {
@@ -119,6 +130,26 @@ func (r *SettingsService) String(ctx http.Context, key string) string {
 	return r.All(ctx)[key]
 }
 
+// Int returns one setting value as an integer (its default when unparsable).
+func (r *SettingsService) Int(ctx http.Context, key string) int {
+	if n, err := strconv.Atoi(r.String(ctx, key)); err == nil {
+		return n
+	}
+	n, _ := strconv.Atoi(settingSpecs[key].Default)
+
+	return n
+}
+
+// TeamInviteLimit caps invited seats per team (admin setting, default 5).
+func TeamInviteLimit() int {
+	return NewSettingsService().Int(nil, "limits.team_invites")
+}
+
+// TeamProjectLimit caps projects per team; 0 means unlimited.
+func TeamProjectLimit() int {
+	return NewSettingsService().Int(nil, "limits.team_projects")
+}
+
 // Bool returns one setting value as a boolean (I12 typed getter).
 func (r *SettingsService) Bool(ctx http.Context, key string) bool {
 	return r.String(ctx, key) == "true"
@@ -189,6 +220,15 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 
 // validateSetting enforces the I12 types; returns an error lang key or "".
 func validateSetting(key, value string) string {
+	if settingSpecs[key].Kind == "int" {
+		n, err := strconv.Atoi(value)
+		bounds := settingRanges[key]
+		if err != nil || n < bounds[0] || n > bounds[1] {
+			return "admin.settings.errors." + strings.ReplaceAll(key, ".", "_") + "_invalid"
+		}
+
+		return ""
+	}
 	if settingSpecs[key].Kind == "bool" {
 		if value != "true" && value != "false" {
 			return "admin.settings.errors.invalid"

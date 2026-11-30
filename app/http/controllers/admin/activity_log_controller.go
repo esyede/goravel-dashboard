@@ -95,7 +95,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.activity.title")
 	p.Subtitle = p.T("admin.activity.subtitle")
-	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.logs_group"), Href: "/admin/activity-logs"}, {Label: p.Title}}
 
 	viewFilters := views.ActivityFilters{
 		Action: filters.Action, ActorType: filters.ActorType, Category: filters.Category,

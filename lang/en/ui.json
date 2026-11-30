@@ -77,7 +77,8 @@
     "settings": "Settings",
     "settings_system": "System",
     "features": "Features",
-    "kyc": "KYC"
+    "kyc": "KYC",
+    "logs_group": "Logs"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",

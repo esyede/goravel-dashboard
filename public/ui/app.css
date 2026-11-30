@@ -112,3 +112,13 @@
 
 /* KYC review: document and selfie previews fit their box. */
 .kyc-image { display: block; max-width: 100%; max-height: 520px; margin: 0 auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+/* Alerts: the template's are borderless tinted boxes; a border in the same
+   hue (works in both themes and every accent) gives them an edge. Applies
+   to every variant: info, success, warning, danger. */
+.alert { border-color: color-mix(in srgb, var(--c, var(--border)) 45%, transparent); }
+.alert h4 > .fa { width: 15px; height: 15px; }
+/* A banner row: text on the left, one action on the right. */
+.alert-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 15px 15px 0; }
+.alert-banner > .btn, .alert-banner > form { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 767px) { .alert-banner { flex-direction: column; align-items: stretch; } }

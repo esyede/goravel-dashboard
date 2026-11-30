@@ -5,7 +5,7 @@
   "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
   "owner_protected": "Pemilik tim tidak dapat diubah atau dihapus.",
   "not_found": "Tim tidak ditemukan.",
-  "member_limit": "Anda hanya bisa mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan terlebih dahulu.",
+  "member_limit": "Tim ini sudah mencapai batas undangan. Hapus anggota atau batalkan undangan terlebih dahulu.",
   "permissions_updated": "Peran diperbarui.",
   "member_removed": "Anggota dihapus.",
   "already_in_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut terlebih dahulu.",
@@ -65,7 +65,8 @@
     "last_login": "Login terakhir",
     "never": "Belum pernah",
     "no_results": "Tidak ada anggota dengan role ini.",
-    "role_any": "Semua role"
+    "role_any": "Semua role",
+    "usage_full": "Semua slot undangan sudah terpakai. Hapus anggota atau batalkan undangan untuk mengundang orang baru."
   },
   "create": {
     "subtitle": "Tim adalah ruang kerja bersama Anda. Setiap akun hanya bisa berada di satu tim — jika Anda diundang, buka tautan dari email undangan.",
@@ -114,7 +115,7 @@
     "latest": "Terbaru",
     "total": "Total",
     "kpi_seats": "Slot undangan",
-    "kpi_seats_desc": "Pemilik ditambah hingga 5 orang",
+    "kpi_seats_desc": "Pemilik ditambah hingga :limit orang",
     "full": "Penuh",
     "seats_left": "Sisa :count",
     "members_label": "Anggota",

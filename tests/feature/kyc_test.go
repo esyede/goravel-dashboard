@@ -277,3 +277,28 @@ func (s *KYCTestSuite) content(res testinghttp.Response) string {
 
 	return body
 }
+
+// While KYC is on, member pages remind an unverified member to verify (and a
+// rejected one to resubmit); it disappears once something is under review,
+// and never shows while the feature is off.
+func (s *KYCTestSuite) TestMemberPagesRemindToVerify() {
+	budi := s.user("Budi", "budi@example.com")
+	member := s.login("budi@example.com")
+
+	profile := s.content(s.get(member, "/settings/profile"))
+	s.Contains(profile, `data-kyc-banner="none"`)
+	s.Contains(profile, `href="/settings/kyc"`)
+	s.NotContains(s.content(s.get(member, "/settings/kyc")), "data-kyc-banner")
+
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "false"}))
+	s.NotContains(s.content(s.get(member, "/settings/profile")), "data-kyc-banner")
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "true"}))
+
+	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
+	s.NotContains(s.content(s.get(member, "/settings/profile")), "data-kyc-banner")
+
+	s.admin("Root", "admin@saas.test")
+	admin := s.adminLogin("admin@saas.test")
+	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", s.kyc.Latest(budi).ID), "reason=blurry").AssertFound()
+	s.Contains(s.content(s.get(member, "/settings/profile")), `data-kyc-banner="rejected"`)
+}

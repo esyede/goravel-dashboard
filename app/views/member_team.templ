@@ -370,7 +370,7 @@ templ TeamAPI(p *Page, d TokensData) {
 		@ContentHeader(p, apiActions(p))
 		<section class="content">
 			if p.APIToken != "" {
-				<div class="callout callout-warning" x-data="{ copied: false }">
+				<div class="alert alert-warning" x-data="{ copied: false }">
 					<h4>{ p.T("team.settings.api.raw_title") }</h4>
 					<p>{ p.T("team.settings.api.raw_warning") }</p>
 					<div class="input-group">

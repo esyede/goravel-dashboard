@@ -89,6 +89,9 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	p := views.NewPage(ctx)
 	p.Title = team.Name
 	p.Subtitle = p.T("team.dashboard.subtitle")
+	if p.Feature(services.FeatureProjects) {
+		_, _, p.ProjectsFull = services.NewProjectService().Usage(team)
+	}
 	p.Crumbs = []views.Crumb{{Label: team.Name}}
 
 	projects := r.projects.Projects(team)
@@ -96,7 +99,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	data := views.TeamDashboardData{
 		Pending:        len(r.pendingRows(team)),
 		SlotsUsed:      int(slotsUsed),
-		InviteLimit:    services.TeamInviteLimit,
+		InviteLimit:    services.TeamInviteLimit(),
 		ProjectCount:   len(projects),
 		ActivitySeries: views.Series(support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID)),
 		ProjectSeries:  views.Series(support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID)),
@@ -376,7 +379,7 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 	role, _ := ctx.Value("teamRole").(string)
 	data := views.MembersData{
 		SlotsUsed:   int(r.invitations.SlotsUsed(team)),
-		InviteLimit: services.TeamInviteLimit,
+		InviteLimit: services.TeamInviteLimit(),
 		Roles:       services.AssignableRoles,
 		UserID:      support.User(ctx).ID,
 		CanInvite:   p.Team.IsOwner || ctxPermission(ctx, "manage_members"),

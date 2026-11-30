@@ -34,5 +34,13 @@
     "file_too_large": "The file is larger than 5 MB.",
     "already_active": "You already have a submission under review or approved.",
     "file_type": "Use a JPG, PNG or WebP image."
+  },
+  "banner": {
+    "none_title": "Verify your identity.",
+    "none_body": "Upload your KTP and a selfie holding it — it only takes a minute.",
+    "none_action": "Verify now",
+    "rejected_title": "Your identity verification was rejected.",
+    "rejected_body": "See the reason and upload new photos.",
+    "rejected_action": "Fix and resubmit"
   }
 }

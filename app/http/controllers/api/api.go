@@ -66,6 +66,8 @@ func mapError(ctx http.Context, err error) http.Response {
 		return errorResponse(ctx, http.StatusForbidden, "forbidden", nil)
 	case errors.Is(err, services.ErrProjectNotFound), errors.Is(err, services.ErrTokenInvalid):
 		return errorResponse(ctx, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, services.ErrProjectLimit):
+		return errorResponse(ctx, http.StatusUnprocessableEntity, "project_limit_reached", nil)
 	}
 
 	return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)

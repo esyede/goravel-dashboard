@@ -46,5 +46,7 @@
   "sort_created": "Terbaru dibuat",
   "sort_name": "Nama A–Z",
   "sort_oldest": "Terlama dibuat",
-  "sort_updated": "Terakhir diubah"
+  "sort_updated": "Terakhir diubah",
+  "limit_reached": "Tim ini sudah mencapai batas proyek. Hapus salah satu proyek terlebih dahulu.",
+  "count_limited": ":count / :limit proyek"
 }

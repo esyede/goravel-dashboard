@@ -46,5 +46,7 @@
   "sort_created": "Newest first",
   "sort_name": "Name A–Z",
   "sort_oldest": "Oldest first",
-  "sort_updated": "Recently updated"
+  "sort_updated": "Recently updated",
+  "limit_reached": "This team has reached its project limit. Delete a project first.",
+  "count_limited": ":count / :limit projects"
 }

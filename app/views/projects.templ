@@ -71,13 +71,22 @@ func (f ProjectFilters) active() bool {
 	return f.Query != "" || f.Days != (support.DayRange{}) || f.DateField == "updated" || (f.Sort != "" && f.Sort != "updated")
 }
 
+// projectCount is "3 projects", or "3 / 10 projects" under a limit.
+func projectCount(p *Page, count int64, limit int) string {
+	if limit > 0 {
+		return p.Tf("project.count_limited", map[string]string{"count": itoa(count), "limit": itoa(int64(limit))})
+	}
+
+	return p.Count("project.count", int(count))
+}
+
 // ProjectsIndex lists the team's projects; all is the unfiltered count (an
 // empty team gets the onboarding empty state, an empty filter result not).
-templ ProjectsIndex(p *Page, projects []ProjectRow, f ProjectFilters, pager Pager, all int64) {
+templ ProjectsIndex(p *Page, projects []ProjectRow, f ProjectFilters, pager Pager, all int64, limit int) {
 	@Shell(p) {
 		@ContentHeader(p, newProjectButton(p))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("project.title"), Subtitle: p.Count("project.count", int(all)), NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager.Dated(f.DateField))}) {
+			@Box(BoxProps{Title: p.T("project.title"), Subtitle: projectCount(p, all, limit), NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager.Dated(f.DateField))}) {
 				if all == 0 {
 					@EmptyState("folder", p.T("project.empty_title"), p.T("project.empty"), newProjectButton(p))
 				} else {
@@ -147,7 +156,13 @@ templ projectRowMenu(p *Page, project ProjectRow) {
 
 templ newProjectButton(p *Page) {
 	if p.CanWriteProjects() {
-		@LinkButton(p.TeamURL("/projects/create"), "btn-primary btn-sm", "plus", p.T("project.new"))
+		if p.ProjectsFull {
+			<span title={ p.T("project.limit_reached") } data-project-limit>
+				<button type="button" class="btn btn-primary btn-sm" disabled><i class="fa fa-plus"></i> { p.T("project.new") }</button>
+			</span>
+		} else {
+			@LinkButton(p.TeamURL("/projects/create"), "btn-primary btn-sm", "plus", p.T("project.new"))
+		}
 	}
 }
 

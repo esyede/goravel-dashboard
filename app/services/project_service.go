@@ -11,6 +11,10 @@ import (
 
 var ErrProjectNotFound = errors.New("project.not_found")
 
+// ErrProjectLimit: the team already has the maximum number of projects
+// (admin setting limits.team_projects).
+var ErrProjectLimit = errors.New("project.limit_reached")
+
 // ProjectService owns the team-scoped project rules (D6, §5 matrix).
 type ProjectService struct {
 }
@@ -45,12 +49,25 @@ func (r *ProjectService) Create(actor *models.User, team *models.Team, name, des
 		return nil, ErrTeamForbidden
 	}
 
+	if _, _, full := r.Usage(team); full {
+		return nil, ErrProjectLimit
+	}
+
 	project := models.Project{TeamID: team.ID, Name: name, Description: &description}
 	if err := facades.Orm().Query().Create(&project); err != nil {
 		return nil, fmt.Errorf("create project: %w", err)
 	}
 
 	return &project, nil
+}
+
+// Usage is the team's project count, the limit (0 = unlimited) and whether
+// the team is at or above it.
+func (r *ProjectService) Usage(team *models.Team) (int64, int, bool) {
+	count, _ := facades.Orm().Query().Model(&models.Project{}).Where("team_id", team.ID).Count()
+	limit := TeamProjectLimit()
+
+	return count, limit, limit > 0 && count >= int64(limit)
 }
 
 // Update edits a project (manage_projects, §5).

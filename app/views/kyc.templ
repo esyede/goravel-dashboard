@@ -65,8 +65,8 @@ templ kycStatusBox(p *Page, state KYCState) {
 		</p>
 		<p class="text-muted">{ p.T("kyc.status_help." + state.Status) }</p>
 		if state.Status == "rejected" && state.Reason != "" {
-			<div class="callout callout-danger" data-kyc-reason>
-				<h4>{ p.T("kyc.rejection_reason") }</h4>
+			<div class="alert alert-danger" data-kyc-reason>
+				<h4><i class="fa fa-ban"></i> { p.T("kyc.rejection_reason") }</h4>
 				<p>{ state.Reason }</p>
 			</div>
 		}

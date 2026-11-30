@@ -77,7 +77,8 @@
     "settings": "Pengaturan",
     "settings_system": "Sistem",
     "features": "Fitur",
-    "kyc": "KYC"
+    "kyc": "KYC",
+    "logs_group": "Log"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",

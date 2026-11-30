@@ -34,5 +34,13 @@
     "file_too_large": "Ukuran file lebih dari 5 MB.",
     "already_active": "Anda sudah punya pengajuan yang sedang ditinjau atau sudah disetujui.",
     "file_type": "Gunakan gambar JPG, PNG, atau WebP."
+  },
+  "banner": {
+    "none_title": "Verifikasi identitas Anda.",
+    "none_body": "Unggah KTP dan selfie memegang KTP — hanya butuh semenit.",
+    "none_action": "Verifikasi sekarang",
+    "rejected_title": "Verifikasi identitas Anda ditolak.",
+    "rejected_body": "Lihat alasannya lalu unggah foto baru.",
+    "rejected_action": "Perbaiki & kirim ulang"
   }
 }

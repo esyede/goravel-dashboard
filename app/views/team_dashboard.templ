@@ -114,7 +114,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					<div class="col-lg-4 col-sm-6">
 						@KPI(KPIProps{
 							Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
-							Caption: p.T("team.dashboard.kpi_seats_desc"), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
+							Caption: p.Tf("team.dashboard.kpi_seats_desc", map[string]string{"limit": itoa(int64(d.InviteLimit))}), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
 							Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
 							Attrs: templ.Attributes{"data-members": itoa(int64(len(d.Members))), "data-pending": itoa(int64(d.Pending))},
 							Progress: &Progress{Percent: d.SlotsUsed * 100 / max(1, d.InviteLimit), Tone: p.seatsTrend(d).Tone, Caption: p.Tf("team.dashboard.slots_hint", map[string]string{"used": itoa(int64(d.SlotsUsed)), "limit": itoa(int64(d.InviteLimit))})},

@@ -129,8 +129,8 @@ templ AdminKYCShow(p *Page, d KYCDetail) {
 						</ul>
 					}
 					if d.Status == "rejected" && d.Reason != "" {
-						<div class="callout callout-danger">
-							<h4>{ p.T("kyc.rejection_reason") }</h4>
+						<div class="alert alert-danger">
+							<h4><i class="fa fa-ban"></i> { p.T("kyc.rejection_reason") }</h4>
 							<p>{ d.Reason }</p>
 						</div>
 					}

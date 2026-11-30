@@ -136,7 +136,7 @@ func (s *InvitationServiceTestSuite) TestCapCountsPendingInvites() {
 		s.Nil(err)
 	}
 
-	s.Equal(int64(services.TeamInviteLimit), s.invites.SlotsUsed(s.team))
+	s.Equal(int64(services.TeamInviteLimit()), s.invites.SlotsUsed(s.team))
 
 	_, err := s.invites.Invite(s.owner, s.team, "e@example.com", services.RoleEditor)
 	s.Equal(services.ErrTeamMemberLimit, err)

@@ -5,7 +5,7 @@
   "forbidden": "You do not have permission to do that.",
   "owner_protected": "The team owner cannot be changed or removed.",
   "not_found": "Team not found.",
-  "member_limit": "You can invite at most 5 people. Remove a member or revoke an invitation first.",
+  "member_limit": "This team has reached its invite limit. Remove a member or revoke an invitation first.",
   "permissions_updated": "Role updated.",
   "member_removed": "Member removed.",
   "already_in_team": "You already belong to a team. Leave or delete it first.",
@@ -65,7 +65,8 @@
     "last_login": "Last login",
     "never": "Never",
     "no_results": "No member has this role.",
-    "role_any": "All roles"
+    "role_any": "All roles",
+    "usage_full": "You have used every invite slot. Remove a member or revoke an invitation to invite someone new."
   },
   "create": {
     "subtitle": "Your team is your shared workspace. Each account belongs to one team — if someone invited you, open the link from their email instead.",
@@ -114,7 +115,7 @@
     "latest": "Latest",
     "total": "Total",
     "kpi_seats": "Invite seats",
-    "kpi_seats_desc": "The owner plus up to 5 people",
+    "kpi_seats_desc": "The owner plus up to :limit people",
     "full": "Full",
     "seats_left": ":count left",
     "members_label": "Members",

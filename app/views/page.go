@@ -77,7 +77,9 @@ type Page struct {
 	UserEmail     string
 	Team          *Team
 	Unread        int64
-	KYCPending    int64 // admin: submissions waiting for review (sidebar badge)
+	KYCPending    int64  // admin: submissions waiting for review (sidebar badge)
+	KYCStatus     string // member: none | pending | approved | rejected ("" while KYC is off)
+	ProjectsFull  bool   // the team is at its project limit (set by the pages that offer "New project")
 	Notifications []NotificationItem
 
 	// Impersonator is the admin's name while an admin views as this user.
@@ -188,6 +190,10 @@ func NewPage(ctx http.Context) *Page {
 			CanManageProjects: permissions["manage_projects"] == true,
 			CanManageSettings: permissions["manage_settings"] == true,
 		}
+	}
+
+	if p.Feature(services.FeatureKYC) {
+		p.KYCStatus = services.NewKYCService().Status(user)
 	}
 
 	if p.Feature(services.FeatureNotifications) {
