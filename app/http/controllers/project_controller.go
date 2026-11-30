@@ -2,19 +2,19 @@ package controllers
 
 import (
 	"fmt"
-	origin "net/http"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
+// ProjectController is the team-scoped example module (M4): server-rendered
+// templ pages, htmx forms (422 fragments, HX-Location after writes).
 type ProjectController struct {
 	projects *services.ProjectService
 }
@@ -25,43 +25,50 @@ func NewProjectController() *ProjectController {
 	}
 }
 
-// Index lists the team's projects (§6; reads are open to all members).
 func (r *ProjectController) Index(ctx http.Context) http.Response {
-	team := support.Team(ctx)
+	p := r.page(ctx, "project.title")
 
-	rows := []any{}
-	for _, project := range r.projects.Projects(team) {
+	rows := []views.ProjectRow{}
+	for _, project := range r.projects.Projects(support.Team(ctx)) {
 		rows = append(rows, projectRow(&project))
 	}
 
-	return app.NewInertiaResponse(ctx, "projects/index", inertia.Props{
-		"projects": rows,
-	})
+	return views.Render(ctx, http.StatusOK, views.ProjectsIndex(p, rows))
 }
 
-// ShowCreate renders the new-project form (§6).
-func (r *ProjectController) ShowCreate(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "projects/create")
-}
-
-// Store creates a project (manage_projects, §5).
-func (r *ProjectController) Store(ctx http.Context) http.Response {
-	team := support.Team(ctx)
-	projectsPath := fmt.Sprintf("/teams/%d/projects", team.ID)
-
-	if response := r.validate(ctx, projectsPath+"/create"); response != nil {
-		return response
+func (r *ProjectController) Show(ctx http.Context) http.Response {
+	project, err := r.projects.Find(support.Team(ctx), ctx.Request().Route("project"))
+	if err != nil {
+		return r.notFound(ctx)
 	}
 
-	project, err := r.projects.Create(
-		support.User(ctx),
-		team,
-		strings.TrimSpace(ctx.Request().Input("name")),
-		strings.TrimSpace(ctx.Request().Input("description")),
-	)
+	p := r.page(ctx, "")
+	p.Title = project.Name
+	p.Crumbs = append(p.Crumbs, views.Crumb{Label: project.Name})
+
+	return views.Render(ctx, http.StatusOK, views.ProjectShow(p, projectRow(project)))
+}
+
+func (r *ProjectController) ShowCreate(ctx http.Context) http.Response {
+	p := r.page(ctx, "project.create.title")
+
+	return views.Render(ctx, http.StatusOK, views.ProjectCreate(p, views.ProjectForm{}))
+}
+
+func (r *ProjectController) Store(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	p := r.page(ctx, "project.create.title")
+
+	form, ok := r.validate(ctx)
+	if !ok {
+		return r.invalid(ctx, views.ProjectCreate(p, form),
+			views.ProjectFormFragment(p, p.TeamURL("/projects/create"), false, p.T("project.create.submit"), p.TeamURL("/projects"), form))
+	}
+
+	project, err := r.projects.Create(support.User(ctx), team, form.Name, form.Description)
 	if err != nil {
 		support.FlashServiceError(ctx, err)
-		return ctx.Response().Redirect(http.StatusFound, projectsPath+"/create")
+		return views.Redirect(ctx, p.TeamURL("/projects"))
 	}
 
 	if err := services.Log(ctx, "project.create", "project", &project.ID, &team.ID, nil); err != nil {
@@ -69,60 +76,42 @@ func (r *ProjectController) Store(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "project.created")
-	return ctx.Response().Redirect(http.StatusFound, projectsPath)
+	return views.Redirect(ctx, p.TeamURL("/projects"))
 }
 
-// Show renders one project (§6).
-func (r *ProjectController) Show(ctx http.Context) http.Response {
-	team := support.Team(ctx)
-
-	project, err := r.projects.Find(team, ctx.Request().Route("project"))
-	if err != nil {
-		return projectNotFound(ctx)
-	}
-
-	return app.NewInertiaResponse(ctx, "projects/show", inertia.Props{
-		"project": projectRow(project),
-	})
-}
-
-// ShowEdit renders the edit form (§6).
 func (r *ProjectController) ShowEdit(ctx http.Context) http.Response {
-	team := support.Team(ctx)
-
-	project, err := r.projects.Find(team, ctx.Request().Route("project"))
+	project, err := r.projects.Find(support.Team(ctx), ctx.Request().Route("project"))
 	if err != nil {
-		return projectNotFound(ctx)
+		return r.notFound(ctx)
 	}
 
-	return app.NewInertiaResponse(ctx, "projects/edit", inertia.Props{
-		"project": projectRow(project),
-	})
+	row := projectRow(project)
+	p := r.editPage(ctx, row)
+
+	return views.Render(ctx, http.StatusOK, views.ProjectEdit(p, row, views.ProjectForm{Name: row.Name, Description: row.Description}))
 }
 
-// Update edits a project (manage_projects, §5).
 func (r *ProjectController) Update(ctx http.Context) http.Response {
 	team := support.Team(ctx)
-	projectsPath := fmt.Sprintf("/teams/%d/projects", team.ID)
 
 	project, err := r.projects.Find(team, ctx.Request().Route("project"))
 	if err != nil {
-		return projectNotFound(ctx)
+		return r.notFound(ctx)
 	}
 
-	if response := r.validate(ctx, fmt.Sprintf("%s/%d/edit", projectsPath, project.ID)); response != nil {
-		return response
+	row := projectRow(project)
+	p := r.editPage(ctx, row)
+	projectURL := p.TeamURL(fmt.Sprintf("/projects/%d", project.ID))
+
+	form, ok := r.validate(ctx)
+	if !ok {
+		return r.invalid(ctx, views.ProjectEdit(p, row, form),
+			views.ProjectFormFragment(p, projectURL, true, p.T("project.edit.submit"), projectURL, form))
 	}
 
-	if err := r.projects.Update(
-		support.User(ctx),
-		team,
-		project,
-		strings.TrimSpace(ctx.Request().Input("name")),
-		strings.TrimSpace(ctx.Request().Input("description")),
-	); err != nil {
+	if err := r.projects.Update(support.User(ctx), team, project, form.Name, form.Description); err != nil {
 		support.FlashServiceError(ctx, err)
-		return ctx.Response().Redirect(http.StatusFound, projectsPath)
+		return views.Redirect(ctx, p.TeamURL("/projects"))
 	}
 
 	if err := services.Log(ctx, "project.update", "project", &project.ID, &team.ID, nil); err != nil {
@@ -130,22 +119,21 @@ func (r *ProjectController) Update(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "project.updated")
-	return ctx.Response().Redirect(http.StatusFound, projectsPath)
+	return views.Redirect(ctx, projectURL)
 }
 
-// Destroy deletes a project (manage_projects, §5).
 func (r *ProjectController) Destroy(ctx http.Context) http.Response {
 	team := support.Team(ctx)
-	projectsPath := fmt.Sprintf("/teams/%d/projects", team.ID)
+	projectsURL := fmt.Sprintf("/teams/%d/projects", team.ID)
 
 	project, err := r.projects.Find(team, ctx.Request().Route("project"))
 	if err != nil {
-		return projectNotFound(ctx)
+		return r.notFound(ctx)
 	}
 
 	if err := r.projects.Delete(support.User(ctx), team, project); err != nil {
 		support.FlashServiceError(ctx, err)
-		return ctx.Response().Redirect(http.StatusFound, projectsPath)
+		return views.Redirect(ctx, projectsURL)
 	}
 
 	if err := services.Log(ctx, "project.delete", "project", &project.ID, &team.ID, nil); err != nil {
@@ -153,53 +141,86 @@ func (r *ProjectController) Destroy(ctx http.Context) http.Response {
 	}
 
 	support.FlashSuccess(ctx, "project.deleted")
-	return ctx.Response().Redirect(http.StatusFound, projectsPath)
+	return views.Redirect(ctx, projectsURL)
 }
 
-// validate runs the M4-1 rules; a non-nil response means "stop and return it".
-func (r *ProjectController) validate(ctx http.Context, backPath string) http.Response {
+// validate applies the M4-1 rules and returns the submitted values with any
+// per-field errors.
+func (r *ProjectController) validate(ctx http.Context) (views.ProjectForm, bool) {
+	form := views.ProjectForm{
+		Name:        strings.TrimSpace(ctx.Request().Input("name")),
+		Description: strings.TrimSpace(ctx.Request().Input("description")),
+		Errors:      map[string]string{},
+	}
+
 	validator, err := ctx.Request().Validate(map[string]any{
 		"name":        "required|string|max:120",
 		"description": "max:2000",
 	})
 	if err != nil {
-		support.FlashError(ctx, "app.errors.server")
-		return ctx.Response().Redirect(http.StatusFound, backPath)
+		form.Errors["name"] = facades.Lang(ctx).Get("app.errors.server")
+		return form, false
 	}
-
 	if validator.Fails() {
-		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
-		return ctx.Response().Redirect(http.StatusFound, backPath)
+		form.Errors = support.FlattenErrors(validator.Errors().All())
+		return form, false
 	}
 
-	return nil
+	return form, true
 }
 
-// projectRow shapes a project for Inertia props.
-func projectRow(project *models.Project) map[string]any {
-	description := ""
-	if project.Description != nil {
-		description = *project.Description
+// invalid answers 422: htmx swaps only the form, a plain request gets the page.
+func (r *ProjectController) invalid(ctx http.Context, page, fragment views.Component) http.Response {
+	if views.IsHtmx(ctx) {
+		return views.Render(ctx, http.StatusUnprocessableEntity, fragment)
 	}
 
-	row := map[string]any{
-		"id":          project.ID,
-		"name":        project.Name,
-		"description": description,
-		"updatedAt":   "",
-		"createdAt":   "",
+	return views.Render(ctx, http.StatusUnprocessableEntity, page)
+}
+
+func (r *ProjectController) page(ctx http.Context, titleKey string) *views.Page {
+	p := views.NewPage(ctx)
+	p.Crumbs = []views.Crumb{
+		{Label: p.Team.Name, Href: p.TeamURL("/dashboard")},
+		{Label: p.T("project.title"), Href: p.TeamURL("/projects")},
+	}
+	if titleKey != "" {
+		p.Title = p.T(titleKey)
+		if titleKey != "project.title" {
+			p.Crumbs = append(p.Crumbs, views.Crumb{Label: p.Title})
+		}
+	}
+
+	return p
+}
+
+func (r *ProjectController) editPage(ctx http.Context, row views.ProjectRow) *views.Page {
+	p := r.page(ctx, "")
+	p.Title = p.T("project.edit.title")
+	p.Crumbs = append(p.Crumbs,
+		views.Crumb{Label: row.Name, Href: p.TeamURL(fmt.Sprintf("/projects/%d", row.ID))},
+		views.Crumb{Label: p.Title},
+	)
+
+	return p
+}
+
+// notFound answers cross-team or missing ids with 404 (D6).
+func (r *ProjectController) notFound(ctx http.Context) http.Response {
+	return views.Render(ctx, http.StatusNotFound, views.NotFound(r.page(ctx, "")))
+}
+
+func projectRow(project *models.Project) views.ProjectRow {
+	row := views.ProjectRow{ID: project.ID, Name: project.Name}
+	if project.Description != nil {
+		row.Description = *project.Description
 	}
 	if project.UpdatedAt != nil {
-		row["updatedAt"] = project.UpdatedAt.ToDateTimeString()
+		row.UpdatedAt = project.UpdatedAt.ToDateTimeString()
 	}
 	if project.CreatedAt != nil {
-		row["createdAt"] = project.CreatedAt.ToDateTimeString()
+		row.CreatedAt = project.CreatedAt.ToDateTimeString()
 	}
 
 	return row
-}
-
-// projectNotFound answers cross-team or missing ids with a branded 404 (D6, M5-2).
-func projectNotFound(ctx http.Context) http.Response {
-	return app.NewInertiaError(ctx, origin.StatusNotFound)
 }

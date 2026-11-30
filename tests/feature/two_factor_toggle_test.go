@@ -57,7 +57,7 @@ func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
 	s.post(cookie, "/settings/two-factor/recovery-codes", "").AssertNotFound()
 
 	// The profile page hides the entry point (the button is gated on the prop).
-	s.NotContains(s.content(s.get(cookie, "/settings/profile")), `"twoFactorEnabled":true`)
+	s.NotContains(s.content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
 
 	// An armed account is not challenged while the feature is off.
 	s.assertNotChallenged(false, "budi@example.com", "/dashboard")
@@ -87,7 +87,7 @@ func (s *TwoFactorToggleTestSuite) TestSwitchUnlocksTwoFactor() {
 
 	cookie := s.login("budi@example.com")
 	s.get(cookie, "/settings/two-factor").AssertOk()
-	s.Contains(s.content(s.get(cookie, "/settings/profile")), `"twoFactorEnabled":true`)
+	s.Contains(s.content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
 
 	adminCookie := s.adminLogin("admin@saas.test")
 	s.get(adminCookie, "/admin/settings/two-factor").AssertOk()

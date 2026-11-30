@@ -93,12 +93,12 @@ App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host 
 
 ### Server-rendered UI (templ + htmx + Alpine on AdminLTE Lite) — migration in progress
 
-The UI is moving from Inertia + Svelte to a Node-free stack. Migrated so far: the whole
-**admin panel** (dashboard, users, teams, activity log, server logs, settings + 2FA,
-features), the member **dashboard** and **Projects** (`/htmx/teams/{team}/projects`). Member
-settings, teams, notifications and the auth pages still run on Svelte until their phase lands
-(`views.MigratedPrefixes` lists what is served by templ; links between the two UIs are full
-page loads).
+The UI is moving from Inertia + Svelte to a Node-free stack. Migrated: the whole **admin
+panel** and the whole **member area** (dashboard, projects, members & invitations, team
+settings, API tokens, team activity, notifications, profile, 2FA). Still on Svelte until the
+auth phase lands: login / magic link / 2FA challenge, onboarding, the invitation landing page,
+terms & privacy and the error pages (`views.MigratedPrefixes` lists what templ serves; links
+between the two UIs are full page loads).
 
 Controllers keep the plain "validate → flash → redirect" flow: for htmx requests the
 `HtmxRedirect` middleware turns the redirect into `HX-Location` (migrated target) or
@@ -107,6 +107,7 @@ Controllers keep the plain "validate → flash → redirect" flow: for htmx requ
 | Piece | Where |
 |---|---|
 | Components / layouts / pages | `app/views/*.templ` (generated `*_templ.go` are committed, so `go build` needs no codegen) |
+| Confirmations | `ConfirmModal` + `confirmAction(...)`: one dialog per page, the request goes through `htmx.ajax` |
 | Template | `public/ui/vendor/adminlte-2.0.0/` — AdminLTE Lite, one CSS + one JS file, no build step |
 | JS | htmx 2.0.11 + Alpine 3.17.5 (vendored) and `public/ui/app.js` (CSRF header, flash toasts, re-init after swaps) |
 | Strings | `lang/{en,id}/*.json` (server-side `facades.Lang`) |

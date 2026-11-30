@@ -180,7 +180,7 @@ func (s *ComplianceTestSuite) TestDeleteBlockedWhileOwningTeams() {
 	s.del(cookie, "DELETE").AssertFound()
 
 	follow := s.content(s.get(cookie, "/settings/profile"))
-	s.Contains(follow, `"error":"settings.profile.delete_owns_teams"`)
+	s.Contains(follow, flashed("settings.profile.delete_owns_teams"))
 	s.assertUser("budi@example.com", true)
 }
 

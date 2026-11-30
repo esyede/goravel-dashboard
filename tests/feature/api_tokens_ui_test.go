@@ -64,7 +64,7 @@ func (s *ApiTokensUITestSuite) TestCreateTokenShowsRawOnceAndWorks() {
 	s.Equal(s.page, res.Headers().Get("Location"))
 
 	body := s.content(s.get(cookie, s.page))
-	match := regexp.MustCompile(`"apiToken":"(sk_[0-9a-f]{64})"`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`value="(sk_[0-9a-f]{64})"`).FindStringSubmatch(body)
 	s.Require().NotNil(match, "raw token flashes once")
 	raw := match[1]
 
@@ -108,9 +108,8 @@ func (s *ApiTokensUITestSuite) TestRevokeKillsCredential() {
 	s.Nil(facades.Orm().Query().Where("action", "api_token.revoked").Where("team_id", s.team.ID).FirstOrFail(&row))
 
 	body := s.content(s.get(cookie, s.page))
-	s.Contains(body, `"team.api.revoked"`)
-	// The "Revoked" badge is gated on token.revoked_at in the payload (CSR).
-	s.Contains(body, `"revoked_at":"`)
+	s.Contains(body, flashed("team.api.revoked"))
+	s.Contains(body, `label dot label-danger">Revoked<`)
 }
 
 // Acceptance M14-3: the page is gated to owner / manage_settings (I15).
@@ -122,7 +121,7 @@ func (s *ApiTokensUITestSuite) TestPageGatedToManagers() {
 
 	s.post(cookie, s.page, url.Values{"name": {"Nope"}}.Encode()).AssertFound()
 	follow := s.content(s.get(cookie, s.page))
-	s.Contains(follow, `"team.forbidden"`)
+	s.Contains(follow, flashed("team.forbidden"))
 
 	count, err := facades.Orm().Query().Model(&models.ApiToken{}).Count()
 	s.Nil(err)

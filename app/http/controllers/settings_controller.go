@@ -8,12 +8,11 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type SettingsController struct {
@@ -28,9 +27,13 @@ func NewSettingsController() *SettingsController {
 
 // ShowProfile renders account settings (§6, M5-1).
 func (r *SettingsController) ShowProfile(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "settings/profile", inertia.Props{
-		"twoFactorEnabled": services.TwoFactorEnabled(ctx),
-	})
+	p := views.NewPage(ctx)
+	p.Title = p.T("settings.profile.title")
+	p.Subtitle = p.T("settings.profile.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
+	user := support.User(ctx)
+
+	return views.Render(ctx, http.StatusOK, views.Profile(p, views.ProfileForm{Name: user.Name, Locale: user.Locale}))
 }
 
 // UpdateProfile stores name and locale (§6).
@@ -110,19 +113,22 @@ func (r *SettingsController) RequestEmailChange(ctx http.Context) http.Response 
 // ShowTwoFactor renders the 2FA management page (§6, M12-2).
 func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
-	return app.NewInertiaResponse(ctx, "settings/two-factor", inertia.Props{
-		"twoFactor": map[string]any{"confirmed": support.User(ctx).TOTPConfirmedAt != nil},
-	})
+	p := views.NewPage(ctx)
+	p.Title = p.T("settings.two_factor.title")
+	p.Subtitle = p.T("settings.two_factor.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("settings.profile.title"), Href: "/settings/profile"}, {Label: p.Title}}
+
+	return views.Render(ctx, http.StatusOK, views.MemberTwoFactor(p, support.User(ctx).TOTPConfirmedAt != nil))
 }
 
 // EnableTwoFactor starts the setup (no code) or confirms it (with code) — the
 // §6 map has one enable route for both phases (M12-2).
 func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
 	user := support.User(ctx)
@@ -163,7 +169,7 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 // DisableTwoFactor turns 2FA off (valid code required, I16).
 func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
 	user := support.User(ctx)
@@ -184,7 +190,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 // RegenerateRecoveryCodes mints a fresh batch shown once (I16).
 func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
 	user := support.User(ctx)

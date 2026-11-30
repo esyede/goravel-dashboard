@@ -6,12 +6,11 @@ import (
 
 	contractshttp "github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type NotificationController struct {
@@ -34,16 +33,21 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 		OrderByDesc("id").
 		Get(&rows)
 
-	items := make([]any, 0, len(rows))
+	items := make([]views.InboxItem, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, support.NotificationRow(row))
+		item := views.InboxItem{ID: row.ID, Title: row.Title, Body: row.Body, Read: row.ReadAt != nil}
+		if row.CreatedAt != nil {
+			item.Created = row.CreatedAt.ToDateTimeString()
+		}
+		items = append(items, item)
 	}
 
-	// The page prop is named "inbox": a page-level "notifications" would
-	// override the shared notifications block (unread + bell preview).
-	return app.NewInertiaResponse(ctx, "notifications/index", inertia.Props{
-		"inbox": items,
-	})
+	p := views.NewPage(ctx)
+	p.Title = p.T("notifications.title")
+	p.Subtitle = p.T("notifications.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
+
+	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items))
 }
 
 // Read marks one notification read and follows its deep link when present (§6).
@@ -53,7 +57,7 @@ func (r *NotificationController) Read(ctx contractshttp.Context) contractshttp.R
 	row, err := r.notifications.MarkRead(support.User(ctx), uint(id))
 	if err != nil {
 		// Missing rows and rows of other users look the same (I14).
-		return app.NewInertiaError(ctx, contractshttp.StatusNotFound)
+		return views.MemberErrorPage(ctx, contractshttp.StatusNotFound)
 	}
 
 	if url, ok := support.NotificationData(row.Data)["url"].(string); ok && strings.HasPrefix(url, "/") {

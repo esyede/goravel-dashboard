@@ -57,10 +57,10 @@ func (p *Page) checklist(d TeamDashboardData) []checklistStep {
 		steps = append(steps, checklistStep{"project", d.HasProject, p.T("team.dashboard.checklist_project"), p.TeamURL("/projects/create")})
 	}
 	if p.Feature("invitations") {
-		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.SvelteURL("/settings/members")})
+		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.TeamURL("/settings/members")})
 	}
 
-	return append(steps, checklistStep{"rename", d.Renamed, p.T("team.dashboard.checklist_rename"), p.SvelteURL("/settings/general")})
+	return append(steps, checklistStep{"rename", d.Renamed, p.T("team.dashboard.checklist_rename"), p.TeamURL("/settings/general")})
 }
 
 func countDone(steps []checklistStep) int {
@@ -135,7 +135,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				Key: "activity", Title: p.T("team.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),
 				Caption: p.Count("team.dashboard.kpi_activity_caption", int(d.ActivitySeries.Window(7, 0))),
 				Icon:    "bolt", Tone: "info", Trend: d.ActivitySeries.WeekTrend(), Spark: d.ActivitySeries.Counts(),
-				Href: p.SvelteURL("/activity"), LinkLabel: p.T("team.activity.view_all"),
+				Href: p.TeamURL("/activity"), LinkLabel: p.T("team.activity.view_all"),
 			}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -171,7 +171,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				templ_7745c5c3_Err = KPI(KPIProps{
 					Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
 					Caption: p.T("team.dashboard.kpi_seats_desc"), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
-					Href: p.SvelteURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
+					Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
 					Attrs:    templ.Attributes{"data-members": itoa(int64(len(d.Members))), "data-pending": itoa(int64(d.Pending))},
 					Progress: &Progress{Percent: d.SlotsUsed * 100 / max(1, d.InviteLimit), Tone: p.seatsTrend(d).Tone, Caption: p.Tf("team.dashboard.slots_hint", map[string]string{"used": itoa(int64(d.SlotsUsed)), "limit": itoa(int64(d.InviteLimit))})},
 				}).Render(ctx, templ_7745c5c3_Buffer)
@@ -478,7 +478,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.SvelteURL("/settings/members"), p.T("team.dashboard.manage"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -520,7 +520,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.SvelteURL("/activity"), p.T("team.activity.view_all"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var19), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.TeamURL("/activity"), p.T("team.activity.view_all"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var19), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -556,7 +556,7 @@ func teamDashboardActions(p *Page, d TeamDashboardData) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if d.CanMembers && p.Feature("invitations") {
-			templ_7745c5c3_Err = LinkButton(p.SvelteURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member")).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = LinkButton(p.TeamURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member")).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

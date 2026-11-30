@@ -53,8 +53,8 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {code}}.Encode()).AssertFound()
 
 	shown := s.content(s.get(cookie, "/settings/two-factor"))
-	s.Contains(shown, `"recoveryCodes":`)
-	s.Contains(shown, `settings.two_factor.enabled`)
+	s.Contains(shown, `data-recovery-codes`)
+	s.Contains(shown, flashed("settings.two_factor.enabled"))
 
 	// Logged out; the next login demands the second factor. The pending_2fa
 	// state travels in the session started by the consume (I16).
@@ -81,7 +81,7 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 
 	// Login rotates the session id (fixation guard): use the new cookie.
 	body := s.content(s.get(s.session(good), "/settings/profile"))
-	s.Contains(body, `"user":{"email":"budi@example.com"`)
+	s.Contains(body, "budi@example.com")
 }
 
 // I16: five wrong codes burn the challenge; a fresh magic link is needed.
@@ -141,7 +141,7 @@ func (s *TwoFactorTestSuite) TestRecoveryCodeWorksOnce() {
 	second := s.postWith(session2, "/login/2fa", url.Values{"code": {codes[0]}, "use_recovery": {"1"}}.Encode())
 	second.AssertFound()
 	s.Equal("/login/2fa", second.Headers().Get("Location"))
-	s.Contains(s.content(s.get(session2, "/login/2fa")), `"auth.two_factor.invalid_code"`)
+	s.Contains(s.content(s.get(session2, "/login/2fa")), `"auth.two_factor.invalid_code"`) // /login/2fa is still Svelte
 	s.NotEmpty(secret)
 }
 
@@ -153,8 +153,8 @@ func (s *TwoFactorTestSuite) TestDisableLogsAndNotifies() {
 
 	s.post(cookie, "/settings/two-factor/disable", url.Values{"code": {"000000"}}.Encode()).AssertFound()
 	body := s.content(s.get(cookie, "/settings/two-factor"))
-	s.Contains(body, `"auth.two_factor.invalid_code"`)
-	s.Contains(body, `"twoFactor":{"confirmed":true}`)
+	s.Contains(body, flashed("auth.two_factor.invalid_code"))
+	s.Contains(body, `data-two-factor="on"`)
 
 	code := s.code(secret, time.Now().Add(30*time.Second))
 	s.post(cookie, "/settings/two-factor/disable", url.Values{"code": {code}}.Encode()).AssertFound()
@@ -168,7 +168,7 @@ func (s *TwoFactorTestSuite) TestDisableLogsAndNotifies() {
 	s.Equal(budi.ID, notification.UserID)
 
 	after := s.content(s.get(cookie, "/settings/two-factor"))
-	s.Contains(after, `"twoFactor":{"confirmed":false}`)
+	s.Contains(after, `data-two-factor="off"`)
 }
 
 // I16: a wrong confirm code keeps the same pending secret on screen.
@@ -181,11 +181,11 @@ func (s *TwoFactorTestSuite) TestWrongConfirmKeepsPendingSecret() {
 
 	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {"000000"}}.Encode()).AssertFound()
 	again := s.content(s.get(cookie, "/settings/two-factor"))
-	s.Contains(again, `"auth.two_factor.invalid_code"`)
+	s.Contains(again, flashed("auth.two_factor.invalid_code"))
 	s.Equal(secret, s.extractSecret(again))
 
 	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertFound()
-	s.Contains(s.content(s.get(cookie, "/settings/two-factor")), `"recoveryCodes":`)
+	s.Contains(s.content(s.get(cookie, "/settings/two-factor")), `data-recovery-codes`)
 }
 
 // Enabling logs 2fa.enabled (M12-3).
@@ -220,7 +220,7 @@ func (s *TwoFactorTestSuite) code(secret string, at time.Time) string {
 }
 
 func (s *TwoFactorTestSuite) extractSecret(body string) string {
-	match := regexp.MustCompile(`"secret":"([A-Z2-7]{16,})"`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`data-secret>([A-Z2-7]{16,})<`).FindStringSubmatch(body)
 	s.Require().NotNil(match)
 
 	return match[1]

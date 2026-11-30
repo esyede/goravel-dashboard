@@ -214,7 +214,7 @@ func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), `"invitation.resent"`)
+	s.Contains(s.content(follow), flashed("invitation.resent"))
 
 	// The rotated token kills the first link (I5).
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&invitation))
@@ -246,7 +246,7 @@ func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 
 	follow, err = s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), `"invitation.revoked"`)
+	s.Contains(s.content(follow), flashed("invitation.revoked"))
 
 	total, err = facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", s.team.ID).Count()
@@ -275,7 +275,7 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), `"team.forbidden"`)
+	s.Contains(s.content(follow), flashed("team.forbidden"))
 
 	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", s.team.ID).Count()
@@ -300,7 +300,7 @@ func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email strin
 	membersPage, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
 	membersPage.AssertOk()
-	s.Contains(s.content(membersPage), `"invitation.sent"`)
+	s.Contains(s.content(membersPage), flashed("invitation.sent"))
 
 	matches := regexp.MustCompile(`invitations\\?/([0-9a-f]{64})`).FindStringSubmatch(s.content(membersPage))
 	s.NotNil(matches, "one-time invite link missing from members page")

@@ -38,7 +38,9 @@
     "back_dashboard": "Back to dashboard",
     "expired": "Your session expired. Reload the page and try again.",
     "forbidden": "You don't have permission to do that.",
-    "offline": "Could not reach the server. Check your connection."
+    "offline": "Could not reach the server. Check your connection.",
+    "forbidden_title": "Access denied",
+    "forbidden_body": "You don't have permission to view this page."
   },
   "skip": "Skip to content",
   "footer": {

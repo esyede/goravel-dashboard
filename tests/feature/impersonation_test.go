@@ -44,8 +44,9 @@ func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
 
 	// Now acting as the user: shared props show the user and the banner block (§4.4).
 	body := s.content(s.get(cookie, "/settings/profile"))
-	s.Contains(body, `"email":"budi@example.com"`)
-	s.Contains(body, `"adminName":"Root"`)
+	s.Contains(body, "budi@example.com")
+	s.Contains(body, `data-impersonation`)
+	s.Contains(body, "(via Root)")
 	s.NotContains(body, `"admin":{`)
 
 	// The panel is unreachable while impersonating (I10).
@@ -127,7 +128,7 @@ func (s *ImpersonationTestSuite) TestExitWithoutImpersonationIsANoop() {
 	// Still the member.
 	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&user))
 	body := s.content(s.get(s.session(res), "/settings/profile"))
-	s.Contains(body, `"email":"budi@example.com"`)
+	s.Contains(body, "budi@example.com")
 }
 
 func (s *ImpersonationTestSuite) assertActivity(action string, userID uint) {

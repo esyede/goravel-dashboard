@@ -9,9 +9,7 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
@@ -40,7 +38,11 @@ func (r *TeamController) ShowCreate(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	}
 
-	return app.NewInertiaResponse(ctx, "teams/create")
+	p := views.NewPage(ctx)
+	p.Title = p.T("team.create.title")
+	p.Crumbs = []views.Crumb{{Label: p.Title}}
+
+	return views.Render(ctx, http.StatusOK, views.TeamCreate(p))
 }
 
 // Store creates a team with the actor as head user (§6, D11).
@@ -205,12 +207,20 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 		page = pages
 	}
 
-	return app.NewInertiaResponse(ctx, "teams/activity", inertia.Props{
-		"entries": r.activityRows(team, perPage, (page-1)*perPage),
-		"page":    page,
-		"pages":   pages,
-		"total":   total,
-	})
+	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
+	var entries []views.ActivityEntry
+	for _, row := range r.activityRows(team, perPage, (page-1)*perPage) {
+		entry := row.(map[string]any)
+		actor := entry["actorName"].(string)
+		if actor == "" {
+			actor = p.T("team.dashboard.someone")
+		}
+		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
+	}
+
+	return views.Render(ctx, http.StatusOK, views.TeamActivity(p, entries, views.Pager{
+		Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
+	}))
 }
 
 // teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).
@@ -224,7 +234,9 @@ func teamRenamed(team *models.Team) bool {
 
 // SettingsGeneral renders rename/delete controls (§6).
 func (r *TeamController) SettingsGeneral(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "teams/settings/general")
+	p := r.teamPage(ctx, "team.settings.general.title", "team.settings.general.subtitle")
+
+	return views.Render(ctx, http.StatusOK, views.TeamGeneral(p, p.Team.IsOwner || p.Team.CanManageSettings))
 }
 
 // Update renames the team (manage_settings, §5 matrix).
@@ -278,13 +290,32 @@ func (r *TeamController) Destroy(ctx http.Context) http.Response {
 func (r *TeamController) Members(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
-	return app.NewInertiaResponse(ctx, "teams/settings/members", inertia.Props{
-		"members":     r.memberRows(team),
-		"pending":     r.pendingRows(team),
-		"slotsUsed":   r.invitations.SlotsUsed(team),
-		"inviteLimit": services.TeamInviteLimit,
-		"roles":       services.AssignableRoles,
-	})
+	p := r.teamPage(ctx, "team.members.title", "team.members.subtitle")
+	role, _ := ctx.Value("teamRole").(string)
+	data := views.MembersData{
+		SlotsUsed:   int(r.invitations.SlotsUsed(team)),
+		InviteLimit: services.TeamInviteLimit,
+		Roles:       services.AssignableRoles,
+		UserID:      support.User(ctx).ID,
+		CanInvite:   p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
+		IsAdmin:     role == services.RoleAdmin,
+	}
+	for _, row := range r.memberRows(team) {
+		member := row.(map[string]any)
+		data.Members = append(data.Members, views.MemberRow{
+			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
+			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
+		})
+	}
+	for _, row := range r.pendingRows(team) {
+		invitation := row.(map[string]any)
+		data.Pending = append(data.Pending, views.PendingRow{
+			ID: invitation["id"].(uint), Email: invitation["email"].(string),
+			Role: invitation["role"].(string), Expired: invitation["expired"].(bool),
+		})
+	}
+
+	return views.Render(ctx, http.StatusOK, views.TeamMembers(p, data))
 }
 
 // pendingRows lists outstanding invitations for the members page (M3-3).
@@ -422,18 +453,16 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 // manage_settings only.
 func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 	if !r.canManageTokens(ctx) {
-		return app.NewInertiaError(ctx, http.StatusForbidden)
+		return views.MemberErrorPage(ctx, http.StatusForbidden)
 	}
 
 	tokens := r.apiTokens.List(support.Team(ctx))
-	rows := make([]map[string]any, 0, len(tokens))
+	rows := make([]views.TokenRow, 0, len(tokens))
 	for index := range tokens {
 		rows = append(rows, apiTokenRow(&tokens[index]))
 	}
 
-	return app.NewInertiaResponse(ctx, "teams/settings/api", inertia.Props{
-		"tokens": rows,
-	})
+	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), rows))
 }
 
 // StoreApiToken mints a token; the raw value flashes exactly once (I15, M14-3).
@@ -519,13 +548,23 @@ func (r *TeamController) canManageTokens(ctx http.Context) bool {
 }
 
 // apiTokenRow shapes one token for the settings table (M14-3).
-func apiTokenRow(token *models.ApiToken) map[string]any {
-	return map[string]any{
-		"id":           token.ID,
-		"name":         token.Name,
-		"created_at":   token.CreatedAt,
-		"last_used_at": token.LastUsedAt,
-		"expires_at":   token.ExpiresAt,
-		"revoked_at":   token.RevokedAt,
+func apiTokenRow(token *models.ApiToken) views.TokenRow {
+	return views.TokenRow{
+		ID:       token.ID,
+		Name:     token.Name,
+		Created:  support.FormatTime(token.CreatedAt, "Y-m-d H:i"),
+		LastUsed: support.FormatTime(token.LastUsedAt, "Y-m-d H:i"),
+		Expires:  support.FormatTime(token.ExpiresAt, "Y-m-d"),
+		Revoked:  token.RevokedAt != nil,
 	}
+}
+
+// teamPage builds a team page context: title/subtitle keys and the crumbs.
+func (r *TeamController) teamPage(ctx http.Context, titleKey, subtitleKey string) *views.Page {
+	p := views.NewPage(ctx)
+	p.Title = p.T(titleKey)
+	p.Subtitle = p.T(subtitleKey)
+	p.Crumbs = []views.Crumb{{Label: p.Team.Name, Href: p.TeamURL("/dashboard")}, {Label: p.Title}}
+
+	return p
 }

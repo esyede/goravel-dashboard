@@ -89,7 +89,7 @@ func (s *AdminHtmxTestSuite) TestRedirectsBecomeHtmxNavigations() {
 	s.Nil(facades.Orm().Query().Create(other))
 	res = s.htmx("POST", fmt.Sprintf("/admin/users/%d/impersonate", other.ID), "")
 	res.AssertOk()
-	s.Equal("/dashboard", res.Headers().Get("HX-Redirect"))
+	s.Equal("/dashboard", res.Headers().Get("HX-Location"))
 }
 
 func (s *AdminHtmxTestSuite) TestInvalidFormsAnswer422Fragments() {

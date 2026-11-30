@@ -58,7 +58,7 @@ func (s *ProjectFlowTestSuite) TestProjectCRUD() {
 	index, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/projects", team.ID))
 	s.Nil(err)
 	index.AssertOk()
-	s.Contains(s.content(index), `"project.created"`)
+	s.Contains(s.content(index), flashed("project.created"))
 	s.Contains(s.content(index), "Website")
 
 	// Update.
@@ -165,11 +165,11 @@ func (s *ProjectFlowTestSuite) TestWriteRequiresManageProjects() {
 		Post(fmt.Sprintf("/teams/%d/projects/create", team.ID), strings.NewReader(s.form("Sneaky", "")))
 	s.Nil(err)
 	created.AssertFound()
-	s.Equal(fmt.Sprintf("/teams/%d/projects/create", team.ID), created.Headers().Get("Location"))
+	s.Equal(fmt.Sprintf("/teams/%d/projects", team.ID), created.Headers().Get("Location"))
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/projects/create", team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), `"team.forbidden"`)
+	s.Contains(s.content(follow), flashed("team.forbidden"))
 
 	updated, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -202,22 +202,21 @@ func (s *ProjectFlowTestSuite) TestValidationLimits() {
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Post(fmt.Sprintf("/teams/%d/projects/create", team.ID), strings.NewReader(s.form("", "")))
 	s.Nil(err)
-	empty.AssertFound()
-	s.Equal(fmt.Sprintf("/teams/%d/projects/create", team.ID), empty.Headers().Get("Location"))
+	empty.AssertStatus(422)
 
 	// Name > 120 chars rejected.
 	long, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Post(fmt.Sprintf("/teams/%d/projects/create", team.ID), strings.NewReader(s.form(strings.Repeat("x", 121), "")))
 	s.Nil(err)
-	long.AssertFound()
+	long.AssertStatus(422)
 
 	// Description > 2000 chars rejected.
 	verbose, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Post(fmt.Sprintf("/teams/%d/projects/create", team.ID), strings.NewReader(s.form("Ok", strings.Repeat("y", 2001))))
 	s.Nil(err)
-	verbose.AssertFound()
+	verbose.AssertStatus(422)
 
 	total, err := facades.Orm().Query().Model(&models.Project{}).Where("team_id", team.ID).Count()
 	s.Nil(err)

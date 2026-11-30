@@ -1,0 +1,455 @@
+package views
+
+import (
+	"fmt"
+	"slices"
+)
+
+// ---- Create team -----------------------------------------------------
+
+templ TeamCreate(p *Page) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-6">
+					<form hx-post="/teams" hx-disabled-elt="find button[type=submit]" novalidate>
+						@Box(BoxProps{Title: p.T("team.create.name"), Subtitle: p.T("team.create.subtitle"), Footer: submitButton(p.T("team.create.submit"), "plus")}) {
+							@FormGroup("name", p.T("team.create.name"), p.Errors["name"], "") {
+								@Input(InputProps{ID: "name", MaxLength: 100, Required: true, Autofocus: true, Err: p.Errors["name"]})
+							}
+						}
+					</form>
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ submitButton(label, icon string) {
+	<button type="submit" class="btn btn-primary"><i class={ "fa fa-" + icon }></i> { label }</button>
+}
+
+// ---- Team settings: general -------------------------------------------
+
+templ TeamGeneral(p *Page, canRename bool) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					<form hx-patch={ p.TeamURL("") } hx-disabled-elt="find button[type=submit]" novalidate>
+						@Box(BoxProps{Title: p.T("team.settings.general.name"), Subtitle: p.T("team.settings.general.name_help"), Footer: generalFooter(p, canRename)}) {
+							@FormGroup("name", p.T("team.settings.general.name"), p.Errors["name"], "") {
+								@Input(InputProps{ID: "name", Value: p.Team.Name, MaxLength: 100, Required: true, Disabled: !canRename, Err: p.Errors["name"]})
+							}
+						}
+					</form>
+					if p.Team.IsOwner {
+						@Box(BoxProps{Title: p.T("team.settings.general.delete_title"), Subtitle: p.T("team.settings.general.delete_body"), Tone: "danger"}) {
+							<button
+								type="button"
+								class="btn btn-danger btn-sm"
+								x-data
+								x-on:click={ confirmAction("DELETE", p.TeamURL(""), p.T("team.settings.general.delete_title"), p.T("team.settings.general.delete_confirm"), p.T("team.settings.general.delete_title")) }
+							>
+								<i class="fa fa-trash"></i> { p.T("team.settings.general.delete_title") }
+							</button>
+						}
+					}
+				</div>
+			</div>
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ generalFooter(p *Page, canRename bool) {
+	if canRename {
+		@submitButton(p.T("team.settings.general.save"), "save")
+	}
+}
+
+// ---- Team settings: members -------------------------------------------
+
+type PendingRow struct {
+	ID      uint
+	Email   string
+	Role    string
+	Expired bool
+}
+
+type MembersData struct {
+	Members     []MemberRow
+	Pending     []PendingRow
+	SlotsUsed   int
+	InviteLimit int
+	Roles       []string
+	UserID      uint
+	CanInvite   bool
+	IsAdmin     bool
+}
+
+// canManage: the owner manages everyone but themselves; admins manage
+// editors and viewers (the server enforces the same rule).
+func (d MembersData) canManage(p *Page, role string) bool {
+	if role == "owner" {
+		return false
+	}
+
+	return p.Team.IsOwner || (d.IsAdmin && role != "admin")
+}
+
+func (d MembersData) invitableRoles(p *Page) []string {
+	if p.Team.IsOwner {
+		return d.Roles
+	}
+
+	return slices.DeleteFunc(slices.Clone(d.Roles), func(role string) bool { return role == "admin" })
+}
+
+func (d MembersData) atCap() bool {
+	return d.SlotsUsed >= d.InviteLimit
+}
+
+templ TeamMembers(p *Page, d MembersData) {
+	@Shell(p) {
+		@ContentHeader(p, membersActions(p, d))
+		<section class="content">
+			@Box(BoxProps{Title: p.T("team.members.title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), NoPadding: true}) {
+				<table class="table">
+					<thead>
+						<tr>
+							<th>{ p.T("team.members.member") }</th>
+							<th>{ p.T("team.members.role") }</th>
+							<th class="text-right"><span class="sr-only">{ p.T("team.members.actions") }</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, member := range d.Members {
+							<tr data-member={ fmt.Sprint(member.ID) }>
+								<td>
+									<span class="user-cell">
+										<span class="avatar bg-primary">{ initials(member.Display()) }</span>
+										<span>
+											<span>
+												<strong>{ member.Display() }</strong>
+												if member.ID == d.UserID {
+													<small class="text-muted">({ p.T("team.members.you") })</small>
+												}
+											</span>
+											@templ.Raw(listedEmailHTML(member.Email))
+										</span>
+									</span>
+								</td>
+								<td>
+									if p.Team.IsOwner && !member.IsOwner {
+										<form hx-patch={ p.TeamURL(fmt.Sprintf("/members/%d", member.ID)) } style="max-width:160px">
+											@Select("role", roleOptions(p, d.Roles), member.Role, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("team.members.role")})
+										</form>
+									} else {
+										<span class={ "label", templ.KV("label-primary", member.IsOwner), templ.KV("label-default", !member.IsOwner) }>{ p.T("ui.roles." + member.Role) }</span>
+									}
+								</td>
+								<td class="text-right">
+									if member.ID == d.UserID && !member.IsOwner {
+										@rowMenu(p, member.Display()) {
+											<li><a href="#" x-data x-on:click.prevent={ confirmAction("DELETE", p.TeamURL(fmt.Sprintf("/members/%d", member.ID)), p.T("team.members.confirm_leave_title"), p.T("team.members.confirm_leave_body"), p.T("team.members.leave")) }><i class="fa fa-sign-out"></i> { p.T("team.members.leave") }</a></li>
+										}
+									} else if d.canManage(p, member.Role) {
+										@rowMenu(p, member.Display()) {
+											<li><a href="#" class="text-danger" x-data x-on:click.prevent={ confirmAction("DELETE", p.TeamURL(fmt.Sprintf("/members/%d", member.ID)), p.Tf("team.members.confirm_remove_title", map[string]string{"name": member.Display()}), p.T("team.members.confirm_remove_body"), p.T("team.members.remove")) }><i class="fa fa-trash"></i> { p.T("team.members.remove") }</a></li>
+										}
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			}
+			if p.Feature("invitations") {
+				@Box(BoxProps{Title: p.T("team.members.pending_title"), NoPadding: true}) {
+					if len(d.Pending) == 0 {
+						@EmptyState("envelope", p.T("team.members.pending_empty"), "", nil)
+					} else {
+						<table class="table">
+							<thead>
+								<tr>
+									<th>{ p.T("team.members.invite_email") }</th>
+									<th>{ p.T("team.members.pending_role") }</th>
+									<th class="text-right"><span class="sr-only">{ p.T("team.members.actions") }</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, invitation := range d.Pending {
+									<tr data-invitation={ fmt.Sprint(invitation.ID) }>
+										<td>
+											{ invitation.Email }
+											if invitation.Expired {
+												<span class="label label-danger">{ p.T("team.members.expired") }</span>
+											}
+										</td>
+										<td class="text-muted">{ p.T("ui.roles." + invitation.Role) }</td>
+										<td class="text-right">
+											if d.canManage(p, invitation.Role) {
+												@rowMenu(p, invitation.Email) {
+													<li><a href="#" hx-post={ p.TeamURL(fmt.Sprintf("/invitations/%d/resend", invitation.ID)) }><i class="fa fa-paper-plane"></i> { p.T("team.members.resend") }</a></li>
+													<li class="divider"></li>
+													<li><a href="#" class="text-danger" x-data x-on:click.prevent={ confirmAction("DELETE", p.TeamURL(fmt.Sprintf("/invitations/%d", invitation.ID)), p.T("team.members.confirm_revoke_title"), p.Tf("team.members.confirm_revoke_body", map[string]string{"name": invitation.Email}), p.T("team.members.revoke")) }><i class="fa fa-times"></i> { p.T("team.members.revoke") }</a></li>
+												}
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					}
+				}
+				if d.CanInvite {
+					@inviteModal(p, d)
+				}
+				if p.InviteLink != "" {
+					@inviteLinkModal(p)
+				}
+			}
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+// rowMenu is the "⋯" actions dropdown at the end of a table row.
+templ rowMenu(p *Page, subject string) {
+	<div class="dropdown">
+		<button type="button" class="btn btn-box-tool dropdown-toggle" data-toggle="dropdown" aria-label={ p.T("ui.list.actions") + ": " + subject }>
+			<i class="fa fa-ellipsis-h"></i>
+		</button>
+		<ul class="dropdown-menu dropdown-menu-right">
+			{ children... }
+		</ul>
+	</div>
+}
+
+func roleOptions(p *Page, roles []string) []Option {
+	options := make([]Option, 0, len(roles))
+	for _, role := range roles {
+		options = append(options, Option{role, p.T("ui.roles." + role)})
+	}
+
+	return options
+}
+
+templ membersActions(p *Page, d MembersData) {
+	if d.CanInvite && p.Feature("invitations") {
+		<span class="text-muted" style="align-self:center"><small>{ p.Tf("team.members.cap", map[string]string{"used": fmt.Sprint(d.SlotsUsed), "limit": fmt.Sprint(d.InviteLimit)}) }</small></span>
+		<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#invite-modal" disabled?={ d.atCap() }>
+			<i class="fa fa-user-plus"></i> { p.T("team.members.invite") }
+		</button>
+	}
+}
+
+// inviteModal reopens by itself when the last submit came back with errors.
+templ inviteModal(p *Page, d MembersData) {
+	<div
+		class="modal"
+		id="invite-modal"
+		tabindex="-1"
+		aria-hidden="true"
+		aria-labelledby="invite-modal-title"
+		x-data="{ role: 'editor' }"
+		if p.Errors["email"] != "" || p.Errors["role"] != "" {
+			x-init="$nextTick(() => AdminLTE.openModal($el))"
+		}
+	>
+		<div class="modal-dialog">
+			<form class="modal-content" hx-post={ p.TeamURL("/invitations") } hx-disabled-elt="find button[type=submit]" novalidate>
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+					<h4 class="modal-title" id="invite-modal-title">{ p.T("team.members.invite_title") }<small class="modal-subtitle">{ p.T("team.members.invite_subtitle") }</small></h4>
+				</div>
+				<div class="modal-body">
+					@FormGroup("invite-email", p.T("team.members.invite_email"), p.Errors["email"], "") {
+						<input type="email" id="invite-email" name="email" class="form-control" required autofocus placeholder="name@company.com"/>
+					}
+					@FormGroup("invite-role", p.T("team.members.invite_role"), p.Errors["role"], "") {
+						@Select("role", roleOptions(p, d.invitableRoles(p)), "editor", templ.Attributes{"id": "invite-role", "data-native": true, "x-model": "role"})
+					}
+					for _, role := range d.invitableRoles(p) {
+						<p class="help-block" x-show={ "role === '" + role + "'" } x-cloak?={ role != "editor" }>{ p.T("team.role_help." + role) }</p>
+					}
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("team.members.cancel") }</button>
+					<button type="submit" class="btn btn-primary" disabled?={ d.atCap() }><i class="fa fa-paper-plane"></i> { p.T("team.members.invite_submit") }</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+// inviteLinkModal shows the one-time share link right after an invite.
+templ inviteLinkModal(p *Page) {
+	<div class="modal" id="invite-link-modal" tabindex="-1" aria-hidden="true" x-data="{ copied: false }" x-init="$nextTick(() => AdminLTE.openModal($el))">
+		<div class="modal-dialog">
+			<div class="modal-content">
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+					<h4 class="modal-title">{ p.T("team.members.link_title") }<small class="modal-subtitle">{ p.T("team.members.link_body") }</small></h4>
+				</div>
+				<div class="modal-body">
+					<input type="text" class="form-control text-mono" readonly value={ p.InviteLink } data-invite-link x-ref="link" x-on:focus="$el.select()"/>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("team.members.cancel") }</button>
+					<button type="button" class="btn btn-primary" x-on:click="navigator.clipboard.writeText($refs.link.value).then(() => copied = true)">
+						<i class="fa fa-copy"></i>
+						<span x-show="!copied">{ p.T("team.members.link_copy") }</span>
+						<span x-show="copied" x-cloak>{ p.T("team.members.link_copied") }</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+// ---- Team settings: API tokens ----------------------------------------
+
+type TokenRow struct {
+	ID       uint
+	Name     string
+	Created  string
+	LastUsed string
+	Expires  string
+	Revoked  bool
+}
+
+templ TeamAPI(p *Page, tokens []TokenRow) {
+	@Shell(p) {
+		@ContentHeader(p, apiActions(p))
+		<section class="content">
+			if p.APIToken != "" {
+				<div class="callout callout-warning" x-data="{ copied: false }">
+					<h4>{ p.T("team.settings.api.raw_title") }</h4>
+					<p>{ p.T("team.settings.api.raw_warning") }</p>
+					<div class="input-group">
+						<input type="text" class="form-control text-mono" readonly value={ p.APIToken } data-api-token x-ref="token" x-on:focus="$el.select()"/>
+						<span class="input-group-btn">
+							<button type="button" class="btn btn-default" x-on:click="navigator.clipboard.writeText($refs.token.value).then(() => copied = true)">
+								<i class="fa fa-copy"></i>
+								<span x-show="!copied">{ p.T("team.settings.api.raw_copy") }</span>
+								<span x-show="copied" x-cloak>{ p.T("team.settings.api.raw_copied") }</span>
+							</button>
+						</span>
+					</div>
+				</div>
+			}
+			@Box(BoxProps{Title: p.T("team.settings.api.title"), NoPadding: true}) {
+				if len(tokens) == 0 {
+					@EmptyState("key", p.T("team.settings.api.empty"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table">
+							<thead>
+								<tr>
+									<th>{ p.T("team.settings.api.name") }</th>
+									<th class="hidden-xs">{ p.T("team.settings.api.created") }</th>
+									<th class="hidden-xs">{ p.T("team.settings.api.last_used") }</th>
+									<th>{ p.T("team.settings.api.expires") }</th>
+									<th>{ p.T("team.settings.api.status") }</th>
+									<th></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, token := range tokens {
+									<tr data-token={ fmt.Sprint(token.ID) }>
+										<td><strong>{ token.Name }</strong></td>
+										<td class="hidden-xs text-muted text-mono">{ orDefault(token.Created, p.T("team.settings.api.none")) }</td>
+										<td class="hidden-xs text-muted text-mono">{ orDefault(token.LastUsed, p.T("team.settings.api.never")) }</td>
+										<td class="text-muted text-mono">{ orDefault(token.Expires, p.T("team.settings.api.never")) }</td>
+										<td>
+											if token.Revoked {
+												<span class="label dot label-danger">{ p.T("team.settings.api.status_revoked") }</span>
+											} else {
+												<span class="label dot label-success">{ p.T("team.settings.api.status_active") }</span>
+											}
+										</td>
+										<td class="text-right">
+											if !token.Revoked {
+												@rowMenu(p, token.Name) {
+													<li><a href="#" class="text-danger" x-data x-on:click.prevent={ confirmAction("DELETE", p.TeamURL(fmt.Sprintf("/settings/api/%d", token.ID)), p.T("team.settings.api.revoke_title"), p.T("team.settings.api.revoke_desc"), p.T("team.settings.api.revoke_action")) }><i class="fa fa-ban"></i> { p.T("team.settings.api.revoke") }</a></li>
+												}
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@tokenModal(p)
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ apiActions(p *Page) {
+	<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal">
+		<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
+	</button>
+}
+
+templ tokenModal(p *Page) {
+	<div
+		class="modal"
+		id="token-modal"
+		tabindex="-1"
+		aria-hidden="true"
+		aria-labelledby="token-modal-title"
+		if p.Errors["name"] != "" || p.Errors["expires_at"] != "" {
+			x-data
+			x-init="$nextTick(() => AdminLTE.openModal($el))"
+		}
+	>
+		<div class="modal-dialog">
+			<form class="modal-content" hx-post={ p.TeamURL("/settings/api") } hx-disabled-elt="find button[type=submit]" novalidate>
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+					<h4 class="modal-title" id="token-modal-title">{ p.T("team.settings.api.create_title") }<small class="modal-subtitle">{ p.T("team.settings.api.create_desc") }</small></h4>
+				</div>
+				<div class="modal-body">
+					@FormGroup("token-name", p.T("team.settings.api.name_label"), p.Errors["name"], "") {
+						<input type="text" id="token-name" name="name" class="form-control" maxlength="100" required autofocus placeholder={ p.T("team.settings.api.name_placeholder") }/>
+					}
+					@FormGroup("token-expires", p.T("team.settings.api.expires_label"), p.Errors["expires_at"], p.T("team.settings.api.expires_hint")) {
+						<input type="date" id="token-expires" name="expires_at" class="form-control"/>
+					}
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("team.settings.api.cancel") }</button>
+					<button type="submit" class="btn btn-primary"><i class="fa fa-key"></i> { p.T("team.settings.api.submit") }</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+// ---- Team activity ----------------------------------------------------
+
+templ TeamActivity(p *Page, entries []ActivityEntry, pager Pager) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@Box(BoxProps{PlainFooter: true, Footer: Pagination(p, pager)}) {
+						if len(entries) == 0 {
+							@EmptyState("file-text-o", p.T("team.activity.empty"), "", nil)
+						} else {
+							@Timeline(entries, false)
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}

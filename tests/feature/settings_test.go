@@ -39,7 +39,7 @@ func (s *SettingsFlowTestSuite) TestProfileUpdate() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/settings/profile")
 	s.Nil(err)
 	res.AssertOk()
-	s.Contains(s.content(res), `"settings/profile"`)
+	s.Contains(s.content(res), `hx-patch="/settings/profile"`)
 
 	form := url.Values{"name": {"Ayu Lestari"}, "locale": {"id"}}.Encode()
 	updated, err := s.Http(s.T()).WithCookie(cookie).
@@ -55,7 +55,7 @@ func (s *SettingsFlowTestSuite) TestProfileUpdate() {
 	s.Equal("id", user.Locale)
 
 	follow := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(follow), `"settings.profile.updated"`)
+	s.Contains(s.content(follow), flashedIn("id", "settings.profile.updated"))
 }
 
 func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
@@ -89,7 +89,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
 	taken.AssertFound()
 
 	followTaken := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(followTaken), `"auth.email_change.taken"`)
+	s.Contains(s.content(followTaken), flashed("auth.email_change.taken"))
 
 	// Consume in the same browser: email + email_verified_at land (M5-1).
 	verified, err := s.auth.RequestEmailChange(&check, "target@example.com")
@@ -105,7 +105,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
 	s.NotNil(check.EmailVerifiedAt)
 
 	follow := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(follow), `"auth.email_change.changed"`)
+	s.Contains(s.content(follow), flashed("auth.email_change.changed"))
 	s.Contains(s.content(follow), "target@example.com")
 }
 
@@ -129,7 +129,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 	}
 
 	follow := s.get(session, "/login")
-	s.Contains(s.content(follow), `"auth.email_change.wrong_browser"`)
+	s.Contains(s.content(follow), `"auth.email_change.wrong_browser"`) // /login is still Svelte
 
 	// A different session is refused too, and the token stays unconsumed.
 	s.user("Budi", "budi@example.com")

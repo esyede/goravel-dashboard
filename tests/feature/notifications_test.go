@@ -48,7 +48,7 @@ func (s *NotificationsTestSuite) TestInviteShowsBellBadge() {
 	// The badge reads the shared prop; any member page carries it (Budi has no
 	// team yet, so /dashboard lands on /teams/create).
 	body := s.content(s.get(cookie, "/teams/create"))
-	s.Contains(body, `"unread":1`)
+	s.Contains(body, `data-unread="1"`)
 	s.Contains(body, "Team invitation")
 	s.Contains(body, "invited you to join")
 	// The bell preview deep-links to the invitation landing page (M11-2).
@@ -71,7 +71,7 @@ func (s *NotificationsTestSuite) TestClickThroughMarksReadAndDeepLinks() {
 	s.NotNil(rows[0].ReadAt)
 
 	body := s.content(s.get(cookie, "/notifications"))
-	s.Contains(body, `"unread":0`)
+	s.Contains(body, `data-unread="0"`)
 
 	// Without data.url the click lands back on the inbox.
 	s.Nil(s.notifications.Notify(budi, "team.deleted", "Deleted", "Body", nil))

@@ -1,0 +1,174 @@
+package views
+
+import "fmt"
+
+// ---- Notifications ----------------------------------------------------
+
+type InboxItem struct {
+	ID      uint
+	Title   string
+	Body    string
+	Read    bool
+	Created string
+	URL     string
+}
+
+templ NotificationsIndex(p *Page, items []InboxItem) {
+	@Shell(p) {
+		@ContentHeader(p, notificationsActions(p))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@Box(BoxProps{NoPadding: true}) {
+						if len(items) == 0 {
+							@EmptyState("bell", p.T("notifications.empty"), "", nil)
+						} else {
+							<ul class="products-list product-list-in-box" style="padding:0 16px">
+								for _, item := range items {
+									<li class="item" data-notification={ fmt.Sprint(item.ID) } data-read={ fmt.Sprint(item.Read) }>
+										<div class="product-img">
+											<span class={ "avatar", templ.KV("bg-primary", !item.Read), templ.KV("bg-gray", item.Read) }><i class="fa fa-bell"></i></span>
+										</div>
+										<div class="product-info">
+											<form hx-post={ fmt.Sprintf("/notifications/%d/read", item.ID) } style="display:inline">
+												<button type="submit" class="btn btn-link product-title" style="padding:0;text-align:left">
+													if item.Read {
+														{ item.Title }
+													} else {
+														<strong>{ item.Title }</strong>
+													}
+												</button>
+											</form>
+											<span class="pull-right text-muted text-mono"><small>{ item.Created }</small></span>
+											<span class="product-description">{ item.Body }</span>
+										</div>
+									</li>
+								}
+							</ul>
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ notificationsActions(p *Page) {
+	if p.Unread > 0 {
+		<button type="button" class="btn btn-default btn-sm" hx-post="/notifications/read-all" hx-disabled-elt="this">
+			<i class="fa fa-check"></i> { p.T("notifications.mark_all") }
+		</button>
+	}
+}
+
+// ---- Profile ----------------------------------------------------------
+
+type ProfileForm struct {
+	Name   string
+	Locale string
+}
+
+templ Profile(p *Page, form ProfileForm) {
+	@Shell(p) {
+		@ContentHeader(p, profileActions(p))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					<form hx-patch="/settings/profile" hx-disabled-elt="find button[type=submit]" novalidate>
+						@Box(BoxProps{Title: p.T("settings.profile.details_title"), Subtitle: p.T("settings.profile.details_help"), Footer: submitButton(p.T("settings.profile.save"), "save")}) {
+							<div class="row">
+								<div class="col-sm-7">
+									@FormGroup("name", p.T("settings.profile.name"), p.Errors["name"], "") {
+										@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
+									}
+								</div>
+								<div class="col-sm-5">
+									@FormGroup("locale", p.T("settings.profile.locale"), p.Errors["locale"], "") {
+										@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, form.Locale, nil)
+									}
+								</div>
+							</div>
+						}
+					</form>
+					if p.Feature("email_change") {
+						<form hx-post="/settings/email" hx-disabled-elt="find button[type=submit]" novalidate>
+							@Box(BoxProps{Title: p.T("settings.profile.email_title"), Subtitle: p.T("settings.profile.email_body"), Footer: submitButton(p.T("settings.profile.email_submit"), "envelope")}) {
+								@FormGroup("current-email", p.T("settings.profile.current_email"), "", "") {
+									<p class="form-control-static" id="current-email"><strong>{ p.UserEmail }</strong></p>
+								}
+								@FormGroup("email", p.T("settings.profile.email_label"), p.Errors["email"], "") {
+									@Input(InputProps{ID: "email", Type: "email", MaxLength: 255, Required: true, Err: p.Errors["email"]})
+								}
+							}
+						</form>
+					}
+				</div>
+				<div class="col-md-4">
+					if p.Feature("data_export") {
+						@Box(BoxProps{Title: p.T("settings.profile.export_title"), Subtitle: p.T("settings.profile.data_body")}) {
+							<a href="/settings/export" class="btn btn-default btn-sm" hx-boost="false" download>
+								<i class="fa fa-download"></i> { p.T("settings.profile.export") }
+							</a>
+						}
+					}
+					if p.Feature("account_deletion") {
+						@Box(BoxProps{Title: p.T("settings.profile.delete_title"), Subtitle: p.T("settings.profile.delete_body"), Tone: "danger"}) {
+							<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-account-modal">
+								<i class="fa fa-trash"></i> { p.T("settings.profile.delete_action") }
+							</button>
+						}
+						@deleteAccountModal(p)
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ profileActions(p *Page) {
+	if p.Feature("two_factor") {
+		@LinkButton("/settings/two-factor", "btn-default btn-sm", "shield", p.T("settings.profile.two_factor_manage"))
+	}
+}
+
+// deleteAccountModal asks the user to type DELETE (the server checks it too).
+templ deleteAccountModal(p *Page) {
+	<div class="modal modal-danger" id="delete-account-modal" tabindex="-1" aria-hidden="true" aria-labelledby="delete-account-title" x-data="{ confirm: '' }">
+		<div class="modal-dialog modal-sm">
+			<form class="modal-content" hx-delete="/settings/profile" hx-disabled-elt="find button[type=submit]">
+				<div class="modal-header">
+					<span class="modal-icon"><i class="fa fa-trash"></i></span>
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+					<h4 class="modal-title" id="delete-account-title">{ p.T("settings.profile.delete_dialog_title") }</h4>
+				</div>
+				<div class="modal-body">
+					<p>{ p.T("settings.profile.delete_dialog_body") }</p>
+					@FormGroup("delete-confirm", p.T("settings.profile.delete_confirm_label"), "", "") {
+						<input type="text" id="delete-confirm" name="confirm" class="form-control text-mono" autocomplete="off" x-model="confirm"/>
+					}
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("settings.profile.cancel") }</button>
+					<button type="submit" class="btn btn-danger" x-bind:disabled="confirm !== 'DELETE'" disabled>
+						<i class="fa fa-trash"></i> { p.T("settings.profile.delete_submit") }
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+// ---- Two-factor (member) ----------------------------------------------
+
+templ MemberTwoFactor(p *Page, confirmed bool) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@TwoFactorManage(p, "/settings/two-factor", confirmed)
+				</div>
+			</div>
+		</section>
+	}
+}

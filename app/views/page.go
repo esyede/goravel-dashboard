@@ -18,19 +18,20 @@ import (
 	"github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
 )
 
-// Base prefixes the member pages that still run next to their Svelte
-// versions during the migration.
-const Base = "/htmx"
 
 // MigratedPrefixes lists the paths already served by this package ("*"
 // matches one segment; each pattern also covers its sub-paths). Links between
 // the two UIs must be full page loads: Inertia (Svelte) skips these, htmx
 // boosts only these (public/ui/app.js reads the meta tag).
-var MigratedPrefixes = []string{Base, "/admin/features", "/admin/dashboard", "/admin/users", "/admin/teams", "/admin/activity-logs", "/admin/logs", "/admin/settings", "/teams/*/dashboard"}
+var MigratedPrefixes = []string{
+	"/admin/features", "/admin/dashboard", "/admin/users", "/admin/teams", "/admin/activity-logs", "/admin/logs", "/admin/settings",
+	"/dashboard", "/teams", "/notifications", "/settings",
+}
 
 // IsMigrated reports whether path is served by this package (MigratedPrefixes).
 func IsMigrated(path string) bool {
@@ -110,6 +111,9 @@ type Page struct {
 	Unread        int64
 	Notifications []NotificationItem
 
+	// Impersonator is the admin's name while an admin views as this user.
+	Impersonator string
+
 	// Admin panel.
 	IsAdmin    bool
 	AdminName  string
@@ -178,9 +182,31 @@ func NewPage(ctx http.Context) *Page {
 
 	p.UserName, p.UserEmail = user.Name, user.Email
 
-	if team := support.Team(ctx); team != nil {
-		permissions, _ := ctx.Value("teamPermissions").(map[string]any)
-		role, _ := ctx.Value("teamRole").(string)
+	if session := ctx.Request().Session(); session != nil {
+		if adminID := session.Get("impersonator_admin_id"); adminID != nil {
+			var admin models.Admin
+			if err := facades.Orm().Query().Where("id", adminID).FirstOrFail(&admin); err == nil {
+				p.Impersonator = admin.Name
+				if p.Impersonator == "" {
+					p.Impersonator = admin.Email
+				}
+			}
+		}
+	}
+
+	team := support.Team(ctx)
+	permissions, _ := ctx.Value("teamPermissions").(map[string]any)
+	role, _ := ctx.Value("teamRole").(string)
+	if team == nil {
+		// Pages outside /teams/{team} (profile, notifications, 2FA) still
+		// show the user's team in the shell (one team per user, D3).
+		team = services.NewTeamService().ResolveCurrentTeam(user)
+		if team != nil {
+			role = services.RoleFor(team, user)
+			permissions = services.RolePermissions(role).Map()
+		}
+	}
+	if team != nil {
 		p.Team = &Team{
 			ID:                team.ID,
 			Name:              team.Name,
@@ -239,13 +265,8 @@ func (p *Page) Feature(key string) bool {
 	return p.Features[key]
 }
 
-// TeamURL builds a migrated (htmx) URL inside the current team.
+// TeamURL builds a URL inside the current team.
 func (p *Page) TeamURL(path string) string {
-	return fmt.Sprintf("%s/teams/%d%s", Base, p.Team.ID, path)
-}
-
-// SvelteURL is a team page that has not been migrated yet.
-func (p *Page) SvelteURL(path string) string {
 	return fmt.Sprintf("/teams/%d%s", p.Team.ID, path)
 }
 
@@ -299,14 +320,15 @@ func Render(ctx http.Context, status int, component templ.Component) http.Respon
 }
 
 // Redirect sends the browser to path: an htmx request follows it without a
-// full reload (HX-Location), a plain request gets a normal 303.
+// full reload (HX-Location), a plain request gets a 302 like every other
+// controller.
 func Redirect(ctx http.Context, path string) http.Response {
 	if IsHtmx(ctx) {
 		ctx.Response().Header("HX-Location", path)
 		return ctx.Response().String(http.StatusOK, "")
 	}
 
-	return ctx.Response().Redirect(http.StatusSeeOther, path)
+	return ctx.Response().Redirect(http.StatusFound, path)
 }
 
 var assetVersions sync.Map
@@ -328,4 +350,9 @@ func AssetURL(path string) string {
 	assetVersions.Store(path, version)
 
 	return path + "?v=" + version
+}
+
+// MemberErrorPage renders a 403/404 inside the member shell.
+func MemberErrorPage(ctx http.Context, status int) http.Response {
+	return Render(ctx, status, MemberError(NewPage(ctx), status))
 }

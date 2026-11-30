@@ -245,12 +245,12 @@ func (s *ActivityLogTestSuite) findByEmail(email string) *models.User {
 
 // rawToken pulls the raw join token out of the one-time flash invite link (I5).
 func rawToken(body string) string {
-	match := regexp.MustCompile(`"inviteLink":"[^"]*/invitations/([^"]+)"`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`data-invite-link[^>]*value="[^"]*/invitations/([^"]+)"|value="[^"]*/invitations/([^"]+)"[^>]*data-invite-link`).FindStringSubmatch(body)
 	if match == nil {
 		panic("flash inviteLink missing")
 	}
 
-	return match[1]
+	return match[1] + match[2]
 }
 
 func (s *ActivityLogTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {

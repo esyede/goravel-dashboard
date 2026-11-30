@@ -229,3 +229,18 @@ templ AdminNotFound(p *Page) {
 		</section>
 	}
 }
+
+// MemberError is a 403/404 page inside the member shell.
+templ MemberError(p *Page, status int) {
+	@Shell(p) {
+		<section class="content">
+			@Box(BoxProps{}) {
+				if status == 403 {
+					@EmptyState("ban", p.T("ui.errors.forbidden_title"), p.T("ui.errors.forbidden_body"), backHome(p))
+				} else {
+					@EmptyState("question-circle", p.T("ui.errors.not_found_title"), p.T("ui.errors.not_found_body"), backHome(p))
+				}
+			}
+		</section>
+	}
+}

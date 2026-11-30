@@ -84,7 +84,7 @@ func (s *TeamFlowTestSuite) TestTeamDashboardSharesCurrentTeam() {
 	body := s.content(res)
 	s.Contains(body, "<b>Acme</b>")                                                 // current team in the header
 	s.Contains(body, "ayu@example.com · Owner")                                     // role in the user menu
-	s.Contains(body, fmt.Sprintf(`href="/htmx/teams/%d/projects/create"`, team.ID)) // manage_projects → New project
+	s.Contains(body, fmt.Sprintf(`href="/teams/%d/projects/create"`, team.ID)) // manage_projects → New project
 }
 
 func (s *TeamFlowTestSuite) TestNonMemberGets403() {
@@ -118,7 +118,8 @@ func (s *TeamFlowTestSuite) TestSharedAuthTeamsListed() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/notifications")
 	s.Nil(err)
 	res.AssertOk()
-	res.AssertSee([]string{`"teams"`, `"isOwner":true`}, false)
+	// The shell names the user's team and their role (owner).
+	res.AssertSee([]string{"<b>Acme</b>", "· Owner"}, false)
 }
 
 // D3: a user holds one team — the create page redirects once they have one.
@@ -343,9 +344,9 @@ func (s *TeamFlowTestSuite) TestMembersPageRenders() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	res.AssertSee([]string{`"members"`, `"role":"owner"`}, false)
+	res.AssertSee([]string{"data-member=", `label-primary">Owner`}, false)
 	// The owner holds no invite seat: 0 of 5 used (D3, I4).
-	res.AssertSee([]string{`"pending"`, `"slotsUsed":0`, `"inviteLimit":5`}, false)
+	res.AssertSee([]string{"0 / 5 invited"}, false)
 }
 
 func (s *TeamFlowTestSuite) TestDashboardContent() {
@@ -401,13 +402,13 @@ func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	s.Contains(s.content(res), `"total":25`)
-	s.Contains(s.content(res), `"pages":2`)
+	s.Contains(s.content(res), `data-total="25"`)
+	s.Contains(s.content(res), `?page=2"`)
 
 	tail, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity?page=2", team.ID))
 	s.Nil(err)
 	tail.AssertOk()
-	s.Contains(s.content(tail), `"page":2`)
+	s.Contains(s.content(tail), `aria-current="page">2<`)
 
 	// Non-members stay out (TeamAccess).
 	s.user("Budi", "budi@example.com")

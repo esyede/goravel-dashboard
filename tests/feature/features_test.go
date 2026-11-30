@@ -67,7 +67,7 @@ func (s *FeaturesTestSuite) TestEachFeatureClosesOnlyItsRoutes() {
 		admin   []string // admin GET routes that must 404
 		stillOK string   // a member route of another feature
 	}{
-		services.FeatureProjects:      {closed: []string{teamURL + "/projects", "/htmx" + teamURL + "/projects"}, api: []string{teamAPI + "/projects"}, stillOK: "/notifications"},
+		services.FeatureProjects:      {closed: []string{teamURL + "/projects", teamURL + "/projects"}, api: []string{teamAPI + "/projects"}, stillOK: "/notifications"},
 		services.FeatureInvitations:   {closed: []string{"/invitations/" + invite}, stillOK: teamURL + "/projects"},
 		services.FeatureAPI:           {closed: []string{teamURL + "/settings/api"}, api: []string{"/api/v1/me", teamAPI + "/projects"}, stillOK: teamURL + "/projects"},
 		services.FeatureNotifications: {closed: []string{"/notifications"}, stillOK: teamURL + "/projects"},
@@ -136,7 +136,7 @@ func (s *FeaturesTestSuite) TestWritesAreClosed() {
 func (s *FeaturesTestSuite) TestDataIsKeptAndNavFollows() {
 	_, err := services.NewProjectService().Create(s.owner, s.team, "Website", "")
 	s.Nil(err)
-	projects := fmt.Sprintf("/htmx/teams/%d/projects", s.team.ID)
+	projects := fmt.Sprintf("/teams/%d/projects", s.team.ID)
 
 	s.switchFeature(services.FeatureProjects, false)
 	s.get(s.member, projects).AssertNotFound()

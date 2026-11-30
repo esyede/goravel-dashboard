@@ -14,6 +14,15 @@ func flashed(key string) string {
 	return `data-message="` + html.EscapeString(facades.Lang(context.Background()).Get(key)) + `"`
 }
 
+// flashedIn is flashed for another locale.
+func flashedIn(locale, key string) string {
+	translator := facades.Lang(context.Background())
+	translator.SetLocale(locale)
+	defer translator.SetLocale("en")
+
+	return `data-message="` + html.EscapeString(translator.Get(key)) + `"`
+}
+
 // listedEmail is how list pages print a user's email under their name.
 func listedEmail(email string) string {
 	return `<small class="text-muted">` + email + `</small>`

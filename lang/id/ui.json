@@ -38,7 +38,9 @@
     "back_dashboard": "Kembali ke dasbor",
     "expired": "Sesi Anda berakhir. Muat ulang halaman lalu coba lagi.",
     "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
-    "offline": "Tidak dapat menghubungi server. Periksa koneksi Anda."
+    "offline": "Tidak dapat menghubungi server. Periksa koneksi Anda.",
+    "forbidden_title": "Akses ditolak",
+    "forbidden_body": "Anda tidak memiliki izin untuk melihat halaman ini."
   },
   "skip": "Lewati ke konten",
   "footer": {

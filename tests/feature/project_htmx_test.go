@@ -36,7 +36,7 @@ func (s *ProjectHtmxTestSuite) TestCRUDOverHtmx() {
 	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
 	s.Nil(err)
 	cookie := s.login("ayu@example.com")
-	base := fmt.Sprintf("/htmx/teams/%d/projects", team.ID)
+	base := fmt.Sprintf("/teams/%d/projects", team.ID)
 
 	// Server-rendered HTML, no Inertia payload.
 	index := s.request(cookie, "GET", base, "", false)
@@ -96,13 +96,13 @@ func (s *ProjectHtmxTestSuite) TestIsolationAndPermissions() {
 	otherTeam, err := services.NewTeamService().CreateTeam(other, "Globex")
 	s.Nil(err)
 	otherCookie := s.login("citra@example.com")
-	s.request(otherCookie, "GET", fmt.Sprintf("/htmx/teams/%d/projects/%d", otherTeam.ID, project.ID), "", false).
+	s.request(otherCookie, "GET", fmt.Sprintf("/teams/%d/projects/%d", otherTeam.ID, project.ID), "", false).
 		AssertNotFound()
 
 	viewer := s.user("budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: viewer.ID, Role: services.RoleViewer}))
 	cookie := s.login("budi@example.com")
-	base := fmt.Sprintf("/htmx/teams/%d/projects", team.ID)
+	base := fmt.Sprintf("/teams/%d/projects", team.ID)
 
 	body := s.content(s.request(cookie, "GET", base, "", false))
 	s.Contains(body, "Website")
