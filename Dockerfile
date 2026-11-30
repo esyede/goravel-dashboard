@@ -1,30 +1,32 @@
-FROM oven/bun:canary-alpine AS inertia_builder
+# syntax=docker/dockerfile:1
 
-WORKDIR /build
+# --- Frontend assets -------------------------------------------------------
+FROM node:22-alpine AS assets
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
-RUN bun install
-RUN bun run build
+RUN rm -f public/hot && npm run build
 
-
-FROM golang:alpine AS builder
-
-ENV GO111MODULE=on \
-    CGO_ENABLED=0
-
-WORKDIR /build
+# --- Go binary (lang, views and public/build are embedded) -----------------
+FROM golang:1.25-alpine AS server
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-COPY --from=inertia_builder /build/public/ /build/public/
-COPY --from=inertia_builder /build/resources/ /build/resources/
-RUN go mod tidy
-RUN go build --ldflags "-s -w -extldflags -static" -o main .
+COPY --from=assets /src/public/build ./public/build
+RUN rm -f public/hot && CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
 
-
-FROM alpine:latest
-
-WORKDIR /www
-
-COPY --from=builder /build/main /www/
-COPY --from=builder /build/storage/ /www/storage/
-COPY --from=builder /build/.env /www/.env
-
-ENTRYPOINT ["/www/main"]
+# --- Runtime ---------------------------------------------------------------
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata
+WORKDIR /app
+COPY --from=server /out/server ./server
+COPY docker/entrypoint.sh ./entrypoint.sh
+RUN mkdir -p storage && chmod +x entrypoint.sh
+ENV APP_HOST=0.0.0.0 APP_PORT=3000
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+	CMD wget -qO- "http://127.0.0.1:${APP_PORT}/up" >/dev/null || exit 1
+ENTRYPOINT ["./entrypoint.sh"]
+CMD ["./server"]

@@ -6,7 +6,6 @@
 storage/framework
 node_modules
 bun.lock
-package-lock.json
 public/hot
 public/build
 bin/

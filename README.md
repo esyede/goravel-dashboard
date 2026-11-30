@@ -68,6 +68,19 @@ mail catcher. Seeded team: **Acme Inc** (you own it) with Budi (admin), Citra (e
 Dimas (viewer) and one pending invitation. The admin panel is at
 `/admin`; the seeded admin is `admin@saas.test` (create your own with `admin:create`).
 
+## Quick start (Docker)
+
+Runs the production build with PostgreSQL and Mailpit (catches magic-link mails):
+
+```bash
+printf 'APP_KEY=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)" > .env.docker
+docker compose --env-file .env.docker up -d --build                        # migrates on boot
+docker compose --env-file .env.docker exec app ./server artisan db:seed --force   # optional demo data
+```
+
+App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host ports with
+`APP_FORWARD_PORT` / `MAILPIT_FORWARD_PORT` (change `APP_URL` to match the app port).
+
 ## Development
 
 ### Hot reload
@@ -100,7 +113,8 @@ goes through `MailService.Send`.
 | `go run . artisan migrate` / `migrate:fresh` | run / re-run migrations |
 | `go run . artisan db:seed` | demo dataset |
 | `go run . artisan admin:create {email} {name}` | first admin (admins never self-register) |
-| `go run . artisan mail:preview {email}` | send a sample template mail |
+| `go run . artisan mail:preview {email}` | send a sample template mail (immediately, bypassing the queue) |
+| `go run . artisan app:prune` | delete expired tokens, old read notifications and old failed jobs (runs daily via the scheduler) |
 | `go run . artisan down` / `up` | framework-level maintenance mode |
 | `go run . artisan route:list` | all registered routes |
 
@@ -208,7 +222,20 @@ DB_HOST=…  DB_PORT=5432  DB_DATABASE=…  DB_USERNAME=…  DB_PASSWORD=…
 MAIL_HOST=…  MAIL_PORT=587  MAIL_USERNAME=…  MAIL_PASSWORD=…
 MAIL_FROM_ADDRESS=noreply@your-domain.example  MAIL_FROM_NAME="Your App"
 SESSION_DRIVER=file                      # sessions land on disk — keep storage/ persistent
+SESSION_SECURE=true                      # HTTPS only: the session cookie never travels over plain HTTP
+QUEUE_CONNECTION=database                # mail is queued and retried; never blocks a request
+HTTP_PROXY_HEADER=X-Real-IP              # behind a reverse proxy: real client IP for rate limits + audit log
+HTTP_TRUSTED_PROXIES=127.0.0.1           # proxy IPs/CIDRs allowed to set that header (comma-separated)
 ```
+
+Without `HTTP_PROXY_HEADER` + `HTTP_TRUSTED_PROXIES` every request behind a proxy carries the
+proxy's IP, so per-IP rate limits (magic links) would be shared by all users. The header is
+only honored from the listed proxies, so clients can't spoof it.
+
+Optional tuning: `QUEUE_CONCURRENCY` (default 2), `RUN_QUEUE_WORKER` / `RUN_SCHEDULER`
+(default `true`), retention windows `PRUNE_NOTIFICATIONS_DAYS` (90), `PRUNE_FAILED_JOBS_DAYS`
+(30), `PRUNE_ACTIVITY_LOGS_DAYS` (0 = keep the audit trail forever), `PRUNE_SCHEDULE`
+(cron, default `0 3 * * *`).
 
 ### First boot and every deploy
 
@@ -223,6 +250,16 @@ SESSION_DRIVER=file                      # sessions land on disk — keep storag
 |---|---|---|
 | App | `./bin/server-linux-amd64` | listens on `APP_HOST:APP_PORT`, also serves `/build` assets |
 
+The same binary also runs the **queue worker** (database driver: outgoing mail, retried with
+backoff, failures land in `failed_jobs`) and the **scheduler** (`app:prune` daily) as
+goroutines, and shuts all three down gracefully on `SIGTERM` (up to 60 s). To scale the web
+tier horizontally, run extra replicas with `RUN_QUEUE_WORKER=false RUN_SCHEDULER=false` (both
+are safe to run on several instances, this only avoids redundant work).
+
+Health probe: `GET /up` → `200 {"status":"ok"}` when the database answers, `503` otherwise.
+It sets no cookie and stays up in maintenance mode — point load balancers, Docker
+`HEALTHCHECK` and uptime monitors at it.
+
 Run it under systemd/supervisor/Docker. A reverse proxy (nginx, Caddy) terminates TLS
 and forwards to the app port; no websocket config is needed (HMR is dev-only).
 
@@ -234,6 +271,7 @@ server {
     server_name your-domain.example;
     location / {
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://127.0.0.1:3000;
@@ -245,7 +283,10 @@ server {
 
 - **Storage** — `storage/` must be writable: sessions (`SESSION_DRIVER=file`) and logs.
   Back it with a persistent volume or move the session driver.
-- **Backups** — the database is the only state that matters (sessions/logs are ephemeral).
+- **Backups** — the database is the only state that matters (sessions/logs are ephemeral;
+  queued mail lives in the `jobs` table).
+- **Failed mail** — after 5 attempts a mail lands in `failed_jobs` (payload + error) and is
+  logged; inspect it there. Rows are pruned after `PRUNE_FAILED_JOBS_DAYS`.
   Users can export their own data and delete their account at any time (admin panel can
   do it for them too).
 - **Maintenance** — a setting in the admin panel returns a friendly 503 to the member app

@@ -1,9 +1,70 @@
-version: '3'
-
 services:
-  goravel:
-    build:
-      context: .
+  app:
+    build: .
+    restart: unless-stopped
+    # Lets in-flight requests, queued mail retries and cron jobs finish.
+    stop_grace_period: 75s
     ports:
-      - "3000:3000"
-    restart: always
+      - "${APP_FORWARD_PORT:-3000}:3000"
+    environment:
+      APP_NAME: "${APP_NAME:-SaaS Starter}"
+      APP_ENV: "${APP_ENV:-production}"
+      APP_DEBUG: "${APP_DEBUG:-false}"
+      APP_KEY: "${APP_KEY:?set APP_KEY (32 chars) in .env.docker or the shell}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
+      APP_HOST: 0.0.0.0
+      APP_PORT: 3000
+      JWT_SECRET: "${JWT_SECRET:-}"
+      LOG_CHANNEL: stack
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      DB_CONNECTION: postgres
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: goravel
+      DB_USERNAME: goravel
+      DB_PASSWORD: "${DB_PASSWORD:-secret}"
+      SESSION_DRIVER: file
+      SESSION_SECURE: "${SESSION_SECURE:-false}"
+      QUEUE_CONNECTION: database
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_USERNAME: "${MAIL_USERNAME:-mailpit}"
+      MAIL_PASSWORD: "${MAIL_PASSWORD:-mailpit}"
+      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:-noreply@saas.test}"
+      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-SaaS Starter}"
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: goravel
+      POSTGRES_USER: goravel
+      POSTGRES_PASSWORD: "${DB_PASSWORD:-secret}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goravel -d goravel"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      # Goravel always sends SMTP AUTH; accept any credentials over plain SMTP.
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "${MAILPIT_FORWARD_PORT:-8035}:8025"
+
+volumes:
+  pgdata:
+  storage:
