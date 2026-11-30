@@ -1,22 +1,22 @@
 package middleware
 
 import (
-	"crypto/subtle"
-
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	frameworkmiddleware "github.com/goravel/framework/http/middleware"
 )
 
 type verifyCsrf struct {
+	inner http.Middleware
 }
 
-// VerifyCsrf rejects state-changing requests (POST/PUT/PATCH/DELETE) that do
-// not carry the session's CSRF token in X-CSRF-TOKEN (htmx, from
-// <meta name="csrf-token">) or the _token form field (plain forms). Requests
-// without a session — the Bearer API, /up and assets — are not checked.
+// VerifyCsrf runs Goravel's VerifyCsrfToken (X-CSRF-TOKEN header from
+// <meta name="csrf-token"> for htmx, or the _token form field; 419 otherwise)
+// on session requests only. Requests without a session — the Bearer API, /up
+// and assets — are not checked, and http.csrf switches it off for test suites.
 // Session.Regenerate (login) rotates the token.
 func VerifyCsrf() http.Middleware {
-	return &verifyCsrf{}
+	return &verifyCsrf{inner: frameworkmiddleware.VerifyCsrfToken()}
 }
 
 func (r *verifyCsrf) Signature() string {
@@ -29,23 +29,5 @@ func (r *verifyCsrf) Handle(ctx http.Context) {
 		return
 	}
 
-	switch ctx.Request().Method() {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
-	default:
-		if !csrfTokenMatches(ctx, ctx.Request().Session().Token()) {
-			ctx.Request().AbortWithStatusJson(http.StatusTokenMismatch, http.Json{"message": "CSRF token mismatch."})
-			return
-		}
-	}
-
-	ctx.Request().Next()
-}
-
-func csrfTokenMatches(ctx http.Context, expected string) bool {
-	given := ctx.Request().Header("X-CSRF-TOKEN")
-	if given == "" {
-		given = ctx.Request().Input("_token")
-	}
-
-	return given != "" && expected != "" && subtle.ConstantTimeCompare([]byte(given), []byte(expected)) == 1
+	r.inner.Handle(ctx)
 }

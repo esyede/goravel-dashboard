@@ -3,12 +3,9 @@ package config
 import (
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 	fiberfacades "github.com/goravel/fiber/facades"
 	"github.com/goravel/framework/contracts/route"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/path"
 )
 
 func init() {
@@ -43,10 +40,8 @@ func init() {
 				"route": func() (route.Route, error) {
 					return fiberfacades.Route("fiber"), nil
 				},
-				// Optional, default is "html/template"
-				"template": func() (fiber.Views, error) {
-					return html.New(path.Resource("views"), ".tmpl"), nil
-				},
+				// No "template" engine: pages are templ components rendered by
+				// app/views (compiled into the binary), not ctx.Response().View().
 			},
 		},
 		// HTTP URL
