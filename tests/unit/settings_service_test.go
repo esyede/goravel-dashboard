@@ -28,10 +28,12 @@ func (s *SettingsServiceTestSuite) SetupTest() {
 func (s *SettingsServiceTestSuite) truncate() {
 	tests.RequireTestDatabase()
 	_, _ = facades.Orm().Query().Table("settings").Where("1 = 1").Delete()
+	services.ForgetSettingsCache()
 }
 
 func (s *SettingsServiceTestSuite) set(key, value string) {
 	s.Nil(facades.Orm().Query().Create(&models.Setting{Key: key, Value: models.JSON(`"` + value + `"`), Group: "app"}))
+	services.ForgetSettingsCache()
 }
 
 func (s *SettingsServiceTestSuite) TestDefaultsWhenRowsMissing() {

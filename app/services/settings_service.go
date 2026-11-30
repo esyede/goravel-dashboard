@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -14,6 +15,11 @@ import (
 
 // settingsCacheKey stores the per-request settings map on the context (I12).
 const settingsCacheKey = "settings.cache"
+
+// settingsStoreKey holds the settings rows in the Goravel cache store between
+// requests; Update forgets it. With several web replicas on the per-process
+// memory store, a change reaches the other replicas within settings.cache_ttl.
+const settingsStoreKey = "settings.rows"
 
 // settingSpec describes one whitelisted setting key (I12).
 type settingSpec struct {
@@ -40,7 +46,8 @@ func NewSettingsService() *SettingsService {
 	return &SettingsService{}
 }
 
-// All returns every whitelisted setting merged with defaults, cached per request (I12).
+// All returns every whitelisted setting merged with defaults (I12), cached per
+// request and, for settings.cache_ttl seconds, in the cache store.
 func (r *SettingsService) All(ctx http.Context) map[string]string {
 	if ctx != nil {
 		if cached, ok := ctx.Value(settingsCacheKey).(map[string]string); ok {
@@ -53,14 +60,11 @@ func (r *SettingsService) All(ctx http.Context) map[string]string {
 		values[key] = r.Default(key)
 	}
 
-	var rows []models.Setting
-	if err := facades.Orm().Query().Get(&rows); err == nil {
-		for _, row := range rows {
-			if _, ok := settingSpecs[row.Key]; !ok {
-				continue // unknown rows never surface (I12)
-			}
-			values[row.Key] = decodeSettingValue(row.Value)
+	for key, value := range storedSettings() {
+		if _, ok := settingSpecs[key]; !ok {
+			continue // unknown rows never surface (I12)
 		}
+		values[key] = value
 	}
 
 	if ctx != nil {
@@ -68,6 +72,46 @@ func (r *SettingsService) All(ctx http.Context) map[string]string {
 	}
 
 	return values
+}
+
+// storedSettings reads the settings rows (key → decoded value) through the cache.
+func storedSettings() map[string]string {
+	load := func() (map[string]string, error) {
+		var rows []models.Setting
+		if err := facades.Orm().Query().Get(&rows); err != nil {
+			return nil, err
+		}
+
+		stored := make(map[string]string, len(rows))
+		for _, row := range rows {
+			stored[row.Key] = decodeSettingValue(row.Value)
+		}
+
+		return stored, nil
+	}
+
+	ttl := facades.Config().GetInt("settings.cache_ttl", 30)
+	if ttl <= 0 {
+		stored, _ := load()
+		return stored
+	}
+
+	cached, err := facades.Cache().Remember(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
+		return load()
+	})
+	if err != nil {
+		facades.Log().Error("load settings: " + err.Error())
+		return nil
+	}
+	stored, _ := cached.(map[string]string)
+
+	return stored
+}
+
+// ForgetSettingsCache drops the cached settings rows; call it after writing
+// the settings table outside Update.
+func ForgetSettingsCache() {
+	facades.Cache().Forget(settingsStoreKey)
 }
 
 // String returns one setting value (or its default) as a string.
@@ -117,6 +161,7 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 		return errors
 	}
 
+	defer ForgetSettingsCache()
 	for key, value := range safe {
 		encoded, err := json.Marshal(value)
 		if err != nil {
