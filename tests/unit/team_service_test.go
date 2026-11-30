@@ -209,3 +209,28 @@ func (s *TeamServiceTestSuite) TestResolveCurrentTeamFollowsMembership() {
 	s.Nil(s.teams.LeaveTeam(member, s.team))
 	s.Nil(s.teams.ResolveCurrentTeam(member))
 }
+
+func (s *TeamServiceTestSuite) TestTeamGateAbilities() {
+	manager := s.member("citra@example.com", services.RoleAdmin)
+	editor := s.member("budi@example.com", services.RoleEditor)
+	viewer := s.member("dodi@example.com", services.RoleViewer)
+	outsider := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Eko", Email: "eko@example.com", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(outsider))
+
+	for _, ability := range []string{services.AbilityManageProjects, services.AbilityManageMembers, services.AbilityManageSettings} {
+		s.True(services.Allows(ability, s.team, s.owner), ability)
+		s.True(services.Allows(ability, s.team, manager), ability)
+		s.False(services.Allows(ability, s.team, viewer), ability)
+		s.False(services.Allows(ability, s.team, outsider), ability)
+	}
+	s.True(services.Allows(services.AbilityManageProjects, s.team, editor))
+	s.False(services.Allows(services.AbilityManageMembers, s.team, editor))
+
+	// Admins cannot hand out or manage the admin role (no self-escalation).
+	s.True(services.AllowsRole(services.AbilityAssignRole, s.team, s.owner, services.RoleAdmin))
+	s.False(services.AllowsRole(services.AbilityAssignRole, s.team, manager, services.RoleAdmin))
+	s.True(services.AllowsRole(services.AbilityAssignRole, s.team, manager, services.RoleViewer))
+	s.False(services.AllowsRole(services.AbilityManageMember, s.team, manager, services.RoleAdmin))
+	s.True(services.AllowsRole(services.AbilityManageMember, s.team, manager, services.RoleEditor))
+	s.False(services.AllowsRole(services.AbilityManageMember, s.team, s.owner, services.RoleOwner))
+}

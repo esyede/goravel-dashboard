@@ -541,10 +541,7 @@ func (r *TeamController) DestroyApiToken(ctx http.Context) http.Response {
 
 // canManageTokens reports owner or manage_settings (I15).
 func (r *TeamController) canManageTokens(ctx http.Context) bool {
-	team := support.Team(ctx)
-	user := support.User(ctx)
-
-	return services.IsOwner(team, user) || services.PermissionsFor(team, user).Can("manage_settings")
+	return services.Allows(services.AbilityManageSettings, support.Team(ctx), support.User(ctx))
 }
 
 // apiTokenRow shapes one token for the settings table (M14-3).

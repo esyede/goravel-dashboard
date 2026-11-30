@@ -30,7 +30,7 @@ func NewApiTokenService() *ApiTokenService {
 // as SHA-256 only (I15). The raw value is returned exactly once. Creating
 // requires the owner or manage_settings (I15).
 func (r *ApiTokenService) Create(actor *models.User, team *models.Team, name string, expiresAt *carbon.DateTime) (string, *models.ApiToken, error) {
-	if !IsOwner(team, actor) && !PermissionsFor(team, actor).Can("manage_settings") {
+	if !Allows(AbilityManageSettings, team, actor) {
 		return "", nil, ErrTeamForbidden
 	}
 
@@ -63,7 +63,7 @@ func (r *ApiTokenService) Create(actor *models.User, team *models.Team, name str
 // Revoke retires one token (I15); same gate as Create and the token must
 // belong to the team.
 func (r *ApiTokenService) Revoke(actor *models.User, team *models.Team, token *models.ApiToken) error {
-	if !IsOwner(team, actor) && !PermissionsFor(team, actor).Can("manage_settings") {
+	if !Allows(AbilityManageSettings, team, actor) {
 		return ErrTeamForbidden
 	}
 	if token.TeamID != team.ID {

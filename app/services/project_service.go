@@ -41,7 +41,7 @@ func (r *ProjectService) Find(team *models.Team, id string) (*models.Project, er
 
 // Create writes a project (manage_projects, §5); reads stay open to all members.
 func (r *ProjectService) Create(actor *models.User, team *models.Team, name, description string) (*models.Project, error) {
-	if !PermissionsFor(team, actor).Can("manage_projects") {
+	if !Allows(AbilityManageProjects, team, actor) {
 		return nil, ErrTeamForbidden
 	}
 
@@ -55,7 +55,7 @@ func (r *ProjectService) Create(actor *models.User, team *models.Team, name, des
 
 // Update edits a project (manage_projects, §5).
 func (r *ProjectService) Update(actor *models.User, team *models.Team, project *models.Project, name, description string) error {
-	if !PermissionsFor(team, actor).Can("manage_projects") {
+	if !Allows(AbilityManageProjects, team, actor) {
 		return ErrTeamForbidden
 	}
 	if project.TeamID != team.ID {
@@ -73,7 +73,7 @@ func (r *ProjectService) Update(actor *models.User, team *models.Team, project *
 
 // Delete removes a project (manage_projects, §5).
 func (r *ProjectService) Delete(actor *models.User, team *models.Team, project *models.Project) error {
-	if !PermissionsFor(team, actor).Can("manage_projects") {
+	if !Allows(AbilityManageProjects, team, actor) {
 		return ErrTeamForbidden
 	}
 	if project.TeamID != team.ID {

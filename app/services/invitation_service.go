@@ -42,7 +42,7 @@ func NewInvitationService() *InvitationService {
 
 // Invite creates a pending invitation and returns its raw token exactly once (I5).
 func (r *InvitationService) Invite(actor *models.User, team *models.Team, email string, role string) (string, error) {
-	if !PermissionsFor(team, actor).Can("manage_members") {
+	if !Allows(AbilityManageMembers, team, actor) {
 		return "", ErrTeamForbidden
 	}
 
@@ -50,7 +50,7 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 	if role == "" {
 		return "", ErrTeamInvalidRole
 	}
-	if !CanAssignRole(team, actor, role) {
+	if !AllowsRole(AbilityAssignRole, team, actor, role) {
 		return "", ErrTeamForbidden
 	}
 
@@ -103,7 +103,7 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 
 // Resend rotates the token (the raw value is unrecoverable, I5) and refreshes the 7-day expiry.
 func (r *InvitationService) Resend(actor *models.User, team *models.Team, invitation *models.TeamInvitation) (string, error) {
-	if !PermissionsFor(team, actor).Can("manage_members") {
+	if !Allows(AbilityManageMembers, team, actor) {
 		return "", ErrTeamForbidden
 	}
 	if invitation.TeamID != team.ID {
@@ -112,7 +112,7 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	if invitation.AcceptedAt != nil {
 		return "", ErrInvitationUsed
 	}
-	if !CanAssignRole(team, actor, invitation.Role) {
+	if !AllowsRole(AbilityAssignRole, team, actor, invitation.Role) {
 		return "", ErrTeamForbidden
 	}
 
@@ -141,13 +141,13 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 
 // Revoke deletes a pending invitation (manage_members, §5 matrix).
 func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invitation *models.TeamInvitation) error {
-	if !PermissionsFor(team, actor).Can("manage_members") {
+	if !Allows(AbilityManageMembers, team, actor) {
 		return ErrTeamForbidden
 	}
 	if invitation.TeamID != team.ID {
 		return ErrInvitationNotFound
 	}
-	if !CanManageMember(team, actor, invitation.Role) {
+	if !AllowsRole(AbilityManageMember, team, actor, invitation.Role) {
 		return ErrTeamForbidden
 	}
 

@@ -118,7 +118,7 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 
 // RenameTeam needs owner or manage_settings (§5 matrix).
 func (r *TeamService) RenameTeam(user *models.User, team *models.Team, name string) error {
-	if !PermissionsFor(team, user).Can("manage_settings") {
+	if !Allows(AbilityManageSettings, team, user) {
 		return ErrTeamForbidden
 	}
 
@@ -215,7 +215,7 @@ func (r *TeamService) RemoveMember(user *models.User, team *models.Team, member 
 	if role == RoleOwner {
 		return ErrTeamOwnerProtected
 	}
-	if !CanManageMember(team, user, role) {
+	if !AllowsRole(AbilityManageMember, team, user, role) {
 		return ErrTeamForbidden
 	}
 
