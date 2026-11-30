@@ -44,7 +44,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 ### Decisions (fixed — do not change)
 - **D1 — Passwordless only.** No password columns anywhere. Login = email + magic link (users and admins alike).
 - **D2 — Registration is implicit (users).** No register page. A magic link requested with an unknown email creates the account on first link click (auto-register), then a one-time onboarding (name + locale + terms consent) blocks everything until completed.
-- **D3 — No billing, no plans; one team per user.** Every user owns **or** belongs to exactly one team (`unique(team_user.user_id)`); there is no team switcher. Fixed hard cap: **the owner can invite at most 5 people** (accepted non-owner members + pending invitations counted together, owner not counted → max 6 people per team), enforced at invite, resend and accept time. Nothing else is metered.
+- **D3 — No billing, no plans; one team per user.** Every user owns **or** belongs to exactly one team (`unique(team_user.user_id)`); there is no team switcher. Invite cap: **the owner can invite at most `limits.team_invites` people** (admin setting, default **5**; accepted non-owner members + pending invitations counted together, owner not counted → max 6 people per team by default), enforced at invite, resend and accept time. Signed-in devices per account are capped by `limits.devices` (default 0 = unlimited, D21). Nothing else is metered.
 - **D4 — Invitations are email + link.** Manual link copy also possible (raw link shown to the inviter once).
 - **D5 — UI in English + Indonesian.** Language switcher in the app header; persisted per user (admins too).
 - **D6 — Team context comes from the URL.** Team-scoped pages live under `/teams/{team}/…` where `{team}` is the numeric team **id**. `users.current_team_id` mirrors the user's single team (informational; membership is the source of truth).
@@ -52,18 +52,20 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D8 — Admin accounts are never self-registered.** Created only by: seeder or the `admin:create` artisan command (there is no in-panel admin management).
 - **D9 — Impersonation is first-class.** Session-based user switch with a permanent visible banner, one-click exit, and mandatory activity logging of start/end.
 - **D10 — Runtime settings live in DB.** Only safe, runtime-editable values go to the `settings` table (strict key whitelist). Infrastructure config (DB, mail, `APP_KEY`) stays in env.
-- **D11 — Per-member roles.** The **head user** (= team owner, `teams.owner_id`, role `owner`) gives each member one role — at invite time or later: `admin` (all capabilities), `editor` (`manage_projects`), `viewer` (read-only). Capabilities (`manage_projects`, `manage_members`, `manage_settings`) are derived from the role in `team_permission.go`. Only the owner assigns `admin`; admins may invite/remove editors and viewers only. The owner role is never assignable or editable.
+- **D11 — Per-member roles.** The **head user** (= team owner, `teams.owner_id`, role `owner`) gives each member one role — at invite time or later: `admin` (all capabilities), `editor` (no capability yet — reserved for future team content modules; today it equals `viewer`), `viewer` (read-only). Capabilities (`manage_members`, `manage_settings`) are derived from the role in `team_permission.go`. Only the owner assigns `admin`; admins may invite/remove editors and viewers only. The owner role is never assignable or editable.
 - **D12 — In-app notifications for users only.** Bell + inbox page; delivered on events (§M11); no websockets/polling — counts and lists load with the page. Admins rely on the activity log, not an inbox.
 - **D13 — Public API is versioned REST `/api/v1` with Bearer tokens.** Token = the creator's *current* effective permissions within one team. No scopes/abilities field in v1. JSON in/out, token rate limited.
 - **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
 - **D15 — Compliance is self-service.** Users download their own data (JSON) and delete their own account; admins can export/delete for a user; terms & privacy pages are public and consent is recorded at onboarding (`terms_accepted_at`). Terms version history is out of scope.
-- **D17 — Admin feature switches (global).** Optional modules are registered in `app/services/features.go` (`projects`, `invitations`, `api`, `notifications`, `email_change`, `data_export`, `account_deletion`, `impersonation`, `log_viewer`) and stored as `features.<key>` settings (default on). Switching one off closes its routes with `middleware.Feature` (web 404, API §4.7 `not_found`), hides its menus/actions and stops side effects (no notifications stored while `notifications` is off); data is never deleted. Core flows (auth, teams, admin panel, settings) are not switchable. No per-team overrides.
+- **D17 — Admin feature switches (global).** Optional modules are registered in `app/services/features.go` (`invitations`, `api`, `notifications`, `email_change`, `data_export`, `account_deletion`, `kyc`, `devices`, `impersonation`, `log_viewer`) and stored as `features.<key>` settings (default on). Switching one off closes its routes with `middleware.Feature` (web 404, API §4.7 `not_found`), hides its menus/actions and stops side effects (no notifications stored while `notifications` is off); data is never deleted. Core flows (auth, teams, admin panel, settings) are not switchable. No per-team overrides.
 - **D18 — CSRF.** Every session-backed state-changing request (POST/PUT/PATCH/DELETE) must carry the session token (`X-CSRF-TOKEN` from htmx, read from `<meta name="csrf-token">`, or the `_token` form field); mismatch → 419. The Bearer API has no session and is exempt. Disabled only under `APP_ENV=testing` (`http.csrf`), with a dedicated suite that enables it.
 - **D19 — Server-rendered UI, no Node.js.** Every page is a templ component (`app/views`) on AdminLTE Lite, enhanced with htmx (forms, boosted navigation, partial swaps) and Alpine.js (local UI state). Controllers keep "validate → flash → redirect"; `HtmxRedirect` turns redirects to htmx requests into `HX-Location`; invalid htmx forms may answer `422` with the form fragment. The binary embeds `public/ui`, `lang/` and `resources/views/`; no JS toolchain exists in the project.
+- **D20 — KYC is a status, not a gate.** Members verify their identity by uploading two photos (an ID document — national ID card, passport or driver's license — and a selfie holding it); an admin approves or rejects **by hand** in the panel (reject needs a reason the member sees, then they may resubmit). The status (`none|pending|approved|rejected`) is shown to the member (page + reminder banner on every member page while `none`/`rejected`) and to admins (users list badge + filter, user detail, review queue, dashboard callout, sidebar badge); it blocks nothing. Photos are stored encrypted on disk (I20). Feature switch `kyc`.
+- **D21 — Devices.** Every member sign-in is a device (`user_devices`); the session keeps its id. Members list their devices (browser + OS from the User-Agent, IP, last activity) and sign one or all others out; admins can sign a user out everywhere. A sign-in from a browser/OS pair the account never used sends an email **and** an in-app notification with a one-time "this wasn't me" link. Max devices per account is the admin setting `limits.devices` (default 0 = unlimited; over it, the least recently used device is signed out). "Remember this device" for 2FA is future work (`user_devices.trusted_until` is reserved). Feature switch `devices`.
 - **D16 — Email template system.** Mail copy lives only in the file templates `resources/views/mail/templates/{key}.{locale}.tmpl` (no DB overrides, no in-panel editor); `{{placeholder}}` syntax; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` calls in features).
 
 ### Assumptions
-- Dev mail = Flock catcher (`127.0.0.1:2525`); prod = SMTP via `MAIL_*` env. Mail is rendered at request time (template errors fail fast) and delivered by the queue worker (`QUEUE_CONNECTION=database`, 5 attempts with backoff, then `failed_jobs`); tests use `sync`.
+- Dev mail = Mailpit (the `docker compose` service; inbox `http://localhost:8035`, point `MAIL_HOST`/`MAIL_PORT` at its SMTP port); prod = SMTP via `MAIL_*` env. Mail is rendered at request time (template errors fail fast) and delivered by the queue worker (`QUEUE_CONNECTION=database`, 5 attempts with backoff, then `failed_jobs`); tests use `sync`.
 - Session driver `file` in dev. DB/cookie session driver is out of scope.
 - One database, team-scoped rows (no schema-per-tenant, no subdomains).
 - Single admin role (no RBAC inside the admin panel).
@@ -71,13 +73,13 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 
 ## 3. Scope
 
-**In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · one team per user (create, rename, delete) · head user + per-member roles · cap of 5 invited people · invitations (email + link) · API token management · example team-scoped module "Projects" · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
+**In — member app** — magic-link auth + auto-register + onboarding (with consent) · 2FA TOTP · profile settings (name, email change, locale, theme, 2FA) · notifications inbox · one team per user (create, rename, delete) · head user + per-member roles · cap of 5 invited people · invitations (email + link) · API token management · KYC (ID photo + selfie, status + reminder) · devices (signed-in list, sign out, new-device alerts) · member dashboard (usage, quick actions, activity feed, empty-state checklist) · data export + account deletion · i18n EN/ID · dark mode · seeders · tests · README.
 
-**In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filter, pagination, CSV export), user edit, suspend/unsuspend, delete, data export · impersonate user with banner + exit · activity log · server log viewer · system settings.
+**In — admin panel** — admin magic-link login (+2FA) · dashboard (KPI cards with trend, signup chart, recent signups, recent activity, system status strip) · user list (search, filters incl. 2FA/verified/inactivity/team/KYC, pagination, CSV export), user edit, suspend/unsuspend, delete, data export, sign out everywhere · teams list + detail · KYC review queue (approve/reject by hand) · impersonate user with banner + exit · Logs menu: activity log + server log viewer · Settings menu: system settings (incl. limits) + feature switches.
 
 **In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (file templates) · terms & privacy pages · GDPR export/delete flows.
 
-**Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, user-defined background jobs beyond mail + housekeeping, subdomains, file uploads, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
+**Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, user-defined background jobs beyond mail + housekeeping, subdomains, file uploads other than the two KYC photos, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
 
 ## 4. Architecture & conventions
 
@@ -100,10 +102,10 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - UI hides actions the user cannot do (`p.Team` permissions, `p.Feature`) — but the server enforces the same rules again (§4.1).
 
 ### 4.3 Auth mechanics (implement once, reuse everywhere)
-- Session keys: `user_id`, `admin_id`, `impersonator_admin_id`, `pending_2fa` (see I16), `locale` (guests only).
+- Session keys: `user_id`, `admin_id`, `impersonator_admin_id`, `pending_2fa` (see I16), `device.id` (D21), `locale` (guests only).
 - Login = `Session().Put("<role>_id", …)`; logout = `Forget`. All guards load the account from DB **on every request** (so suspension applies immediately).
 - Middleware (all in `app/http/middleware/`):
-  - `Authenticate` — requires `user_id`; blocks suspended users (I9); sets `ctx` user via `ctx.WithValue("user", …)`.
+  - `Authenticate` — requires `user_id`; blocks suspended users (I9); ends the session when its device was signed out (I21, not while impersonating); sets `ctx` user via `ctx.WithValue("user", …)`.
   - `NeedsOnboarding` — a user with empty `name` (and, from M13 on, also without `terms_accepted_at`) may only reach `/onboarding` (+ `/terms`, `/privacy`, logout).
   - `AuthenticateAdmin` — requires `admin_id`; blocked while impersonating (there is no `admin_id` then).
   - `TeamAccess` — resolves `{team}` to a membership-checked current team (M2).
@@ -114,14 +116,14 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **Impersonation** (D9): `POST /admin/users/{user}/impersonate` moves the admin session to `user_id = target`, stores `impersonator_admin_id`, forgets `admin_id`. `POST /impersonation/exit` reverses it. While impersonating, the member app shows a fixed banner "Viewing as {user} — {admin}" with an Exit button (M7-3).
 
 ### 4.4 Page context & error/flash flow
-- `views.Page` carries: user (`UserName`/`UserEmail`) or admin (`IsAdmin`, `AdminName`), `Team` (id, name, role, `IsOwner`, `CanManageProjects`, `CanManageSettings`; resolved from `/teams/{team}` or the user's current team), `Features` (D17 switches + `two_factor`), `Unread` + latest notifications, `Impersonator`, `Locale`, `AppName`, `CSRF`.
+- `views.Page` carries: user (`UserName`/`UserEmail`) or admin (`IsAdmin`, `AdminName`), `Team` (id, name, role, `IsOwner`, `CanManageSettings`; resolved from `/teams/{team}` or the user's current team), `Features` (D17 switches + `two_factor`), `Unread` + latest notifications, `KYCStatus` (member, D20) / `KYCPending` (admin), `Impersonator`, `Locale`, `AppName`, `CSRF`.
 - Validation failure → redirect back with `errors` (shown under each field via `p.Errors`), or `422` + form fragment for htmx forms.
 - Action success → redirect + `flash.success` (lang key); refused → redirect + `flash.error`. Member/admin pages show flashes as AdminLTE toasts (`public/ui/app.js`); guest pages show them inline.
 - One-shot secrets (recovery codes, 2FA setup, invite link, API token) are flashed once and rendered on the next page only.
 - Hard failures → `views.RenderError` (403/404/500/503) in the admin shell, the member shell or the guest card.
 
 ### 4.5 i18n
-- Server translations: JSON files under **`lang/{locale}/{group}.json`** (Goravel default `lang_path: "lang"` in `config/app.go`). Groups: `auth`, `team`, `invite`, `app`, `admin`, `activity`, `settings`, `notification`, `api`.
+- Server translations: JSON files under **`lang/{locale}/{group}.json`** (Goravel default `lang_path: "lang"` in `config/app.go`). Groups: `auth`, `team`, `invite`, `invitation`, `app`, `admin`, `activity`, `settings`, `notification`, `notifications`, `api`, `ui`, `impersonation`, `kyc`, `devices`.
 - Locale resolution order: `users.locale`/`admins.locale` (logged in) → session `locale` → `settings[app.default_locale]` (M9) → `APP_LOCALE` env (default `en`).
 - Emails render in the recipient's locale (default `en` for unknown addresses); email template files exist per locale (D16).
 
@@ -133,7 +135,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 ### 4.7 Public API conventions (`/api/v1`)
 - Auth: `Authorization: Bearer sk_…` (D13). No session cookies on API routes.
 - Lists return `{ "data": [...], "meta": { "page": 1, "per_page": 20, "total": 57 } }`; single items return `{ "data": {...} }`.
-- Errors return `{ "error": { "message": "human text", "code": "machine_key" } }` with proper status: 401 (bad/revoked token), 403 (permission), 404 (not found / other team), 422 (validation), 429 (rate limit), 500.
+- Errors return `{ "error": { "message": "human text", "code": "machine_key" } }` with proper status: 401 (bad/revoked token), 403 (permission), 404 (not found / other team), 422 (validation), 429 (rate limit), 500. v1 is **read-only** since the Projects module was removed; 403/422 are reserved for future write endpoints.
 - Rate limit: 60 requests / minute / token via `facades.RateLimiter()`.
 - Controllers in `app/http/controllers/api/`; business rules always delegated to the same services the web app uses (no duplicated logic).
 
@@ -150,7 +152,12 @@ teams              id, name, owner_id → users, timestamps
 team_user          id, team_id, user_id, role (owner|admin|editor|viewer), timestamps, unique(user_id)
 team_invitations   id, team_id, email, role (admin|editor|viewer), token_hash (unique), invited_by → users,
                    expires_at, accepted_at (nullable), timestamps
-projects           id, team_id, name, description (nullable), timestamps   -- example module
+kyc_submissions    id, user_id → users, status (pending|approved|rejected), document_file, document_mime,
+                   selfie_file, selfie_mime, rejection_reason (nullable), reviewed_by → admins (nullable),
+                   reviewed_at (nullable), timestamps   index (user_id), index (status)
+user_devices       id, user_id → users, browser, os, fingerprint ("browser|os"), user_agent, ip,
+                   revoke_token_hash (nullable), last_seen_at, revoked_at (nullable),
+                   trusted_until (nullable, reserved), timestamps   index (user_id), index (revoke_token_hash)
 notifications      id, user_id → users, type, title, body, data (jsonb), read_at (nullable), created_at
                    index (user_id, read_at), index (created_at)
 api_tokens         id, user_id → users, team_id → teams, name, token_hash (unique),
@@ -167,18 +174,18 @@ activity_logs      id, actor_type (user|admin|system), actor_id (nullable), team
 settings           id, key (unique), value (jsonb), group, timestamps
 ```
 
-- Roles → capabilities: `admin` = all three flags, `editor` = `manage_projects`, `viewer` = none. Default for a new invite: `editor`. Owner rows store `owner`.
-- Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations, projects → teams; auth_tokens, notifications, api_tokens → users; admin_auth_tokens → admins).
+- Roles → capabilities: `admin` = both flags, `editor` = none (reserved), `viewer` = none. Default for a new invite: `editor`. Owner rows store `owner`.
+- Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations → teams; auth_tokens, notifications, api_tokens, kyc_submissions, user_devices → users; admin_auth_tokens → admins).
+- The `projects` table of the removed example module is dropped by migration `20210101000019` (the create migration `…000007` stays as history).
 - `activity_logs` indexes: `(actor_type, actor_id)`, `(action)`, `(team_id)`, `(created_at)`. Append-only (no updates).
 - A user without a team (new signup, left/removed, team deleted) is sent to `/teams/create`; they can also join a team through an invitation.
-- Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.require_admin_2fa`.
+- Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.two_factor_enabled`, `security.require_admin_2fa`, `limits.team_invites` (int 1–1000, default 5), `limits.devices` (int 0–100, default 0 = unlimited), and one `features.<key>` bool per D17 feature (default true).
 
 Capabilities per role (team-level; unrelated to platform admins):
 
 | Capability | head user (owner) | member needs flag |
 |---|---|---|
-| View team & projects | ✓ | – (all members) |
-| Create/edit/delete projects | ✓ | `manage_projects` |
+| View team | ✓ | – (all members) |
 | Invite members, resend/revoke invites | ✓ | `manage_members` |
 | Remove members (never the owner) | ✓ | `manage_members` |
 | Set/change a member's role | ✓ only | – |
@@ -191,7 +198,7 @@ Capabilities per role (team-level; unrelated to platform admins):
 - **I1** The head user (owner) cannot leave, cannot be removed, and their role cannot be changed. Only the owner deletes the team, changes member roles and assigns `admin`. Admins (`manage_members`) may invite/remove/revoke only editors and viewers.
 - **I2** Removing members requires `manage_members` (or ownership); the owner is never removable. A member can always leave a team themselves.
 - **I3** Invitations expire after **7 days**, are single-use, and are for one exact email (compare case-insensitively). Accepting requires the logged-in user's email to match. Unknown email → auto-register that account first (D2 rules), then accept. The invited member joins with the `permissions` captured in the invitation.
-- **I4** Invite cap (D3): `accepted non-owner members + live pending invitations ≤ 5` per team. Checked at invite time, again when an expired invitation is resent, and again (inside the accept transaction) at accept time; removing a member or revoking an invite frees a seat. Over-cap attempts return `flash.error` key `team.member_limit`. Someone who already belongs to a team can be neither invited (`invitation.in_other_team`) nor accept (`invitation.has_team`).
+- **I4** Invite cap (D3): `accepted non-owner members + live pending invitations ≤ limits.team_invites` (default 5) per team. Checked at invite time, again when an expired invitation is resent, and again (inside the accept transaction) at accept time; removing a member or revoking an invite frees a seat. Over-cap attempts return `flash.error` key `team.member_limit`. Someone who already belongs to a team can be neither invited (`invitation.in_other_team`) nor accept (`invitation.has_team`).
 - **I5** Magic links (users and admins), invitations, API tokens and recovery codes: hashed at rest (SHA-256), single-use where applicable, expiry per D1/I3/I15/I16. Raw values appear only once (email, "copy link", or token-creation screen).
 - **I6** Emails are stored lowercase. `email_verified_at` is set on every successful magic-link consume; an email-change request leaves `email` untouched and clears `email_verified_at` only after the new address is confirmed (M5-1).
 - **I7** Auto-registration creates **no** team: the user creates one at `/teams/create` (only while they have none) or joins through an invitation.
@@ -206,6 +213,8 @@ Capabilities per role (team-level; unrelated to platform admins):
 - **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
 - **I17** Compliance: export = JSON of the user's own data only (profile, consents, memberships + roles, invitations sent to their email, notifications, API token metadata, their `activity_logs` rows). Delete = hard delete user + cascades; their `activity_logs` rows are **anonymized** (`actor_id = null`, `actor_type = system`, `properties.anonymized = true`) to keep the audit trail intact. Same owner-block rule as I9. Consent `terms_accepted_at` is required at onboarding.
 - **I19** Feature switches (D17): a switched-off feature answers 404 on every route it owns (web, API, admin), never 500/403, and never breaks a route of another feature; turning it back on restores everything including data.
+- **I20** KYC files: content-sniffed JPG/PNG/WebP, ≤ 5 MB each; encrypted at rest with AES-256-GCM (key derived from `APP_KEY` + purpose) under `storage/app/kyc` with random names; served decrypted to admins only (`Cache-Control: no-store`); deleted with the account (I17); the data export carries the status history without images. A member with a pending or approved submission cannot submit again; only pending submissions can be reviewed.
+- **I21** Devices: a device row is created at every member sign-in (never during impersonation); a session whose device is revoked ends on its next request; logout revokes the current device; the new-device alert fires only for a browser/OS pair new to an account that already had a device; the "this wasn't me" link is single-use (hash at rest), its GET only shows a confirmation and its POST revokes. `last_seen_at` is written at most every 5 minutes.
 - **I18** Email templates resolve the file `resources/views/mail/templates/{key}.{locale}.tmpl`, falling back to `en`; placeholders are `{{name}}` and whitelisted per template key (unknown placeholder → empty + `Log().Warning`); features never call `facades.Mail()` directly — only `MailService.Send`.
 
 ## 6. Route map (canonical — routes outside this table are forbidden)
@@ -220,6 +229,7 @@ Public (guest):
 | GET/POST | `/login/2fa` | TOTP/recovery-code challenge (I16) |
 | GET | `/invitations/{token}` | invitation landing page (works logged-out) |
 | GET | `/terms` · GET `/privacy` | legal pages (M13) |
+| GET/POST | `/devices/revoke/{token}` | "this wasn't me" link from the new-device email: confirmation page / sign that device out (D21, feature `devices`) |
 | GET | `/locale/{locale}` | switch locale (`en`/`id`) → redirect back |
 | GET | `/up` | health probe: `200 {"status":"ok"}` / `503` when the DB is down; no session, exempt from maintenance |
 
@@ -238,11 +248,13 @@ Member app (`Authenticate`):
 | DELETE | `/teams/{team}/members/{user}` | remove member (`manage_members`) or leave team (self, non-owner) |
 | POST | `/teams/{team}/invitations` · DELETE `/teams/{team}/invitations/{invitation}` · POST `/teams/{team}/invitations/{invitation}/resend` | invites (`manage_members`) |
 | GET | `/teams/{team}/settings/api` · POST `/teams/{team}/settings/api` · DELETE `/teams/{team}/settings/api/{token}` | API tokens (owner/`manage_settings`) |
-| GET | `/teams/{team}/projects` · GET/POST `…/projects/create` · GET/PATCH/DELETE `…/projects/{project}` (+ `/edit`) | example CRUD (`manage_projects` to write) |
+| GET | `/teams/{team}/activity` | team audit trail: date range, member and category filters, pagination (25) |
 | GET | `/notifications` · POST `/notifications/{notification}/read` · POST `/notifications/read-all` | inbox (M11) |
 | GET | `/settings/profile` · PATCH `/settings/profile` · POST `/settings/email` | account settings + email change request |
 | GET | `/settings/two-factor` · POST `/settings/two-factor/enable` · POST `/settings/two-factor/disable` · POST `/settings/two-factor/recovery-codes` | 2FA management (M12) |
 | GET | `/settings/export` · DELETE `/settings/profile` | GDPR export / delete account (M13) |
+| GET | `/settings/kyc` · POST `/settings/kyc` | KYC status + upload (multipart: `document`, `selfie`) (D20, feature `kyc`) |
+| GET | `/settings/devices` · DELETE `/settings/devices/{device}` · POST `/settings/devices/sign-out-others` | devices (D21, feature `devices`) |
 | POST | `/impersonation/exit` | exit impersonation (only when `impersonator_admin_id` set) |
 
 Admin panel (`AuthenticateAdmin` unless noted):
@@ -251,14 +263,18 @@ Admin panel (`AuthenticateAdmin` unless noted):
 | GET | `/admin` | redirect → `/admin/dashboard` |
 | GET/POST | `/admin/login` · `/admin/login/magic-link` · GET `/admin/login/magic/{token}` · POST `/admin/logout` | admin auth (guest only) |
 | GET | `/admin/dashboard` | KPI + signup chart + widgets + status strip |
-| GET | `/admin/users` | user list: search (name/email), filter (all/active/suspended), pagination (25) |
+| GET | `/admin/users` | user list: search (name/email), joined range, filters status / 2FA / email verified / inactivity / team / KYC, pagination (25) |
 | GET | `/admin/users/export` | CSV export with current filters |
 | GET | `/admin/users/{user}` · PATCH `/admin/users/{user}` | user detail + edit (name, email, locale) |
 | POST | `/admin/users/{user}/suspend` · POST `/admin/users/{user}/unsuspend` · DELETE `/admin/users/{user}` | suspension / delete |
 | POST | `/admin/users/{user}/impersonate` · POST `/admin/users/{user}/export` | impersonate / GDPR data export |
-| GET | `/admin/activity-logs` | activity log: filter by action/actor/date, pagination (50) |
+| POST | `/admin/users/{user}/devices/sign-out` | sign the user out of every device (feature `devices`) |
+| GET | `/admin/teams` · GET `/admin/teams/{team}` | teams list (owner search, created range, size filter, pending invites, last activity) / read-only detail |
+| GET | `/admin/teams/options` | JSON for the remote team filter selects: `?q=` → up to 20 `{value,label}` + `more` |
+| GET | `/admin/kyc` · GET `/admin/kyc/{kyc}` · GET `/admin/kyc/{kyc}/files/{document,selfie}` · POST `/admin/kyc/{kyc}/approve` · POST `/admin/kyc/{kyc}/reject` | KYC review queue / detail / decrypted photo / approve / reject with `reason` (feature `kyc`) |
+| GET | `/admin/activity-logs` | activity log: search, date range, action, team, member (`user`), actor/category facets, pagination (25/50/100) |
 | GET | `/admin/logs` · DELETE `/admin/logs` | log viewer: file list + `?q=` search across all files / delete several files (`files[]`) |
-| GET | `/admin/logs/{file}` · GET `/admin/logs/{file}/download` · DELETE `/admin/logs/{file}` | paginated entries (`page`, `per_page` 25/50/100, `levels`, `q`; whole file, newest first) / download / delete |
+| GET | `/admin/logs/{file}` · GET `/admin/logs/{file}/download` · DELETE `/admin/logs/{file}` | paginated entries (`page`, `per_page` 25/50/100, `levels`, `q`, `from`/`to` days, `hour_from`/`hour_to`; whole file, newest first) / download / delete |
 | GET | `/admin/settings` · PATCH `/admin/settings` | system settings form |
 | GET | `/admin/features` · PATCH `/admin/features/{feature}` | feature switches (D17); PATCH answers the swapped row over htmx |
 | GET | `/admin/settings/two-factor` · POST `/admin/settings/two-factor/{enable,disable,recovery-codes}` | admin 2FA (M12) |
@@ -269,17 +285,16 @@ Public API (`AuthenticateToken`, JSON — §4.7):
 | GET | `/api/v1/me` | token owner profile + the token's team |
 | GET | `/api/v1/teams/{team}` | token's team detail (`{team}` must equal the token's `team_id`, else 404) |
 | GET | `/api/v1/teams/{team}/members` | members + role + derived permissions |
-| GET | `/api/v1/teams/{team}/projects` · POST | list / create (`manage_projects` to write) |
-| GET/PATCH/DELETE | `/api/v1/teams/{team}/projects/{project}` | show / update / delete (`manage_projects` to write) |
 
 - `/teams/{team}/…` routes additionally use `TeamAccess` middleware (403 for non-members).
 - `/admin/*` (except login) uses `AuthenticateAdmin`; the whole member app sits behind `MaintenanceMode` + `Authenticate`.
+- Lists share one filter bar (search, named date range `from`/`to`, auto-submitting selects, Reset), numbered pagination (default 25 per page) and a footer naming the active date range; empty filters are left out of the URL.
 - Team-scoped redirects (after login, logout, `/dashboard`) go to the user's team → else `/teams/create`.
 - Admin pages that edit data use the same redirect + `flash`/`errors` conventions as §4.4.
 
 ## 7. Milestones & issues
 
-Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ← M1; M7 ← M2+M6; M8 ← M6 (+M2); M9 ← M6 (status strip ← M8-3); M10 ← M1 (migrates existing mails); M11 ← M3 (events) + M10 (notify mails optional); M12 ← M1 (+M9 for `require_admin_2fa`); M13 ← M5; M14 ← M4+M10; M15 ← all.
+Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2 (M4 removed 2026-11-30); M5 ← M1–M4; M6 ← M1; M7 ← M2+M6; M8 ← M6 (+M2); M9 ← M6 (status strip ← M8-3); M10 ← M1 (migrates existing mails); M11 ← M3 (events) + M10 (notify mails optional); M12 ← M1 (+M9 for `require_admin_2fa`); M13 ← M5; M14 ← M4+M10; M15 ← all; M16 (lists) ← M7+M8; M17 (KYC) ← M6+M11; M18 (devices) ← M1+M7+M11.
 
 ---
 
@@ -380,7 +395,10 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 
 ---
 
-### M4 — Example module: Projects (team-scoped CRUD)
+### M4 — Example module: Projects (team-scoped CRUD) — **removed 2026-11-30**
+
+> Removed at the user's request (not needed yet): module, routes, API endpoints, `manage_projects`, feature switch and project limit are gone; migration `20210101000019` drops the table. The checklist below is history. Dashboards now show a Members KPI (team) and an Active users KPI + top teams by members (admin).
+
 
 - [x] **M4-1 — Project backend**
   - [x] `projects` migration + model + `app/services/project_service.go` (all queries filter `team_id`, D6)
@@ -405,14 +423,14 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
   - Acceptance: forced 403/404/500 render branded pages; flash messages toast and clear on navigation
 - [x] **M5-3 — Team dashboard content**
   - [x] `pages/teams/dashboard.svelte` (route `/teams/{team}/dashboard`) with:
-  - [x] Summary cards: members **x / 5** (I4), projects count, pending invitations count
+  - [x] Summary cards: members **x / 5** (I4), projects count, pending invitations count *(projects card replaced by a Members KPI when M4 was removed)*
   - [x] Usage bar for the team cap with a warning tone at 4/5 and 5/5
-  - [x] Quick actions: "New project" (`manage_projects`), "Invite member" (`manage_members`) — hidden without the flag
-  - [x] Empty-state checklist for new teams: 1) create first project → 2) invite teammates → 3) rename team (links to the right screens; items auto-tick as done)
+  - [x] Quick actions: "New project" (`manage_projects`), "Invite member" (`manage_members`) — hidden without the flag *("New project" removed with M4)*
+  - [x] Empty-state checklist for new teams: 1) create first project → 2) invite teammates → 3) rename team (links to the right screens; items auto-tick as done) *(step 1 removed with M4)*
   - [x] Activity feed slot renders "Coming soon" until M8-4 fills it
   - Acceptance: cards match seeded data; checklist ticks correctly; no action visible without its flag
 - [x] **M5-4 — Seeders, demo & README**
-  - [x] `database/seeders`: demo user `demo@saas.test` (name "Demo"), 2 teams (owner + members with varied permission flags, one pending invite), 3 sample projects
+  - [x] `database/seeders`: demo user `demo@saas.test` (name "Demo"), 2 teams (owner + members with varied permission flags, one pending invite), 3 sample projects *(no projects since M4 was removed)*
   - [x] `README.md`: prerequisites (Flock DB + mail), setup steps, run commands (`npm run dev` + `go run .`, `./air.sh`, `./qa.sh`), architecture map of folders, **"how to add a team-scoped module"** 5-step guide mirroring M4
   - Acceptance: fresh clone + seed is demo-ready in <5 min following the README only
 - [x] **M5-5 — Member-app QA gate**
@@ -435,7 +453,7 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 - [x] **M6-3 — Admin shell & dashboard core**
   - [x] `layouts/admin.svelte`: sidebar (Dashboard, Users, Activity log, Server logs, Email templates, Settings, Admins — later items render as placeholder links until their milestone) + header (locale switcher, theme toggle, admin dropdown with Logout)
   - [x] `pages/admin/dashboard.svelte` core:
-    - [x] KPI cards: total users, new users last 30 days **+ delta %** vs previous 30 days, total teams, total projects, suspended users
+    - [x] KPI cards: total users, new users last 30 days **+ delta %** vs previous 30 days, total teams, total projects *(now active users, M4 removed)*, suspended users
     - [x] Signup chart: daily user counts for the last 30 days as plain CSS bars (single `GROUP BY date` query, **no chart library**), hover tooltip with count
   - [x] `/admin` → `/admin/dashboard`; nav skeleton renders with placeholder pages
   - Acceptance: numbers/chart match seeded data; delta % correct for empty previous period (show "new")
@@ -575,7 +593,7 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
   - [x] Auto-revoke on member removal / team deletion (hooks in `team_service`)
   - Acceptance: unit tests — valid/revoked/expired token, 401 body shape, revoke-on-removal
 - [x] **M14-2 — REST endpoints**
-  - [x] `routes/api.go` + `app/http/controllers/api/` for the §6 API table (me, teams, members, projects CRUD); delegates to existing services (D13: no duplicated logic; writes respect `manage_projects`)
+  - [x] `routes/api.go` + `app/http/controllers/api/` for the §6 API table (me, teams, members, projects CRUD — project endpoints removed with M4 on 2026-11-30); delegates to existing services (D13: no duplicated logic; writes respect `manage_projects`)
   - [x] JSON shapes per §4.7; validation errors → 422 with field map in `error.details`
   - Acceptance: feature tests per endpoint incl. cross-team 404 and permission 403
 - [x] **M14-3 — Token management UI**
@@ -594,6 +612,34 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
   - [x] `./qa.sh` green · no TODO/FIXME · all UI strings in both locales · every §6 route (web + admin + API) click-through tested with seeded data
   - [x] Security spot-check: suspended user rejected everywhere, path traversal rejected, token/secret never logged, permission flags enforced server-side on every write route
   - Acceptance: all milestone checklists ticked; §9 deviations resolved or documented
+
+---
+
+### M16 — Lists, filters & admin UX (post-M15)
+
+- [x] **M16-1 — Filter bar & pagination**
+  - [x] Shared `FilterBar` (search, named `DateRange` picker with presets and two months, auto-submitting AdminLTE selects, Reset) on every list; numbered pagination always shown, 25 per page by default; footer names the active date range; empty fields are not submitted
+  - [x] Remote team select (`/admin/teams/options`, 20 per request, debounced) so pages never render every team
+  - Acceptance: every list filter round-trips through the URL and pages; tests per filter
+- [x] **M16-2 — Richer lists**
+  - [x] Users: 2FA / email verified / inactivity / team / KYC filters, security + joined columns · Teams: owner search, size filter, pending invites, last activity · Activity log: team + member filters, subject + IP columns · Server logs: date + hour range, file date span · Notifications: read state + type · Team activity: member + category · Members: role filter, joined, last login · API tokens: status incl. expired
+  - Acceptance: feature tests per filter; admin sidebar groups Logs (activity, server) and Settings (system, features)
+- [x] **M16-3 — Limits as settings**
+  - [x] `limits.team_invites` (replaces the hard-coded 5) and `limits.devices` in Settings › System › Limits
+  - Acceptance: changing a limit applies immediately; out-of-range values are refused
+
+### M17 — KYC (post-M15)
+
+- [x] **M17-1 — Submission & storage** — `kyc_submissions` + `KYCService` (I20), member page `/settings/kyc` with upload cards (illustration → preview, "see example" modal), status beside the form, reminder banner on member pages (D20)
+- [x] **M17-2 — Manual review** — admin queue (status default pending, search, date range), detail with both photos, approve (confirm) / reject (reason required), notifications `kyc.approved|rejected`, activity `kyc.submitted|approved|rejected`, dashboard callout + sidebar badge, users list badge + filter, user detail link
+- Acceptance: `tests/feature/kyc_test.go` — submit, validation, encryption at rest, manual approve/reject, resubmit after rejection, files removed with the account, reminder banner rules; feature switch closes member + admin routes
+
+### M18 — Devices (post-M15)
+
+- [x] **M18-1 — Device tracking** — `user_devices` + `DeviceService` (I21); register at both sign-in paths, check in `Authenticate`, revoke on logout; UA parsing without external services
+- [x] **M18-2 — Member & admin UI** — `/settings/devices` (this device first, sign out one / all others), admin user detail list + "sign out everywhere", `limits.devices`
+- [x] **M18-3 — New-device alert** — mail `auth.new_device` (D16 template, EN/ID) + notification `security.new_device`, one-time `/devices/revoke/{token}` (confirm on GET, revoke on POST)
+- Acceptance: `tests/feature/devices_test.go` — recording, alerts only for new kinds, revoke ends the other session, sign out others + logout, email link, admin sign-out, limit, feature off, impersonation not a device
 
 ## 8. Definition of Done (every issue)
 
@@ -645,3 +691,8 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 | 2026-11-21 | post-M15 | **Log viewer pagination** (user request): `LogFileService.Entries` streams the whole file once, keeping only each entry's byte range, level group and search hit, then reads back just the requested page (newest first, 1-based entry numbers). Replaces the 512 KB tail + client-side parsing in the viewer; the unused `matches` prop is gone. 10 MB / 65k entries answers in ~65 ms. | Done |
 | 2026-11-21 | post-M15 | **Activity log viewer + tabbed settings** (user request): `/admin/activity-logs` uses the log-viewer layout (actor/category facets with counts, date range, free-text `q` over action/actor/team/properties with literal LIKE matching, `per_page` 25/50/100, expandable rows, numbered pagination). Admin system settings (App/Access/Maintenance/Security) and account settings (Profile/Email/Data & privacy) are tabbed; the tab lives in the URL hash and errors jump to their tab. | Done |
 | 2026-11-30 | post-M15 | **UI rewrite: templ + htmx + Alpine on AdminLTE Lite, Node.js removed** (user request). Every page is server-rendered (§4.2, D19); Svelte, Inertia (gonertia), Vite, Tailwind, shadcn-svelte, `package.json` and the client i18n catalog are gone (strings moved to `lang/`). Admin **feature switches** (D17, I19, `/admin/features`) and **CSRF** (D18) added. Milestone notes above that mention Svelte pages/components describe the original implementation; the routes, rules and acceptance criteria they verify still hold and are covered by the HTML-asserting test suites. |
+| 2026-11-30 | M16 | **Lists & filters** (user request): shared filter bar with a dependency-free date range picker (`public/ui/daterange.js`), numbered pagination everywhere (default 25), richer columns/filters per list (see M16), remote team select, AdminLTE-styled selects (no `data-native`), bordered alerts, badges without dots, Logs/Settings sidebar groups, htmx containers must `hx-disinherit` (guard test). | Done |
+| 2026-11-30 | M16-3 | Invite cap moved from the `TeamInviteLimit` constant to the setting `limits.team_invites` (default 5, D3/I4); a project limit existed briefly and left with M4. | Done |
+| 2026-11-30 | M17 | **KYC** (user request): simplified to two photos (ID document + selfie holding it), manual admin approval, status only (blocks nothing). File uploads were out of scope (§3) — scope amended for these two photos only. HTTP body limit raised to 12 MB. Wording is country-neutral ("ID document"; KTP only as an Indonesian example). | Done |
+| 2026-11-30 | M4 | **Projects removed** (user request, "not needed yet"): module, web/API routes, `manage_projects`, feature switch and limit removed; migration `20210101000019` drops `projects`. `editor` currently has the same capabilities as `viewer`. Old `project.*` activity rows keep their labels/icon. The API is read-only. | Done |
+| 2026-11-30 | M18 | **Devices** (user request, recommendations accepted): email + in-app alert for a new browser/OS pair, no device limit by default (`limits.devices` = 0), "remember this device" for 2FA deferred (`trusted_until` reserved). | Done |
