@@ -33,7 +33,6 @@ type teamRow struct {
 	OwnerID   uint   `json:"ownerId"`
 	OwnerName string `json:"ownerName"`
 	Members   int64  `json:"members"`
-	Projects  int64  `json:"projects"`
 	CreatedAt string `json:"createdAt"`
 	// LastActivity is the newest audit entry of the team ("" if none).
 	LastActivity string `json:"lastActivity"`
@@ -46,10 +45,6 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	query := strings.TrimSpace(ctx.Request().Query("q"))
 
 	days := appsupport.DayRangeFrom(ctx)
-	projects := ctx.Request().Query("projects")
-	if projects != "none" && projects != "some" {
-		projects = ""
-	}
 	size := ctx.Request().Query("members")
 	if size != "solo" && size != "many" {
 		size = ""
@@ -60,12 +55,6 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 		like := "%" + escapeLike(query) + "%"
 		clauses = append(clauses, "(LOWER(t.name) LIKE LOWER(?) ESCAPE '!' OR EXISTS (SELECT 1 FROM users o WHERE o.id = t.owner_id AND (LOWER(o.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(o.email) LIKE LOWER(?) ESCAPE '!')))")
 		args = append(args, like, like, like)
-	}
-	switch projects {
-	case "none":
-		clauses = append(clauses, "NOT EXISTS (SELECT 1 FROM projects pr WHERE pr.team_id = t.id)")
-	case "some":
-		clauses = append(clauses, "EXISTS (SELECT 1 FROM projects pr WHERE pr.team_id = t.id)")
 	}
 	switch size {
 	case "solo":
@@ -98,13 +87,12 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
 
 	data := views.TeamsIndexData{
-		Query:    query,
-		From:     days.From,
-		To:       days.To,
-		Projects: projects,
-		Members:  size,
+		Query:   query,
+		From:    days.From,
+		To:      days.To,
+		Members: size,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{
-			"q": {query}, "from": {days.From}, "to": {days.To}, "projects": {projects}, "members": {size},
+			"q": {query}, "from": {days.From}, "to": {days.To}, "members": {size},
 		}},
 	}
 	for _, row := range r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage) {
@@ -145,7 +133,7 @@ func (r *TeamController) Options(ctx http.Context) http.Response {
 	return ctx.Response().Header("Cache-Control", "no-store").Json(http.StatusOK, map[string]any{"items": items, "more": more})
 }
 
-// Show inspects one team: owner, members and projects, read-only (§6).
+// Show inspects one team: owner and members, read-only (§6).
 func (r *TeamController) Show(ctx http.Context) http.Response {
 	team, ok := r.findTeam(ctx)
 	if !ok {
@@ -179,12 +167,11 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 			ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
 			CreatedAt: appsupport.FormatTime(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
 		},
-		Members:  r.memberRows(team),
-		Projects: r.projectRows(team),
+		Members: r.memberRows(team),
 	}))
 }
 
-// rows queries the team list with member and project counts; limit 0 returns
+// rows queries the team list with member counts; limit 0 returns
 // all rows (M7-1).
 func (r *TeamController) rows(where string, args []any, limit, offset int) []teamRow {
 	var found []struct {
@@ -193,7 +180,6 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 		OwnerID   uint
 		OwnerName string
 		Members   int64
-		Projects  int64
 		CreatedAt *carbon.DateTime
 	}
 
@@ -201,8 +187,7 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 		Join("LEFT JOIN users u ON u.id = t.owner_id").
 		Select("t.id", "t.name", "t.owner_id", "t.created_at",
 			"COALESCE(NULLIF(u.name, ''), u.email, '') AS owner_name",
-			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members",
-			"(SELECT count(*) FROM projects p WHERE p.team_id = t.id) AS projects").
+			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members").
 		Where(where, args...).OrderByDesc("t.id")
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
@@ -217,7 +202,6 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 			OwnerID:   row.OwnerID,
 			OwnerName: row.OwnerName,
 			Members:   row.Members,
-			Projects:  row.Projects,
 			CreatedAt: appsupport.FormatTime(row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
@@ -291,23 +275,6 @@ func (r *TeamController) memberRows(team *models.Team) []views.TeamMemberRow {
 			role = "owner"
 		}
 		rows = append(rows, views.TeamMemberRow{UserID: row.UserID, Role: role, Name: row.Name, Email: row.Email})
-	}
-
-	return rows
-}
-
-// projectRows lists the team's projects (§6).
-func (r *TeamController) projectRows(team *models.Team) []views.ProjectRow {
-	var projects []models.Project
-	_ = facades.Orm().Query().Where("team_id", team.ID).OrderByDesc("id").Get(&projects)
-
-	rows := make([]views.ProjectRow, 0, len(projects))
-	for _, project := range projects {
-		row := views.ProjectRow{ID: project.ID, Name: project.Name}
-		if project.Description != nil {
-			row.Description = *project.Description
-		}
-		rows = append(rows, row)
 	}
 
 	return rows

@@ -147,3 +147,7 @@
 .kyc-svg-line-strong { fill: var(--muted); }
 .kyc-svg-qr { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
 .kyc-svg-qr-dots { fill: var(--text-2); }
+
+/* Devices list (member page, admin user detail): inset like the inbox. */
+.device-list { padding: 0 16px; }
+.device-list .product-title .label { margin-left: 6px; }

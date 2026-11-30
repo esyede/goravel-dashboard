@@ -1,0 +1,240 @@
+package services
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/models"
+	"goravel/app/support"
+)
+
+// Devices: every member sign-in is a row in user_devices and the session
+// keeps its id. Members see their devices and sign any of them out; a
+// signed-out device's session ends on its next request (middleware
+// Authenticate → CheckDevice). A sign-in from a kind of device the account
+// has never used (browser + OS) sends an email and an in-app notification
+// with a one-time "this wasn't me" link. Impersonation never touches devices.
+
+// DeviceSessionKey holds the member's device row id in the session.
+const DeviceSessionKey = "device.id"
+
+// deviceSeenEvery throttles last_seen_at writes.
+const deviceSeenEvery = 5 * 60 // seconds
+
+var ErrDeviceNotFound = errors.New("devices.not_found")
+
+type DeviceService struct{}
+
+func NewDeviceService() *DeviceService {
+	return &DeviceService{}
+}
+
+// DeviceName is "Chrome on macOS".
+func DeviceName(row *models.UserDevice) string {
+	return row.Browser + " · " + row.OS
+}
+
+// Register records a sign-in on this request's device and remembers it in
+// the session. alert sends the new-device email + notification when the
+// browser/OS pair is new for an account that already had devices (never on
+// the very first sign-in). It also enforces the device limit.
+func (r *DeviceService) Register(ctx http.Context, user *models.User, alert bool) (*models.UserDevice, error) {
+	ua := ctx.Request().Header("User-Agent")
+	browser, os := support.ParseUserAgent(ua)
+	fingerprint := browser + "|" + os
+
+	known, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("user_id", user.ID).Where("fingerprint", fingerprint).Count()
+	if err != nil {
+		return nil, fmt.Errorf("count devices: %w", err)
+	}
+	seen, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("user_id", user.ID).Count()
+	if err != nil {
+		return nil, fmt.Errorf("count devices: %w", err)
+	}
+
+	row := models.UserDevice{
+		UserID: user.ID, Browser: browser, OS: os, Fingerprint: fingerprint,
+		UserAgent: ua, IP: ctx.Request().Ip(), LastSeenAt: carbon.NewDateTime(carbon.Now()),
+	}
+	if err := facades.Orm().Query().Create(&row); err != nil {
+		return nil, fmt.Errorf("create device: %w", err)
+	}
+	ctx.Request().Session().Put(DeviceSessionKey, row.ID)
+
+	if alert && seen > 0 && known == 0 {
+		raw, err := r.IssueRevokeToken(&row)
+		if err != nil {
+			return &row, err
+		}
+		r.alert(user, &row, raw)
+	}
+	r.enforceLimit(user, row.ID)
+
+	return &row, nil
+}
+
+// IssueRevokeToken gives the device a one-time "this wasn't me" token (only
+// its hash is stored) and returns the raw value for the email link.
+func (r *DeviceService) IssueRevokeToken(row *models.UserDevice) (string, error) {
+	raw, hash, err := support.GenerateToken()
+	if err != nil {
+		return "", err
+	}
+	if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).Update("revoke_token_hash", hash); err != nil {
+		return "", fmt.Errorf("device token: %w", err)
+	}
+	row.RevokeTokenHash = &hash
+
+	return raw, nil
+}
+
+// alert sends the new-device email and in-app notification; failures are
+// logged, never block the sign-in.
+func (r *DeviceService) alert(user *models.User, row *models.UserDevice, raw string) {
+	link := support.Link("/devices/revoke/", raw)
+	data := map[string]string{
+		"device": DeviceName(row), "ip": row.IP,
+		"time": row.CreatedAt.ToDateTimeString() + " UTC", "link": link,
+	}
+	if err := NewMailService().Send("auth.new_device", user.Locale, user.Email, data); err != nil {
+		facades.Log().Error("new device mail: " + err.Error())
+	}
+	notify(user, "security.new_device", map[string]string{"device": DeviceName(row), "ip": row.IP}, map[string]any{"url": "/settings/devices"})
+}
+
+// enforceLimit signs out the least recently used devices beyond the admin's
+// limit (limits.devices, 0 = unlimited), never the one just registered.
+func (r *DeviceService) enforceLimit(user *models.User, keep uint) {
+	limit := NewSettingsService().Int(nil, "limits.devices")
+	if limit <= 0 {
+		return
+	}
+
+	others := []models.UserDevice{}
+	for _, row := range r.Active(user) {
+		if row.ID != keep {
+			others = append(others, row)
+		}
+	}
+	// Active is most recently used first: keep limit-1 of them besides keep.
+	for i := limit - 1; i < len(others); i++ {
+		r.revoke(&others[i])
+	}
+}
+
+// CheckDevice runs on every member request: false means the device was
+// signed out (the caller ends the session). A session from before devices
+// were tracked is registered quietly.
+func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
+	id, ok := sessionDeviceID(ctx)
+	if !ok {
+		_, _ = r.Register(ctx, user, false)
+		return true
+	}
+
+	var row models.UserDevice
+	if err := facades.Orm().Query().Where("id", id).Where("user_id", user.ID).First(&row); err != nil || row.ID == 0 || row.RevokedAt != nil {
+		return false
+	}
+	if row.LastSeenAt == nil || row.LastSeenAt.Lt(carbon.Now().SubSeconds(deviceSeenEvery)) {
+		_, _ = facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
+			Update(map[string]any{"last_seen_at": carbon.NewDateTime(carbon.Now()), "ip": ctx.Request().Ip()})
+	}
+
+	return true
+}
+
+// CurrentDeviceID is the session's device row id (0 when none).
+func CurrentDeviceID(ctx http.Context) uint {
+	id, _ := sessionDeviceID(ctx)
+	return id
+}
+
+func sessionDeviceID(ctx http.Context) (uint, bool) {
+	session := ctx.Request().Session()
+	if session == nil {
+		return 0, false
+	}
+	switch id := session.Get(DeviceSessionKey).(type) {
+	case uint:
+		return id, id > 0
+	case int:
+		return uint(id), id > 0
+	case int64:
+		return uint(id), id > 0
+	case float64:
+		return uint(id), id > 0
+	case uint64:
+		return uint(id), id > 0
+	}
+
+	return 0, false
+}
+
+// Active lists the user's signed-in devices, most recently used first.
+func (r *DeviceService) Active(user *models.User) []models.UserDevice {
+	var rows []models.UserDevice
+	_ = facades.Orm().Query().Where("user_id", user.ID).WhereNull("revoked_at").
+		OrderByDesc("last_seen_at").OrderByDesc("id").Get(&rows)
+
+	return rows
+}
+
+// Revoke signs one of the user's devices out.
+func (r *DeviceService) Revoke(user *models.User, id uint) (*models.UserDevice, error) {
+	var row models.UserDevice
+	if err := facades.Orm().Query().Where("id", id).Where("user_id", user.ID).WhereNull("revoked_at").First(&row); err != nil || row.ID == 0 {
+		return nil, ErrDeviceNotFound
+	}
+	r.revoke(&row)
+
+	return &row, nil
+}
+
+// RevokeOthers signs out every device of the user but keep; returns how many.
+func (r *DeviceService) RevokeOthers(user *models.User, keep uint) int {
+	count := 0
+	for _, row := range r.Active(user) {
+		if row.ID != keep {
+			r.revoke(&row)
+			count++
+		}
+	}
+
+	return count
+}
+
+// RevokeByToken handles the "this wasn't me" email link (one use).
+func (r *DeviceService) RevokeByToken(raw string) (*models.UserDevice, error) {
+	var row models.UserDevice
+	if err := facades.Orm().Query().Where("revoke_token_hash", support.HashToken(raw)).WhereNull("revoked_at").First(&row); err != nil || row.ID == 0 {
+		return nil, ErrDeviceNotFound
+	}
+	r.revoke(&row)
+
+	return &row, nil
+}
+
+// FindByToken loads the device behind a "this wasn't me" link, if still active.
+func (r *DeviceService) FindByToken(raw string) (*models.UserDevice, error) {
+	var row models.UserDevice
+	if err := facades.Orm().Query().Where("revoke_token_hash", support.HashToken(raw)).WhereNull("revoked_at").First(&row); err != nil || row.ID == 0 {
+		return nil, ErrDeviceNotFound
+	}
+
+	return &row, nil
+}
+
+func (r *DeviceService) revoke(row *models.UserDevice) {
+	now := carbon.NewDateTime(carbon.Now())
+	if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
+		Update(map[string]any{"revoked_at": now, "revoke_token_hash": nil}); err != nil {
+		facades.Log().Error("revoke device: " + err.Error())
+		return
+	}
+	row.RevokedAt = now
+}

@@ -22,11 +22,10 @@ import (
 type FinalQATestSuite struct {
 	suite.Suite
 	tests.TestCase
-	auth     *services.AuthService
-	admins   *services.AdminAuthService
-	teams    *services.TeamService
-	projects *services.ProjectService
-	tokens   *services.ApiTokenService
+	auth   *services.AuthService
+	admins *services.AdminAuthService
+	teams  *services.TeamService
+	tokens *services.ApiTokenService
 }
 
 func TestFinalQATestSuite(t *testing.T) {
@@ -38,7 +37,6 @@ func (s *FinalQATestSuite) SetupTest() {
 	s.auth = services.NewAuthService()
 	s.admins = services.NewAdminAuthService()
 	s.teams = services.NewTeamService()
-	s.projects = services.NewProjectService()
 	s.tokens = services.NewApiTokenService()
 }
 
@@ -57,8 +55,6 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 
 	invitation := s.invitation(team, owner, "baru@example.com")
 	notification := s.notification(owner)
-	project, err := s.projects.Create(owner, team, "Website", "Site")
-	s.Nil(err)
 	_, token, err := s.tokens.Create(owner, team, "CI", nil)
 	s.Nil(err)
 
@@ -99,13 +95,9 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	s.del(cookie, fmt.Sprintf("%s/invitations/%d", base, invitation.ID)).AssertFound()
 	s.del(cookie, fmt.Sprintf("%s/members/%d", base, member.ID)).AssertFound()
 
-	s.get(cookie, base+"/projects").AssertOk()
-	s.get(cookie, base+"/projects/create").AssertOk()
-	s.post(cookie, base+"/projects/create", "name=App&description=Mobile").AssertFound()
-	s.get(cookie, fmt.Sprintf("%s/projects/%d", base, project.ID)).AssertOk()
-	s.get(cookie, fmt.Sprintf("%s/projects/%d/edit", base, project.ID)).AssertOk()
-	s.patch(cookie, fmt.Sprintf("%s/projects/%d", base, project.ID), "name=Site2&description=Up").AssertFound()
-	s.del(cookie, fmt.Sprintf("%s/projects/%d", base, project.ID)).AssertFound()
+	// The retired projects module left no routes behind.
+	s.get(cookie, base+"/projects").AssertNotFound()
+	s.get(cookie, base+"/projects/create").AssertNotFound()
 
 	s.get(cookie, "/settings/profile").AssertOk()
 	s.patch(cookie, "/settings/profile", "name=Budi&locale=en").AssertFound()
@@ -133,8 +125,6 @@ func (s *FinalQATestSuite) TestEveryAPIRouteClicksThrough() {
 	owner := s.user("Budi", "budi@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	project, err := s.projects.Create(owner, team, "Website", "Site")
-	s.Nil(err)
 
 	raw, _, err := s.tokens.Create(owner, team, "QA", nil)
 	s.Nil(err)
@@ -143,11 +133,7 @@ func (s *FinalQATestSuite) TestEveryAPIRouteClicksThrough() {
 	s.api(bearer, "GET", "/api/v1/me", "").AssertOk()
 	s.api(bearer, "GET", fmt.Sprintf("/api/v1/teams/%d", team.ID), "").AssertOk()
 	s.api(bearer, "GET", fmt.Sprintf("/api/v1/teams/%d/members", team.ID), "").AssertOk()
-	s.api(bearer, "GET", fmt.Sprintf("/api/v1/teams/%d/projects", team.ID), "").AssertOk()
-	s.api(bearer, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", team.ID), `{"name":"App"}`).AssertCreated()
-	s.api(bearer, "GET", fmt.Sprintf("/api/v1/teams/%d/projects/%d", team.ID, project.ID), "").AssertOk()
-	s.api(bearer, "PATCH", fmt.Sprintf("/api/v1/teams/%d/projects/%d", team.ID, project.ID), `{"name":"Site2"}`).AssertOk()
-	s.api(bearer, "DELETE", fmt.Sprintf("/api/v1/teams/%d/projects/%d", team.ID, project.ID), "").AssertNoContent()
+	s.api(bearer, "GET", fmt.Sprintf("/api/v1/teams/%d/projects", team.ID), "").AssertNotFound()
 }
 
 // M15-1 security spot-checks.
@@ -209,8 +195,6 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 		TeamID: team.ID, UserID: member.ID,
 		Role: services.RoleViewer,
 	}))
-	project, err := s.projects.Create(owner, team, "Website", "")
-	s.Nil(err)
 
 	cookie := s.login("citra@example.com")
 	base := fmt.Sprintf("/teams/%d", team.ID)
@@ -222,9 +206,6 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 		{"POST", base + "/invitations", "email=x%40y.test&role=editor"},
 		{"PATCH", fmt.Sprintf("%s/members/%d", base, owner.ID), "role=viewer"},
 		{"DELETE", fmt.Sprintf("%s/members/%d", base, owner.ID), ""},
-		{"POST", base + "/projects/create", "name=Nope"},
-		{"PATCH", fmt.Sprintf("%s/projects/%d", base, project.ID), "name=Nope"},
-		{"DELETE", fmt.Sprintf("%s/projects/%d", base, project.ID), ""},
 	} {
 		res := s.send(cookie, write.method, write.uri, write.body)
 		res.AssertFound()
@@ -232,10 +213,6 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 	}
 
 	// Nothing leaked through.
-	var stored models.Project
-	s.Nil(facades.Orm().Query().Where("id", project.ID).FirstOrFail(&stored))
-	s.Equal("Website", stored.Name)
-
 	count, err := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("team_id", team.ID).Count()
 	s.Nil(err)
 	s.Equal(int64(0), count)

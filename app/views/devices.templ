@@ -1,0 +1,143 @@
+package views
+
+import "fmt"
+
+// DeviceRow is one signed-in device in a list.
+type DeviceRow struct {
+	ID        uint
+	Browser   string
+	OS        string
+	IP        string
+	SignedIn  string
+	LastSeen  string
+	Current   bool
+	UserAgent string
+}
+
+// Name is "Chrome · macOS".
+func (d DeviceRow) Name() string {
+	return d.Browser + " · " + d.OS
+}
+
+// deviceIcon picks a glyph from the operating system.
+func deviceIcon(os string) string {
+	switch os {
+	case "iPhone", "Android":
+		return "mobile"
+	case "iPad":
+		return "tablet"
+	}
+
+	return "desktop"
+}
+
+templ DevicesPage(p *Page, devices []DeviceRow) {
+	@Shell(p) {
+		@ContentHeader(p, devicesActions(p, devices))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@Box(BoxProps{Title: p.T("devices.list_title"), Subtitle: p.Count("devices.count", len(devices)), NoPadding: true}) {
+						@DeviceList(p, devices, "/settings/devices/")
+					}
+				</div>
+				<div class="col-md-4">
+					@Box(BoxProps{Title: p.T("devices.info_title")}) {
+						<ul class="checklist plain-list">
+							<li><i class="fa fa-desktop text-success"></i> { p.T("devices.info_list") }</li>
+							<li><i class="fa fa-envelope text-success"></i> { p.T("devices.info_alert") }</li>
+							<li><i class="fa fa-sign-out text-success"></i> { p.T("devices.info_revoke") }</li>
+						</ul>
+					}
+				</div>
+			</div>
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ devicesActions(p *Page, devices []DeviceRow) {
+	if len(devices) > 1 {
+		<button
+			type="button"
+			class="btn btn-danger btn-sm"
+			x-data
+			x-on:click.prevent={ confirmAction("POST", "/settings/devices/sign-out-others", p.T("devices.others_title"), p.T("devices.others_body"), p.T("devices.others_action")) }
+		>
+			<i class="fa fa-sign-out"></i> { p.T("devices.others_action") }
+		</button>
+	}
+}
+
+// DeviceList renders devices. With revokeBase ("/settings/devices/") each
+// other device gets a sign-out button posting to revokeBase+id; the admin
+// page passes "" and has its own "sign out everywhere" action.
+templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
+	if len(devices) == 0 {
+		@EmptyState("desktop", p.T("devices.empty"), "", nil)
+	} else {
+		<ul class="products-list product-list-in-box device-list">
+			for _, device := range devices {
+				<li class="item" data-device={ fmt.Sprint(device.ID) } data-current={ fmt.Sprint(device.Current) }>
+					<div class="product-img">
+						<span class={ "avatar", templ.KV("bg-success", device.Current), templ.KV("bg-gray", !device.Current) }><i class={ "fa fa-" + deviceIcon(device.OS) }></i></span>
+					</div>
+					<div class="product-info">
+						<span class="product-title">
+							{ device.Name() }
+							if device.Current {
+								<span class="label label-success">{ p.T("devices.this_device") }</span>
+							}
+							if revokeBase != "" && !device.Current {
+								<button
+									type="button"
+									class="btn btn-default btn-xs pull-right"
+									x-data
+									x-on:click.prevent={ confirmAction("DELETE", revokeBase+fmt.Sprint(device.ID), p.Tf("devices.revoke_title", map[string]string{"device": device.Name()}), p.T("devices.revoke_body"), p.T("devices.revoke_action")) }
+								>
+									<i class="fa fa-sign-out"></i> { p.T("devices.revoke_action") }
+								</button>
+							}
+						</span>
+						<span class="product-description">
+							<span class="text-mono">{ device.IP }</span>
+							· { p.Tf("devices.last_active", map[string]string{"time": device.LastSeen}) }
+							· { p.Tf("devices.signed_in", map[string]string{"time": device.SignedIn}) }
+						</span>
+					</div>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// DeviceRevokeData is the "this wasn't me" confirmation (from the email).
+type DeviceRevokeData struct {
+	Token    string
+	Device   string
+	IP       string
+	SignedIn string
+	Done     bool
+	Missing  bool
+}
+
+templ DeviceRevokePage(p *Page, d DeviceRevokeData) {
+	@GuestShell(p, false) {
+		<p class="login-box-msg"><strong>{ p.T("devices.email_revoke_title") }</strong></p>
+		if d.Missing {
+			@guestAlert("info", p.T("devices.email_revoke_missing"))
+			<a href="/login" class="btn btn-default btn-block">{ p.T("devices.email_revoke_login") }</a>
+		} else {
+			<div class="callout">
+				<h4><i class="fa fa-desktop"></i> { d.Device }</h4>
+				<p class="text-muted">{ d.IP } · { d.SignedIn }</p>
+			</div>
+			<p class="text-muted">{ p.T("devices.email_revoke_body") }</p>
+			<form method="post" action={ templ.SafeURL("/devices/revoke/" + d.Token) } hx-boost="false">
+				@CSRFField(p)
+				<button type="submit" class="btn btn-danger btn-block"><i class="fa fa-sign-out"></i> { p.T("devices.email_revoke_action") }</button>
+			</form>
+			<a href="/login" class="btn btn-default btn-block" style="margin-top:8px">{ p.T("devices.email_revoke_cancel") }</a>
+		}
+	}
+}

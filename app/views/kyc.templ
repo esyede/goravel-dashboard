@@ -30,7 +30,7 @@ func KYCTone(status string) string {
 
 // KYCStatusLabel is a status badge (shared with the admin pages).
 templ KYCStatusLabel(p *Page, status string) {
-	<span class={ "label dot", KYCTone(status) } data-kyc-status={ status }>{ p.T("kyc.status." + status) }</span>
+	<span class={ "label", KYCTone(status) } data-kyc-status={ status }>{ p.T("kyc.status." + status) }</span>
 }
 
 templ KYCPage(p *Page, state KYCState, errs map[string]string) {

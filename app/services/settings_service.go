@@ -38,16 +38,18 @@ var settingSpecs = map[string]settingSpec{
 	"app.maintenance":             {"bool", "maintenance", "false"},
 	"security.two_factor_enabled": {"bool", "security", "false"},
 	"security.require_admin_2fa":  {"bool", "security", "false"},
-	// Per-team limits: invited seats (members besides the owner plus open
-	// invitations) and projects; a project limit of 0 means unlimited.
-	"limits.team_invites":  {"int", "limits", "5"},
-	"limits.team_projects": {"int", "limits", "0"},
+	// Per-team limit on invited seats (members besides the owner plus open
+	// invitations).
+	"limits.team_invites": {"int", "limits", "5"},
+	// Signed-in devices per member account; 0 means unlimited (the least
+	// recently used device is signed out when a new one goes over).
+	"limits.devices": {"int", "limits", "0"},
 }
 
 // settingRanges bounds the "int" settings (inclusive).
 var settingRanges = map[string][2]int{
-	"limits.team_invites":  {1, 1000},
-	"limits.team_projects": {0, 100000},
+	"limits.team_invites": {1, 1000},
+	"limits.devices":      {0, 100},
 }
 
 type SettingsService struct {
@@ -143,11 +145,6 @@ func (r *SettingsService) Int(ctx http.Context, key string) int {
 // TeamInviteLimit caps invited seats per team (admin setting, default 5).
 func TeamInviteLimit() int {
 	return NewSettingsService().Int(nil, "limits.team_invites")
-}
-
-// TeamProjectLimit caps projects per team; 0 means unlimited.
-func TeamProjectLimit() int {
-	return NewSettingsService().Int(nil, "limits.team_projects")
 }
 
 // Bool returns one setting value as a boolean (I12 typed getter).

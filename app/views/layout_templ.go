@@ -50,9 +50,6 @@ func (p *Page) memberNav() []navGroup {
 	}
 
 	workspace := []navItem{p.item(p.TeamURL("/dashboard"), "ui.nav.dashboard", "dashboard")}
-	if p.Feature("projects") {
-		workspace = append(workspace, p.item(p.TeamURL("/projects"), "ui.nav.projects", "folder"))
-	}
 
 	team := []navItem{
 		p.item(p.TeamURL("/settings/members"), "ui.nav.members", "users"),
@@ -73,6 +70,9 @@ func (p *Page) accountItems() []navItem {
 	items := []navItem{p.item("/settings/profile", "ui.account.profile", "user")}
 	if p.Feature("two_factor") {
 		items = append(items, p.item("/settings/two-factor", "ui.account.security", "shield"))
+	}
+	if p.Feature("devices") {
+		items = append(items, p.item("/settings/devices", "ui.account.devices", "desktop"))
 	}
 	if p.Feature("kyc") {
 		items = append(items, p.item("/settings/kyc", "ui.account.kyc", "id-card"))

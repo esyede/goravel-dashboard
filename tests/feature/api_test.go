@@ -18,12 +18,11 @@ import (
 type ApiTestSuite struct {
 	suite.Suite
 	tests.TestCase
-	tokens   *services.ApiTokenService
-	teams    *services.TeamService
-	projects *services.ProjectService
-	owner    *models.User
-	team     *models.Team
-	raw      string
+	tokens *services.ApiTokenService
+	teams  *services.TeamService
+	owner  *models.User
+	team   *models.Team
+	raw    string
 }
 
 func TestApiTestSuite(t *testing.T) {
@@ -34,7 +33,6 @@ func (s *ApiTestSuite) SetupTest() {
 	s.TruncateAllTables()
 	s.tokens = services.NewApiTokenService()
 	s.teams = services.NewTeamService()
-	s.projects = services.NewProjectService()
 
 	s.owner = s.user("Budi", "budi@example.com")
 	team, err := s.teams.CreateTeam(s.owner, "Acme Inc")
@@ -127,35 +125,9 @@ func (s *ApiTestSuite) TestMembersList() {
 	s.Equal(true, permissions["manage_settings"])
 }
 
-// §6: projects list + create (manage_projects to write).
-func (s *ApiTestSuite) TestProjectsListAndCreate() {
-	_, err := s.projects.Create(s.owner, s.team, "Website", "Marketing site")
-	s.Nil(err)
-
-	body := s.json(s.ok("GET", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), ""))
-	rows := body["data"].([]any)
-	s.Len(rows, 1)
-	s.Equal("Website", rows[0].(map[string]any)["name"])
-	s.Equal(float64(1), body["meta"].(map[string]any)["total"])
-
-	created := s.json(s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"App","description":"Mobile"}`).AssertCreated())
-	s.Equal("App", created["data"].(map[string]any)["name"])
-}
-
-// Acceptance M14-2: validation errors are 422 with the field map in error.details.
-func (s *ApiTestSuite) TestValidation422() {
-	res := s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"description":"no name"}`)
-	res.AssertStatus(422)
-
-	errorBody := s.json(res)["error"].(map[string]any)
-	s.Equal("validation_failed", errorBody["code"])
-	details := errorBody["details"].(map[string]any)
-	s.NotEmpty(details["name"])
-}
-
-// Acceptance M14-2: writes without manage_projects are 403 (D13: the token
-// carries the creator's current permissions).
-func (s *ApiTestSuite) TestWriteRequiresManageProjects() {
+// D13: a token carries the creator's *current* role, so a downgrade shows up
+// immediately; reads stay open to every team token (§5).
+func (s *ApiTestSuite) TestTokenFollowsCurrentRole() {
 	member := s.user("Citra", "citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
@@ -165,56 +137,29 @@ func (s *ApiTestSuite) TestWriteRequiresManageProjects() {
 	memberRaw, _, err := s.tokens.Create(member, s.team, "Readonly", nil)
 	s.Nil(err)
 
-	// Downgraded to viewer: the token follows the member's *current* role (D13).
 	s.Nil(services.NewTeamService().SetRole(s.owner, s.team, member, services.RoleViewer))
 
-	project, err := s.projects.Create(s.owner, s.team, "Website", "")
-	s.Nil(err)
-
-	for _, write := range []struct{ method, uri, body string }{
-		{"POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"Nope"}`},
-		{"PATCH", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, project.ID), `{"name":"Nope"}`},
-		{"DELETE", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, project.ID), ""},
-	} {
-		res := s.request("Bearer "+memberRaw, write.method, write.uri, write.body)
-		res.AssertStatus(403)
-		s.Equal("forbidden", s.json(res)["error"].(map[string]any)["code"], write.method)
+	res := s.request("Bearer "+memberRaw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "")
+	res.AssertOk()
+	for _, row := range s.json(res)["data"].([]any) {
+		entry := row.(map[string]any)
+		if entry["email"] != "citra@example.com" {
+			continue
+		}
+		s.Equal("viewer", entry["role"])
+		permissions := entry["permissions"].(map[string]any)
+		s.Equal(false, permissions["manage_members"])
+		s.NotContains(permissions, "manage_projects")
 	}
-
-	// Reads stay open to every team token (§5).
-	s.request("Bearer "+memberRaw, "GET", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), "").AssertOk()
 }
 
-// §6: project show / update / delete; foreign ids are 404 (D6).
-func (s *ApiTestSuite) TestProjectLifecycle() {
-	project, err := s.projects.Create(s.owner, s.team, "Website", "Old")
-	s.Nil(err)
-
-	shown := s.json(s.ok("GET", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, project.ID), ""))["data"].(map[string]any)
-	s.Equal("Website", shown["name"])
-
-	updated := s.json(s.ok("PATCH", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, project.ID), `{"name":"Site","description":"New"}`))["data"].(map[string]any)
-	s.Equal("Site", updated["name"])
-	s.Equal("New", updated["description"])
-
-	s.request("Bearer "+s.raw, "DELETE", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, project.ID), "").AssertNoContent()
-
-	count, err := facades.Orm().Query().Model(&models.Project{}).Where("id", project.ID).Count()
-	s.Nil(err)
-	s.Equal(int64(0), count)
-
-	// Acceptance M14-2: cross-team ids are 404 even for existing rows.
-	other := s.user("Dimas", "dimas@example.com")
-	foreignTeam, err := s.teams.CreateTeam(other, "Side Project")
-	s.Nil(err)
-	foreignProject, err := s.projects.Create(other, foreignTeam, "Secret", "")
-	s.Nil(err)
-
-	res := s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d/projects/%d", s.team.ID, foreignProject.ID), "")
-	res.AssertStatus(404)
-
-	res = s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d", foreignTeam.ID), "")
-	res.AssertStatus(404)
+// The projects module is gone: its endpoints answer the 404 envelope.
+func (s *ApiTestSuite) TestProjectEndpointsGone() {
+	for _, method := range []string{"GET", "POST"} {
+		res := s.request("Bearer "+s.raw, method, fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"Nope"}`)
+		res.AssertNotFound()
+	}
+	s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d/projects/1", s.team.ID), "").AssertNotFound()
 }
 
 func (s *ApiTestSuite) user(name, email string) *models.User {
@@ -269,21 +214,4 @@ func (s *ApiTestSuite) json(res testinghttp.Response) map[string]any {
 	s.Nil(json.Unmarshal([]byte(raw), &payload))
 
 	return payload
-}
-
-// The admin project limit applies to the API too.
-func (s *ApiTestSuite) TestProjectLimitIs422() {
-	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.team_projects": "1"}))
-	defer func() { s.Empty(services.NewSettingsService().Update(map[string]string{"limits.team_projects": "0"})) }()
-	existing, err := facades.Orm().Query().Model(&models.Project{}).Where("team_id", s.team.ID).Count()
-	s.Nil(err)
-	if existing == 0 {
-		s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"First"}`).AssertCreated()
-	}
-
-	res := s.request("Bearer "+s.raw, "POST", fmt.Sprintf("/api/v1/teams/%d/projects", s.team.ID), `{"name":"Over"}`)
-	res.AssertStatus(422)
-	body, err := res.Content()
-	s.Nil(err)
-	s.Contains(body, `"code":"project_limit_reached"`)
 }

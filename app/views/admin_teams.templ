@@ -8,7 +8,6 @@ type TeamListRow struct {
 	OwnerID   uint
 	OwnerName string
 	Members   int64
-	Projects     int64
 	CreatedAt    string
 	LastActivity string
 	Pending      int64
@@ -20,7 +19,6 @@ type TeamsIndexData struct {
 	Query    string
 	From     string
 	To       string
-	Projects string // "" | none | some
 	Members  string // "" | solo | many
 }
 
@@ -40,7 +38,6 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 									<th>{ p.T("admin.teams.column_team") }</th>
 									<th>{ p.T("admin.teams.column_owner") }</th>
 									<th class="text-right">{ p.T("admin.teams.column_members") }</th>
-									<th class="text-right">{ p.T("admin.teams.column_projects") }</th>
 									<th class="hidden-xs text-right">{ p.T("admin.teams.column_pending") }</th>
 									<th class="hidden-xs text-right">{ p.T("admin.teams.column_last_activity") }</th>
 									<th class="hidden-xs text-right">{ p.T("admin.teams.column_created") }</th>
@@ -52,7 +49,6 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 										<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }><strong>{ team.Name }</strong></a></td>
 										<td><a href={ templ.SafeURL(userURL(team.OwnerID, "")) } class="text-muted">{ team.OwnerName }</a></td>
 										<td class="text-right">{ itoa(team.Members) }</td>
-										<td class="text-right">{ itoa(team.Projects) }</td>
 										<td class="hidden-xs text-right">
 											if team.Pending > 0 {
 												<span class="label label-warning">{ itoa(team.Pending) }</span>
@@ -73,16 +69,11 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 	}
 }
 
-// teamsFilters: team/owner search, created range, projects and team size.
+// teamsFilters: team/owner search, created range and team size.
 templ teamsFilters(p *Page, d TeamsIndexData) {
-	@FilterBar(p, "/admin/teams", d.Query != "" || d.From != "" || d.To != "" || d.Projects != "" || d.Members != "") {
+	@FilterBar(p, "/admin/teams", d.Query != "" || d.From != "" || d.To != "" || d.Members != "") {
 		@FilterSearch("q", d.Query, p.T("admin.teams.search_placeholder"))
 		@DateRange(p, "created", d.From, d.To)
-		@FilterSelect("projects", p.T("admin.teams.column_projects"), []Option{
-			{Value: "", Label: p.T("admin.teams.filter_projects_any")},
-			{Value: "some", Label: p.T("admin.teams.filter_projects_some")},
-			{Value: "none", Label: p.T("admin.teams.filter_projects_none")},
-		}, d.Projects)
 		@FilterSelect("members", p.T("admin.teams.column_members"), []Option{
 			{Value: "", Label: p.T("admin.teams.filter_members_any")},
 			{Value: "solo", Label: p.T("admin.teams.filter_members_solo")},
@@ -108,9 +99,8 @@ type TeamMemberRow struct {
 }
 
 type TeamShowData struct {
-	Team     TeamDetail
-	Members  []TeamMemberRow
-	Projects []ProjectRow
+	Team    TeamDetail
+	Members []TeamMemberRow
 }
 
 templ AdminTeamShow(p *Page, d TeamShowData) {
@@ -118,18 +108,15 @@ templ AdminTeamShow(p *Page, d TeamShowData) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row row-equal">
-				<div class="col-sm-4">
+				<div class="col-sm-6">
 					@KPI(KPIProps{Key: "members", Title: p.T("admin.teams.members_title"), Value: itoa(int64(len(d.Members))), Icon: "users", Tone: "info"})
 				</div>
-				<div class="col-sm-4">
-					@KPI(KPIProps{Key: "projects", Title: p.T("admin.teams.projects_title"), Value: itoa(int64(len(d.Projects))), Icon: "folder", Tone: "success"})
-				</div>
-				<div class="col-sm-4">
+				<div class="col-sm-6">
 					@KPI(KPIProps{Key: "pending", Title: p.T("team.dashboard.pending"), Value: itoa(d.Team.PendingInvites), Caption: p.T("admin.teams.created") + ": " + d.Team.CreatedAt, Icon: "envelope", Tone: "warning"})
 				</div>
 			</div>
 			<div class="row">
-				<div class="col-md-6">
+				<div class="col-md-12">
 					@Box(BoxProps{Title: p.T("admin.teams.members_title"), Subtitle: p.T("admin.teams.members_desc"), NoPadding: true}) {
 						<table class="table">
 							<thead><tr><th>{ p.T("admin.teams.column_member") }</th><th class="text-right">{ p.T("team.members.role") }</th></tr></thead>
@@ -146,22 +133,6 @@ templ AdminTeamShow(p *Page, d TeamShowData) {
 								}
 							</tbody>
 						</table>
-					}
-				</div>
-				<div class="col-md-6">
-					@Box(BoxProps{Title: p.T("admin.teams.projects_title"), Subtitle: p.T("admin.teams.projects_desc"), NoPadding: true}) {
-						if len(d.Projects) == 0 {
-							@EmptyState("folder", p.T("admin.teams.projects_empty"), "", nil)
-						} else {
-							<table class="table">
-								<thead><tr><th>{ p.T("project.name") }</th><th>{ p.T("project.description") }</th></tr></thead>
-								<tbody>
-									for _, project := range d.Projects {
-										<tr><td><strong>{ project.Name }</strong></td><td class="text-muted">{ orDash(project.Description) }</td></tr>
-									}
-								</tbody>
-							</table>
-						}
 					}
 				</div>
 			</div>

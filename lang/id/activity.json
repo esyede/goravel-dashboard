@@ -53,5 +53,11 @@
     "submitted": "mengirim verifikasi identitas",
     "approved": "menyetujui verifikasi identitas",
     "rejected": "menolak verifikasi identitas"
+  },
+  "device": {
+    "revoked": "mengeluarkan perangkat",
+    "revoked_others": "mengeluarkan semua perangkat lain",
+    "revoked_by_email": "mengeluarkan perangkat dari email perangkat baru",
+    "revoked_by_admin": "mengeluarkan user dari semua perangkat"
   }
 }

@@ -1554,6 +1554,15 @@ func orDefault(value, fallback string) string {
 	return value
 }
 
+// orDash shows an em dash for an empty table cell.
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+
+	return s
+}
+
 func initials(name string) string {
 	parts := strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '@' || r == '.' })
 	out := ""

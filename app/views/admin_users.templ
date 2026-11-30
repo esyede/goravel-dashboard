@@ -126,7 +126,7 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 													<i class="fa fa-ellipsis-h"></i>
 												</button>
 												<ul class="dropdown-menu dropdown-menu-right">
-													<li><a href={ templ.SafeURL(userURL(user.ID, "")) }><i class="fa fa-eye"></i> { p.T("project.actions.view") }</a></li>
+													<li><a href={ templ.SafeURL(userURL(user.ID, "")) }><i class="fa fa-eye"></i> { p.T("admin.users.view") }</a></li>
 													if p.Feature("impersonation") && !user.Suspended {
 														<li>
 															<a href="#" data-toggle="modal" data-target="#impersonate-modal" x-on:click={ fmt.Sprintf("impersonate = '%s'", userURL(user.ID, "/impersonate")) }>
@@ -199,9 +199,9 @@ templ usersFilters(p *Page, d UsersIndexData) {
 
 templ userStatus(p *Page, suspended bool) {
 	if suspended {
-		<span class="label dot label-danger">{ p.T("admin.users.status_suspended") }</span>
+		<span class="label label-danger">{ p.T("admin.users.status_suspended") }</span>
 	} else {
-		<span class="label dot label-success">{ p.T("admin.users.status_active") }</span>
+		<span class="label label-success">{ p.T("admin.users.status_active") }</span>
 	}
 }
 
@@ -261,9 +261,10 @@ type UserShowData struct {
 	Form        UserForm
 	Memberships []MembershipRow
 	Activity    []ActivityEntry
+	Devices     []DeviceRow // signed-in devices (feature "devices")
 }
 
-var permissionFlags = []string{"manage_projects", "manage_members", "manage_settings"}
+var permissionFlags = []string{"manage_members", "manage_settings"}
 
 templ AdminUserShow(p *Page, d UserShowData) {
 	@AdminShell(p) {
@@ -308,6 +309,11 @@ templ AdminUserShow(p *Page, d UserShowData) {
 					}
 				</div>
 				<div class="col-md-4">
+					if p.Feature("devices") {
+						@Box(BoxProps{Title: p.T("admin.users.devices_title"), Subtitle: p.Count("devices.count", len(d.Devices)), Tools: userDevicesTools(p, d), NoPadding: true}) {
+							@DeviceList(p, d.Devices, "")
+						}
+					}
 					@Box(BoxProps{Title: p.T("ui.account.label"), NoPadding: true}) {
 						<ul class="list-group no-margin">
 							<li class="list-group-item">{ p.T("admin.users.column_status") } <span class="pull-right">@userStatus(p, d.User.Suspended)</span></li>
@@ -420,4 +426,18 @@ templ AdminUserForm(p *Page, user UserDetail, form UserForm) {
 
 templ userFormActions(p *Page) {
 	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("admin.users.save") }</button>
+}
+
+// userDevicesTools: sign the user out everywhere (suspected account takeover).
+templ userDevicesTools(p *Page, d UserShowData) {
+	if len(d.Devices) > 0 {
+		<button
+			type="button"
+			class="btn btn-danger btn-xs"
+			x-data
+			x-on:click.prevent={ confirmAction("POST", userURL(d.User.ID, "/devices/sign-out"), p.T("admin.users.devices_revoke_title"), p.T("admin.users.devices_revoke_body"), p.T("admin.users.devices_revoke")) }
+		>
+			<i class="fa fa-sign-out"></i> { p.T("admin.users.devices_revoke") }
+		</button>
+	}
 }

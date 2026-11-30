@@ -26,12 +26,9 @@ type TeamDashboardData struct {
 	Pending        int
 	SlotsUsed      int
 	InviteLimit    int
-	ProjectCount   int
-	RecentProjects []ProjectRow
 	Activity       []ActivityEntry
 	ActivitySeries Series
-	ProjectSeries  Series
-	HasProject     bool
+	MemberSeries   Series // memberships created per day (the owner included)
 	HasInvite      bool
 	Renamed        bool
 	CanMembers     bool
@@ -46,9 +43,6 @@ type checklistStep struct {
 
 func (p *Page) checklist(d TeamDashboardData) []checklistStep {
 	var steps []checklistStep
-	if p.Feature("projects") {
-		steps = append(steps, checklistStep{"project", d.HasProject, p.T("team.dashboard.checklist_project"), p.TeamURL("/projects/create")})
-	}
 	if p.Feature("invitations") {
 		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.TeamURL("/settings/members")})
 	}
@@ -100,16 +94,14 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 						Href: p.TeamURL("/activity"), LinkLabel: p.T("team.activity.view_all"),
 					})
 				</div>
-				if p.Feature("projects") {
-					<div class="col-lg-4 col-sm-6">
-						@KPI(KPIProps{
-							Key: "projects", Title: p.T("team.dashboard.projects"), Value: itoa(int64(d.ProjectCount)),
-							Caption: p.Count("team.dashboard.kpi_projects_caption", int(d.ProjectSeries.Total())),
-							Icon: "folder", Tone: "success", Trend: d.ProjectSeries.Added(), Spark: d.ProjectSeries.Counts(),
-							Href: p.TeamURL("/projects"), LinkLabel: p.T("team.dashboard.view_projects"),
-						})
-					</div>
-				}
+				<div class="col-lg-4 col-sm-6">
+					@KPI(KPIProps{
+						Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(len(d.Members))),
+						Caption: p.Count("team.dashboard.kpi_members_caption", int(d.MemberSeries.Total())),
+						Icon: "user", Tone: "success", Trend: d.MemberSeries.Added(), Spark: d.MemberSeries.Counts(),
+						Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
+					})
+				</div>
 				if p.Feature("invitations") {
 					<div class="col-lg-4 col-sm-6">
 						@KPI(KPIProps{
@@ -132,32 +124,6 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 							{Label: p.T("team.dashboard.band_average"), Value: fmt.Sprintf("%.1f", float64(d.ActivitySeries.Total())/float64(max(1, len(d.ActivitySeries))))},
 						})
 						@LineChart(p, "team-activity-chart", p.T("team.dashboard.activity_chart_title"), d.ActivitySeries, 240)
-					}
-					if p.Feature("projects") {
-						@Box(BoxProps{Title: p.T("team.dashboard.recent_projects"), Subtitle: p.T("team.dashboard.recent_projects_desc"), NoPadding: true, Tools: viewAll(p.TeamURL("/projects"), p.T("team.dashboard.view_all"))}) {
-							if len(d.RecentProjects) == 0 {
-								@EmptyState("folder", p.T("project.empty_title"), p.T("team.dashboard.recent_projects_empty"), newProjectButton(p))
-							} else {
-								<table class="table table-hover">
-									<thead>
-										<tr>
-											<th>{ p.T("project.name") }</th>
-											<th class="hidden-xs">{ p.T("project.description") }</th>
-											<th class="text-right">{ p.T("project.column_updated") }</th>
-										</tr>
-									</thead>
-									<tbody>
-										for _, project := range d.RecentProjects {
-											<tr>
-												<td><a href={ templ.SafeURL(p.TeamURL(project.path())) }><strong>{ project.Name }</strong></a></td>
-												<td class="hidden-xs text-muted">{ orDash(project.Description) }</td>
-												<td class="text-right text-muted text-mono">{ project.UpdatedAt }</td>
-											</tr>
-										}
-									</tbody>
-								</table>
-							}
-						}
 					}
 				</div>
 				<div class="col-lg-4">
@@ -194,9 +160,6 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 templ teamDashboardActions(p *Page, d TeamDashboardData) {
 	if d.CanMembers && p.Feature("invitations") {
 		@LinkButton(p.TeamURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member"))
-	}
-	if p.Feature("projects") {
-		@newProjectButton(p)
 	}
 }
 

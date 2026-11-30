@@ -7,8 +7,8 @@ with htmx and Alpine.js — **no Node.js toolchain**: one Go binary carries the 
 - **Auth** — passwordless magic links (users + admins), 2FA (TOTP + single-use recovery codes)
 - **Teams** — one team per user; per-member roles (`admin` / `editor` / `viewer`) set by the owner,
   email + share-link invitations (the owner can invite at most 5 people), member management, ownership rules
-- **Team workspace** — dashboard with checklist/activity, and Projects as the example
-  team-scoped module (copy it to add your own)
+- **Team workspace** — dashboard with checklist/activity/members, team settings, API
+  tokens and an activity log (add your own team-scoped modules, see below)
 - **Account** — profile, locale (EN/ID), email change, 2FA management, notifications inbox,
   self-service JSON data export and account deletion (GDPR-style, audit rows anonymized)
 - **Admin panel** — users (search, suspend, impersonate, CSV/JSON export), teams, system
@@ -106,7 +106,7 @@ box behind a confirmation modal; row actions in a `⋯` dropdown at the end of t
 ### Feature switches
 
 Admins switch optional features on/off at **Admin → Features** (global, effective
-immediately, activity-logged): projects, invitations, public API (+ token page),
+immediately, activity-logged): invitations, public API (+ token page),
 notifications, email change, data export, account deletion, impersonation, server log
 viewer. A switched-off feature answers 404 on all its routes (the API with its
 `not_found` envelope), disappears from menus and stops side effects; its data is kept.
@@ -180,8 +180,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh # SQLite (file path in DB_DA
 | `app/http/controllers/api/` | public REST API handlers (§4.7 envelopes) |
 | `app/http/middleware/` | `Authenticate`, `NeedsOnboarding`, `TeamAccess`, `Feature`, `VerifyCsrf`, `HtmxRedirect`, … |
 | `app/views/` | templ layouts, pages and components + `Page` context |
-| `app/models/` | GORM models (`users`, `teams`, `team_user`, `projects`, `api_tokens`, …) |
-| `app/services/` | business rules — auth, teams, projects, mail, notifications, 2FA, API tokens, features |
+| `app/models/` | GORM models (`users`, `teams`, `team_user`, `api_tokens`, …) |
+| `app/services/` | business rules — auth, teams, invitations, mail, notifications, 2FA, API tokens, features |
 | `app/support/` | flash helpers, session identity, token hashing, embedded assets |
 | `app/jobs/` | queue jobs (mail delivery) |
 | `app/console/commands/` | artisan commands (`admin:create`, `mail:preview`, `app:prune`) |
@@ -198,7 +198,8 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh # SQLite (file path in DB_DA
 
 ## How to add a team-scoped module
 
-Mirror the Projects module (M4):
+The kit ships no example module; follow this recipe (the invitation and API token
+flows show each step in practice):
 
 1. **Migration + model** — create `database/migrations/<timestamp>_<name>.go` with a
    `team_id` foreign key (`CascadeOnDelete`), add the model in `app/models/`, and
@@ -206,15 +207,17 @@ Mirror the Projects module (M4):
 2. **Service** — `app/services/<module>_service.go` owns every rule: each query filters
    `team_id` (D6), `Find(team, id)` returns a `Err<Module>NotFound` for ids from other
    teams, and writes require `PermissionsFor(team, actor).Can("manage_<module>")`
-   (add the flag in `team_permission.go` and grant it to roles in `RolePermissions` if the module needs its own).
+   (add the flag in `team_permission.go`, grant it to roles in `RolePermissions` — e.g.
+   `editor` — and define the gate ability in `team_gate.go`).
 3. **Controller** — `app/http/controllers/<module>_controller.go`: validate with
    `ctx.Request().Validate` (e.g. `required|string|max:120`), answer missing rows with
    `views.RenderError(ctx, 404)`, flash a lang key on success/refusal and redirect
    back to the index (§4.4); for htmx forms answer `422` with the form fragment.
 4. **Routes** — register under the `team` group in `routes/web.go` and add the paths to
    the route map in `PRD.md` §6 first; routes outside that table are forbidden.
-5. **UI + tests** — pages in `app/views/<module>.templ` (copy `projects.templ`; gate action
-   buttons with `p.Team` permissions, add the nav item in `layout.templ`), strings in
+5. **UI + tests** — pages in `app/views/<module>.templ` (build on `components.templ` /
+   `widgets.templ`; gate action buttons with `p.Team` permissions, add the nav item in
+   `layout.templ`), strings in
    `lang/{en,id}/<module>.json`, optionally a feature switch (`services/features.go` +
    `middleware.Feature`), and a feature suite in `tests/feature/` covering CRUD, cross-team
    isolation (→ 404) and the permission gate.

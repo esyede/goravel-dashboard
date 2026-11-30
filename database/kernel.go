@@ -29,6 +29,8 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000016AddTotpLastStepColumns{},
 		&migrations.M20210101000017DropEmailTemplatesTable{},
 		&migrations.M20210101000018CreateKycSubmissionsTable{},
+		&migrations.M20210101000019DropProjectsTable{},
+		&migrations.M20210101000020CreateUserDevicesTable{},
 	}
 }
 

@@ -130,7 +130,7 @@ func (r *TeamService) RenameTeam(user *models.User, team *models.Team, name stri
 	return nil
 }
 
-// DeleteTeam is owner-only (I1); memberships, invitations and projects cascade.
+// DeleteTeam is owner-only (I1); memberships and invitations cascade.
 func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	if !IsOwner(team, user) {
 		return ErrTeamForbidden

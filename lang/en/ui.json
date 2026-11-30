@@ -4,7 +4,6 @@
     "teams": "Team",
     "teams_empty": "No teams yet",
     "create_team": "Create team",
-    "projects": "Projects",
     "members": "Members",
     "settings": "Team settings",
     "api": "API tokens",
@@ -21,7 +20,8 @@
     "security": "Security",
     "logout": "Sign out",
     "notifications": "Notifications",
-    "kyc": "Identity (KYC)"
+    "kyc": "Identity (KYC)",
+    "devices": "Devices"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -96,10 +96,6 @@
       "admin": "Admin tools"
     },
     "items": {
-      "projects": {
-        "name": "Projects",
-        "description": "Team projects in the app and the API."
-      },
       "invitations": {
         "name": "Invitations",
         "description": "Invite people to a team by email or share link."
@@ -135,6 +131,10 @@
       "kyc": {
         "name": "Identity verification (KYC)",
         "description": "Members upload a photo of their ID and a selfie holding it; admins approve or reject by hand."
+      },
+      "devices": {
+        "name": "Devices",
+        "description": "Members see where they are signed in, sign devices out and get an email on a sign-in from a new kind of device."
       }
     }
   },
@@ -184,7 +184,6 @@
       "activity": "Activity date",
       "log": "Log date",
       "received": "Received",
-      "updated": "Updated",
       "submitted": "Submitted"
     },
     "any": ":field: any date"

@@ -23,7 +23,6 @@ import (
 	"goravel/app/support"
 )
 
-
 // Component is a renderable templ component.
 type Component = templ.Component
 
@@ -37,7 +36,6 @@ type Team struct {
 	Name              string
 	Role              string
 	IsOwner           bool
-	CanManageProjects bool
 	CanManageSettings bool
 }
 
@@ -79,7 +77,6 @@ type Page struct {
 	Unread        int64
 	KYCPending    int64  // admin: submissions waiting for review (sidebar badge)
 	KYCStatus     string // member: none | pending | approved | rejected ("" while KYC is off)
-	ProjectsFull  bool   // the team is at its project limit (set by the pages that offer "New project")
 	Notifications []NotificationItem
 
 	// Impersonator is the admin's name while an admin views as this user.
@@ -187,7 +184,6 @@ func NewPage(ctx http.Context) *Page {
 			Name:              team.Name,
 			Role:              role,
 			IsOwner:           team.OwnerID == user.ID,
-			CanManageProjects: permissions["manage_projects"] == true,
 			CanManageSettings: permissions["manage_settings"] == true,
 		}
 	}
@@ -259,10 +255,6 @@ func (p *Page) TeamURL(path string) string {
 // Active reports whether the current path is href or below it.
 func (p *Page) Active(href string) bool {
 	return p.Path == href || strings.HasPrefix(p.Path, strings.TrimSuffix(href, "/")+"/")
-}
-
-func (p *Page) CanWriteProjects() bool {
-	return p.Team != nil && (p.Team.IsOwner || p.Team.CanManageProjects)
 }
 
 func (p *Page) DisplayName() string {

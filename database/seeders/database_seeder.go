@@ -19,11 +19,10 @@ func (s *DatabaseSeeder) Signature() string {
 }
 
 // Run seeds the M5-4 demo dataset: demo user owning one team with members in
-// every role (D11), one pending invitation (I4) and 2 projects. Each user
+// every role (D11), and one pending invitation (I4). Each user
 // belongs to a single team (D3).
 func (s *DatabaseSeeder) Run() error {
 	teams := services.NewTeamService()
-	projects := services.NewProjectService()
 	invitations := services.NewInvitationService()
 
 	// Platform admin (D8: created only by the seeder or `artisan admin:create`).
@@ -41,15 +40,6 @@ func (s *DatabaseSeeder) Run() error {
 			return fmt.Errorf("seed team acme: %w", err)
 		}
 		acme = created
-
-		for _, project := range []struct{ name, description string }{
-			{"Website", "Marketing site and blog."},
-			{"Mobile App", "iOS and Android client."},
-		} {
-			if _, err := projects.Create(demo, acme, project.name, project.description); err != nil {
-				return fmt.Errorf("seed project %s: %w", project.name, err)
-			}
-		}
 	}
 
 	s.member(acme, budi, services.RoleAdmin)

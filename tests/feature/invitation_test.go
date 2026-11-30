@@ -88,7 +88,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).Where("user_id", budi.ID).FirstOrFail(&membership))
 	flags := services.RolePermissions(membership.Role)
-	s.True(flags.Can("manage_projects"))
+	s.Equal(services.RoleEditor, membership.Role)
 	s.False(flags.Can("manage_members"))
 	s.False(flags.Can("manage_settings"))
 

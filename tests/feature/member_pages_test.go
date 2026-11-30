@@ -75,13 +75,10 @@ func (s *MemberPagesTestSuite) TestPagesRenderCleanly() {
 
 	team, err := services.NewTeamService().CreateTeam(&user, "Acme")
 	s.Nil(err)
-	project, err := services.NewProjectService().Create(&user, team, "Website", "")
-	s.Nil(err)
 	base := fmt.Sprintf("/teams/%d", team.ID)
 
 	for _, uri := range []string{
-		base + "/dashboard", base + "/projects", base + "/projects/create",
-		fmt.Sprintf("%s/projects/%d", base, project.ID), fmt.Sprintf("%s/projects/%d/edit", base, project.ID),
+		base + "/dashboard",
 		base + "/settings/general", base + "/settings/members", base + "/settings/api", base + "/activity",
 		"/notifications", "/settings/profile", "/settings/two-factor",
 	} {

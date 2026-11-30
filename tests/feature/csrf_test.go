@@ -2,8 +2,8 @@ package feature
 
 import (
 	"net/http"
-	"regexp"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -74,10 +74,12 @@ func (s *CsrfTestSuite) TestStateChangingRequestsNeedTheToken() {
 	s.Contains(body, `name="_token" value="`+token+`"`)
 }
 
-// The Bearer API has no session, so CSRF never applies to it.
+// The Bearer API has no session, so CSRF never applies to it: a write
+// without a token reaches routing (404, the API has no write route yet)
+// instead of failing the CSRF check (419).
 func (s *CsrfTestSuite) TestApiIsNotChecked() {
 	res, err := s.Http(s.T()).WithHeader("Content-Type", "application/json").
-		Post("/api/v1/teams/1/projects", strings.NewReader(`{"name":"x"}`))
+		Post("/api/v1/teams/1/members", strings.NewReader(`{"name":"x"}`))
 	s.Nil(err)
-	res.AssertStatus(http.StatusUnauthorized)
+	res.AssertStatus(http.StatusNotFound)
 }

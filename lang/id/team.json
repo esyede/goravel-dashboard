@@ -18,9 +18,9 @@
     "viewer": "Pengamat"
   },
   "role_help": {
-    "admin": "Kelola proyek, anggota, pengaturan, dan token API.",
-    "editor": "Membuat, mengubah, dan menghapus proyek.",
-    "viewer": "Hanya melihat tim dan proyeknya."
+    "admin": "Kelola anggota, pengaturan, dan token API.",
+    "editor": "Bekerja di tim. Tidak dapat mengelola anggota atau pengaturan.",
+    "viewer": "Hanya melihat tim."
   },
   "members": {
     "role": "Peran",
@@ -37,7 +37,6 @@
     "remove": "Hapus",
     "leave": "Keluar dari tim",
     "flags": {
-      "manage_projects": "Proyek",
       "manage_members": "Anggota",
       "manage_settings": "Pengaturan"
     },
@@ -56,7 +55,7 @@
     "confirm_remove_title": "Keluarkan :name?",
     "confirm_remove_body": "Akses mereka ke tim ini langsung dicabut. Anda bisa mengundangnya lagi nanti.",
     "confirm_leave_title": "Keluar dari tim ini?",
-    "confirm_leave_body": "Anda kehilangan akses ke tim ini dan proyeknya sampai ada yang mengundang Anda lagi.",
+    "confirm_leave_body": "Anda kehilangan akses ke tim ini sampai ada yang mengundang Anda lagi.",
     "confirm_revoke_title": "Cabut undangan?",
     "confirm_revoke_body": "Tautan undangan untuk :name tidak lagi berlaku.",
     "cancel": "Batal",
@@ -77,30 +76,22 @@
   "dashboard": {
     "subtitle": "Semua yang terjadi di tim ini sekilas.",
     "members": "Orang diundang",
-    "projects": "Proyek",
     "pending": "Undangan tertunda",
     "usage_warn": "Hampir penuh — tinggal satu undangan lagi.",
     "usage_full": "Anda sudah mengundang maksimal 5 orang. Hapus anggota atau batalkan undangan untuk mengundang orang baru.",
-    "new_project": "Proyek baru",
     "invite_member": "Undang anggota",
-    "view_projects": "Lihat proyek",
     "view_members": "Lihat anggota",
     "checklist_title": "Mulai tim ini",
-    "checklist_project": "Buat proyek pertama",
     "checklist_invite": "Undang rekan tim",
     "checklist_rename": "Ganti nama tim",
     "activity": "Aktivitas",
     "activity_empty": "Belum ada aktivitas untuk tim ini.",
-    "activity_project": "proyek",
     "someone": "Seseorang",
-    "open_project": "Buka proyek",
     "activity_30d": "Aktivitas (30 hari)",
     "activity_chart_title": "Aktivitas tim",
     "activity_chart_subtitle": "Jumlah kejadian per hari selama 30 hari terakhir.",
     "members_title": "Anggota tim",
     "manage": "Kelola",
-    "recent_projects": "Proyek terbaru",
-    "recent_projects_empty": "Belum ada proyek. Buat yang pertama untuk memulai.",
     "view_all": "Lihat semua",
     "updated": "Diperbarui :date",
     "slots_hint": ":used dari :limit slot undangan terpakai",
@@ -109,9 +100,8 @@
     "kpi_activity": "Aktivitas tim",
     "kpi_activity_desc": "Kejadian 30 hari terakhir",
     "kpi_activity_caption": ":count kejadian minggu ini",
+    "kpi_members_caption": ":count bergabung dalam 30 hari terakhir",
     "peak": "Puncak",
-    "kpi_projects_desc": "Dibuat dalam 30 hari terakhir",
-    "kpi_projects_caption": ":count dibuat dalam 30 hari terakhir",
     "latest": "Terbaru",
     "total": "Total",
     "kpi_seats": "Slot undangan",
@@ -122,8 +112,7 @@
     "band_events": "Kejadian (30 hari)",
     "band_busiest": "Hari tersibuk",
     "band_average": "Rata-rata harian",
-    "members_desc": ":count orang di tim ini",
-    "recent_projects_desc": "Yang terakhir diperbarui di atas"
+    "members_desc": ":count orang di tim ini"
   },
   "activity": {
     "title": "Log aktivitas",

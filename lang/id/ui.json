@@ -4,7 +4,6 @@
     "teams": "Tim",
     "teams_empty": "Belum ada tim",
     "create_team": "Buat tim",
-    "projects": "Proyek",
     "members": "Anggota",
     "settings": "Pengaturan tim",
     "api": "Token API",
@@ -21,7 +20,8 @@
     "security": "Keamanan",
     "logout": "Keluar",
     "notifications": "Notifikasi",
-    "kyc": "Identitas (KYC)"
+    "kyc": "Identitas (KYC)",
+    "devices": "Perangkat"
   },
   "theme": {
     "toggle": "Ganti tema"
@@ -96,10 +96,6 @@
       "admin": "Alat admin"
     },
     "items": {
-      "projects": {
-        "name": "Proyek",
-        "description": "Proyek tim di aplikasi dan API."
-      },
       "invitations": {
         "name": "Undangan",
         "description": "Undang orang ke tim lewat email atau tautan."
@@ -135,6 +131,10 @@
       "kyc": {
         "name": "Verifikasi identitas (KYC)",
         "description": "Member mengunggah foto kartu identitas dan selfie memegangnya; admin menyetujui atau menolak secara manual."
+      },
+      "devices": {
+        "name": "Perangkat",
+        "description": "Member melihat di mana akunnya login, bisa mengeluarkan perangkat, dan mendapat email saat ada login dari jenis perangkat baru."
       }
     }
   },
@@ -184,7 +184,6 @@
       "activity": "Tanggal aktivitas",
       "log": "Tanggal log",
       "received": "Tanggal diterima",
-      "updated": "Tanggal diubah",
       "submitted": "Tanggal dikirim"
     },
     "any": ":field: semua"

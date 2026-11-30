@@ -23,7 +23,6 @@
     "teams": "Tim",
     "teams_empty": "Belum ada tim",
     "create_team": "Buat tim",
-    "projects": "Proyek",
     "members": "Anggota",
     "settings": "Pengaturan tim",
     "api": "Token API",

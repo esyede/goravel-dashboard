@@ -9,7 +9,6 @@ import (
 // stays in the database and comes back when the feature is switched on.
 // Core flows (auth, teams, the admin panel, settings) are never optional.
 const (
-	FeatureProjects        = "projects"
 	FeatureInvitations     = "invitations"
 	FeatureAPI             = "api"
 	FeatureNotifications   = "notifications"
@@ -19,6 +18,7 @@ const (
 	FeatureImpersonation   = "impersonation"
 	FeatureLogViewer       = "log_viewer"
 	FeatureKYC             = "kyc"
+	FeatureDevices         = "devices"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -32,7 +32,6 @@ type FeatureSpec struct {
 
 // Features is the registry, in display order.
 var Features = []FeatureSpec{
-	{Key: FeatureProjects, Group: "team"},
 	{Key: FeatureInvitations, Group: "team"},
 	{Key: FeatureAPI, Group: "integrations"},
 	{Key: FeatureNotifications, Group: "account"},
@@ -40,6 +39,7 @@ var Features = []FeatureSpec{
 	{Key: FeatureDataExport, Group: "account", Compliance: true},
 	{Key: FeatureAccountDeletion, Group: "account", Compliance: true},
 	{Key: FeatureKYC, Group: "account"},
+	{Key: FeatureDevices, Group: "account"},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
 }

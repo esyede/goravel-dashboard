@@ -67,13 +67,13 @@ func (s *FeaturesTestSuite) TestEachFeatureClosesOnlyItsRoutes() {
 		admin   []string // admin GET routes that must 404
 		stillOK string   // a member route of another feature
 	}{
-		services.FeatureProjects:      {closed: []string{teamURL + "/projects", teamURL + "/projects"}, api: []string{teamAPI + "/projects"}, stillOK: "/notifications"},
-		services.FeatureInvitations:   {closed: []string{"/invitations/" + invite}, stillOK: teamURL + "/projects"},
-		services.FeatureAPI:           {closed: []string{teamURL + "/settings/api"}, api: []string{"/api/v1/me", teamAPI + "/projects"}, stillOK: teamURL + "/projects"},
-		services.FeatureNotifications: {closed: []string{"/notifications"}, stillOK: teamURL + "/projects"},
+		services.FeatureInvitations:   {closed: []string{"/invitations/" + invite}, stillOK: "/notifications"},
+		services.FeatureAPI:           {closed: []string{teamURL + "/settings/api"}, api: []string{"/api/v1/me", teamAPI + "/members"}, stillOK: "/notifications"},
+		services.FeatureNotifications: {closed: []string{"/notifications"}, stillOK: teamURL + "/settings/api"},
 		services.FeatureDataExport:    {closed: []string{"/settings/export"}, stillOK: "/settings/profile"},
-		services.FeatureLogViewer:     {admin: []string{"/admin/logs"}, stillOK: teamURL + "/projects"},
+		services.FeatureLogViewer:     {admin: []string{"/admin/logs"}, stillOK: teamURL + "/settings/api"},
 		services.FeatureKYC:           {closed: []string{"/settings/kyc"}, admin: []string{"/admin/kyc"}, stillOK: "/settings/profile"},
+		services.FeatureDevices:       {closed: []string{"/settings/devices"}, stillOK: "/settings/profile"},
 	}
 
 	for key, c := range cases {
@@ -135,23 +135,25 @@ func (s *FeaturesTestSuite) TestWritesAreClosed() {
 
 // Data survives a switch-off; nav hides the item while off.
 func (s *FeaturesTestSuite) TestDataIsKeptAndNavFollows() {
-	_, err := services.NewProjectService().Create(s.owner, s.team, "Website", "")
-	s.Nil(err)
-	projects := fmt.Sprintf("/teams/%d/projects", s.team.ID)
+	tokens := fmt.Sprintf("/teams/%d/settings/api", s.team.ID)
+	dashboard := fmt.Sprintf("/teams/%d/dashboard", s.team.ID)
 
-	s.switchFeature(services.FeatureProjects, false)
-	s.get(s.member, projects).AssertNotFound()
+	// API off: the token page closes and leaves the nav; the token survives.
+	s.switchFeature(services.FeatureAPI, false)
+	s.get(s.member, tokens).AssertNotFound()
+	s.NotContains(s.content(s.get(s.member, dashboard)), `fa fa-key`) // the nav item
 	body := s.content(s.get(s.admin, "/admin/features"))
-	s.Contains(body, `id="feature-projects"`)
+	s.Contains(body, `id="feature-api"`)
+	s.NotContains(body, `id="feature-projects"`)
 
-	s.switchFeature(services.FeatureProjects, true)
-	body = s.content(s.get(s.member, projects))
-	s.Contains(body, "Website")
-	s.Contains(body, `href="`+projects+`"`)
+	s.switchFeature(services.FeatureAPI, true)
+	body = s.content(s.get(s.member, tokens))
+	s.Contains(body, "<strong>ci</strong>")
+	s.Contains(body, `fa fa-key`)
 
 	// Notifications off: the bell and nav item disappear, nothing is stored.
 	s.switchFeature(services.FeatureNotifications, false)
-	body = s.content(s.get(s.member, projects))
+	body = s.content(s.get(s.member, dashboard))
 	s.NotContains(body, "notifications-menu")
 	s.NotContains(body, `href="/notifications"`)
 	before, err := facades.Orm().Query().Model(&models.Notification{}).Count()

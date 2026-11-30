@@ -261,7 +261,24 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 		Form:        views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
 		Memberships: r.membershipRows(user),
 		Activity:    r.activityRows(p, user),
+		Devices:     views.DeviceRows(services.NewDeviceService().Active(user), 0),
 	}))
+}
+
+// SignOutDevices signs the user out of every device (feature "devices").
+func (r *UserController) SignOutDevices(ctx http.Context) http.Response {
+	user, ok := r.findUser(ctx)
+	if !ok {
+		return r.notFound(ctx)
+	}
+
+	count := services.NewDeviceService().RevokeOthers(user, 0)
+	if err := services.Log(ctx, "device.revoked_by_admin", "user", &user.ID, nil, map[string]any{"count": count}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+	support.FlashSuccess(ctx, "admin.users.devices_revoked")
+
+	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
 }
 
 func (r *UserController) detailPage(ctx http.Context, user *models.User) *views.Page {

@@ -5,6 +5,7 @@ import (
 	goravelsession "github.com/goravel/framework/session"
 
 	"goravel/app/models"
+	"goravel/app/services"
 	"goravel/app/support"
 )
 
@@ -45,6 +46,18 @@ func (r *authenticate) Handle(ctx http.Context) {
 		_ = session.Invalidate()
 		support.FlashError(ctx, "auth.suspended")
 		// Invalidate rotated the session id mid-request: re-send the cookie so the flash survives.
+		goravelsession.WriteCookie(ctx, ctx.Request().Session())
+		ctx.Response().Redirect(http.StatusFound, "/login").Render()
+		return
+	}
+
+	// Devices: a session whose device was signed out (from the devices page,
+	// the new-device email or the admin panel) ends here. Impersonation is an
+	// admin's session, not one of the member's devices.
+	if session.Get(support.ImpersonatorKey) == nil && services.FeatureEnabled(ctx, services.FeatureDevices) &&
+		!services.NewDeviceService().CheckDevice(ctx, &user) {
+		_ = session.Invalidate()
+		support.FlashError(ctx, "devices.signed_out")
 		goravelsession.WriteCookie(ctx, ctx.Request().Session())
 		ctx.Response().Redirect(http.StatusFound, "/login").Render()
 		return

@@ -125,6 +125,7 @@ type ActivityEntry struct {
 func activityIcon(action string) (string, string) {
 	switch {
 	case strings.HasPrefix(action, "project."):
+		// The projects module is retired; its old audit rows still render.
 		return "folder", "bg-success"
 	case strings.HasPrefix(action, "invite.") || strings.HasPrefix(action, "member."):
 		return "user-plus", "bg-primary"

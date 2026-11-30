@@ -43,9 +43,9 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 		<div>
 			<strong>{ p.T("ui.features.items." + row.Key + ".name") }</strong>
 			if row.Enabled {
-				<span class="label dot label-success">{ p.T("ui.features.on") }</span>
+				<span class="label label-success">{ p.T("ui.features.on") }</span>
 			} else {
-				<span class="label dot label-default">{ p.T("ui.features.off") }</span>
+				<span class="label label-default">{ p.T("ui.features.off") }</span>
 			}
 			<p class="text-muted">{ p.T("ui.features.items." + row.Key + ".description") }</p>
 			if row.Compliance {

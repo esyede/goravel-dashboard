@@ -422,11 +422,11 @@ templ TeamAPI(p *Page, d TokensData) {
 										<td class="text-muted text-mono">{ orDefault(token.Expires, p.T("team.settings.api.never")) }</td>
 										<td>
 											if token.Revoked {
-												<span class="label dot label-danger">{ p.T("team.settings.api.status_revoked") }</span>
+												<span class="label label-danger">{ p.T("team.settings.api.status_revoked") }</span>
 											} else if token.Expired {
-												<span class="label dot label-warning">{ p.T("team.settings.api.status_expired") }</span>
+												<span class="label label-warning">{ p.T("team.settings.api.status_expired") }</span>
 											} else {
-												<span class="label dot label-success">{ p.T("team.settings.api.status_active") }</span>
+												<span class="label label-success">{ p.T("team.settings.api.status_active") }</span>
 											}
 										</td>
 										<td class="text-right">

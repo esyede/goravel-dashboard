@@ -24,14 +24,13 @@ var AssignableRoles = []string{RoleAdmin, RoleEditor, RoleViewer}
 
 // Permissions is the capability set derived from a role (§5 matrix).
 type Permissions struct {
-	ManageProjects bool `json:"manage_projects"`
 	ManageMembers  bool `json:"manage_members"`
 	ManageSettings bool `json:"manage_settings"`
 }
 
 // AllPermissions is the owner's (and admin's) set (I1).
 func AllPermissions() Permissions {
-	return Permissions{ManageProjects: true, ManageMembers: true, ManageSettings: true}
+	return Permissions{ManageMembers: true, ManageSettings: true}
 }
 
 // RolePermissions maps a role to its capabilities; unknown roles get nothing.
@@ -39,8 +38,6 @@ func RolePermissions(role string) Permissions {
 	switch role {
 	case RoleOwner, RoleAdmin:
 		return AllPermissions()
-	case RoleEditor:
-		return Permissions{ManageProjects: true}
 	}
 
 	return Permissions{}
@@ -87,8 +84,6 @@ func CanManageMember(team *models.Team, actor *models.User, memberRole string) b
 // Can reports whether the flag is granted.
 func (p Permissions) Can(flag string) bool {
 	switch flag {
-	case "manage_projects":
-		return p.ManageProjects
 	case "manage_members":
 		return p.ManageMembers
 	case "manage_settings":
@@ -101,7 +96,6 @@ func (p Permissions) Can(flag string) bool {
 // Map renders the flags for shared props (§4.4).
 func (p Permissions) Map() map[string]any {
 	return map[string]any{
-		"manage_projects": p.ManageProjects,
 		"manage_members":  p.ManageMembers,
 		"manage_settings": p.ManageSettings,
 	}

@@ -82,9 +82,9 @@ func (s *TeamFlowTestSuite) TestTeamDashboardSharesCurrentTeam() {
 	s.Nil(err)
 	res.AssertOk()
 	body := s.content(res)
-	s.Contains(body, "<b>Acme</b>")                                                 // current team in the header
-	s.Contains(body, "ayu@example.com · Owner")                                     // role in the user menu
-	s.Contains(body, fmt.Sprintf(`href="/teams/%d/projects/create"`, team.ID)) // manage_projects → New project
+	s.Contains(body, "<b>Acme</b>")                                         // current team in the header
+	s.Contains(body, "ayu@example.com · Owner")                             // role in the user menu
+	s.Contains(body, fmt.Sprintf(`href="/teams/%d/settings/api"`, team.ID)) // manage_settings → API tokens nav
 }
 
 func (s *TeamFlowTestSuite) TestNonMemberGets403() {
@@ -270,7 +270,7 @@ func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
 
 	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", citra.ID).FirstOrFail(&membership))
 	s.Equal(services.RoleViewer, membership.Role)
-	s.False(services.RolePermissions(membership.Role).Can("manage_projects"))
+	s.False(services.RolePermissions(membership.Role).Can("manage_members"))
 }
 
 func (s *TeamFlowTestSuite) TestOwnerRowLocked() {
@@ -354,8 +354,6 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	_, err = services.NewProjectService().Create(owner, team, "Website", "")
-	s.Nil(err)
 	_, err = services.NewInvitationService().Invite(owner, team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
@@ -366,10 +364,11 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 
 	body := s.content(res)
 	s.Contains(body, `data-members="1"`)
-	s.Contains(body, `data-stat="projects">1<`)
+	s.Contains(body, `data-stat="members">1<`) // the owner
+	s.NotContains(body, `data-stat="projects"`)
 	s.Contains(body, `data-pending="1"`)
 	s.Contains(body, `data-stat="seats">1 / 5<`)
-	s.Contains(body, `data-step="project" data-done="true"`)
+	s.NotContains(body, `data-step="project"`)
 	s.Contains(body, `data-step="invite" data-done="true"`)
 	s.Contains(body, `data-step="rename" data-done="false"`)
 

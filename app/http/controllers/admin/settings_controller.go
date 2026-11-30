@@ -22,7 +22,7 @@ var settingsForm = map[string]string{
 	"two_factor_enabled": "security.two_factor_enabled",
 	"require_admin_2fa":  "security.require_admin_2fa",
 	"team_invite_limit":  "limits.team_invites",
-	"team_project_limit": "limits.team_projects",
+	"device_limit":       "limits.devices",
 }
 
 type SettingsController struct {
@@ -40,7 +40,7 @@ func NewSettingsController() *SettingsController {
 var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa"}
 
 // settingsLimits are the numeric per-team limits.
-var settingsLimits = []string{"team_invite_limit", "team_project_limit"}
+var settingsLimits = []string{"device_limit", "team_invite_limit"}
 
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
@@ -51,7 +51,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
-		InviteLimit: all["limits.team_invites"], ProjectLimit: all["limits.team_projects"],
+		InviteLimit: all["limits.team_invites"], DeviceLimit: all["limits.devices"],
 	}))
 }
 
@@ -106,7 +106,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
-				InviteLimit: values["limits.team_invites"], ProjectLimit: values["limits.team_projects"],
+				InviteLimit: values["limits.team_invites"], DeviceLimit: values["limits.devices"],
 			}))
 		}
 		support.FlashErrors(ctx, fieldErrors)

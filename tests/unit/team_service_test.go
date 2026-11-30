@@ -116,7 +116,8 @@ func (s *TeamServiceTestSuite) TestOneTeamPerUser() {
 
 func (s *TeamServiceTestSuite) TestRolePermissions() {
 	s.Equal(services.AllPermissions(), services.RolePermissions(services.RoleAdmin))
-	s.Equal(services.Permissions{ManageProjects: true}, services.RolePermissions(services.RoleEditor))
+	// Editors hold no flag yet: the role is kept for team modules to grant.
+	s.Equal(services.Permissions{}, services.RolePermissions(services.RoleEditor))
 	s.Equal(services.Permissions{}, services.RolePermissions(services.RoleViewer))
 	s.Equal(services.Permissions{}, services.RolePermissions("root"))
 	s.Equal("", services.NormalizeRole(services.RoleOwner))
@@ -159,7 +160,9 @@ func (s *TeamServiceTestSuite) TestSetRoleOwnerOnlyAndOwnerLocked() {
 
 	s.Nil(s.teams.SetRole(s.owner, s.team, member, services.RoleViewer))
 	s.Equal(services.RoleViewer, services.RoleFor(s.team, member))
-	s.False(services.PermissionsFor(s.team, member).Can("manage_projects"))
+	s.False(services.PermissionsFor(s.team, member).Can("manage_members"))
+	// The retired projects flag is simply unknown now.
+	s.False(services.PermissionsFor(s.team, s.owner).Can("manage_projects"))
 
 	s.Equal(services.ErrTeamOwnerProtected, s.teams.SetRole(s.owner, s.team, s.owner, services.RoleViewer))
 }
@@ -217,14 +220,14 @@ func (s *TeamServiceTestSuite) TestTeamGateAbilities() {
 	outsider := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Eko", Email: "eko@example.com", Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(outsider))
 
-	for _, ability := range []string{services.AbilityManageProjects, services.AbilityManageMembers, services.AbilityManageSettings} {
+	for _, ability := range []string{services.AbilityManageMembers, services.AbilityManageSettings} {
 		s.True(services.Allows(ability, s.team, s.owner), ability)
 		s.True(services.Allows(ability, s.team, manager), ability)
 		s.False(services.Allows(ability, s.team, viewer), ability)
 		s.False(services.Allows(ability, s.team, outsider), ability)
 	}
-	s.True(services.Allows(services.AbilityManageProjects, s.team, editor))
 	s.False(services.Allows(services.AbilityManageMembers, s.team, editor))
+	s.False(services.Allows(services.AbilityManageSettings, s.team, editor))
 
 	// Admins cannot hand out or manage the admin role (no self-escalation).
 	s.True(services.AllowsRole(services.AbilityAssignRole, s.team, s.owner, services.RoleAdmin))

@@ -3,10 +3,9 @@ package views
 import "fmt"
 
 type TopTeam struct {
-	ID       uint
-	Name     string
-	Members  int64
-	Projects int64
+	ID      uint
+	Name    string
+	Members int64
 }
 
 type SignupRow struct {
@@ -31,10 +30,10 @@ type AdminDashboardData struct {
 	NewUsersDelta  *int64 // % vs the previous 30 days; nil when that period is empty
 	Suspended      int64
 	TotalTeams     int64
-	TotalProjects  int64
+	ActiveUsers    int64 // signed in during the last 30 days
 	Signups        Series
 	TeamSeries     Series
-	ProjectSeries  Series
+	SignInSeries   Series // user sign-ins per day
 	ActivitySeries Series
 	TopTeams       []TopTeam
 	RecentSignups  []SignupRow
@@ -119,9 +118,9 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 				</div>
 				<div class="col-lg-3 col-sm-6">
 					@KPI(KPIProps{
-						Key: "total_projects", Title: p.T("admin.dashboard.total_projects"), Value: itoa(d.TotalProjects),
-						Caption: p.Count("admin.dashboard.added_30d", int(d.ProjectSeries.Total())), Icon: "folder", Tone: "success",
-						Trend: d.ProjectSeries.Added(), Spark: d.ProjectSeries.Counts(), Href: "/admin/teams", LinkLabel: p.T("admin.dashboard.top_teams_title"),
+						Key: "active_users", Title: p.T("admin.dashboard.active_users"), Value: itoa(d.ActiveUsers),
+						Caption: p.Count("admin.dashboard.kpi_sign_ins_caption", int(d.SignInSeries.Window(7, 0))), Icon: "sign-in", Tone: "success",
+						Trend: d.SignInSeries.WeekTrend(), Spark: d.SignInSeries.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
 					})
 				</div>
 				<div class="col-lg-3 col-sm-6">
@@ -149,7 +148,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 						<ul class="list-group no-margin">
 							<li class="list-group-item">
 								{ p.T("admin.dashboard.status_maintenance") }
-								<span class={ "label dot pull-right", templ.KV("label-warning", d.Maintenance), templ.KV("label-success", !d.Maintenance) } data-stat="maintenance">
+								<span class={ "label pull-right", templ.KV("label-warning", d.Maintenance), templ.KV("label-success", !d.Maintenance) } data-stat="maintenance">
 									if d.Maintenance {
 										{ p.T("admin.dashboard.status_on") }
 									} else {
@@ -159,7 +158,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 							</li>
 							<li class="list-group-item">
 								{ p.T("admin.dashboard.status_signup") }
-								<span class={ "label dot pull-right", templ.KV("label-success", d.SignupOpen), templ.KV("label-warning", !d.SignupOpen) } data-stat="signup">
+								<span class={ "label pull-right", templ.KV("label-success", d.SignupOpen), templ.KV("label-warning", !d.SignupOpen) } data-stat="signup">
 									if d.SignupOpen {
 										{ p.T("admin.dashboard.status_open") }
 									} else {
@@ -187,9 +186,9 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 						} else {
 							<ul class="bar-list">
 								for _, team := range d.TopTeams {
-									<li style={ barWidth(team.Projects, d.TopTeams[0].Projects) }>
+									<li style={ barWidth(team.Members, d.TopTeams[0].Members) }>
 										<span><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }>{ team.Name }</a></span>
-										<b>{ itoa(team.Projects) }</b>
+										<b>{ itoa(team.Members) }</b>
 									</li>
 								}
 							</ul>

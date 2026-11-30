@@ -47,6 +47,8 @@ func Admin() {
 	facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureImpersonation)).
 		Post("/admin/users/{user}/impersonate", userController.Impersonate)
 	panel.Post("/admin/users/{user}/export", userController.ExportData)
+	facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureDevices)).
+		Post("/admin/users/{user}/devices/sign-out", userController.SignOutDevices)
 	panel.Get("/admin/teams", teamController.Index)
 	panel.Get("/admin/teams/options", teamController.Options)
 	panel.Get("/admin/teams/{team}", teamController.Show)

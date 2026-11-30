@@ -18,9 +18,9 @@
     "viewer": "Viewer"
   },
   "role_help": {
-    "admin": "Manage projects, members, settings and API tokens.",
-    "editor": "Create, edit and delete projects.",
-    "viewer": "View the team and its projects only."
+    "admin": "Manage members, settings and API tokens.",
+    "editor": "Works in the team. Cannot manage members or settings.",
+    "viewer": "View the team only."
   },
   "members": {
     "role": "Role",
@@ -37,7 +37,6 @@
     "remove": "Remove",
     "leave": "Leave team",
     "flags": {
-      "manage_projects": "Projects",
       "manage_members": "Members",
       "manage_settings": "Settings"
     },
@@ -56,7 +55,7 @@
     "confirm_remove_title": "Remove :name?",
     "confirm_remove_body": "They lose access to this team immediately. You can invite them again later.",
     "confirm_leave_title": "Leave this team?",
-    "confirm_leave_body": "You lose access to this team and its projects until someone invites you again.",
+    "confirm_leave_body": "You lose access to this team until someone invites you again.",
     "confirm_revoke_title": "Revoke invitation?",
     "confirm_revoke_body": "The invitation link for :name stops working.",
     "cancel": "Cancel",
@@ -77,30 +76,22 @@
   "dashboard": {
     "subtitle": "Everything happening in this team at a glance.",
     "members": "Invited people",
-    "projects": "Projects",
     "pending": "Pending invitations",
     "usage_warn": "Almost full — only one invite left.",
     "usage_full": "You have invited the maximum of 5 people. Remove a member or revoke an invitation to invite someone new.",
-    "new_project": "New project",
     "invite_member": "Invite member",
-    "view_projects": "View projects",
     "view_members": "View members",
     "checklist_title": "Get this team started",
-    "checklist_project": "Create your first project",
     "checklist_invite": "Invite teammates",
     "checklist_rename": "Rename your team",
     "activity": "Activity",
     "activity_empty": "No activity for this team yet.",
-    "activity_project": "project",
     "someone": "Someone",
-    "open_project": "Open project",
     "activity_30d": "Actions (30 days)",
     "activity_chart_title": "Team activity",
     "activity_chart_subtitle": "Audit events per day over the last 30 days.",
     "members_title": "Team members",
     "manage": "Manage",
-    "recent_projects": "Recent projects",
-    "recent_projects_empty": "No projects yet. Create the first one to get going.",
     "view_all": "View all",
     "updated": "Updated :date",
     "slots_hint": ":used of :limit invite slots used",
@@ -109,9 +100,8 @@
     "kpi_activity": "Team activity",
     "kpi_activity_desc": "Events over the last 30 days",
     "kpi_activity_caption": ":count events this week",
+    "kpi_members_caption": ":count joined in the last 30 days",
     "peak": "Peak",
-    "kpi_projects_desc": "Created over the last 30 days",
-    "kpi_projects_caption": ":count created in the last 30 days",
     "latest": "Latest",
     "total": "Total",
     "kpi_seats": "Invite seats",
@@ -122,8 +112,7 @@
     "band_events": "Events (30 days)",
     "band_busiest": "Busiest day",
     "band_average": "Daily average",
-    "members_desc": ":count people in this team",
-    "recent_projects_desc": "Most recently updated first"
+    "members_desc": ":count people in this team"
   },
   "activity": {
     "title": "Activity log",

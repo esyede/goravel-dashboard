@@ -53,5 +53,11 @@
     "submitted": "submitted identity verification",
     "approved": "approved an identity verification",
     "rejected": "rejected an identity verification"
+  },
+  "device": {
+    "revoked": "signed out a device",
+    "revoked_others": "signed out all other devices",
+    "revoked_by_email": "signed out a device from the new-device email",
+    "revoked_by_admin": "signed a user out of every device"
   }
 }

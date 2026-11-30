@@ -14,7 +14,6 @@ import (
 // Arguments: "team" (*models.Team), "user" (*models.User) and, for the
 // role-scoped ones, "role" (string).
 const (
-	AbilityManageProjects = "team.manage-projects"
 	AbilityManageMembers  = "team.manage-members"
 	AbilityManageSettings = "team.manage-settings"
 	// AbilityAssignRole: may the user give "role" to someone (no self-escalation).
@@ -33,7 +32,6 @@ func DefineTeamGates(gate contractsaccess.Gate) {
 		}
 	}
 
-	gate.Define(AbilityManageProjects, flag("manage_projects"))
 	gate.Define(AbilityManageMembers, flag("manage_members"))
 	gate.Define(AbilityManageSettings, flag("manage_settings"))
 	gate.Define(AbilityAssignRole, func(_ context.Context, args map[string]any) contractsaccess.Response {

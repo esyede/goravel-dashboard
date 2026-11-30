@@ -22,7 +22,6 @@ import (
 type TeamController struct {
 	teams       *services.TeamService
 	invitations *services.InvitationService
-	projects    *services.ProjectService
 	apiTokens   *services.ApiTokenService
 }
 
@@ -30,7 +29,6 @@ func NewTeamController() *TeamController {
 	return &TeamController{
 		teams:       services.NewTeamService(),
 		invitations: services.NewInvitationService(),
-		projects:    services.NewProjectService(),
 		apiTokens:   services.NewApiTokenService(),
 	}
 }
@@ -89,21 +87,15 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	p := views.NewPage(ctx)
 	p.Title = team.Name
 	p.Subtitle = p.T("team.dashboard.subtitle")
-	if p.Feature(services.FeatureProjects) {
-		_, _, p.ProjectsFull = services.NewProjectService().Usage(team)
-	}
 	p.Crumbs = []views.Crumb{{Label: team.Name}}
 
-	projects := r.projects.Projects(team)
 	slotsUsed := r.invitations.SlotsUsed(team)
 	data := views.TeamDashboardData{
 		Pending:        len(r.pendingRows(team)),
 		SlotsUsed:      int(slotsUsed),
 		InviteLimit:    services.TeamInviteLimit(),
-		ProjectCount:   len(projects),
 		ActivitySeries: views.Series(support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID)),
-		ProjectSeries:  views.Series(support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID)),
-		HasProject:     len(projects) > 0,
+		MemberSeries:   views.Series(support.DailyCounts("team_user", "created_at", "team_id = ?", 30, team.ID)),
 		HasInvite:      slotsUsed > 0,
 		Renamed:        teamRenamed(team),
 		CanMembers:     p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
@@ -114,13 +106,6 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
-		})
-	}
-	for _, row := range r.recentProjectRows(team) {
-		project := row.(map[string]any)
-		updated, _ := project["updatedAt"].(string)
-		data.RecentProjects = append(data.RecentProjects, views.ProjectRow{
-			ID: project["id"].(uint), Name: project["name"].(string), Description: project["description"].(string), UpdatedAt: updated,
 		})
 	}
 	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0) {
@@ -137,26 +122,6 @@ func ctxPermission(ctx http.Context, name string) bool {
 	permissions, _ := ctx.Value("teamPermissions").(map[string]any)
 
 	return permissions[name] == true
-}
-
-// recentProjectRows lists the team's 4 most recently touched projects.
-func (r *TeamController) recentProjectRows(team *models.Team) []any {
-	var projects []models.Project
-	_ = facades.Orm().Query().Where("team_id", team.ID).OrderBy("updated_at", "desc").OrderBy("id", "desc").Limit(4).Get(&projects)
-
-	rows := make([]any, 0, len(projects))
-	for _, project := range projects {
-		row := map[string]any{"id": project.ID, "name": project.Name, "description": ""}
-		if project.Description != nil {
-			row["description"] = *project.Description
-		}
-		if project.UpdatedAt != nil {
-			row["updatedAt"] = project.UpdatedAt.ToDateString()
-		}
-		rows = append(rows, row)
-	}
-
-	return rows
 }
 
 // activityRows lists the team's latest audit entries (M8-4).

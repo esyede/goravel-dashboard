@@ -94,6 +94,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	}
 
 	support.LoginUser(ctx, user.ID)
+	r.registerDevice(ctx, &user)
 
 	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
@@ -130,12 +131,30 @@ func (r *AuthController) Logout(ctx http.Context) http.Response {
 		}
 	}
 
+	// Logging out takes this device off the devices list.
+	if user := support.User(ctx); user != nil && ctx.Request().Session().Get(support.ImpersonatorKey) == nil {
+		if id := services.CurrentDeviceID(ctx); id > 0 {
+			_, _ = services.NewDeviceService().Revoke(user, id)
+		}
+	}
+
 	if err := ctx.Request().Session().Invalidate(); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	}
 
 	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
+// registerDevice records the sign-in as a device and alerts on a new kind
+// of device (feature "devices"); a failure never blocks the sign-in.
+func (r *AuthController) registerDevice(ctx http.Context, user *models.User) {
+	if !services.FeatureEnabled(ctx, services.FeatureDevices) {
+		return
+	}
+	if _, err := services.NewDeviceService().Register(ctx, user, true); err != nil {
+		facades.Log().Error("register device: " + err.Error())
+	}
 }
 
 // ShowOnboarding renders the one-time profile setup (D2).
@@ -274,6 +293,7 @@ func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
 	}
 
 	support.LoginUser(ctx, user.ID)
+	r.registerDevice(ctx, &user)
 	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}

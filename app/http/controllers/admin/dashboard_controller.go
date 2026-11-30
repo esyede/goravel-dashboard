@@ -31,7 +31,7 @@ func (r *DashboardController) Index(ctx http.Context) http.Response {
 	data := views.AdminDashboardData{
 		Signups:        views.Series(appsupport.DailyCounts("users", "created_at", "", 30)),
 		TeamSeries:     views.Series(appsupport.DailyCounts("teams", "created_at", "", 30)),
-		ProjectSeries:  views.Series(appsupport.DailyCounts("projects", "created_at", "", 30)),
+		SignInSeries:   views.Series(appsupport.DailyCounts("activity_logs", "created_at", "action = ? AND actor_type = ?", 30, "auth.login", "user")),
 		ActivitySeries: views.Series(appsupport.DailyCounts("activity_logs", "created_at", "", 30)),
 		TopTeams:       r.topTeams(),
 		RecentSignups:  r.recentSignups(),
@@ -46,14 +46,13 @@ func (r *DashboardController) Index(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminDashboard(p, data))
 }
 
-// topTeams ranks the 5 biggest teams by projects, then members.
+// topTeams ranks the 5 biggest teams by members (the owner included).
 func (r *DashboardController) topTeams() []views.TopTeam {
 	var teams []views.TopTeam
 	_ = facades.Orm().Query().Table("teams t").
 		Select("t.id", "t.name",
-			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members",
-			"(SELECT count(*) FROM projects p WHERE p.team_id = t.id) AS projects").
-		OrderByDesc("projects").OrderByDesc("members").OrderBy("t.id").
+			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members").
+		OrderByDesc("members").OrderBy("t.id").
 		Limit(5).Get(&teams)
 
 	return teams
@@ -131,5 +130,6 @@ func (r *DashboardController) stats(data *views.AdminDashboardData) {
 	}
 
 	data.TotalTeams, _ = facades.Orm().Query().Model(&models.Team{}).Count()
-	data.TotalProjects, _ = facades.Orm().Query().Model(&models.Project{}).Count()
+	// Active users: signed in within the same 30-day window.
+	data.ActiveUsers, _ = facades.Orm().Query().Table("users").Where("last_login_at >= ?", current).Count()
 }

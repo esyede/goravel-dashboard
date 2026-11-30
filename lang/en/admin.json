@@ -12,7 +12,7 @@
       "support_email_invalid": "Enter a valid email address.",
       "default_locale_invalid": "Choose a supported locale.",
       "limits_team_invites_invalid": "Enter a whole number from 1 to 1000.",
-      "limits_team_projects_invalid": "Enter a whole number from 0 to 100000."
+      "limits_devices_invalid": "Enter a whole number from 0 to 100."
     },
     "title": "System settings",
     "subtitle": "Runtime settings stored in the database. Infrastructure config stays in env.",
@@ -39,12 +39,12 @@
     "group_maintenance_desc": "Take the member app offline while you work on it.",
     "group_security_desc": "Two-factor authentication for users and admins.",
     "two_factor_manage_hint": "Set up two-factor authentication for your own admin account.",
-    "group_limits": "Team limits",
-    "group_limits_desc": "Applies to every team, immediately.",
+    "group_limits": "Limits",
+    "group_limits_desc": "Apply to every account and team, immediately.",
     "field_team_invite_limit": "Max invited people per team",
     "field_team_invite_limit_help": "Members besides the owner plus open invitations (1–1000).",
-    "field_team_project_limit": "Max projects per team",
-    "field_team_project_limit_help": "0 = unlimited. Existing projects are kept if a team is already above the limit."
+    "field_device_limit": "Max signed-in devices per account",
+    "field_device_limit_help": "0 = unlimited. Over the limit, the least recently used device is signed out."
   },
   "two_factor": {
     "required": "Set up two-factor authentication to continue using the admin panel."
@@ -54,7 +54,7 @@
     "welcome": "Welcome back, :name.",
     "total_users": "Total users",
     "total_teams": "Total teams",
-    "total_projects": "Total projects",
+    "active_users": "Active users",
     "new_users": "New users",
     "suspended_users": "Suspended users",
     "delta_new": "no earlier data",
@@ -76,7 +76,7 @@
     "chart_subtitle": "New accounts per day over the last 30 days.",
     "delta_label": "vs previous 30 days",
     "top_teams_title": "Top teams",
-    "top_teams_subtitle": "Ranked by number of projects.",
+    "top_teams_subtitle": "Ranked by number of members.",
     "top_teams_empty": "No teams yet.",
     "someone": "Someone",
     "system": "System",
@@ -85,10 +85,10 @@
     "status_version_label": "Version",
     "column_team": "Team",
     "column_members": "Members",
-    "column_projects": "Projects",
     "view_users": "All users",
     "kpi_vs_previous": "vs previous 30 days",
     "kpi_new_caption": ":count joined in the last 30 days",
+    "kpi_sign_ins_caption": ":count sign-ins this week",
     "suspended_short": "Suspended",
     "view_suspended": "View suspended users",
     "kpi_30_days": "Last 30 days",
@@ -210,7 +210,13 @@
     "filter_verified_yes": "Email verified",
     "no_two_factor": "No 2FA",
     "unverified_short": "Unverified",
-    "filter_kyc_any": "KYC: any"
+    "filter_kyc_any": "KYC: any",
+    "view": "View",
+    "devices_title": "Signed-in devices",
+    "devices_revoke": "Sign out everywhere",
+    "devices_revoke_title": "Sign this user out everywhere?",
+    "devices_revoke_body": "Every device must log in again with a login link. Use it when an account looks compromised.",
+    "devices_revoked": "The user was signed out of every device."
   },
   "teams": {
     "title": "Teams",
@@ -223,7 +229,6 @@
     "column_team": "Team",
     "column_owner": "Owner",
     "column_members": "Members",
-    "column_projects": "Projects",
     "column_created": "Created",
     "column_member": "Member",
     "show_subtitle": "Owned by :owner.",
@@ -231,17 +236,11 @@
     "created": "Created",
     "members_title": "Members",
     "members_desc": "Who belongs to this team.",
-    "projects_title": "Projects",
-    "projects_desc": "Projects created by this team.",
-    "projects_empty": "No projects yet.",
     "column_last_activity": "Last activity",
     "column_pending": "Pending invites",
     "filter_members_any": "Any size",
     "filter_members_many": "2+ members",
-    "filter_members_solo": "Owner only",
-    "filter_projects_any": "Any projects",
-    "filter_projects_none": "No projects",
-    "filter_projects_some": "Has projects"
+    "filter_members_solo": "Owner only"
   },
   "activity": {
     "title": "Activity log",
@@ -288,7 +287,8 @@
       "admin": "Admin panel",
       "impersonation": "Impersonation",
       "user": "Accounts",
-      "kyc": "KYC"
+      "kyc": "KYC",
+      "device": "Devices"
     },
     "filter_by_team": "Show only this team",
     "filter_by_user": "Show only this member's activity",

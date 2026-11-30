@@ -36,7 +36,7 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	cookie := s.login("admin@saas.test")
 
 	// Controlled signups: one in the previous 30 days, two in the current window.
-	s.userAt("Lama", "lama@example.com", -40)
+	old := s.userAt("Lama", "lama@example.com", -40)
 	owner := s.userAt("Baru1", "baru1@example.com", -20)
 	other := s.userAt("Baru2", "baru2@example.com", 0)
 	suspended := s.userAt("Sena", "sena@example.com", -10)
@@ -44,16 +44,17 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	s.Nil(facades.Orm().Query().Save(suspended))
 
 	teams := services.NewTeamService()
-	projects := services.NewProjectService()
-	first, err := teams.CreateTeam(owner, "Acme")
+	_, err := teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 	second, err := teams.CreateTeam(other, "Beta")
 	s.Nil(err)
-	ownerOf := map[uint]*models.User{first.ID: owner, second.ID: other}
-	for i, team := range []*models.Team{first, second, first} {
-		_, err := projects.Create(ownerOf[team.ID], team, fmt.Sprintf("Project %d", i), "")
-		s.Nil(err)
-	}
+	// Beta has two members, so it tops the member ranking.
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: second.ID, UserID: old.ID, Role: services.RoleViewer}))
+
+	// Active users: signed in within the last 30 days (owner only). Stamped
+	// after CreateTeam, which saves the user model.
+	s.loggedInAt(owner, -5)
+	s.loggedInAt(other, -40)
 
 	res := s.get(cookie, "/admin/dashboard")
 	res.AssertOk()
@@ -63,7 +64,11 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	s.Contains(body, `data-new-users="3"`)
 	s.Contains(body, `data-new-users-delta="200"`)
 	s.Contains(body, `data-stat="total_teams">2<`)
-	s.Contains(body, `data-stat="total_projects">3<`)
+	s.Contains(body, `data-stat="active_users">1<`)
+	s.NotContains(body, "total_projects")
+	top := body[strings.Index(body, `class="bar-list"`):]
+	s.Less(strings.Index(top, ">Beta<"), strings.Index(top, ">Acme<"))
+	s.Contains(top, "<b>2</b>")
 	s.Regexp(`data-stat="suspended_users">\s*1\s*<`, body)
 }
 
@@ -95,6 +100,12 @@ func (s *AdminDashboardTestSuite) TestSignupChartBuckets() {
 	yesterday := carbon.Now().SubDays(1).ToDateString()
 	s.Contains(body, fmt.Sprintf(`<td class="text-mono">%s</td><td class="text-right">1</td>`, today))
 	s.Contains(body, fmt.Sprintf(`<td class="text-mono">%s</td><td class="text-right">2</td>`, yesterday))
+}
+
+func (s *AdminDashboardTestSuite) loggedInAt(user *models.User, daysAgo int) {
+	stamp := carbon.Now().AddDays(daysAgo).ToDateTimeString()
+	_, err := facades.Orm().Query().Table("users").Where("id = ?", user.ID).Update("last_login_at", stamp)
+	s.Nil(err)
 }
 
 func (s *AdminDashboardTestSuite) userAt(name, email string, daysAgo int) *models.User {

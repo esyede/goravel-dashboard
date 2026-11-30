@@ -29,10 +29,10 @@ func Web() {
 	localeController := controllers.NewLocaleController()
 	teamController := controllers.NewTeamController()
 	invitationController := controllers.NewInvitationController()
-	projectController := controllers.NewProjectController()
 	settingsController := controllers.NewSettingsController()
 	notificationController := controllers.NewNotificationController()
 	kycController := controllers.NewKYCController()
+	deviceController := controllers.NewDeviceController()
 
 	facades.Route().Get("/", func(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
@@ -99,6 +99,16 @@ func Web() {
 	member.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	member.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
 
+	devices := memberFeature(services.FeatureDevices)
+	devices.Get("/settings/devices", deviceController.Index)
+	devices.Delete("/settings/devices/{device}", deviceController.Destroy)
+	devices.Post("/settings/devices/sign-out-others", deviceController.DestroyOthers)
+	// "This wasn't me" from the new-device email: no sign-in needed (the
+	// owner may be locked out); GET only shows a confirmation.
+	deviceLink := facades.Route().Middleware(middleware.Feature(services.FeatureDevices), frameworkmiddleware.Throttle("magic-link"))
+	deviceLink.Get("/devices/revoke/{token}", deviceController.ShowRevoke)
+	deviceLink.Post("/devices/revoke/{token}", deviceController.Revoke)
+
 	kyc := memberFeature(services.FeatureKYC)
 	kyc.Get("/settings/kyc", kycController.Show)
 	kyc.Post("/settings/kyc", kycController.Store)
@@ -123,14 +133,6 @@ func Web() {
 	apiTokens.Post("/teams/{team}/settings/api", teamController.StoreApiToken)
 	apiTokens.Delete("/teams/{team}/settings/api/{token}", teamController.DestroyApiToken)
 	team.Get("/teams/{team}/settings/members", teamController.Members)
-	projects := teamFeature(services.FeatureProjects)
-	projects.Get("/teams/{team}/projects", projectController.Index)
-	projects.Get("/teams/{team}/projects/create", projectController.ShowCreate)
-	projects.Post("/teams/{team}/projects/create", projectController.Store)
-	projects.Get("/teams/{team}/projects/{project}", projectController.Show)
-	projects.Get("/teams/{team}/projects/{project}/edit", projectController.ShowEdit)
-	projects.Patch("/teams/{team}/projects/{project}", projectController.Update)
-	projects.Delete("/teams/{team}/projects/{project}", projectController.Destroy)
 	team.Patch("/teams/{team}", teamController.Update)
 	team.Patch("/teams/{team}/members/{user}", teamController.UpdateMember)
 	team.Delete("/teams/{team}/members/{user}", teamController.DestroyMember)

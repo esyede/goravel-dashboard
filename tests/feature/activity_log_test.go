@@ -61,29 +61,6 @@ func (s *ActivityLogTestSuite) TestMemberActionsPopulateLog() {
 	s.Nil(err)
 	s.assertRow("team.rename", "user", owner.ID, &team.ID)
 
-	// Project lifecycle.
-	projectForm := url.Values{"name": {"Web"}, "description": {"site"}}.Encode()
-	_, err = s.Http(s.T()).WithCookie(cookie).
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Post(fmt.Sprintf("/teams/%d/projects/create", team.ID), strings.NewReader(projectForm))
-	s.Nil(err)
-
-	var project models.Project
-	s.Nil(facades.Orm().Query().Where("name", "Web").FirstOrFail(&project))
-	s.assertRow("project.create", "user", owner.ID, &team.ID)
-
-	edit := url.Values{"name": {"Web App"}, "description": {"site"}}.Encode()
-	_, err = s.Http(s.T()).WithCookie(cookie).
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Patch(fmt.Sprintf("/teams/%d/projects/%d", team.ID, project.ID), strings.NewReader(edit))
-	s.Nil(err)
-	s.assertRow("project.update", "user", owner.ID, &team.ID)
-
-	_, err = s.Http(s.T()).WithCookie(cookie).
-		Delete(fmt.Sprintf("/teams/%d/projects/%d", team.ID, project.ID), nil)
-	s.Nil(err)
-	s.assertRow("project.delete", "user", owner.ID, &team.ID)
-
 	// Invitation lifecycle: create, accept (second user), revoke.
 	invite := url.Values{"email": {"budi@example.com"}}.Encode()
 	_, err = s.Http(s.T()).WithCookie(cookie).

@@ -10,7 +10,7 @@ type SettingsForm struct {
 	TwoFactor      bool
 	RequireAdmin2F bool
 	InviteLimit    string // limits.team_invites
-	ProjectLimit   string // limits.team_projects (0 = unlimited)
+	DeviceLimit    string // limits.devices (0 = unlimited)
 }
 
 templ AdminSettings(p *Page, f SettingsForm) {
@@ -35,18 +35,14 @@ templ AdminSettings(p *Page, f SettingsForm) {
 							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
 						}
 						@Box(BoxProps{Title: p.T("admin.settings.group_limits"), Subtitle: p.T("admin.settings.group_limits_desc")}) {
-							<div class="row">
-								<div class="col-sm-6">
-									@FormGroup("team_invite_limit", p.T("admin.settings.field_team_invite_limit"), p.Errors["team_invite_limit"], p.T("admin.settings.field_team_invite_limit_help")) {
-										<input type="number" id="team_invite_limit" name="team_invite_limit" value={ f.InviteLimit } min="1" max="1000" step="1" class="form-control" required/>
-									}
-								</div>
-								<div class="col-sm-6">
-									@FormGroup("team_project_limit", p.T("admin.settings.field_team_project_limit"), p.Errors["team_project_limit"], p.T("admin.settings.field_team_project_limit_help")) {
-										<input type="number" id="team_project_limit" name="team_project_limit" value={ f.ProjectLimit } min="0" max="100000" step="1" class="form-control" required/>
-									}
-								</div>
-							</div>
+							@FormGroup("team_invite_limit", p.T("admin.settings.field_team_invite_limit"), p.Errors["team_invite_limit"], p.T("admin.settings.field_team_invite_limit_help")) {
+								<input type="number" id="team_invite_limit" name="team_invite_limit" value={ f.InviteLimit } min="1" max="1000" step="1" class="form-control" required/>
+							}
+							if p.Feature("devices") {
+								@FormGroup("device_limit", p.T("admin.settings.field_device_limit"), p.Errors["device_limit"], p.T("admin.settings.field_device_limit_help")) {
+									<input type="number" id="device_limit" name="device_limit" value={ f.DeviceLimit } min="0" max="100" step="1" class="form-control" required/>
+								}
+							}
 						}
 					</div>
 					<div class="col-md-6">
@@ -157,7 +153,7 @@ templ TwoFactorManage(p *Page, base string, confirmed bool) {
 		}
 	} else if confirmed {
 		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.recovery_hint")}) {
-			<p><span class="label dot label-success" data-two-factor="on">{ p.T("settings.two_factor.status_on") }</span></p>
+			<p><span class="label label-success" data-two-factor="on">{ p.T("settings.two_factor.status_on") }</span></p>
 			<button type="button" class="btn btn-default btn-sm" hx-post={ base + "/recovery-codes" } hx-disabled-elt="this">
 				<i class="fa fa-refresh"></i> { p.T("settings.two_factor.regenerate") }
 			</button>
@@ -172,7 +168,7 @@ templ TwoFactorManage(p *Page, base string, confirmed bool) {
 		}
 	} else {
 		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint")}) {
-			<p><span class="label dot label-default" data-two-factor="off">{ p.T("settings.two_factor.status_off") }</span></p>
+			<p><span class="label label-default" data-two-factor="off">{ p.T("settings.two_factor.status_off") }</span></p>
 			<button type="button" class="btn btn-primary btn-sm" hx-post={ base + "/enable" } hx-disabled-elt="this">
 				<i class="fa fa-shield"></i> { p.T("settings.two_factor.enable") }
 			</button>

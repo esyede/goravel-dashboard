@@ -50,8 +50,8 @@ func (s *AdminUsersListTestSuite) TestListShowsUsersWithTeamsAndStatus() {
 	s.Contains(body, listedEmail("budi@example.com"))
 	s.Contains(body, listedEmail("citra@example.com"))
 	s.Contains(body, `href="/admin/teams/`)
-	s.Contains(body, `label dot label-danger`)
-	s.Contains(body, `label dot label-success`)
+	s.Contains(body, `label label-danger`)
+	s.Contains(body, `label label-success`)
 	s.Contains(body, `data-total="2"`)
 }
 
@@ -63,8 +63,6 @@ func (s *AdminUsersListTestSuite) TestTeamsListAndDetailAreReadable() {
 	owner := s.user("Budi", "budi@example.com")
 	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
 	s.Nil(err)
-	_, err = services.NewProjectService().Create(owner, team, "Website", "Site")
-	s.Nil(err)
 
 	list := s.content(s.get(cookie, "/admin/teams"))
 	s.Contains(list, "<strong>Acme</strong>")
@@ -75,7 +73,7 @@ func (s *AdminUsersListTestSuite) TestTeamsListAndDetailAreReadable() {
 
 	detail := s.content(s.get(cookie, "/admin/teams/"+strconv.FormatUint(uint64(team.ID), 10)))
 	s.Contains(detail, "<title>Acme ·")
-	s.Contains(detail, "<strong>Website</strong>")
+	s.Contains(detail, "<strong>Budi</strong>")
 
 	s.get(cookie, "/admin/teams/99999").AssertNotFound()
 }
@@ -327,9 +325,9 @@ func (s *AdminUsersListTestSuite) TestListsFilterBySecurityActivityAndTeam() {
 	s.Contains(s.content(s.get(cookie, "/admin/users?two_factor=maybe&inactive=7")), `data-total="3"`)
 }
 
-// Teams: owner search, project and size filters, open invitations and the
-// newest activity per team.
-func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerProjectsAndSize() {
+// Teams: owner search, size filter, open invitations and the newest activity
+// per team.
+func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerAndSize() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")
 
@@ -339,8 +337,7 @@ func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerProjectsAndSize() {
 	s.Nil(err)
 	_, err = services.NewTeamService().CreateTeam(citra, "Quiet")
 	s.Nil(err)
-	_, err = services.NewProjectService().Create(budi, busy, "Website", "")
-	s.Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: busy.ID, UserID: s.user("Dewi", "dewi@example.com").ID, Role: services.RoleViewer}))
 	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
 		TeamID: busy.ID, Email: "new@example.com", Role: services.RoleEditor, TokenHash: "x",
 		InvitedBy: budi.ID, ExpiresAt: carbon.NewDateTime(carbon.Now().AddDays(3)),
@@ -350,11 +347,14 @@ func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerProjectsAndSize() {
 	s.Contains(byOwner, `data-total="1"`)
 	s.Contains(byOwner, "<strong>Busy</strong>")
 
-	s.Contains(s.content(s.get(cookie, "/admin/teams?projects=none")), "<strong>Quiet</strong>")
-	s.NotContains(s.content(s.get(cookie, "/admin/teams?projects=none")), "<strong>Busy</strong>")
-	s.Contains(s.content(s.get(cookie, "/admin/teams?projects=some")), `data-total="1"`)
-	s.Contains(s.content(s.get(cookie, "/admin/teams?members=solo")), `data-total="2"`)
-	s.Contains(s.content(s.get(cookie, "/admin/teams?members=many")), `data-total="0"`)
+	solo := s.content(s.get(cookie, "/admin/teams?members=solo"))
+	s.Contains(solo, `data-total="1"`)
+	s.Contains(solo, "<strong>Quiet</strong>")
+	many := s.content(s.get(cookie, "/admin/teams?members=many"))
+	s.Contains(many, `data-total="1"`)
+	s.Contains(many, "<strong>Busy</strong>")
+	// The retired projects filter is ignored, not an error.
+	s.Contains(s.content(s.get(cookie, "/admin/teams?projects=none")), `data-total="2"`)
 
 	all := s.content(s.get(cookie, "/admin/teams"))
 	s.Contains(all, `<span class="label label-warning">1</span>`)

@@ -12,7 +12,7 @@
       "support_email_invalid": "Masukkan alamat email yang valid.",
       "default_locale_invalid": "Pilih bahasa yang didukung.",
       "limits_team_invites_invalid": "Isi bilangan bulat dari 1 sampai 1000.",
-      "limits_team_projects_invalid": "Isi bilangan bulat dari 0 sampai 100000."
+      "limits_devices_invalid": "Isi bilangan bulat dari 0 sampai 100."
     },
     "title": "Pengaturan sistem",
     "subtitle": "Pengaturan runtime yang disimpan di database. Konfigurasi infrastruktur tetap di env.",
@@ -39,12 +39,12 @@
     "group_maintenance_desc": "Matikan aplikasi member sementara saat perawatan.",
     "group_security_desc": "Autentikasi dua faktor untuk pengguna dan admin.",
     "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri.",
-    "group_limits": "Batas per tim",
-    "group_limits_desc": "Berlaku untuk semua tim, langsung.",
+    "group_limits": "Batas",
+    "group_limits_desc": "Berlaku untuk semua akun dan tim, langsung.",
     "field_team_invite_limit": "Maks. orang yang diundang per tim",
     "field_team_invite_limit_help": "Anggota selain pemilik ditambah undangan yang masih terbuka (1–1000).",
-    "field_team_project_limit": "Maks. proyek per tim",
-    "field_team_project_limit_help": "0 = tanpa batas. Proyek yang sudah ada tetap disimpan meski tim sudah melewati batas."
+    "field_device_limit": "Maks. perangkat login per akun",
+    "field_device_limit_help": "0 = tanpa batas. Jika lewat batas, perangkat yang paling lama tidak dipakai dikeluarkan."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."
@@ -54,7 +54,7 @@
     "welcome": "Selamat datang kembali, :name.",
     "total_users": "Total pengguna",
     "total_teams": "Total tim",
-    "total_projects": "Total proyek",
+    "active_users": "Pengguna aktif",
     "new_users": "Pengguna baru",
     "suspended_users": "Pengguna ditangguhkan",
     "delta_new": "belum ada data pembanding",
@@ -76,7 +76,7 @@
     "chart_subtitle": "Akun baru per hari selama 30 hari terakhir.",
     "delta_label": "dibanding 30 hari sebelumnya",
     "top_teams_title": "Tim teratas",
-    "top_teams_subtitle": "Diurutkan berdasarkan jumlah proyek.",
+    "top_teams_subtitle": "Diurutkan berdasarkan jumlah anggota.",
     "top_teams_empty": "Belum ada tim.",
     "someone": "Seseorang",
     "system": "Sistem",
@@ -85,10 +85,10 @@
     "status_version_label": "Versi",
     "column_team": "Tim",
     "column_members": "Anggota",
-    "column_projects": "Proyek",
     "view_users": "Semua pengguna",
     "kpi_vs_previous": "vs 30 hari sebelumnya",
     "kpi_new_caption": ":count bergabung dalam 30 hari terakhir",
+    "kpi_sign_ins_caption": ":count login minggu ini",
     "suspended_short": "Ditangguhkan",
     "view_suspended": "Lihat pengguna ditangguhkan",
     "kpi_30_days": "30 hari terakhir",
@@ -210,7 +210,13 @@
     "filter_verified_yes": "Email terverifikasi",
     "no_two_factor": "Tanpa 2FA",
     "unverified_short": "Belum verifikasi",
-    "filter_kyc_any": "KYC: semua"
+    "filter_kyc_any": "KYC: semua",
+    "view": "Lihat",
+    "devices_title": "Perangkat yang login",
+    "devices_revoke": "Keluarkan semua",
+    "devices_revoke_title": "Keluarkan user ini dari semua perangkat?",
+    "devices_revoke_body": "Semua perangkat harus login lagi dengan tautan login. Gunakan saat akun terlihat dibobol.",
+    "devices_revoked": "User sudah dikeluarkan dari semua perangkat."
   },
   "teams": {
     "title": "Tim",
@@ -223,7 +229,6 @@
     "column_team": "Tim",
     "column_owner": "Pemilik",
     "column_members": "Anggota",
-    "column_projects": "Proyek",
     "column_created": "Dibuat",
     "column_member": "Anggota",
     "show_subtitle": "Dimiliki oleh :owner.",
@@ -231,17 +236,11 @@
     "created": "Dibuat",
     "members_title": "Anggota",
     "members_desc": "Siapa saja yang tergabung di tim ini.",
-    "projects_title": "Proyek",
-    "projects_desc": "Proyek yang dibuat oleh tim ini.",
-    "projects_empty": "Belum ada proyek.",
     "column_last_activity": "Aktivitas terakhir",
     "column_pending": "Undangan pending",
     "filter_members_any": "Semua ukuran",
     "filter_members_many": "2+ anggota",
-    "filter_members_solo": "Hanya pemilik",
-    "filter_projects_any": "Semua proyek",
-    "filter_projects_none": "Tanpa proyek",
-    "filter_projects_some": "Punya proyek"
+    "filter_members_solo": "Hanya pemilik"
   },
   "activity": {
     "title": "Log aktivitas",
@@ -288,7 +287,8 @@
       "admin": "Panel admin",
       "impersonation": "Penyamaran",
       "user": "Akun",
-      "kyc": "KYC"
+      "kyc": "KYC",
+      "device": "Perangkat"
     },
     "filter_by_team": "Tampilkan tim ini saja",
     "filter_by_user": "Tampilkan aktivitas anggota ini saja",

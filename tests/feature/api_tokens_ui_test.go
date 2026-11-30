@@ -109,7 +109,7 @@ func (s *ApiTokensUITestSuite) TestRevokeKillsCredential() {
 
 	body := s.content(s.get(cookie, s.page))
 	s.Contains(body, flashed("team.api.revoked"))
-	s.Contains(body, `label dot label-danger">Revoked<`)
+	s.Contains(body, `label label-danger">Revoked<`)
 }
 
 // Acceptance M14-3: the page is gated to owner / manage_settings (I15).
