@@ -49,7 +49,7 @@
 	const seatsLeft = $derived(Math.max(0, inviteLimit - slotsUsed));
 
 	const steps = $derived([
-		{ done: checklist.project, label: "team.dashboard.checklist_project", href: `${base}/projects/create` },
+		{ done: checklist.project, label: "team.dashboard.checklist_project", href: `/htmx${base}/projects/create` },
 		{ done: checklist.invite, label: "team.dashboard.checklist_invite", href: `${base}/settings/members` },
 		{ done: checklist.rename, label: "team.dashboard.checklist_rename", href: `${base}/settings/general` },
 	]);
@@ -67,7 +67,7 @@
 			</Button>
 		{/if}
 		{#if canProjects}
-			<Button size="sm" href={`${base}/projects/create`}>
+			<Button size="sm" href={`/htmx${base}/projects/create`}>
 				<PlusIcon />
 				{$t("team.dashboard.new_project")}
 			</Button>
@@ -106,8 +106,8 @@
 			{ label: $t("team.dashboard.total"), value: projects },
 		]}
 		menu={[
-			{ label: $t("team.dashboard.view_projects"), href: `${base}/projects` },
-			...(canProjects ? [{ label: $t("team.dashboard.new_project"), href: `${base}/projects/create` }] : []),
+			{ label: $t("team.dashboard.view_projects"), href: `/htmx${base}/projects` },
+			...(canProjects ? [{ label: $t("team.dashboard.new_project"), href: `/htmx${base}/projects/create` }] : []),
 		]}
 	/>
 	<KpiCard
@@ -174,13 +174,13 @@
 
 		<Frame title={$t("team.dashboard.recent_projects")} description={$t("team.dashboard.recent_projects_desc")} flush>
 			{#snippet actions()}
-				<Button variant="outline" size="xs" href={`${base}/projects`}>{$t("team.dashboard.view_all")}</Button>
+				<Button variant="outline" size="xs" href={`/htmx${base}/projects`}>{$t("team.dashboard.view_all")}</Button>
 			{/snippet}
 			{#if recentProjects.length === 0}
 				<div class="flex items-center justify-between gap-4 px-4 py-6 text-sm text-muted-foreground">
 					{$t("team.dashboard.recent_projects_empty")}
 					{#if canProjects}
-						<Button size="sm" variant="outline" href={`${base}/projects/create`}>{$t("team.dashboard.new_project")}</Button>
+						<Button size="sm" variant="outline" href={`/htmx${base}/projects/create`}>{$t("team.dashboard.new_project")}</Button>
 					{/if}
 				</div>
 			{:else}
@@ -196,7 +196,7 @@
 						{#each recentProjects as project (project.id)}
 							<tr class="border-b last:border-0 hover:bg-muted/40">
 								<td class="px-4 py-2.5 font-medium whitespace-nowrap">
-									<a href={`${base}/projects/${project.id}`} class="hover:underline">{project.name}</a>
+									<a href={`/htmx${base}/projects/${project.id}`} class="hover:underline">{project.name}</a>
 								</td>
 								<td class="hidden w-full max-w-0 truncate px-4 py-2.5 text-muted-foreground md:table-cell">{project.description || "—"}</td>
 								<td class="px-4 py-2.5 text-right whitespace-nowrap text-muted-foreground tabular-nums">{project.updatedAt}</td>

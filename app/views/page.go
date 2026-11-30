@@ -26,6 +26,11 @@ import (
 // versions during the migration.
 const Base = "/htmx"
 
+// MigratedPrefixes lists the paths already served by this package. Links
+// between the two UIs must be full page loads: Inertia (Svelte) skips these
+// prefixes, htmx boosts only these (public/ui/app.js reads the meta tag).
+var MigratedPrefixes = []string{Base + "/", "/admin/features"}
+
 // Component is a renderable templ component.
 type Component = templ.Component
 

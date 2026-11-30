@@ -1,4 +1,4 @@
-import { router } from "@inertiajs/svelte";
+import { page, router } from "@inertiajs/svelte";
 
 // Every page renders plain <a href> links (incl. <Button href>). Without this,
 // each click is a full page reload. Route same-origin links through Inertia
@@ -31,6 +31,11 @@ export function interceptLinks() {
 			return;
 		}
 		if (url.hash && url.pathname === window.location.pathname && url.search === window.location.search) {
+			return;
+		}
+		// Pages already moved to the server-rendered UI load as full pages.
+		const migrated = page.props?.migratedPaths ?? [];
+		if (migrated.some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix.replace(/\/$/, "") + "/"))) {
 			return;
 		}
 

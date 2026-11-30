@@ -1,6 +1,9 @@
 package views
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 type navItem struct {
 	Href   string
@@ -116,6 +119,7 @@ templ document(p *Page, bodyClass string) {
 			<meta name="color-scheme" content="light dark"/>
 			<meta name="csrf-token" content={ p.CSRF }/>
 			<meta name="htmx-config" content={ htmxConfig }/>
+			<meta name="ui-migrated" content={ strings.Join(MigratedPrefixes, ",") }/>
 			<title>{ p.documentTitle() }</title>
 			@templ.Raw("<script>" + prefsBoot + "</script>")
 			<link rel="stylesheet" href={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.css") }/>

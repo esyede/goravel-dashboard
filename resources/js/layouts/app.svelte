@@ -56,7 +56,7 @@
 				? [
 						{ href: `/teams/${team.id}/dashboard`, label: "app.nav.dashboard", icon: LayoutDashboardIcon },
 						...(features.projects !== false
-							? [{ href: `/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon }]
+							? [{ href: `/htmx/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon }]
 							: []),
 					]
 				: [{ href: "/teams/create", label: "app.nav.create_team", icon: PlusIcon }],

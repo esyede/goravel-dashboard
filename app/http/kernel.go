@@ -12,6 +12,7 @@ import (
 	inertia "github.com/romsar/gonertia/v3"
 
 	"goravel/app/services"
+	"goravel/app/views"
 	"goravel/app/support"
 )
 
@@ -90,6 +91,8 @@ func (receiver *InertiaResponse) Render() error {
 		features[key] = enabled
 	}
 	props["features"] = features
+	// Pages already served by app/views: Svelte links there load the full page.
+	props["migratedPaths"] = views.MigratedPrefixes
 	if !features[services.FeatureNotifications].(bool) {
 		props["notifications"] = map[string]any{"unread": 0, "latest": []any{}}
 	}
