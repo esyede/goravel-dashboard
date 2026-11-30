@@ -15,7 +15,7 @@ templ AdminSettings(p *Page, f SettingsForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, settingsActions(p))
 		<section class="content">
-			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" novalidate x-data={ settingsState(f) }>
+			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data={ settingsState(f) }>
 				<div class="row">
 					<div class="col-md-6">
 						@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc")}) {

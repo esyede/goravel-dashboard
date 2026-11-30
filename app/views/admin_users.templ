@@ -329,7 +329,7 @@ templ userShowActions(p *Page, user UserDetail) {
 
 // AdminUserForm is the profile form; a 422 re-renders just this element.
 templ AdminUserForm(p *Page, user UserDetail, form UserForm) {
-	<form id="user-form" hx-patch={ userURL(user.ID, "") } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" novalidate>
+	<form id="user-form" hx-patch={ userURL(user.ID, "") } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
 		@Box(BoxProps{Title: p.T("admin.users.profile_title"), Subtitle: p.T("admin.users.profile_subtitle"), Footer: userFormActions(p)}) {
 			<div class="row">
 				<div class="col-sm-6">
