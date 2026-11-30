@@ -5,18 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 const usersPerPage = 25
@@ -80,16 +80,28 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 	rows := r.rows(where, args, usersPerPage, (page-1)*usersPerPage)
 	r.attachTeams(rows)
 
-	return app.NewInertiaResponse(ctx, "admin/users/index", inertia.Props{
-		"users": rows,
-		"pagination": userPagination{
-			Page:     page,
-			PerPage:  usersPerPage,
-			Total:    total,
-			LastPage: lastPage,
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("admin.users.title")
+	p.Subtitle = p.T("admin.users.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+
+	data := views.UsersIndexData{
+		Query:  filters.Query,
+		Status: filters.Status,
+		Pager: views.Pager{
+			Page: page, LastPage: lastPage, Total: total, Base: "/admin/users",
+			Query: url.Values{"q": {filters.Query}, "status": {strings.TrimPrefix(filters.Status, "all")}},
 		},
-		"filters": userFilterProps{Query: filters.Query, Status: filters.Status},
-	})
+	}
+	for _, row := range rows {
+		item := views.UserListRow{ID: row.ID, Name: row.Name, Email: row.Email, Suspended: row.Status == "suspended", LastLogin: row.LastLogin}
+		for _, team := range row.TeamList {
+			item.Teams = append(item.Teams, views.TeamRef{ID: team["id"].(uint), Name: team["name"].(string)})
+		}
+		data.Rows = append(data.Rows, item)
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminUsersIndex(p, data))
 }
 
 // Export streams the whole filtered set as CSV (all rows, no pagination, M7-1).
@@ -125,7 +137,7 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 func (r *UserController) ExportData(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	bundle, err := r.users.Export(user)
@@ -192,14 +204,37 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 func (r *UserController) Show(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/users/show", inertia.Props{
-		"user":        r.detailProps(user),
-		"memberships": r.membershipRows(user),
-		"activity":    r.activityRows(user),
-	})
+	p := r.detailPage(ctx, user)
+
+	return views.Render(ctx, http.StatusOK, views.AdminUserShow(p, views.UserShowData{
+		User:        r.detail(user),
+		Form:        views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
+		Memberships: r.membershipRows(user),
+		Activity:    r.activityRows(p, user),
+	}))
+}
+
+func (r *UserController) detailPage(ctx http.Context, user *models.User) *views.Page {
+	p := views.NewAdminPage(ctx)
+	p.Title = user.Name
+	if p.Title == "" {
+		p.Title = user.Email
+	}
+	p.Subtitle = user.Email
+	p.Crumbs = []views.Crumb{
+		{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"},
+		{Label: p.T("admin.users.title"), Href: "/admin/users"},
+		{Label: p.Title},
+	}
+
+	return p
+}
+
+func (r *UserController) notFound(ctx http.Context) http.Response {
+	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
 }
 
 // Update edits name, email and locale (M7-2). A direct email change sets
@@ -207,7 +242,7 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 func (r *UserController) Update(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	back := fmt.Sprintf("/admin/users/%d", user.ID)
@@ -222,7 +257,13 @@ func (r *UserController) Update(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, back)
 	}
 	if validator.Fails() {
-		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		errs := support.FlattenErrors(validator.Errors().All())
+		if views.IsHtmx(ctx) {
+			p := r.detailPage(ctx, user)
+			form := views.UserForm{Name: ctx.Request().Input("name"), Email: ctx.Request().Input("email"), Locale: ctx.Request().Input("locale"), Errors: errs}
+			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminUserForm(p, r.detail(user), form))
+		}
+		support.FlashErrors(ctx, errs)
 		return ctx.Response().Redirect(http.StatusFound, back)
 	}
 
@@ -246,7 +287,7 @@ func (r *UserController) Update(ctx http.Context) http.Response {
 func (r *UserController) Suspend(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	back := fmt.Sprintf("/admin/users/%d", user.ID)
@@ -268,7 +309,7 @@ func (r *UserController) Suspend(ctx http.Context) http.Response {
 func (r *UserController) Unsuspend(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	back := fmt.Sprintf("/admin/users/%d", user.ID)
@@ -290,7 +331,7 @@ func (r *UserController) Unsuspend(ctx http.Context) http.Response {
 func (r *UserController) Destroy(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	if err := r.users.Delete(user); err != nil {
@@ -316,7 +357,7 @@ func (r *UserController) Destroy(ctx http.Context) http.Response {
 func (r *UserController) Impersonate(ctx http.Context) http.Response {
 	user, ok := r.findUser(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	back := fmt.Sprintf("/admin/users/%d", user.ID)
@@ -351,27 +392,21 @@ func (r *UserController) findUser(ctx http.Context) (*models.User, bool) {
 	return &user, true
 }
 
-// detailProps shapes the user block for the detail page (M7-2).
-func (r *UserController) detailProps(user *models.User) map[string]any {
-	props := map[string]any{
-		"id":        user.ID,
-		"name":      user.Name,
-		"email":     user.Email,
-		"locale":    user.Locale,
-		"suspended": user.SuspendedAt != nil,
-	}
+// detail shapes the user block for the detail page (M7-2).
+func (r *UserController) detail(user *models.User) views.UserDetail {
+	detail := views.UserDetail{ID: user.ID, Name: user.Name, Email: user.Email, Locale: user.Locale, Suspended: user.SuspendedAt != nil}
 	if user.EmailVerifiedAt != nil {
-		props["emailVerifiedAt"] = user.EmailVerifiedAt.ToDateTimeString()
+		detail.VerifiedAt = user.EmailVerifiedAt.ToDateTimeString()
 	}
 	if user.LastLoginAt != nil {
-		props["lastLoginAt"] = user.LastLoginAt.ToDateTimeString()
+		detail.LastLogin = user.LastLoginAt.ToDateTimeString()
 	}
 
-	return props
+	return detail
 }
 
 // membershipRows lists the user's teams with permission flags (M7-2).
-func (r *UserController) membershipRows(user *models.User) []any {
+func (r *UserController) membershipRows(user *models.User) []views.MembershipRow {
 	var rows []struct {
 		TeamID   uint
 		TeamName string
@@ -383,14 +418,18 @@ func (r *UserController) membershipRows(user *models.User) []any {
 		Select("t.id AS team_id", "t.name AS team_name", "t.owner_id", "tu.role").
 		Where("tu.user_id = ?", user.ID).OrderBy("t.id").Get(&rows)
 
-	memberships := make([]any, 0, len(rows))
+	memberships := make([]views.MembershipRow, 0, len(rows))
 	for _, row := range rows {
-		memberships = append(memberships, map[string]any{
-			"teamId":      row.TeamID,
-			"teamName":    row.TeamName,
-			"isOwner":     row.OwnerID == user.ID,
-			"role":        row.Role,
-			"permissions": services.RolePermissions(row.Role).Map(),
+		role := row.Role
+		if row.OwnerID == user.ID {
+			role = services.RoleOwner
+		}
+		permissions := map[string]bool{}
+		for flag, on := range services.RolePermissions(row.Role).Map() {
+			permissions[flag] = on == true
+		}
+		memberships = append(memberships, views.MembershipRow{
+			TeamID: row.TeamID, TeamName: row.TeamName, Role: role, IsOwner: row.OwnerID == user.ID, Permissions: permissions,
 		})
 	}
 
@@ -398,7 +437,7 @@ func (r *UserController) membershipRows(user *models.User) []any {
 }
 
 // activityRows lists the user's latest activity entries (M7-2).
-func (r *UserController) activityRows(user *models.User) []any {
+func (r *UserController) activityRows(p *views.Page, user *models.User) []views.ActivityEntry {
 	var rows []struct {
 		ID        uint
 		Action    string
@@ -410,14 +449,20 @@ func (r *UserController) activityRows(user *models.User) []any {
 		Where("(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)", user.ID, user.ID).
 		OrderByDesc("id").Limit(10).Get(&rows)
 
-	activity := make([]any, 0, len(rows))
+	activity := make([]views.ActivityEntry, 0, len(rows))
 	for _, row := range rows {
-		activity = append(activity, map[string]any{
-			"id":        row.ID,
-			"action":    row.Action,
-			"actorType": row.ActorType,
-			"createdAt": support.FormatTime(row.CreatedAt, "Y-m-d H:i"),
-		})
+		actor := user.Name
+		switch row.ActorType {
+		case "admin":
+			actor = p.T("ui.admin.badge")
+		case "system":
+			actor = p.T("admin.dashboard.system")
+		default:
+			if actor == "" {
+				actor = user.Email
+			}
+		}
+		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.FormatTime(row.CreatedAt, "Y-m-d H:i")))
 	}
 
 	return activity

@@ -1,0 +1,178 @@
+package views
+
+// SettingsForm holds the stored (or just submitted) system settings.
+type SettingsForm struct {
+	Name           string
+	SupportEmail   string
+	DefaultLocale  string
+	SignupEnabled  bool
+	Maintenance    bool
+	TwoFactor      bool
+	RequireAdmin2F bool
+}
+
+templ AdminSettings(p *Page, f SettingsForm) {
+	@AdminShell(p) {
+		@ContentHeader(p, settingsActions(p))
+		<section class="content">
+			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" novalidate x-data={ settingsState(f) }>
+				<div class="row">
+					<div class="col-md-6">
+						@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc")}) {
+							@FormGroup("name", p.T("admin.settings.field_name"), p.Errors["name"], "") {
+								@Input(InputProps{ID: "name", Value: f.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
+							}
+							@FormGroup("support_email", p.T("admin.settings.field_support_email"), p.Errors["support_email"], "") {
+								@Input(InputProps{ID: "support_email", Type: "email", Value: f.SupportEmail, MaxLength: 255, Err: p.Errors["support_email"]})
+							}
+							@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
+								@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
+							}
+						}
+						@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
+							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
+						}
+					</div>
+					<div class="col-md-6">
+						@Box(BoxProps{Title: p.T("admin.settings.group_maintenance"), Subtitle: p.T("admin.settings.group_maintenance_desc"), Tone: maintenanceTone(f.Maintenance)}) {
+							@settingSwitch(p, "maintenance", "admin.settings.field_maintenance", f.Maintenance, nil)
+						}
+						@Box(BoxProps{Title: p.T("admin.settings.group_security"), Subtitle: p.T("admin.settings.group_security_desc")}) {
+							@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
+							<hr/>
+							@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
+							if f.TwoFactor {
+								<hr/>
+								<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
+								@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
+							}
+						}
+					</div>
+				</div>
+				<div class="box">
+					<div class="box-footer form-actions">
+						<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("admin.settings.save") }</button>
+					</div>
+				</div>
+			</form>
+		</section>
+	}
+}
+
+func maintenanceTone(on bool) string {
+	if on {
+		return "warning"
+	}
+
+	return ""
+}
+
+// settingsState seeds Alpine: requiring admin 2FA is meaningless (and
+// cleared) while 2FA itself is off.
+func settingsState(f SettingsForm) string {
+	return "{ twoFactor: " + boolJS(f.TwoFactor) + ", require2fa: " + boolJS(f.RequireAdmin2F) + " }"
+}
+
+func boolJS(value bool) string {
+	if value {
+		return "true"
+	}
+
+	return "false"
+}
+
+templ settingsActions(p *Page) {
+	<button type="submit" form="settings-form" class="btn btn-primary btn-sm"><i class="fa fa-save"></i> { p.T("admin.settings.save") }</button>
+}
+
+// settingSwitch is a labelled switch row; unchecked boxes are not posted
+// and the controller reads a missing field as false.
+templ settingSwitch(p *Page, id, labelKey string, checked bool, attrs templ.Attributes) {
+	<div style="display:flex;gap:16px;align-items:flex-start;justify-content:space-between">
+		<div>
+			<label for={ id } class="control-label">{ p.T(labelKey) }</label>
+			<p class="text-muted no-margin"><small>{ p.T(labelKey + "_hint") }</small></p>
+		</div>
+		@Switch(id, checked, false, mergeAttrs(templ.Attributes{"id": id}, attrs))
+	</div>
+	if p.Errors[id] != "" {
+		<p class="help-block text-danger" id={ id + "-error" }>{ p.Errors[id] }</p>
+	}
+}
+
+func mergeAttrs(base, extra templ.Attributes) templ.Attributes {
+	for key, value := range extra {
+		base[key] = value
+	}
+
+	return base
+}
+
+// TwoFactorManage is the 2FA management body shared by the admin panel and
+// the member area; base is the endpoint prefix.
+templ TwoFactorManage(p *Page, base string, confirmed bool) {
+	if len(p.RecoveryCodes) > 0 {
+		@Box(BoxProps{Title: p.T("settings.two_factor.recovery_title"), Subtitle: p.T("settings.two_factor.recovery_warning"), Tone: "warning"}) {
+			<ul class="plain-list text-mono row" data-recovery-codes>
+				for _, code := range p.RecoveryCodes {
+					<li class="col-sm-6">{ code }</li>
+				}
+			</ul>
+		}
+	}
+	if p.TwoFactorQR != "" {
+		@Box(BoxProps{Title: p.T("settings.two_factor.enable_title"), Subtitle: p.T("settings.two_factor.scan_hint")}) {
+			<div class="row">
+				<div class="col-sm-5 text-center">
+					<img src={ p.TwoFactorQR } alt="QR" style="width:176px;height:176px;background:#fff;padding:8px;border-radius:8px"/>
+				</div>
+				<div class="col-sm-7">
+					@FormGroup("secret", p.T("settings.two_factor.manual_secret"), "", "") {
+						<p class="form-control-static text-mono" style="word-break:break-all" data-secret>{ p.TwoFactorKey }</p>
+					}
+					<form hx-post={ base + "/enable" } hx-disabled-elt="find button[type=submit]">
+						@FormGroup("confirm-code", p.T("settings.two_factor.confirm_label"), "", "") {
+							<input id="confirm-code" name="code" class="form-control text-center" autocomplete="one-time-code" inputmode="numeric" required autofocus/>
+						}
+						<button type="submit" class="btn btn-primary"><i class="fa fa-check"></i> { p.T("settings.two_factor.confirm") }</button>
+					</form>
+				</div>
+			</div>
+		}
+	} else if confirmed {
+		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.recovery_hint")}) {
+			<p><span class="label dot label-success" data-two-factor="on">{ p.T("settings.two_factor.status_on") }</span></p>
+			<button type="button" class="btn btn-default btn-sm" hx-post={ base + "/recovery-codes" } hx-disabled-elt="this">
+				<i class="fa fa-refresh"></i> { p.T("settings.two_factor.regenerate") }
+			</button>
+		}
+		@Box(BoxProps{Title: p.T("settings.two_factor.disable"), Tone: "danger"}) {
+			<form hx-post={ base + "/disable" } hx-disabled-elt="find button[type=submit]">
+				@FormGroup("disable-code", p.T("settings.two_factor.disable_label"), "", p.T("settings.two_factor.disable_hint")) {
+					<input id="disable-code" name="code" class="form-control" autocomplete="one-time-code" required/>
+				}
+				<button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-times"></i> { p.T("settings.two_factor.disable") }</button>
+			</form>
+		}
+	} else {
+		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint")}) {
+			<p><span class="label dot label-default" data-two-factor="off">{ p.T("settings.two_factor.status_off") }</span></p>
+			<button type="button" class="btn btn-primary btn-sm" hx-post={ base + "/enable" } hx-disabled-elt="this">
+				<i class="fa fa-shield"></i> { p.T("settings.two_factor.enable") }
+			</button>
+		}
+	}
+}
+
+templ AdminTwoFactor(p *Page, confirmed bool) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@TwoFactorManage(p, "/admin/settings/two-factor", confirmed)
+				</div>
+			</div>
+		</section>
+	}
+}

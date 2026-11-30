@@ -1,17 +1,17 @@
 package admin
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	appsupport "goravel/app/support"
+	"goravel/app/views"
 )
 
 const teamsPerPage = 20
@@ -60,23 +60,27 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 		page = lastPage
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/teams/index", inertia.Props{
-		"teams": r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage),
-		"pagination": userPagination{
-			Page:     page,
-			PerPage:  teamsPerPage,
-			Total:    total,
-			LastPage: lastPage,
-		},
-		"filters": map[string]any{"q": query},
-	})
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("admin.teams.title")
+	p.Subtitle = p.T("admin.teams.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+
+	data := views.TeamsIndexData{
+		Query: query,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{"q": {query}}},
+	}
+	for _, row := range r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage) {
+		data.Rows = append(data.Rows, views.TeamListRow(row))
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminTeamsIndex(p, data))
 }
 
 // Show inspects one team: owner, members and projects, read-only (§6).
 func (r *TeamController) Show(ctx http.Context) http.Response {
 	team, ok := r.findTeam(ctx)
 	if !ok {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
 	}
 
 	ownerName := ""
@@ -92,18 +96,23 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 		Where("team_id", team.ID).WhereNull("accepted_at").
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).Count()
 
-	return app.NewInertiaResponse(ctx, "admin/teams/show", inertia.Props{
-		"team": map[string]any{
-			"id":             team.ID,
-			"name":           team.Name,
-			"ownerId":        team.OwnerID,
-			"ownerName":      ownerName,
-			"createdAt":      appsupport.FormatTime(team.CreatedAt, "Y-m-d H:i"),
-			"pendingInvites": pending,
+	p := views.NewAdminPage(ctx)
+	p.Title = team.Name
+	p.Subtitle = p.Tf("admin.teams.show_subtitle", map[string]string{"owner": ownerName})
+	p.Crumbs = []views.Crumb{
+		{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"},
+		{Label: p.T("admin.teams.title"), Href: "/admin/teams"},
+		{Label: team.Name},
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, views.TeamShowData{
+		Team: views.TeamDetail{
+			ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
+			CreatedAt: appsupport.FormatTime(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
 		},
-		"members":  r.memberRows(team),
-		"projects": r.projectRows(team),
-	})
+		Members:  r.memberRows(team),
+		Projects: r.projectRows(team),
+	}))
 }
 
 // rows queries the team list with member and project counts; limit 0 returns
@@ -148,7 +157,7 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 }
 
 // memberRows lists the team's members with their roles (§6).
-func (r *TeamController) memberRows(team *models.Team) []any {
+func (r *TeamController) memberRows(team *models.Team) []views.TeamMemberRow {
 	var found []struct {
 		UserID uint
 		Role   string
@@ -160,26 +169,28 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 		Select("tu.user_id", "tu.role", "u.name", "u.email").
 		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&found)
 
-	rows := make([]any, 0, len(found))
+	rows := make([]views.TeamMemberRow, 0, len(found))
 	for _, row := range found {
-		rows = append(rows, map[string]any{
-			"userId": row.UserID, "role": row.Role, "name": row.Name, "email": row.Email,
-		})
+		role := row.Role
+		if row.UserID == team.OwnerID {
+			role = "owner"
+		}
+		rows = append(rows, views.TeamMemberRow{UserID: row.UserID, Role: role, Name: row.Name, Email: row.Email})
 	}
 
 	return rows
 }
 
 // projectRows lists the team's projects (§6).
-func (r *TeamController) projectRows(team *models.Team) []any {
+func (r *TeamController) projectRows(team *models.Team) []views.ProjectRow {
 	var projects []models.Project
 	_ = facades.Orm().Query().Where("team_id", team.ID).OrderByDesc("id").Get(&projects)
 
-	rows := make([]any, 0, len(projects))
+	rows := make([]views.ProjectRow, 0, len(projects))
 	for _, project := range projects {
-		row := map[string]any{"id": project.ID, "name": project.Name, "description": ""}
+		row := views.ProjectRow{ID: project.ID, Name: project.Name}
 		if project.Description != nil {
-			row["description"] = *project.Description
+			row.Description = *project.Description
 		}
 		rows = append(rows, row)
 	}

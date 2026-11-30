@@ -1,0 +1,149 @@
+package views
+
+import "fmt"
+
+type TeamListRow struct {
+	ID        uint
+	Name      string
+	OwnerID   uint
+	OwnerName string
+	Members   int64
+	Projects  int64
+	CreatedAt string
+}
+
+type TeamsIndexData struct {
+	Rows  []TeamListRow
+	Pager Pager
+	Query string
+}
+
+templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{Title: p.T("admin.teams.list_title"), Tools: searchForm("/admin/teams", d.Query, p.T("admin.teams.search_placeholder"), p.T("admin.teams.search")), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				if len(d.Rows) == 0 {
+					@EmptyState("briefcase", p.T("admin.teams.empty"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("admin.teams.column_team") }</th>
+									<th>{ p.T("admin.teams.column_owner") }</th>
+									<th class="text-right">{ p.T("admin.teams.column_members") }</th>
+									<th class="text-right">{ p.T("admin.teams.column_projects") }</th>
+									<th class="hidden-xs text-right">{ p.T("admin.teams.column_created") }</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, team := range d.Rows {
+									<tr data-team={ fmt.Sprint(team.ID) }>
+										<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }><strong>{ team.Name }</strong></a></td>
+										<td><a href={ templ.SafeURL(userURL(team.OwnerID, "")) } class="text-muted">{ team.OwnerName }</a></td>
+										<td class="text-right">{ itoa(team.Members) }</td>
+										<td class="text-right">{ itoa(team.Projects) }</td>
+										<td class="hidden-xs text-right text-muted text-mono">{ team.CreatedAt }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+	}
+}
+
+// searchForm is a boosted GET search box for a list's box header.
+templ searchForm(action, query, placeholder, label string) {
+	<form method="get" action={ templ.SafeURL(action) } class="form-inline" role="search">
+		<div class="input-icon" style="display:inline-block">
+			<i class="fa fa-search"></i>
+			<input type="search" name="q" value={ query } class="form-control input-sm" placeholder={ placeholder } aria-label={ label }/>
+		</div>
+	</form>
+}
+
+type TeamDetail struct {
+	ID             uint
+	Name           string
+	OwnerID        uint
+	OwnerName      string
+	CreatedAt      string
+	PendingInvites int64
+}
+
+type TeamMemberRow struct {
+	UserID uint
+	Name   string
+	Email  string
+	Role   string
+}
+
+type TeamShowData struct {
+	Team     TeamDetail
+	Members  []TeamMemberRow
+	Projects []ProjectRow
+}
+
+templ AdminTeamShow(p *Page, d TeamShowData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row row-equal">
+				<div class="col-sm-4">
+					@KPI(KPIProps{Key: "members", Title: p.T("admin.teams.members_title"), Value: itoa(int64(len(d.Members))), Icon: "users", Tone: "info"})
+				</div>
+				<div class="col-sm-4">
+					@KPI(KPIProps{Key: "projects", Title: p.T("admin.teams.projects_title"), Value: itoa(int64(len(d.Projects))), Icon: "folder", Tone: "success"})
+				</div>
+				<div class="col-sm-4">
+					@KPI(KPIProps{Key: "pending", Title: p.T("team.dashboard.pending"), Value: itoa(d.Team.PendingInvites), Caption: p.T("admin.teams.created") + ": " + d.Team.CreatedAt, Icon: "envelope", Tone: "warning"})
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-md-6">
+					@Box(BoxProps{Title: p.T("admin.teams.members_title"), Subtitle: p.T("admin.teams.members_desc"), NoPadding: true}) {
+						<table class="table">
+							<thead><tr><th>{ p.T("admin.teams.column_member") }</th><th class="text-right">{ p.T("team.members.role") }</th></tr></thead>
+							<tbody>
+								for _, member := range d.Members {
+									<tr>
+										<td>
+											<a href={ templ.SafeURL(userURL(member.UserID, "")) }><strong>{ orDefault(member.Name, member.Email) }</strong></a>
+											<br/>
+											@templ.Raw(listedEmailHTML(member.Email))
+										</td>
+										<td class="text-right"><span class={ "label", templ.KV("label-primary", member.Role == "owner"), templ.KV("label-default", member.Role != "owner") }>{ p.T("ui.roles." + member.Role) }</span></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					}
+				</div>
+				<div class="col-md-6">
+					@Box(BoxProps{Title: p.T("admin.teams.projects_title"), Subtitle: p.T("admin.teams.projects_desc"), NoPadding: true}) {
+						if len(d.Projects) == 0 {
+							@EmptyState("folder", p.T("admin.teams.projects_empty"), "", nil)
+						} else {
+							<table class="table">
+								<thead><tr><th>{ p.T("project.name") }</th><th>{ p.T("project.description") }</th></tr></thead>
+								<tbody>
+									for _, project := range d.Projects {
+										<tr><td><strong>{ project.Name }</strong></td><td class="text-muted">{ orDash(project.Description) }</td></tr>
+									}
+								</tbody>
+							</table>
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+func listedEmailHTML(email string) string {
+	return `<small class="text-muted">` + templ.EscapeString(email) + `</small>`
+}

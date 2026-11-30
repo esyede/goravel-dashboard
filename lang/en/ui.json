@@ -137,5 +137,14 @@
     "keyboard_hint": "Use the left and right arrow keys to read each day.",
     "this_week": "This week",
     "today": "Today"
+  },
+  "list": {
+    "total": "{0} No results|{1} 1 result|[2,*] :count results",
+    "pagination": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "search": "Search",
+    "filter": "Filter",
+    "actions": "Actions"
   }
 }

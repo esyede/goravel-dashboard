@@ -34,8 +34,8 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	cookie := s.login()
 
 	body := s.content(s.get(cookie, "/admin/settings"))
-	s.Contains(body, `"settings":`)
-	s.Contains(body, `"app.name"`)
+	s.Contains(body, `id="settings-form"`)
+	s.Contains(body, `name="support_email"`)
 
 	form := url.Values{
 		"name":               {"SaaS Starter"},
@@ -60,7 +60,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	// require_admin_2fa is now enforced (I16): the panel bounces to the setup
 	// route, which is where the flash lands.
 	follow := s.content(s.get(cookie, "/admin/settings/two-factor"))
-	s.Contains(follow, `"admin.settings.updated"`)
+	s.Contains(follow, flashed("admin.settings.updated"))
 
 	var row models.ActivityLog
 	s.Nil(facades.Orm().Query().Where("action", "admin.settings_changed").FirstOrFail(&row))
@@ -82,10 +82,10 @@ func (s *AdminSettingsTestSuite) TestInvalidValuesFlashedAsFieldErrors() {
 	s.Nil(err)
 
 	body := s.content(s.get(cookie, "/admin/settings"))
-	s.Contains(body, `"admin.settings.errors.name_required"`)
-	s.Contains(body, `"admin.settings.errors.support_email_invalid"`)
-	s.Contains(body, `"admin.settings.errors.default_locale_invalid"`)
-	s.Contains(body, `"admin.settings.errors.invalid"`)
+	s.Contains(body, fieldError("name", "admin.settings.errors.name_required"))
+	s.Contains(body, fieldError("support_email", "admin.settings.errors.support_email_invalid"))
+	s.Contains(body, fieldError("default_locale", "admin.settings.errors.default_locale_invalid"))
+	s.Contains(body, fieldError("signup_enabled", "admin.settings.errors.invalid"))
 }
 
 func (s *AdminSettingsTestSuite) TestGuestsRedirected() {

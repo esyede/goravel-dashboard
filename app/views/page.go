@@ -30,7 +30,30 @@ const Base = "/htmx"
 // matches one segment; each pattern also covers its sub-paths). Links between
 // the two UIs must be full page loads: Inertia (Svelte) skips these, htmx
 // boosts only these (public/ui/app.js reads the meta tag).
-var MigratedPrefixes = []string{Base, "/admin/features", "/admin/dashboard", "/teams/*/dashboard"}
+var MigratedPrefixes = []string{Base, "/admin/features", "/admin/dashboard", "/admin/users", "/admin/teams", "/admin/activity-logs", "/admin/logs", "/admin/settings", "/teams/*/dashboard"}
+
+// IsMigrated reports whether path is served by this package (MigratedPrefixes).
+func IsMigrated(path string) bool {
+	segments := strings.Split(path, "/")
+	for _, pattern := range MigratedPrefixes {
+		want := strings.Split(pattern, "/")
+		if len(segments) < len(want) {
+			continue
+		}
+		match := true
+		for i, part := range want {
+			if part != "*" && part != segments[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+
+	return false
+}
 
 // Component is a renderable templ component.
 type Component = templ.Component
@@ -71,6 +94,14 @@ type Page struct {
 	FlashSuccess string
 	FlashError   string
 	Features     map[string]bool
+	// Errors are per-field validation messages flashed by a redirect.
+	Errors map[string]string
+	// One-shot secrets shown once after a redirect (2FA setup, codes, links).
+	RecoveryCodes []string
+	TwoFactorQR   string
+	TwoFactorKey  string
+	InviteLink    string
+	APIToken      string
 
 	// Member area.
 	UserName      string
@@ -106,6 +137,30 @@ func newPage(ctx http.Context) *Page {
 		}
 		if key, ok := session.Pull("flash.error").(string); ok {
 			p.FlashError = p.T(key)
+		}
+		p.Errors = map[string]string{}
+		if values, ok := session.Pull("errors").(map[string]any); ok {
+			for field, message := range values {
+				p.Errors[field] = p.T(fmt.Sprint(message))
+			}
+		}
+		switch codes := session.Pull("flash.recovery_codes").(type) {
+		case []string:
+			p.RecoveryCodes = codes
+		case []any:
+			for _, code := range codes {
+				p.RecoveryCodes = append(p.RecoveryCodes, fmt.Sprint(code))
+			}
+		}
+		if setup, ok := session.Pull("flash.two_factor_setup").(map[string]any); ok {
+			p.TwoFactorQR, _ = setup["qr"].(string)
+			p.TwoFactorKey, _ = setup["secret"].(string)
+		}
+		if link, ok := session.Pull("flash.invite_link").(string); ok {
+			p.InviteLink = link
+		}
+		if token, ok := session.Pull("flash.api_token").(string); ok {
+			p.APIToken = token
 		}
 	}
 

@@ -1,0 +1,262 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	"goravel/app/services"
+)
+
+// LogsData drives the server log viewer: the file list plus either a
+// cross-file search (no file open) or one file's parsed entries.
+type LogsData struct {
+	Files    []services.LogFile
+	File     string // open file, "" for the search view
+	Query    string
+	PerPage  int
+	Levels   []string
+	Entries  *services.LogPage
+	Matches  *services.LogMatchPage
+	Limit    int
+}
+
+func (d LogsData) values() url.Values {
+	values := url.Values{}
+	if d.Query != "" {
+		values.Set("q", d.Query)
+	}
+	if len(d.Levels) > 0 {
+		values.Set("levels", strings.Join(d.Levels, ","))
+	}
+	if d.PerPage != 25 {
+		values.Set("per_page", fmt.Sprint(d.PerPage))
+	}
+
+	return values
+}
+
+func (d LogsData) base() string {
+	if d.File == "" {
+		return "/admin/logs"
+	}
+
+	return "/admin/logs/" + url.PathEscape(d.File)
+}
+
+// levelURL toggles one level group in the filter (page reset).
+func (d LogsData) levelURL(group string) string {
+	next := []string{}
+	for _, level := range d.Levels {
+		if level != group {
+			next = append(next, level)
+		}
+	}
+	if group != "" && !slices.Contains(d.Levels, group) {
+		next = append(next, group)
+	}
+	values := d.values()
+	values.Del("levels")
+	if group != "" && len(next) > 0 {
+		values.Set("levels", strings.Join(next, ","))
+	}
+	if encoded := values.Encode(); encoded != "" {
+		return d.base() + "?" + encoded
+	}
+
+	return d.base()
+}
+
+func levelTone(group string) string {
+	switch group {
+	case "error":
+		return "danger"
+	case "warning":
+		return "warning"
+	case "info":
+		return "info"
+	}
+
+	return "default"
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+
+	return line
+}
+
+templ AdminLogs(p *Page, d LogsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, logActions(p, d))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-3">
+					@logFiles(p, d)
+				</div>
+				<div class="col-md-9">
+					if d.File == "" {
+						@logSearchAll(p, d)
+					} else {
+						@logFileView(p, d)
+					}
+				</div>
+			</div>
+			if d.File != "" {
+				@Modal(ModalProps{ID: "delete-log-modal", Title: p.T("admin.logs.delete_title"), Icon: "trash", Tone: "danger", Size: "sm", Footer: confirmFooter(p, "btn-danger", "trash", p.T("admin.logs.delete"), templ.Attributes{"hx-delete": d.base()})}) {
+					<p>{ p.Tf("admin.logs.delete_confirm", map[string]string{"file": d.File}) }</p>
+				}
+			}
+		</section>
+	}
+}
+
+templ logActions(p *Page, d LogsData) {
+	if d.File != "" {
+		<a href={ templ.SafeURL(d.base() + "?" + d.values().Encode()) } class="btn btn-default btn-sm" title={ p.T("admin.logs.follow") }>
+			<i class="fa fa-refresh"></i> { p.T("admin.logs.follow") }
+		</a>
+		<a href={ templ.SafeURL(d.base() + "/download") } class="btn btn-default btn-sm" hx-boost="false" download>
+			<i class="fa fa-download"></i> { p.T("admin.logs.download") }
+		</a>
+		<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-log-modal">
+			<i class="fa fa-trash"></i> { p.T("admin.logs.delete") }
+		</button>
+	}
+}
+
+// logFiles lists the files; "Delete multiple" switches to checkboxes and
+// deletes the selection in one request.
+templ logFiles(p *Page, d LogsData) {
+	<div x-data="{ selecting: false, count: 0 }">
+		@Box(BoxProps{Title: p.T("admin.logs.files_title"), Tools: logFilesTools(p, d), NoPadding: true}) {
+			if len(d.Files) == 0 {
+				@EmptyState("terminal", p.T("admin.logs.empty"), "", nil)
+			} else {
+				<form id="logs-form" hx-delete="/admin/logs" hx-confirm={ p.T("admin.logs.delete_many_title") + "?" } x-on:change="count = $el.querySelectorAll('input:checked').length">
+					<div class="list-group no-margin">
+						for _, file := range d.Files {
+							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } style="display:flex;gap:8px;align-items:center" data-file={ file.Name }>
+								<input type="checkbox" name="files" value={ file.Name } x-show="selecting" x-cloak aria-label={ file.Name }/>
+								<a href={ templ.SafeURL("/admin/logs/" + url.PathEscape(file.Name)) } style="flex:1;min-width:0;color:inherit">
+									<strong class="text-mono" style="display:block;overflow:hidden;text-overflow:ellipsis">{ file.Name }</strong>
+									<small class="text-muted">{ formatSize(file.Size) } · { file.Modified }</small>
+								</a>
+							</div>
+						}
+					</div>
+					<div class="box-footer" x-show="selecting" x-cloak>
+						<button type="submit" class="btn btn-danger btn-sm btn-block" x-bind:disabled="count === 0">
+							<i class="fa fa-trash"></i> { p.T("admin.logs.delete_selected") } (<span x-text="count">0</span>)
+						</button>
+					</div>
+				</form>
+			}
+		}
+	</div>
+}
+
+templ logFilesTools(p *Page, d LogsData) {
+	if len(d.Files) > 0 {
+		<button type="button" class="btn btn-default btn-xs" x-on:click="selecting = !selecting" x-bind:class="selecting && 'active'">
+			{ p.T("admin.logs.delete_multiple") }
+		</button>
+	}
+}
+
+templ logSearchForm(p *Page, d LogsData, placeholder string) {
+	<form method="get" action={ templ.SafeURL(d.base()) } class="form-inline" role="search">
+		if len(d.Levels) > 0 {
+			<input type="hidden" name="levels" value={ strings.Join(d.Levels, ",") }/>
+		}
+		<div class="input-icon" style="display:inline-block">
+			<i class="fa fa-search"></i>
+			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ placeholder } aria-label={ p.T("admin.logs.search") }/>
+		</div>
+		@Select("per_page", []Option{
+			{"25", p.Count("admin.logs.per_page_option", 25)},
+			{"50", p.Count("admin.logs.per_page_option", 50)},
+			{"100", p.Count("admin.logs.per_page_option", 100)},
+		}, fmt.Sprint(d.PerPage), templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.logs.per_page")})
+	</form>
+}
+
+templ logSearchAll(p *Page, d LogsData) {
+	@Box(BoxProps{Title: p.T("admin.logs.search_all"), Tools: logSearchForm(p, d, p.T("admin.logs.search_all_placeholder")), NoPadding: true, PlainFooter: true, Footer: logMatchesPager(p, d)}) {
+		if d.Query == "" {
+			@EmptyState("search", p.T("admin.logs.empty_select"), "", nil)
+		} else if d.Matches == nil || len(d.Matches.Matches) == 0 {
+			@EmptyState("search", p.Tf("admin.logs.no_results", map[string]string{"query": d.Query}), "", nil)
+		} else {
+			<p class="text-muted" style="padding:10px 16px 0">
+				{ p.Tf("admin.logs.results_title", map[string]string{"count": fmt.Sprint(d.Matches.Total), "query": d.Query}) }
+				if d.Matches.Capped {
+					· { p.Tf("admin.logs.results_capped", map[string]string{"limit": fmt.Sprint(d.Limit)}) }
+				}
+			</p>
+			<table class="table table-condensed">
+				<tbody>
+					for _, match := range d.Matches.Matches {
+						<tr data-match={ match.File }>
+							<td style="width:1%;white-space:nowrap">
+								<a href={ templ.SafeURL("/admin/logs/" + url.PathEscape(match.File) + "?q=" + url.QueryEscape(d.Query)) } class="text-mono">{ match.File }:{ fmt.Sprint(match.Line) }</a>
+							</td>
+							<td class="text-mono" style="word-break:break-all"><small>{ match.Text }</small></td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	}
+}
+
+templ logMatchesPager(p *Page, d LogsData) {
+	if d.Matches != nil && d.Matches.Total > 0 {
+		@Pagination(p, Pager{Page: d.Matches.Page, LastPage: d.Matches.LastPage, Total: int64(d.Matches.Total), Base: d.base(), Query: d.values()})
+	}
+}
+
+templ logFileView(p *Page, d LogsData) {
+	@Box(BoxProps{Title: d.File, Subtitle: p.T("admin.logs.tail_notice"), Tools: logSearchForm(p, d, p.Tf("admin.logs.search_file_placeholder", map[string]string{"file": d.File})), NoPadding: true, PlainFooter: true, Footer: Pagination(p, Pager{Page: d.Entries.Page, LastPage: d.Entries.LastPage, Total: int64(d.Entries.Total), Base: d.base(), Query: d.values()})}) {
+		<div style="padding:10px 16px;border-bottom:1px solid var(--border)">
+			<div class="btn-group btn-group-sm" role="group" aria-label={ p.T("admin.logs.all_levels") }>
+				<a href={ templ.SafeURL(d.levelURL("")) } class={ "btn btn-default", templ.KV("active", len(d.Levels) == 0) }>{ p.T("admin.logs.all_levels") }</a>
+				for _, group := range services.LogLevelGroups {
+					<a href={ templ.SafeURL(d.levelURL(group)) } class={ "btn btn-default", templ.KV("active", slices.Contains(d.Levels, group)) } data-level={ group } data-count={ fmt.Sprint(d.Entries.Counts[group]) }>
+						{ p.T("admin.logs.level_" + group) }
+						<span class={ "label", "label-" + levelTone(group) }>{ fmt.Sprint(d.Entries.Counts[group]) }</span>
+					</a>
+				}
+			</div>
+		</div>
+		if len(d.Entries.Entries) == 0 {
+			if d.Query != "" {
+				@EmptyState("search", p.Tf("admin.logs.no_results", map[string]string{"query": d.Query}), "", nil)
+			} else {
+				@EmptyState("file-text-o", p.T("admin.logs.no_entries"), "", nil)
+			}
+		} else {
+			<table class="table table-condensed table-hover">
+				for _, entry := range d.Entries.Entries {
+					<tbody x-data="{ open: false }" data-entry={ fmt.Sprint(entry.Index) }>
+						<tr x-on:click="open = !open" style="cursor:pointer">
+							<td class="text-mono text-muted" style="width:1%;white-space:nowrap"><small>{ entry.Time }</small></td>
+							<td style="width:1%"><span class={ "label", "label-" + levelTone(entry.Group) } data-entry-level={ entry.Group }>{ entry.Level }</span></td>
+							<td class="text-mono" style="word-break:break-word"><small>{ firstLine(entry.Message) }</small></td>
+						</tr>
+						<tr x-show="open" x-cloak>
+							<td colspan="3">
+								if entry.Extra == "" && !strings.Contains(entry.Message, "\n") {
+									<small class="text-muted">{ p.T("admin.logs.no_details") }</small>
+								} else {
+									<pre class="no-margin" style="white-space:pre-wrap;max-height:400px;overflow:auto">{ entry.Message }{ "\n" }{ entry.Extra }</pre>
+								}
+							</td>
+						</tr>
+					</tbody>
+				}
+			</table>
+		}
+	}
+}

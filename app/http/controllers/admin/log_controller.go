@@ -10,11 +10,10 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type LogController struct {
@@ -37,14 +36,13 @@ func (r *LogController) Index(ctx http.Context) http.Response {
 	}
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
-	page, _ := r.logs.SearchAll(query, logSearchLimit, pageNumber, perPage)
+	data := views.LogsData{Files: r.files(ctx), Query: query, PerPage: perPage, Limit: logSearchLimit}
+	if query != "" {
+		page, _ := r.logs.SearchAll(query, logSearchLimit, pageNumber, perPage)
+		data.Matches = &page
+	}
 
-	return app.NewInertiaResponse(ctx, "admin/logs/index", inertia.Props{
-		"files":      r.files(ctx),
-		"query":      query,
-		"searchPage": page,
-		"limit":      logSearchLimit,
-	})
+	return views.Render(ctx, http.StatusOK, views.AdminLogs(r.page(ctx, ""), data))
 }
 
 // logSearchLimit caps "search all files" results.
@@ -84,13 +82,9 @@ func (r *LogController) Show(ctx http.Context) http.Response {
 		return r.notFound(ctx)
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/logs/show", inertia.Props{
-		"files":  r.files(ctx),
-		"file":   name,
-		"log":    page,
-		"query":  query,
-		"levels": levels,
-	})
+	return views.Render(ctx, http.StatusOK, views.AdminLogs(r.page(ctx, name), views.LogsData{
+		Files: r.files(ctx), File: name, Query: query, PerPage: perPage, Levels: levels, Entries: &page,
+	}))
 }
 
 // Download streams the file as an attachment (I11, M8-3).
@@ -172,5 +166,17 @@ func (r *LogController) DestroyMany(ctx http.Context) http.Response {
 
 // notFound answers with the branded 404 page (I11).
 func (r *LogController) notFound(ctx http.Context) http.Response {
-	return app.NewInertiaError(ctx, http.StatusNotFound)
+	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
+}
+
+func (r *LogController) page(ctx http.Context, file string) *views.Page {
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("admin.logs.title")
+	p.Subtitle = p.T("admin.logs.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title, Href: "/admin/logs"}}
+	if file != "" {
+		p.Crumbs = append(p.Crumbs, views.Crumb{Label: file})
+	}
+
+	return p
 }

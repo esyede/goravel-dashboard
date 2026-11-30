@@ -1,0 +1,305 @@
+package views
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// ActivityFilters mirrors the query string of the audit trail.
+type ActivityFilters struct {
+	Action    string
+	ActorType string // all | user | admin | system
+	Category  string
+	Query     string
+	From      string
+	To        string
+	PerPage   int
+}
+
+func (f ActivityFilters) Values() url.Values {
+	values := url.Values{}
+	set := func(key, value string) {
+		if value != "" {
+			values.Set(key, value)
+		}
+	}
+	set("action", f.Action)
+	if f.ActorType != "all" {
+		set("actorType", f.ActorType)
+	}
+	set("category", f.Category)
+	set("q", f.Query)
+	set("from", f.From)
+	set("to", f.To)
+	if f.PerPage != 0 && f.PerPage != 50 {
+		values.Set("per_page", fmt.Sprint(f.PerPage))
+	}
+
+	return values
+}
+
+// With links to the list with one filter changed (and page reset).
+func (f ActivityFilters) With(key, value string) string {
+	values := f.Values()
+	values.Del(key)
+	if value != "" && value != "all" {
+		values.Set(key, value)
+	}
+	if key == "category" {
+		values.Del("action")
+	}
+	if encoded := values.Encode(); encoded != "" {
+		return "/admin/activity-logs?" + encoded
+	}
+
+	return "/admin/activity-logs"
+}
+
+func (f ActivityFilters) Active() bool {
+	return f.Action != "" || f.ActorType != "all" || f.Category != "" || f.Query != "" || f.From != "" || f.To != ""
+}
+
+type ActivityLogRow struct {
+	ID          uint
+	CreatedAt   string
+	ActorType   string
+	ActorID     uint64
+	ActorName   string
+	Action      string
+	SubjectType string
+	SubjectID   uint64
+	TeamName    string
+	IP          string
+	UserAgent   string
+	Properties  string
+}
+
+type FacetCount struct {
+	Name  string
+	Count int64
+}
+
+type ActivityIndexData struct {
+	Rows       []ActivityLogRow
+	Pager      Pager
+	Filters    ActivityFilters
+	Actions    []string
+	Actors     map[string]int64
+	Categories []FacetCount
+}
+
+func (d ActivityIndexData) actorTotal() int64 {
+	var total int64
+	for _, count := range d.Actors {
+		total += count
+	}
+
+	return total
+}
+
+func (d ActivityIndexData) categoryTotal() int64 {
+	var total int64
+	for _, category := range d.Categories {
+		total += category.Count
+	}
+
+	return total
+}
+
+func (p *Page) categoryLabel(name string) string {
+	label := p.T("admin.activity.categories." + name)
+	if strings.HasPrefix(label, "admin.activity.categories.") {
+		return name
+	}
+
+	return label
+}
+
+func (p *Page) actionLabel(action string) string {
+	label := p.T("activity." + action)
+	if label == "activity."+action {
+		return action
+	}
+
+	return label
+}
+
+// prettyJSON indents stored properties for the details row.
+func prettyJSON(raw string) string {
+	var value any
+	if raw == "" || json.Unmarshal([]byte(raw), &value) != nil {
+		return raw
+	}
+	// No HTML escaping here: templ escapes the text when it renders it.
+	var out strings.Builder
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if encoder.Encode(value) != nil {
+		return raw
+	}
+
+	return strings.TrimSpace(out.String())
+}
+
+func actorLabelClass(actorType string) string {
+	switch actorType {
+	case "admin":
+		return "label-warning"
+	case "system":
+		return "label-default"
+	}
+
+	return "label-info"
+}
+
+templ AdminActivity(p *Page, d ActivityIndexData) {
+	@AdminShell(p) {
+		@ContentHeader(p, activityActions(p, d))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-3">
+					@Box(BoxProps{Title: p.T("admin.activity.filter_actor"), NoPadding: true}) {
+						<div class="list-group no-margin">
+							@facetLink("actor:all", d.Filters.With("actorType", "all"), p.T("admin.activity.actor_all"), d.actorTotal(), d.Filters.ActorType == "all")
+							for _, actor := range []string{"user", "admin", "system"} {
+								@facetLink("actor:"+actor, d.Filters.With("actorType", actor), p.T("admin.activity.actor_"+actor), d.Actors[actor], d.Filters.ActorType == actor)
+							}
+						</div>
+					}
+					@Box(BoxProps{Title: p.T("admin.activity.filter_category"), NoPadding: true}) {
+						<div class="list-group no-margin">
+							@facetLink("category:all", d.Filters.With("category", ""), p.T("admin.activity.category_all"), d.categoryTotal(), d.Filters.Category == "")
+							for _, category := range d.Categories {
+								@facetLink("category:"+category.Name, d.Filters.With("category", category.Name), p.categoryLabel(category.Name), category.Count, d.Filters.Category == category.Name)
+							}
+						</div>
+					}
+					@Box(BoxProps{Title: p.T("admin.activity.filter_dates")}) {
+						<form method="get" action="/admin/activity-logs">
+							for key, values := range d.Filters.Values() {
+								if key != "from" && key != "to" {
+									<input type="hidden" name={ key } value={ values[0] }/>
+								}
+							}
+							@FormGroup("from", p.T("admin.activity.filter_from"), "", "") {
+								<input type="date" id="from" name="from" value={ d.Filters.From } class="form-control input-sm"/>
+							}
+							@FormGroup("to", p.T("admin.activity.filter_to"), "", "") {
+								<input type="date" id="to" name="to" value={ d.Filters.To } class="form-control input-sm"/>
+							}
+							<button type="submit" class="btn btn-default btn-sm btn-block">{ p.T("admin.activity.filter_apply") }</button>
+						</form>
+					}
+				</div>
+				<div class="col-md-9">
+					@Box(BoxProps{Title: p.T("admin.activity.list_title"), Tools: activityToolbar(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+						if len(d.Rows) == 0 {
+							@EmptyState("file-text-o", p.T("admin.activity.empty"), "", nil)
+						} else {
+							<div class="table-responsive">
+								<table class="table table-hover">
+									<thead>
+										<tr>
+											<th>{ p.T("admin.activity.column_time") }</th>
+											<th>{ p.T("admin.activity.column_actor") }</th>
+											<th>{ p.T("admin.activity.column_action") }</th>
+											<th class="hidden-xs">{ p.T("admin.activity.column_team") }</th>
+											<th style="width:40px"><span class="sr-only">{ p.T("admin.activity.column_details") }</span></th>
+										</tr>
+									</thead>
+									for _, row := range d.Rows {
+										<tbody x-data="{ open: false }" data-entry={ fmt.Sprint(row.ID) }>
+											<tr>
+												<td class="text-mono text-muted" style="white-space:nowrap">{ row.CreatedAt }</td>
+												<td>
+													<span class={ "label", actorLabelClass(row.ActorType) } data-actor={ row.ActorType }>{ p.T("admin.activity.actor_" + row.ActorType) }</span>
+													if row.ActorName != "" {
+														if row.ActorType == "user" && row.ActorID > 0 {
+															<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", row.ActorID)) }>{ row.ActorName }</a>
+														} else {
+															{ row.ActorName }
+														}
+													}
+												</td>
+												<td>
+													{ p.actionLabel(row.Action) }
+													<br/><small class="text-mono text-muted" data-action={ row.Action }>{ row.Action }</small>
+												</td>
+												<td class="hidden-xs text-muted">{ orDash(row.TeamName) }</td>
+												<td class="text-right">
+													<button type="button" class="btn btn-box-tool" x-on:click="open = !open" x-bind:aria-expanded="open" aria-label={ p.T("admin.activity.details_open") }>
+														<i class="fa fa-angle-down"></i>
+													</button>
+												</td>
+											</tr>
+											<tr x-show="open" x-cloak>
+												<td colspan="5">
+													<dl class="dl-horizontal no-margin">
+														if row.SubjectType != "" {
+															<dt>{ p.T("admin.activity.column_subject") }</dt>
+															<dd class="text-mono" data-subject={ row.SubjectType }>{ row.SubjectType } #{ fmt.Sprint(row.SubjectID) }</dd>
+														}
+														<dt>{ p.T("admin.activity.field_ip") }</dt>
+														<dd class="text-mono">{ orDash(row.IP) }</dd>
+														<dt>{ p.T("admin.activity.field_agent") }</dt>
+														<dd><small>{ orDash(row.UserAgent) }</small></dd>
+														if row.Properties != "" && row.Properties != "null" {
+															<dt>{ p.T("admin.activity.field_properties") }</dt>
+															<dd><pre class="no-margin" style="white-space:pre-wrap">{ prettyJSON(row.Properties) }</pre></dd>
+														}
+													</dl>
+												</td>
+											</tr>
+										</tbody>
+									}
+								</table>
+							</div>
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ activityActions(p *Page, d ActivityIndexData) {
+	if d.Filters.Active() {
+		@LinkButton("/admin/activity-logs", "btn-default btn-sm", "times", p.T("admin.activity.filter_reset"))
+	}
+}
+
+templ facetLink(facet, href, label string, count int64, active bool) {
+	<a href={ templ.SafeURL(href) } class={ "list-group-item", templ.KV("active", active) } data-facet={ facet } data-count={ itoa(count) }>
+		{ label }
+		<span class="label label-default">{ itoa(count) }</span>
+	</a>
+}
+
+// activityToolbar: search, action and page size; GET form keeps the facets.
+templ activityToolbar(p *Page, d ActivityIndexData) {
+	<form method="get" action="/admin/activity-logs" class="form-inline" role="search">
+		for key, values := range d.Filters.Values() {
+			if key != "q" && key != "action" && key != "per_page" {
+				<input type="hidden" name={ key } value={ values[0] }/>
+			}
+		}
+		<div class="input-icon" style="display:inline-block">
+			<i class="fa fa-search"></i>
+			<input type="search" name="q" value={ d.Filters.Query } class="form-control input-sm" placeholder={ p.T("admin.activity.search_placeholder") } aria-label={ p.T("admin.activity.search_placeholder") }/>
+		</div>
+		@Select("action", actionOptions(p, d.Actions), d.Filters.Action, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.activity.filter_action")})
+		@Select("per_page", []Option{{"25", "25"}, {"50", "50"}, {"100", "100"}}, fmt.Sprint(d.Filters.PerPage), templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("ui.list.pagination")})
+	</form>
+}
+
+func actionOptions(p *Page, actions []string) []Option {
+	options := []Option{{"", p.T("admin.activity.action_all")}}
+	for _, action := range actions {
+		options = append(options, Option{action, p.actionLabel(action)})
+	}
+
+	return options
+}

@@ -150,7 +150,7 @@ func (s *TwoFactorAdminTestSuite) code(secret string, at time.Time) string {
 }
 
 func (s *TwoFactorAdminTestSuite) extractSecret(body string) string {
-	match := regexp.MustCompile(`"secret":"([A-Z2-7]{16,})"`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`data-secret>([A-Z2-7]{16,})<`).FindStringSubmatch(body)
 	s.Require().NotNil(match)
 
 	return match[1]

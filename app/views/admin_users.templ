@@ -1,0 +1,352 @@
+package views
+
+import "fmt"
+
+type TeamRef struct {
+	ID   uint
+	Name string
+}
+
+type UserListRow struct {
+	ID        uint
+	Name      string
+	Email     string
+	Teams     []TeamRef
+	Suspended bool
+	LastLogin string
+}
+
+func (u UserListRow) Display() string {
+	if u.Name != "" {
+		return u.Name
+	}
+
+	return u.Email
+}
+
+type UsersIndexData struct {
+	Rows   []UserListRow
+	Pager  Pager
+	Query  string
+	Status string
+}
+
+func (d UsersIndexData) exportURL() string {
+	g := d.Pager
+	g.Base = "/admin/users/export"
+
+	return g.URL(1)
+}
+
+func userURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/users/%d%s", id, suffix)
+}
+
+templ AdminUsersIndex(p *Page, d UsersIndexData) {
+	@AdminShell(p) {
+		@ContentHeader(p, usersIndexActions(p, d))
+		<section class="content" x-data="{ impersonate: '' }">
+			@Box(BoxProps{Title: p.T("admin.users.list_title"), Tools: usersFilters(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				if len(d.Rows) == 0 {
+					@EmptyState("users", p.T("admin.users.empty"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("admin.users.column_user") }</th>
+									<th class="hidden-xs">{ p.T("admin.users.column_teams") }</th>
+									<th>{ p.T("admin.users.column_status") }</th>
+									<th class="hidden-xs">{ p.T("admin.users.column_last_login") }</th>
+									<th style="width:40px"><span class="sr-only">{ p.T("ui.list.actions") }</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, user := range d.Rows {
+									<tr data-user={ fmt.Sprint(user.ID) }>
+										<td>
+											<span class="user-cell">
+												<span class="avatar bg-primary">{ initials(user.Display()) }</span>
+												<span>
+													<a href={ templ.SafeURL(userURL(user.ID, "")) }><strong>{ user.Display() }</strong></a>
+													<br/><small class="text-muted">{ user.Email }</small>
+												</span>
+											</span>
+										</td>
+										<td class="hidden-xs">
+											if len(user.Teams) == 0 {
+												<span class="text-muted">—</span>
+											} else {
+												for i, team := range user.Teams {
+													if i > 0 {
+														{ ", " }
+													}
+													<a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }>{ team.Name }</a>
+												}
+											}
+										</td>
+										<td>@userStatus(p, user.Suspended)</td>
+										<td class="hidden-xs text-muted text-mono">{ orDefault(user.LastLogin, p.T("admin.users.never")) }</td>
+										<td class="text-right">
+											<div class="dropdown">
+												<button type="button" class="btn btn-box-tool dropdown-toggle" data-toggle="dropdown" aria-label={ p.T("ui.list.actions") + ": " + user.Display() }>
+													<i class="fa fa-ellipsis-h"></i>
+												</button>
+												<ul class="dropdown-menu dropdown-menu-right">
+													<li><a href={ templ.SafeURL(userURL(user.ID, "")) }><i class="fa fa-eye"></i> { p.T("project.actions.view") }</a></li>
+													if p.Feature("impersonation") && !user.Suspended {
+														<li>
+															<a href="#" data-toggle="modal" data-target="#impersonate-modal" x-on:click={ fmt.Sprintf("impersonate = '%s'", userURL(user.ID, "/impersonate")) }>
+																<i class="fa fa-sign-in"></i> { p.T("admin.users.impersonate_action") }
+															</a>
+														</li>
+													}
+												</ul>
+											</div>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			if p.Feature("impersonation") {
+				@impersonateModal(p, "")
+			}
+		</section>
+	}
+}
+
+templ usersIndexActions(p *Page, d UsersIndexData) {
+	<a href={ templ.SafeURL(d.exportURL()) } class="btn btn-default btn-sm" hx-boost="false" download>
+		<i class="fa fa-download"></i> { p.T("admin.users.export") }
+	</a>
+}
+
+// usersFilters is a GET form: htmx boosts it, so filtering swaps the page
+// and pushes the URL (back/forward and sharing keep working).
+templ usersFilters(p *Page, d UsersIndexData) {
+	<form method="get" action="/admin/users" class="form-inline" role="search">
+		<div class="input-icon" style="display:inline-block">
+			<i class="fa fa-search"></i>
+			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ p.T("admin.users.search_placeholder") } aria-label={ p.T("admin.users.search") }/>
+		</div>
+		@Select("status", []Option{
+			{Value: "all", Label: p.T("admin.users.status_all")},
+			{Value: "active", Label: p.T("admin.users.status_active")},
+			{Value: "suspended", Label: p.T("admin.users.status_suspended")},
+		}, d.Status, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.users.column_status")})
+	</form>
+}
+
+templ userStatus(p *Page, suspended bool) {
+	if suspended {
+		<span class="label dot label-danger">{ p.T("admin.users.status_suspended") }</span>
+	} else {
+		<span class="label dot label-success">{ p.T("admin.users.status_active") }</span>
+	}
+}
+
+// impersonateModal posts a plain form (full navigation: the member area is
+// still on Svelte). action is fixed on the detail page and bound by Alpine on
+// the list (the row menu sets it).
+templ impersonateModal(p *Page, action string) {
+	@Modal(ModalProps{ID: "impersonate-modal", Title: p.T("admin.users.impersonate_action"), Icon: "sign-in", Tone: "warning", Size: "sm"}) {
+		<p>{ p.T("admin.users.impersonate_confirm") }</p>
+		<form
+			method="post"
+			if action != "" {
+				action={ templ.SafeURL(action) }
+			} else {
+				x-bind:action="impersonate"
+			}
+			hx-boost="false"
+			class="text-right"
+		>
+			@CSRFField(p)
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("admin.users.cancel") }</button>
+			<button type="submit" class="btn btn-warning"><i class="fa fa-sign-in"></i> { p.T("admin.users.impersonate_action") }</button>
+		</form>
+	}
+}
+
+type UserDetail struct {
+	ID         uint
+	Name       string
+	Email      string
+	Locale     string
+	Suspended  bool
+	VerifiedAt string
+	LastLogin  string
+}
+
+type MembershipRow struct {
+	TeamID      uint
+	TeamName    string
+	Role        string
+	IsOwner     bool
+	Permissions map[string]bool
+}
+
+// UserForm is the editable profile (submitted values on a 422).
+type UserForm struct {
+	Name   string
+	Email  string
+	Locale string
+	Errors map[string]string
+}
+
+type UserShowData struct {
+	User        UserDetail
+	Form        UserForm
+	Memberships []MembershipRow
+	Activity    []ActivityEntry
+}
+
+var permissionFlags = []string{"manage_projects", "manage_members", "manage_settings"}
+
+templ AdminUserShow(p *Page, d UserShowData) {
+	@AdminShell(p) {
+		@ContentHeader(p, userShowActions(p, d.User))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@AdminUserForm(p, d.User, d.Form)
+					@Box(BoxProps{Title: p.T("admin.users.memberships_title"), NoPadding: true}) {
+						if len(d.Memberships) == 0 {
+							@EmptyState("briefcase", p.T("admin.users.memberships_empty"), "", nil)
+						} else {
+							<table class="table">
+								<thead>
+									<tr>
+										<th>{ p.T("admin.users.memberships_team") }</th>
+										<th>{ p.T("team.members.role") }</th>
+										for _, flag := range permissionFlags {
+											<th class="text-center">{ p.T("team.members.flags." + flag) }</th>
+										}
+									</tr>
+								</thead>
+								<tbody>
+									for _, m := range d.Memberships {
+										<tr>
+											<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", m.TeamID)) }>{ m.TeamName }</a></td>
+											<td><span class={ "label", templ.KV("label-primary", m.IsOwner), templ.KV("label-default", !m.IsOwner) }>{ p.T("ui.roles." + m.Role) }</span></td>
+											for _, flag := range permissionFlags {
+												<td class="text-center">
+													if m.IsOwner || m.Permissions[flag] {
+														<i class="fa fa-check text-success" aria-label="yes"></i>
+													} else {
+														<i class="fa fa-minus text-muted" aria-label="no"></i>
+													}
+												</td>
+											}
+										</tr>
+									}
+								</tbody>
+							</table>
+						}
+					}
+				</div>
+				<div class="col-md-4">
+					@Box(BoxProps{Title: p.T("ui.account.label"), NoPadding: true}) {
+						<ul class="list-group no-margin">
+							<li class="list-group-item">{ p.T("admin.users.column_status") } <span class="pull-right">@userStatus(p, d.User.Suspended)</span></li>
+							<li class="list-group-item">
+								{ p.T("admin.users.field_email") }
+								<span class="pull-right text-muted">
+									if d.User.VerifiedAt != "" {
+										<i class="fa fa-check-circle text-success"></i> { d.User.VerifiedAt }
+									} else {
+										{ p.T("admin.users.unverified") }
+									}
+								</span>
+							</li>
+							<li class="list-group-item">{ p.T("admin.users.column_last_login") } <span class="pull-right text-mono">{ orDefault(d.User.LastLogin, p.T("admin.users.never")) }</span></li>
+						</ul>
+					}
+					@Box(BoxProps{Title: p.T("admin.users.activity_title")}) {
+						if len(d.Activity) == 0 {
+							<p class="text-muted">{ p.T("admin.users.activity_empty") }</p>
+						} else {
+							@Timeline(d.Activity, true)
+						}
+					}
+					@Box(BoxProps{Title: p.T("admin.users.danger_title"), Subtitle: p.T("admin.users.danger_subtitle"), Tone: "danger"}) {
+						<p class="text-muted"><small>{ p.T("admin.users.suspend_body") }</small></p>
+						if d.User.Suspended {
+							<button type="button" class="btn btn-default btn-sm" hx-post={ userURL(d.User.ID, "/unsuspend") } hx-disabled-elt="this">
+								<i class="fa fa-check"></i> { p.T("admin.users.unsuspend_action") }
+							</button>
+						} else {
+							<button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#suspend-modal">
+								<i class="fa fa-ban"></i> { p.T("admin.users.suspend_action") }
+							</button>
+						}
+						<hr/>
+						<p class="text-muted"><small>{ p.T("admin.users.delete_body") }</small></p>
+						<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-user-modal">
+							<i class="fa fa-trash"></i> { p.T("admin.users.delete_action") }
+						</button>
+					}
+				</div>
+			</div>
+			@Modal(ModalProps{ID: "suspend-modal", Title: p.T("admin.users.suspend_title"), Icon: "ban", Tone: "warning", Size: "sm", Footer: confirmFooter(p, "btn-warning", "ban", p.T("admin.users.suspend_action"), templ.Attributes{"hx-post": userURL(d.User.ID, "/suspend")})}) {
+				<p>{ p.T("admin.users.suspend_confirm") }</p>
+			}
+			@Modal(ModalProps{ID: "delete-user-modal", Title: p.T("admin.users.delete_title"), Icon: "trash", Tone: "danger", Size: "sm", Footer: confirmFooter(p, "btn-danger", "trash", p.T("admin.users.delete_action"), templ.Attributes{"hx-delete": userURL(d.User.ID, "")})}) {
+				<p>{ p.T("admin.users.delete_confirm") }</p>
+			}
+			if p.Feature("impersonation") && !d.User.Suspended {
+				@impersonateModal(p, userURL(d.User.ID, "/impersonate"))
+			}
+		</section>
+	}
+}
+
+// confirmFooter is a modal footer: Cancel + one htmx action button.
+templ confirmFooter(p *Page, class, icon, label string, attrs templ.Attributes) {
+	<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("admin.users.cancel") }</button>
+	<button type="button" class={ "btn " + class } hx-disabled-elt="this" { attrs... }>
+		<i class={ "fa fa-" + icon }></i> { label }
+	</button>
+}
+
+templ userShowActions(p *Page, user UserDetail) {
+	if p.Feature("impersonation") && !user.Suspended {
+		<button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#impersonate-modal">
+			<i class="fa fa-sign-in"></i> { p.T("admin.users.impersonate_action") }
+		</button>
+	}
+	<form method="post" action={ templ.SafeURL(userURL(user.ID, "/export")) } hx-boost="false" style="display:inline">
+		@CSRFField(p)
+		<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> { p.T("admin.users.export_data") }</button>
+	</form>
+}
+
+// AdminUserForm is the profile form; a 422 re-renders just this element.
+templ AdminUserForm(p *Page, user UserDetail, form UserForm) {
+	<form id="user-form" hx-patch={ userURL(user.ID, "") } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" novalidate>
+		@Box(BoxProps{Title: p.T("admin.users.profile_title"), Subtitle: p.T("admin.users.profile_subtitle"), Footer: userFormActions(p)}) {
+			<div class="row">
+				<div class="col-sm-6">
+					@FormGroup("name", p.T("admin.users.field_name"), form.Errors["name"], "") {
+						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 255, Required: true, Err: form.Errors["name"]})
+					}
+				</div>
+				<div class="col-sm-6">
+					@FormGroup("email", p.T("admin.users.field_email"), form.Errors["email"], "") {
+						@Input(InputProps{ID: "email", Type: "email", Value: form.Email, MaxLength: 255, Required: true, Err: form.Errors["email"]})
+					}
+				</div>
+			</div>
+			@FormGroup("locale", p.T("settings.profile.locale"), form.Errors["locale"], "") {
+				@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, form.Locale, nil)
+			}
+		}
+	</form>
+}
+
+templ userFormActions(p *Page) {
+	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("admin.users.save") }</button>
+}

@@ -45,12 +45,12 @@ func (s *AdminUsersListTestSuite) TestListShowsUsersWithTeamsAndStatus() {
 	s.NotZero(team.ID)
 
 	body := s.content(s.get(cookie, "/admin/users"))
-	s.Contains(body, `"email":"budi@example.com"`)
-	s.Contains(body, `"email":"citra@example.com"`)
-	s.Contains(body, `"teams":1`)
-	s.Contains(body, `"status":"suspended"`)
-	s.Contains(body, `"status":"active"`)
-	s.Contains(body, `"total":2`)
+	s.Contains(body, listedEmail("budi@example.com"))
+	s.Contains(body, listedEmail("citra@example.com"))
+	s.Contains(body, `href="/admin/teams/`)
+	s.Contains(body, `label dot label-danger`)
+	s.Contains(body, `label dot label-success`)
+	s.Contains(body, `data-total="2"`)
 }
 
 // M7-1: teams are inspectable in the panel (read-only).
@@ -65,15 +65,15 @@ func (s *AdminUsersListTestSuite) TestTeamsListAndDetailAreReadable() {
 	s.Nil(err)
 
 	list := s.content(s.get(cookie, "/admin/teams"))
-	s.Contains(list, `"name":"Acme"`)
-	s.Contains(list, `"ownerName":"Budi"`)
+	s.Contains(list, "<strong>Acme</strong>")
+	s.Contains(list, `class="text-muted">Budi</a>`)
 
 	// The user list carries the team link payload (M7-1).
-	s.Contains(s.content(s.get(cookie, "/admin/users")), `"teamList"`)
+	s.Contains(s.content(s.get(cookie, "/admin/users")), `href="/admin/teams/`)
 
 	detail := s.content(s.get(cookie, "/admin/teams/"+strconv.FormatUint(uint64(team.ID), 10)))
-	s.Contains(detail, `"name":"Acme"`)
-	s.Contains(detail, "Website")
+	s.Contains(detail, "<title>Acme ·")
+	s.Contains(detail, "<strong>Website</strong>")
 
 	s.get(cookie, "/admin/teams/99999").AssertNotFound()
 }
@@ -89,12 +89,12 @@ func (s *AdminUsersListTestSuite) TestTeamSearchCaseInsensitiveAndLiteral() {
 	s.Nil(err)
 
 	byCase := s.content(s.get(cookie, "/admin/teams?q=acme"))
-	s.Contains(byCase, `"name":"Acme 50%"`)
-	s.Contains(byCase, `"name":"Acme 500"`)
+	s.Contains(byCase, "<strong>Acme 50%</strong>")
+	s.Contains(byCase, "<strong>Acme 500</strong>")
 
 	literal := s.content(s.get(cookie, "/admin/teams?q=50%25"))
-	s.Contains(literal, `"name":"Acme 50%"`)
-	s.NotContains(literal, `"name":"Acme 500"`)
+	s.Contains(literal, "<strong>Acme 50%</strong>")
+	s.NotContains(literal, "<strong>Acme 500</strong>")
 }
 
 func (s *AdminUsersListTestSuite) TestSearchIsCaseInsensitiveOnNameAndEmail() {
@@ -105,12 +105,12 @@ func (s *AdminUsersListTestSuite) TestSearchIsCaseInsensitiveOnNameAndEmail() {
 	s.user("Citra", "citra@example.com")
 
 	byName := s.content(s.get(cookie, "/admin/users?q=BUDI"))
-	s.Contains(byName, `"email":"budi@example.com"`)
-	s.NotContains(byName, `"email":"citra@example.com"`)
+	s.Contains(byName, listedEmail("budi@example.com"))
+	s.NotContains(byName, listedEmail("citra@example.com"))
 
 	byEmail := s.content(s.get(cookie, "/admin/users?q=CITRA%40"))
-	s.NotContains(byEmail, `"email":"budi@example.com"`)
-	s.Contains(byEmail, `"email":"citra@example.com"`)
+	s.NotContains(byEmail, listedEmail("budi@example.com"))
+	s.Contains(byEmail, listedEmail("citra@example.com"))
 }
 
 func (s *AdminUsersListTestSuite) TestStatusFilter() {
@@ -123,12 +123,12 @@ func (s *AdminUsersListTestSuite) TestStatusFilter() {
 	s.Nil(facades.Orm().Query().Save(suspended))
 
 	active := s.content(s.get(cookie, "/admin/users?status=active"))
-	s.Contains(active, `"email":"budi@example.com"`)
-	s.NotContains(active, `"email":"citra@example.com"`)
+	s.Contains(active, listedEmail("budi@example.com"))
+	s.NotContains(active, listedEmail("citra@example.com"))
 
 	filtered := s.content(s.get(cookie, "/admin/users?status=suspended"))
-	s.NotContains(filtered, `"email":"budi@example.com"`)
-	s.Contains(filtered, `"email":"citra@example.com"`)
+	s.NotContains(filtered, listedEmail("budi@example.com"))
+	s.Contains(filtered, listedEmail("citra@example.com"))
 }
 
 func (s *AdminUsersListTestSuite) TestPagination25PerPage() {
@@ -140,13 +140,13 @@ func (s *AdminUsersListTestSuite) TestPagination25PerPage() {
 	}
 
 	first := s.content(s.get(cookie, "/admin/users"))
-	s.Equal(25, strings.Count(first, `"lastLogin":`))
-	s.Contains(first, `"lastPage":2`)
-	s.Contains(first, `"total":30`)
+	s.Equal(25, strings.Count(first, `data-user=`))
+	s.Contains(first, `href="/admin/users?page=2"`)
+	s.Contains(first, `data-total="30"`)
 
 	second := s.content(s.get(cookie, "/admin/users?page=2"))
-	s.Equal(5, strings.Count(second, `"lastLogin":`))
-	s.Contains(second, `"page":2`)
+	s.Equal(5, strings.Count(second, `data-user=`))
+	s.Contains(second, `aria-current="page">2<`)
 }
 
 func (s *AdminUsersListTestSuite) TestCSVExportStreamsFilteredSetWithoutPagination() {

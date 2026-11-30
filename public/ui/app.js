@@ -121,6 +121,13 @@
   }, true);
 
   function boot() { showFlashes(); initCharts(); }
+  // <select data-autosubmit> submits its (boosted GET) form on change —
+  // templ refuses inline on* handlers, and this keeps the CSP clean.
+  d.addEventListener('change', function (e) {
+    var el = e.target;
+    if (el && el.hasAttribute && el.hasAttribute('data-autosubmit') && el.form) el.form.requestSubmit();
+  });
+
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot);
   else boot();
 })(window, document);

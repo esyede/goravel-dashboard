@@ -6,11 +6,10 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 // settingsForm maps request fields to whitelisted setting keys (I12).
@@ -34,11 +33,33 @@ func NewSettingsController() *SettingsController {
 	}
 }
 
+// settingsBools are switches: an unchecked box is not posted, so a missing
+// value means "false".
+var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa"}
+
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "admin/settings/index", inertia.Props{
-		"settings": r.settings.All(ctx),
-	})
+	p := r.page(ctx)
+	all := r.settings.All(ctx)
+
+	return views.Render(ctx, http.StatusOK, views.AdminSettings(p, views.SettingsForm{
+		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
+		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
+		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
+	}))
+}
+
+func (r *SettingsController) page(ctx http.Context) *views.Page {
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("admin.settings.title")
+	p.Subtitle = p.T("admin.settings.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+
+	return p
+}
+
+func (r *SettingsController) notFound(ctx http.Context) http.Response {
+	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
 }
 
 // Update stores the whitelisted settings and logs the change (§6, M9-1).
@@ -46,6 +67,9 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	values := map[string]string{}
 	for field, key := range settingsForm {
 		values[key] = ctx.Request().Input(field)
+		if slices.Contains(settingsBools, field) && values[key] == "" {
+			values[key] = "false"
+		}
 	}
 
 	// Coherence: requiring admin 2FA means nothing while the feature itself is
@@ -60,6 +84,17 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			if message, ok := errors[key]; ok {
 				fieldErrors[field] = message
 			}
+		}
+		if views.IsHtmx(ctx) {
+			p := r.page(ctx)
+			for field, key := range fieldErrors {
+				p.Errors[field] = p.T(key)
+			}
+			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminSettings(p, views.SettingsForm{
+				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
+				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
+				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
+			}))
 		}
 		support.FlashErrors(ctx, fieldErrors)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/settings")
@@ -86,19 +121,26 @@ func sortedKeys(values map[string]string) []string {
 // ShowTwoFactor renders the admin 2FA management page (§6, M12-3).
 func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/settings/two-factor", inertia.Props{
-		"twoFactor": map[string]any{"confirmed": support.Admin(ctx).TOTPConfirmedAt != nil},
-	})
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("settings.two_factor.title")
+	p.Subtitle = p.T("settings.two_factor.subtitle")
+	p.Crumbs = []views.Crumb{
+		{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"},
+		{Label: p.T("admin.settings.title"), Href: "/admin/settings"},
+		{Label: p.Title},
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminTwoFactor(p, support.Admin(ctx).TOTPConfirmedAt != nil))
 }
 
 // EnableTwoFactor starts the setup (no code) or confirms it (with code) — the
 // §6 map has one enable route for both phases (M12-3).
 func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	admin := support.Admin(ctx)
@@ -142,7 +184,7 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 // DisableTwoFactor turns 2FA off (valid code required, I16).
 func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	admin := support.Admin(ctx)
@@ -165,7 +207,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 // RegenerateRecoveryCodes mints a fresh batch shown once (I16).
 func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Response {
 	if !services.TwoFactorEnabled(ctx) {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return r.notFound(ctx)
 	}
 
 	admin := support.Admin(ctx)

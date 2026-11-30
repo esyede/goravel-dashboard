@@ -48,11 +48,11 @@ func (s *AdminUserDetailTestSuite) TestShowRendersProfileMembershipsActivity() {
 	}))
 
 	body := s.content(s.get(cookie, s.path(user.ID)))
-	s.Contains(body, `"email":"budi@example.com"`)
-	s.Contains(body, `"teamName":"Acme"`)
-	s.Contains(body, `"isOwner":true`)
-	s.Contains(body, `"manage_projects":true`)
-	s.Contains(body, `"action":"auth.login"`)
+	s.Contains(body, "budi@example.com")
+	s.Contains(body, fmt.Sprintf(`<a href="/admin/teams/%d">Acme</a>`, team.ID))
+	s.Contains(body, `label-primary">Owner`)
+	s.Contains(body, `fa fa-check text-success`)
+	s.Contains(body, `data-action="auth.login"`)
 	s.NotZero(team.ID)
 }
 
@@ -94,7 +94,7 @@ func (s *AdminUserDetailTestSuite) TestEditRejectsTakenEmail() {
 
 	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&user))
 	s.Equal("budi@example.com", user.Email)
-	s.Contains(s.content(s.get(cookie, s.path(user.ID))), `"auth.email_change.taken"`)
+	s.Contains(s.content(s.get(cookie, s.path(user.ID))), flashed("auth.email_change.taken"))
 }
 
 func (s *AdminUserDetailTestSuite) TestSuspendRejectsSessionAndMagicLinkImmediately() {
@@ -158,7 +158,7 @@ func (s *AdminUserDetailTestSuite) TestDeleteBlockedForTeamOwners() {
 
 	// Still there, with the explanatory flash (I9).
 	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&user))
-	s.Contains(s.content(s.get(cookie, s.path(user.ID))), `"admin.users.delete_owns_teams"`)
+	s.Contains(s.content(s.get(cookie, s.path(user.ID))), flashed("admin.users.delete_owns_teams"))
 }
 
 func (s *AdminUserDetailTestSuite) TestDeleteWorksOtherwiseAndAnonymizesActivity() {
@@ -192,7 +192,7 @@ func (s *AdminUserDetailTestSuite) TestDeleteWorksOtherwiseAndAnonymizesActivity
 	s.Equal(true, props["anonymized"])
 
 	follow := s.get(cookie, "/admin/users")
-	s.Contains(s.content(follow), `"admin.users.deleted"`)
+	s.Contains(s.content(follow), flashed("admin.users.deleted"))
 }
 
 // assertActivity checks the latest activity row for the given action (M7-2).

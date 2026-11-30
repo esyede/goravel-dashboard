@@ -10,10 +10,9 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 const activityPerPage = 50
@@ -60,22 +59,6 @@ type activityRow struct {
 	Properties  string `json:"properties"`
 }
 
-type activityPagination struct {
-	Page     int   `json:"page"`
-	PerPage  int   `json:"perPage"`
-	Total    int64 `json:"total"`
-	LastPage int   `json:"lastPage"`
-}
-
-type activityFilterProps struct {
-	Action    string `json:"action"`
-	ActorType string `json:"actorType"`
-	Category  string `json:"category"`
-	Query     string `json:"q"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-}
-
 type activityCategory struct {
 	Name  string `json:"name"`
 	Count int64  `json:"count"`
@@ -105,16 +88,30 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 		page = lastPage
 	}
 
-	return app.NewInertiaResponse(ctx, "admin/activity-logs/index", inertia.Props{
-		"entries":    r.rows(where, args, perPage, (page-1)*perPage),
-		"pagination": activityPagination{Page: page, PerPage: perPage, Total: total, LastPage: lastPage},
-		"filters": activityFilterProps{
-			Action: filters.Action, ActorType: filters.ActorType, Category: filters.Category,
-			Query: filters.Query, From: filters.From, To: filters.To,
-		},
-		"actions": r.actions(),
-		"facets":  r.facets(filters),
-	})
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("admin.activity.title")
+	p.Subtitle = p.T("admin.activity.subtitle")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+
+	viewFilters := views.ActivityFilters{
+		Action: filters.Action, ActorType: filters.ActorType, Category: filters.Category,
+		Query: filters.Query, From: filters.From, To: filters.To, PerPage: perPage,
+	}
+	facets := r.facets(filters)
+	data := views.ActivityIndexData{
+		Filters: viewFilters,
+		Actions: r.actions(),
+		Actors:  facets.Actors,
+		Pager:   views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/activity-logs", Query: viewFilters.Values()},
+	}
+	for _, category := range facets.Categories {
+		data.Categories = append(data.Categories, views.FacetCount{Name: category.Name, Count: category.Count})
+	}
+	for _, row := range r.rows(where, args, perPage, (page-1)*perPage) {
+		data.Rows = append(data.Rows, views.ActivityLogRow(row))
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminActivity(p, data))
 }
 
 // facets counts entries per actor type and per action category.

@@ -137,5 +137,14 @@
     "keyboard_hint": "Gunakan tombol panah kiri dan kanan untuk membaca tiap hari.",
     "this_week": "Minggu ini",
     "today": "Hari ini"
+  },
+  "list": {
+    "total": "{0} Tidak ada hasil|[1,*] :count hasil",
+    "pagination": "Halaman",
+    "previous": "Halaman sebelumnya",
+    "next": "Halaman berikutnya",
+    "search": "Cari",
+    "filter": "Saring",
+    "actions": "Aksi"
   }
 }

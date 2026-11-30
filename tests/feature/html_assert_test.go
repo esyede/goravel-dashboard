@@ -1,0 +1,25 @@
+package feature
+
+import (
+	"context"
+	"html"
+
+	"github.com/goravel/framework/facades"
+)
+
+// Helpers for assertions on server-rendered (templ) pages.
+
+// flashed is the toast marker a page renders for a flashed lang key (en).
+func flashed(key string) string {
+	return `data-message="` + html.EscapeString(facades.Lang(context.Background()).Get(key)) + `"`
+}
+
+// listedEmail is how list pages print a user's email under their name.
+func listedEmail(email string) string {
+	return `<small class="text-muted">` + email + `</small>`
+}
+
+// fieldError is how a form renders a field's validation message (en).
+func fieldError(field, key string) string {
+	return `id="` + field + `-error">` + html.EscapeString(facades.Lang(context.Background()).Get(key)) + `<`
+}

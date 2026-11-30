@@ -59,8 +59,8 @@ func (s *AdminLogsTestSuite) TestListShowSearchDelete() {
 
 	// Lines without a log header belong to the entry before them.
 	found := s.content(s.get(cookie, "/admin/logs/m8-fe.log?q=needle"))
-	s.Contains(found, `"total":1`)
-	s.Contains(found, `"extra":"needle here"`)
+	s.Contains(found, `data-total="1"`)
+	s.Contains(found, "needle here")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Delete("/admin/logs/m8-fe.log", nil)
 	s.Nil(err)
@@ -129,12 +129,14 @@ func (s *AdminLogsTestSuite) TestSearchAllFiles() {
 	s.write("m8-b.log", "zebra-marker in b\n")
 
 	body := s.content(s.get(cookie, "/admin/logs?q=zebra-marker"))
-	s.Contains(body, `{"file":"m8-a.log","line":2,"text":"zebra-marker in a"}`)
-	s.Contains(body, `{"file":"m8-b.log","line":1,"text":"zebra-marker in b"}`)
+	s.Contains(body, "m8-a.log:2</a>")
+	s.Contains(body, "zebra-marker in a")
+	s.Contains(body, "m8-b.log:1</a>")
+	s.Contains(body, "zebra-marker in b")
 
 	// The file viewer also receives the sidebar list.
 	show := s.content(s.get(cookie, "/admin/logs/m8-a.log"))
-	s.Contains(show, `"name":"m8-b.log"`)
+	s.Contains(show, `data-file="m8-b.log"`)
 }
 
 // "Search all files" results are paginated like the activity log.
@@ -149,13 +151,14 @@ func (s *AdminLogsTestSuite) TestSearchAllPaginated() {
 	s.write("m8-a.log", content.String())
 
 	page2 := s.content(s.get(cookie, "/admin/logs?q=marker&per_page=25&page=2"))
-	s.Contains(page2, `"total":30,"page":2,"perPage":25,"lastPage":2`)
-	s.Contains(page2, `"text":"marker line 26"`)
-	s.NotContains(page2, `"text":"marker line 25"`)
+	s.Contains(page2, `data-total="30"`)
+	s.Contains(page2, `aria-current="page">2<`)
+	s.Contains(page2, "marker line 26<")
+	s.NotContains(page2, "marker line 25<")
 
 	page1 := s.content(s.get(cookie, "/admin/logs?q=marker&per_page=25"))
-	s.Contains(page1, `"text":"marker line 25"`)
-	s.NotContains(page1, `"text":"marker line 26"`)
+	s.Contains(page1, "marker line 25<")
+	s.NotContains(page1, "marker line 26<")
 }
 
 // "Delete multiple" removes every listed file and skips names outside the whitelist.
@@ -221,25 +224,26 @@ func (s *AdminLogsTestSuite) TestEntriesArePaginated() {
 	s.write("m8-a.log", b.String())
 
 	first := s.content(s.get(cookie, "/admin/logs/m8-a.log"))
-	s.Contains(first, `"total":30`)
-	s.Contains(first, `"lastPage":2`)
-	s.Contains(first, `"counts":{"debug":0,"error":3,"info":27,"warning":0}`)
-	s.Contains(first, `"index":30`)
-	s.NotContains(first, `"index":5,`)
-	s.Contains(first, `"extra":"[Trace] frame for 30"`)
+	s.Contains(first, `data-total="30"`)
+	s.Contains(first, `?page=2"`)
+	s.Contains(first, `data-level="error" data-count="3"`)
+	s.Contains(first, `data-level="info" data-count="27"`)
+	s.Contains(first, `data-entry="30"`)
+	s.NotContains(first, `data-entry="5"`)
+	s.Contains(first, "[Trace] frame for 30")
 
 	second := s.content(s.get(cookie, "/admin/logs/m8-a.log?page=2"))
-	s.Contains(second, `"page":2`)
-	s.Contains(second, `"index":5,`)
-	s.Contains(second, `"index":1,`)
+	s.Contains(second, `aria-current="page">2<`)
+	s.Contains(second, `data-entry="5"`)
+	s.Contains(second, `data-entry="1"`)
 
 	errorsOnly := s.content(s.get(cookie, "/admin/logs/m8-a.log?levels=error"))
-	s.Contains(errorsOnly, `"total":3`)
-	s.NotContains(errorsOnly, `"level":"info"`)
+	s.Contains(errorsOnly, `data-total="3"`)
+	s.NotContains(errorsOnly, `data-entry-level="info"`)
 
 	found := s.content(s.get(cookie, "/admin/logs/m8-a.log?q=entry+2"))
-	s.Contains(found, `"message":"entry 2"`)
-	s.NotContains(found, `"message":"entry 3"`)
+	s.Contains(found, ">entry 2</small>")
+	s.NotContains(found, ">entry 3</small>")
 }
 
 func (s *AdminLogsTestSuite) TestGuestsRedirectedToAdminLogin() {

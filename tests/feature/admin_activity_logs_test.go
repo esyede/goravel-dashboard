@@ -41,13 +41,13 @@ func (s *AdminActivityLogsTestSuite) TestTableRendersActorsActionsSubjects() {
 	s.log("system", nil, "user.deleted", "", nil, nil, nil)
 
 	body := s.content(s.get(cookie, "/admin/activity-logs"))
-	s.Contains(body, `"action":"auth.login"`)
-	s.Contains(body, `"action":"admin.user_edited"`)
-	s.Contains(body, `"action":"user.deleted"`)
-	s.Contains(body, `"actorType":"user"`)
-	s.Contains(body, `"actorType":"admin"`)
-	s.Contains(body, `"actorType":"system"`)
-	s.Contains(body, `"subjectType":"user"`)
+	s.Contains(body, `data-action="auth.login"`)
+	s.Contains(body, `data-action="admin.user_edited"`)
+	s.Contains(body, `data-action="user.deleted"`)
+	s.Contains(body, `data-actor="user"`)
+	s.Contains(body, `data-actor="admin"`)
+	s.Contains(body, `data-actor="system"`)
+	s.Contains(body, `data-subject="user"`)
 }
 
 func (s *AdminActivityLogsTestSuite) TestFiltersCompose() {
@@ -62,28 +62,28 @@ func (s *AdminActivityLogsTestSuite) TestFiltersCompose() {
 
 	// Action filter alone.
 	onlyAction := s.content(s.get(cookie, "/admin/activity-logs?action=team.create"))
-	s.Contains(onlyAction, `"action":"team.create"`)
-	s.NotContains(onlyAction, `"action":"auth.login"`)
+	s.Contains(onlyAction, `data-action="team.create"`)
+	s.NotContains(onlyAction, `data-action="auth.login"`)
 
 	// Actor type filter alone.
 	onlyActor := s.content(s.get(cookie, "/admin/activity-logs?actorType=admin"))
-	s.Contains(onlyActor, `"action":"admin.user_edited"`)
-	s.NotContains(onlyActor, `"action":"team.create"`)
+	s.Contains(onlyActor, `data-action="admin.user_edited"`)
+	s.NotContains(onlyActor, `data-action="team.create"`)
 
 	// Composed: action + actor type + date range.
 	composed := s.content(s.get(cookie, "/admin/activity-logs?action=team.create&actorType=user&from=2020-01-01&to=2100-01-01"))
-	s.Contains(composed, `"action":"team.create"`)
-	s.NotContains(composed, `"action":"auth.login"`)
+	s.Contains(composed, `data-action="team.create"`)
+	s.NotContains(composed, `data-action="auth.login"`)
 
 	// A single-day range (from = to = today) keeps today's rows on every engine.
 	today := carbon.Now().ToDateString()
 	sameDay := s.content(s.get(cookie, "/admin/activity-logs?action=team.create&from="+today+"&to="+today))
-	s.Contains(sameDay, `"action":"team.create"`)
+	s.Contains(sameDay, `data-action="team.create"`)
 
 	// Date range outside any row.
 	outside := s.content(s.get(cookie, "/admin/activity-logs?from=2020-01-01&to=2020-01-02"))
-	s.NotContains(outside, `"action":"auth.login"`)
-	s.Contains(outside, `"total":0`)
+	s.NotContains(outside, `data-action="auth.login"`)
+	s.Contains(outside, `data-total="0"`)
 }
 
 func (s *AdminActivityLogsTestSuite) TestArbitraryPropertiesRenderSafely() {
@@ -96,8 +96,8 @@ func (s *AdminActivityLogsTestSuite) TestArbitraryPropertiesRenderSafely() {
 
 	body := s.content(s.get(cookie, "/admin/activity-logs"))
 	s.Contains(body, "custom.event")
-	// The JSON is carried in Inertia props (angle brackets escaped), never as raw markup.
-	s.Contains(body, `\u003cscript`)
+	// Properties render HTML-escaped inside the details row, never as raw markup.
+	s.Contains(body, `&lt;script&gt;alert(1)&lt;/script&gt;`)
 	s.NotContains(body, "<script>alert(1)</script>")
 }
 
@@ -114,25 +114,27 @@ func (s *AdminActivityLogsTestSuite) TestCategorySearchAndFacets() {
 
 	// The admin's own login is logged too: 5 entries, 2 of them by admins.
 	body := s.content(s.get(cookie, "/admin/activity-logs"))
-	s.Contains(body, `"actors":{"admin":2,"system":1,"user":2}`)
-	s.Contains(body, `{"name":"team","count":2}`)
+	s.Contains(body, `data-facet="actor:admin" data-count="2"`)
+	s.Contains(body, `data-facet="actor:system" data-count="1"`)
+	s.Contains(body, `data-facet="actor:user" data-count="2"`)
+	s.Contains(body, `data-facet="category:team" data-count="2"`)
 
 	team := s.content(s.get(cookie, "/admin/activity-logs?category=team"))
-	s.Contains(team, `"action":"team.rename"`)
-	s.NotContains(team, `"action":"admin.login"`)
+	s.Contains(team, `data-action="team.rename"`)
+	s.NotContains(team, `data-action="admin.login"`)
 	// Category counts ignore the category filter itself.
-	s.Contains(team, `{"name":"admin","count":2}`)
+	s.Contains(team, `data-facet="category:admin" data-count="2"`)
 
 	found := s.content(s.get(cookie, "/admin/activity-logs?q=zebra"))
-	s.Contains(found, `"total":1`)
-	s.Contains(found, `"action":"team.create"`)
+	s.Contains(found, `data-total="1"`)
+	s.Contains(found, `data-action="team.create"`)
 
 	// LIKE wildcards in the search text are literal.
-	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?q=%25")), `"total":0`)
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?q=%25")), `data-total="0"`)
 
 	// Unknown categories are ignored rather than injected.
-	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?category=x'%20OR%201=1")), `"total":5`)
-	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?per_page=25")), `"perPage":25`)
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?category=x'%20OR%201=1")), `data-total="5"`)
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?per_page=25")), `<option value="25" selected>`)
 }
 
 func (s *AdminActivityLogsTestSuite) TestPagination50PerPage() {
@@ -144,11 +146,11 @@ func (s *AdminActivityLogsTestSuite) TestPagination50PerPage() {
 	}
 
 	first := s.content(s.get(cookie, "/admin/activity-logs"))
-	s.Equal(50, strings.Count(first, `"action":"bulk.event"`))
-	s.Contains(first, `"lastPage":2`)
+	s.Equal(50, strings.Count(first, `data-action="bulk.event"`))
+	s.Contains(first, `href="/admin/activity-logs?page=2"`)
 
 	second := s.content(s.get(cookie, "/admin/activity-logs?page=2"))
-	s.Equal(10, strings.Count(second, `"action":"bulk.event"`))
+	s.Equal(10, strings.Count(second, `data-action="bulk.event"`))
 }
 
 // log inserts an activity row directly (fixture helper, M8-2).

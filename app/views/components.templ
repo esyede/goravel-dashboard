@@ -17,6 +17,9 @@ type BoxProps struct {
 	Footer    templ.Component
 	NoPadding bool
 	ID        string
+	// PlainFooter renders Footer as a neutral footer (pagination, totals)
+	// instead of the right-aligned form actions bar.
+	PlainFooter bool
 }
 
 templ Box(props BoxProps) {
@@ -45,7 +48,7 @@ templ Box(props BoxProps) {
 			{ children... }
 		</div>
 		if props.Footer != nil {
-			<div class="box-footer form-actions">
+			<div class={ "box-footer", templ.KV("form-actions", !props.PlainFooter) }>
 				@props.Footer
 			</div>
 		}

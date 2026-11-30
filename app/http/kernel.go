@@ -12,8 +12,8 @@ import (
 	inertia "github.com/romsar/gonertia/v3"
 
 	"goravel/app/services"
-	"goravel/app/views"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type Kernel struct {

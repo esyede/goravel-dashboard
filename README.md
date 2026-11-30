@@ -93,9 +93,16 @@ App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host 
 
 ### Server-rendered UI (templ + htmx + Alpine on AdminLTE Lite) — migration in progress
 
-The UI is moving from Inertia + Svelte to a Node-free stack. Migrated so far: the shell
-(member + admin layouts), Projects (`/htmx/teams/{team}/projects`) and the admin
-**Features** page (`/admin/features`). The rest still runs on Svelte until its phase lands.
+The UI is moving from Inertia + Svelte to a Node-free stack. Migrated so far: the whole
+**admin panel** (dashboard, users, teams, activity log, server logs, settings + 2FA,
+features), the member **dashboard** and **Projects** (`/htmx/teams/{team}/projects`). Member
+settings, teams, notifications and the auth pages still run on Svelte until their phase lands
+(`views.MigratedPrefixes` lists what is served by templ; links between the two UIs are full
+page loads).
+
+Controllers keep the plain "validate → flash → redirect" flow: for htmx requests the
+`HtmxRedirect` middleware turns the redirect into `HX-Location` (migrated target) or
+`HX-Redirect` (Svelte target), and invalid forms may answer `422` with just the form.
 
 | Piece | Where |
 |---|---|

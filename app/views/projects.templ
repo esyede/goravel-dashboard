@@ -218,3 +218,14 @@ templ NotFound(p *Page) {
 templ backHome(p *Page) {
 	@LinkButton(p.homeURL(), "btn-default btn-sm", "arrow-left", p.T("ui.errors.back_dashboard"))
 }
+
+// AdminNotFound is the 404 page inside the admin panel.
+templ AdminNotFound(p *Page) {
+	@AdminShell(p) {
+		<section class="content">
+			@Box(BoxProps{}) {
+				@EmptyState("question-circle", p.T("ui.errors.not_found_title"), p.T("ui.errors.not_found_body"), backHome(p))
+			}
+		</section>
+	}
+}
