@@ -46,7 +46,7 @@ func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
 
 	dashboard := s.get(cookie, "/admin/dashboard")
 	dashboard.AssertOk()
-	s.Contains(s.content(dashboard), `"admin/dashboard"`)
+	s.Contains(s.content(dashboard), `data-stat="total_users"`)
 
 	panel, err := s.Http(s.T()).WithCookie(cookie).Get("/admin")
 	s.Nil(err)

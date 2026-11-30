@@ -61,7 +61,7 @@ func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
 	cookie = s.session(exit)
 
 	restored := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Contains(restored, `"email":"admin@saas.test"`)
+	s.Contains(restored, "admin@saas.test")
 
 	s.assertActivity("impersonation.start", user.ID)
 	s.assertActivity("impersonation.stop", user.ID)
@@ -103,8 +103,8 @@ func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
 
 	// Session unchanged: still the admin.
 	body := s.content(s.get(s.session(res), "/admin/dashboard"))
-	s.Contains(body, `"email":"admin@saas.test"`)
-	s.Contains(body, `"admin.users.impersonate_suspended"`)
+	s.Contains(body, "admin@saas.test")
+	s.Contains(body, `data-message="Suspended users cannot be impersonated."`)
 
 	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "impersonation.start").Count()
 	s.Nil(err)

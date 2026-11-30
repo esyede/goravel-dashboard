@@ -1,0 +1,224 @@
+package views
+
+import "fmt"
+
+type MemberRow struct {
+	ID      uint
+	Name    string
+	Email   string
+	Role    string
+	IsOwner bool
+}
+
+func (m MemberRow) Display() string {
+	if m.Name != "" {
+		return m.Name
+	}
+
+	return m.Email
+}
+
+// TeamDashboardData is everything the member dashboard shows.
+type TeamDashboardData struct {
+	Members        []MemberRow
+	Pending        int
+	SlotsUsed      int
+	InviteLimit    int
+	ProjectCount   int
+	RecentProjects []ProjectRow
+	Activity       []ActivityEntry
+	ActivitySeries Series
+	ProjectSeries  Series
+	HasProject     bool
+	HasInvite      bool
+	Renamed        bool
+	CanMembers     bool
+}
+
+type checklistStep struct {
+	Key   string
+	Done  bool
+	Label string
+	Href  string
+}
+
+func (p *Page) checklist(d TeamDashboardData) []checklistStep {
+	var steps []checklistStep
+	if p.Feature("projects") {
+		steps = append(steps, checklistStep{"project", d.HasProject, p.T("team.dashboard.checklist_project"), p.TeamURL("/projects/create")})
+	}
+	if p.Feature("invitations") {
+		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.SvelteURL("/settings/members")})
+	}
+
+	return append(steps, checklistStep{"rename", d.Renamed, p.T("team.dashboard.checklist_rename"), p.SvelteURL("/settings/general")})
+}
+
+func countDone(steps []checklistStep) int {
+	done := 0
+	for _, step := range steps {
+		if step.Done {
+			done++
+		}
+	}
+
+	return done
+}
+
+func (p *Page) seatsTrend(d TeamDashboardData) *Trend {
+	left := max(0, d.InviteLimit-d.SlotsUsed)
+	switch {
+	case left == 0:
+		return &Trend{Tone: "danger", Text: p.T("team.dashboard.full")}
+	case left == 1:
+		return &Trend{Tone: "warning", Text: p.Count("team.dashboard.seats_left", left)}
+	}
+
+	return &Trend{Tone: "success", Text: p.Count("team.dashboard.seats_left", left)}
+}
+
+func (p *Page) busiestDay(s Series) string {
+	if day, ok := s.Peak(); ok {
+		return shortDay(day.Day, []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"})
+	}
+
+	return "—"
+}
+
+templ TeamDashboard(p *Page, d TeamDashboardData) {
+	@Shell(p) {
+		@ContentHeader(p, teamDashboardActions(p, d))
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-4 col-sm-6">
+					@KPI(KPIProps{
+						Key: "activity", Title: p.T("team.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),
+						Caption: p.Count("team.dashboard.kpi_activity_caption", int(d.ActivitySeries.Window(7, 0))),
+						Icon: "bolt", Tone: "info", Trend: d.ActivitySeries.WeekTrend(), Spark: d.ActivitySeries.Counts(),
+						Href: p.SvelteURL("/activity"), LinkLabel: p.T("team.activity.view_all"),
+					})
+				</div>
+				if p.Feature("projects") {
+					<div class="col-lg-4 col-sm-6">
+						@KPI(KPIProps{
+							Key: "projects", Title: p.T("team.dashboard.projects"), Value: itoa(int64(d.ProjectCount)),
+							Caption: p.Count("team.dashboard.kpi_projects_caption", int(d.ProjectSeries.Total())),
+							Icon: "folder", Tone: "success", Trend: d.ProjectSeries.Added(), Spark: d.ProjectSeries.Counts(),
+							Href: p.TeamURL("/projects"), LinkLabel: p.T("team.dashboard.view_projects"),
+						})
+					</div>
+				}
+				if p.Feature("invitations") {
+					<div class="col-lg-4 col-sm-6">
+						@KPI(KPIProps{
+							Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
+							Caption: p.T("team.dashboard.kpi_seats_desc"), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
+							Href: p.SvelteURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
+							Attrs: templ.Attributes{"data-members": itoa(int64(len(d.Members))), "data-pending": itoa(int64(d.Pending))},
+							Progress: &Progress{Percent: d.SlotsUsed * 100 / max(1, d.InviteLimit), Tone: p.seatsTrend(d).Tone, Caption: p.Tf("team.dashboard.slots_hint", map[string]string{"used": itoa(int64(d.SlotsUsed)), "limit": itoa(int64(d.InviteLimit))})},
+						})
+					</div>
+				}
+			</div>
+			<div class="row">
+				<div class="col-lg-8">
+					@Box(BoxProps{Title: p.T("team.dashboard.activity_chart_title"), Subtitle: p.T("team.dashboard.activity_chart_subtitle")}) {
+						@statBands([]StatBand{
+							{Label: p.T("team.dashboard.band_events"), Value: itoa(d.ActivitySeries.Total())},
+							{Label: p.T("ui.chart.this_week"), Value: itoa(d.ActivitySeries.Window(7, 0)), Trend: d.ActivitySeries.WeekTrend()},
+							{Label: p.T("team.dashboard.band_busiest"), Value: p.busiestDay(d.ActivitySeries)},
+							{Label: p.T("team.dashboard.band_average"), Value: fmt.Sprintf("%.1f", float64(d.ActivitySeries.Total())/float64(max(1, len(d.ActivitySeries))))},
+						})
+						@LineChart(p, "team-activity-chart", p.T("team.dashboard.activity_chart_title"), d.ActivitySeries, 240)
+					}
+					if p.Feature("projects") {
+						@Box(BoxProps{Title: p.T("team.dashboard.recent_projects"), Subtitle: p.T("team.dashboard.recent_projects_desc"), NoPadding: true, Tools: viewAll(p.TeamURL("/projects"), p.T("team.dashboard.view_all"))}) {
+							if len(d.RecentProjects) == 0 {
+								@EmptyState("folder", p.T("project.empty_title"), p.T("team.dashboard.recent_projects_empty"), newProjectButton(p))
+							} else {
+								<table class="table table-hover">
+									<thead>
+										<tr>
+											<th>{ p.T("project.name") }</th>
+											<th class="hidden-xs">{ p.T("project.description") }</th>
+											<th class="text-right">{ p.T("project.column_updated") }</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, project := range d.RecentProjects {
+											<tr>
+												<td><a href={ templ.SafeURL(p.TeamURL(project.path())) }><strong>{ project.Name }</strong></a></td>
+												<td class="hidden-xs text-muted">{ orDash(project.Description) }</td>
+												<td class="text-right text-muted text-mono">{ project.UpdatedAt }</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							}
+						}
+					}
+				</div>
+				<div class="col-lg-4">
+					@teamChecklist(p, d)
+					@Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.SvelteURL("/settings/members"), p.T("team.dashboard.manage"))}) {
+						<ul class="products-list product-list-in-box">
+							for _, member := range d.Members {
+								<li class="item">
+									<div class="product-img"><span class="avatar bg-primary">{ initials(member.Display()) }</span></div>
+									<div class="product-info">
+										<span class="product-title">
+											{ member.Display() }
+											<span class={ "label pull-right", templ.KV("label-primary", member.IsOwner), templ.KV("label-default", !member.IsOwner) }>{ p.T("ui.roles." + member.Role) }</span>
+										</span>
+										<span class="product-description">{ member.Email }</span>
+									</div>
+								</li>
+							}
+						</ul>
+					}
+					@Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.SvelteURL("/activity"), p.T("team.activity.view_all"))}) {
+						if len(d.Activity) == 0 {
+							<p class="text-muted">{ p.T("team.dashboard.activity_empty") }</p>
+						} else {
+							@Timeline(d.Activity, false)
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ teamDashboardActions(p *Page, d TeamDashboardData) {
+	if d.CanMembers && p.Feature("invitations") {
+		@LinkButton(p.SvelteURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member"))
+	}
+	if p.Feature("projects") {
+		@newProjectButton(p)
+	}
+}
+
+templ viewAll(href, label string) {
+	@LinkButton(href, "btn-default btn-xs", "", label)
+}
+
+templ teamChecklist(p *Page, d TeamDashboardData) {
+	{{ steps := p.checklist(d) }}
+	{{ done := countDone(steps) }}
+	if done < len(steps) {
+		@Box(BoxProps{Title: p.T("team.dashboard.checklist_title"), Subtitle: fmt.Sprintf("%d / %d", done, len(steps)), Tone: "primary"}) {
+			<div class="progress xs"><div class="progress-bar progress-bar-success" style={ fmt.Sprintf("width: %d%%", done*100/len(steps)) }></div></div>
+			<ul class="plain-list checklist">
+				for _, step := range steps {
+					<li data-step={ step.Key } data-done={ fmt.Sprint(step.Done) }>
+						if step.Done {
+							<i class="fa fa-check-circle text-success"></i> <span class="text-muted"><s>{ step.Label }</s></span>
+						} else {
+							<i class="fa fa-circle-o text-muted"></i> <a href={ templ.SafeURL(step.Href) }>{ step.Label }</a>
+						}
+					</li>
+				}
+			</ul>
+		}
+	}
+}

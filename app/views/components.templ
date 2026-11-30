@@ -28,12 +28,12 @@ templ Box(props BoxProps) {
 	>
 		if props.Title != "" || props.Tools != nil {
 			<div class="box-header with-border">
-				<h3 class="box-title">
-					{ props.Title }
+				<div class="box-heading">
+					<h3 class="box-title">{ props.Title }</h3>
 					if props.Subtitle != "" {
-						<small>{ props.Subtitle }</small>
+						<p class="box-subtitle">{ props.Subtitle }</p>
 					}
-				</h3>
+				</div>
 				if props.Tools != nil {
 					<div class="box-tools">
 						@props.Tools

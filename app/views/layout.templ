@@ -123,6 +123,7 @@ templ document(p *Page, bodyClass string) {
 			<title>{ p.documentTitle() }</title>
 			@templ.Raw("<script>" + prefsBoot + "</script>")
 			<link rel="stylesheet" href={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.css") }/>
+			<link rel="stylesheet" href={ AssetURL("/ui/app.css") }/>
 			<script src={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.js") } defer></script>
 			<script src="/ui/vendor/htmx-2.0.11.min.js" defer></script>
 			<script src="/ui/vendor/alpine-3.17.5.min.js" defer></script>

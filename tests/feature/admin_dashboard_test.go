@@ -59,12 +59,12 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	res.AssertOk()
 
 	body := s.content(res)
-	s.Contains(body, `"totalUsers":4`)
-	s.Contains(body, `"newUsers":3`)
-	s.Contains(body, `"newUsersDelta":200`)
-	s.Contains(body, `"totalTeams":2`)
-	s.Contains(body, `"totalProjects":3`)
-	s.Contains(body, `"suspendedUsers":1`)
+	s.Contains(body, `data-stat="total_users">4<`)
+	s.Contains(body, `data-new-users="3"`)
+	s.Contains(body, `data-new-users-delta="200"`)
+	s.Contains(body, `data-stat="total_teams">2<`)
+	s.Contains(body, `data-stat="total_projects">3<`)
+	s.Regexp(`data-stat="suspended_users">\s*1\s*<`, body)
 }
 
 func (s *AdminDashboardTestSuite) TestDeltaNewWhenPreviousEmpty() {
@@ -74,8 +74,8 @@ func (s *AdminDashboardTestSuite) TestDeltaNewWhenPreviousEmpty() {
 	s.userAt("Baru", "baru@example.com", -5)
 
 	body := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Contains(body, `"newUsers":1`)
-	s.Contains(body, `"newUsersDelta":null`)
+	s.Contains(body, `data-new-users="1"`)
+	s.Contains(body, `data-new-users-delta="null"`)
 }
 
 func (s *AdminDashboardTestSuite) TestSignupChartBuckets() {
@@ -87,12 +87,14 @@ func (s *AdminDashboardTestSuite) TestSignupChartBuckets() {
 	s.userAt("HariIni", "hi@example.com", 0)
 
 	body := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Equal(30, strings.Count(body, `{"day":`))
+	// The chart's data table has one row per day of the 30-day window.
+	chart := body[strings.Index(body, `id="signups-chart"`):]
+	s.Equal(30, strings.Count(chart[:strings.Index(chart, "</table>")], `<td class="text-mono">`))
 
 	today := carbon.Now().ToDateString()
 	yesterday := carbon.Now().SubDays(1).ToDateString()
-	s.Contains(body, fmt.Sprintf(`{"day":"%s","count":1}`, today))
-	s.Contains(body, fmt.Sprintf(`{"day":"%s","count":2}`, yesterday))
+	s.Contains(body, fmt.Sprintf(`<td class="text-mono">%s</td><td class="text-right">1</td>`, today))
+	s.Contains(body, fmt.Sprintf(`<td class="text-mono">%s</td><td class="text-right">2</td>`, yesterday))
 }
 
 func (s *AdminDashboardTestSuite) userAt(name, email string, daysAgo int) *models.User {

@@ -136,9 +136,8 @@ func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 	cookie := s.login()
 
 	body := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Contains(body, `"status":`)
-	s.Contains(body, `"maintenance":false`)
-	s.Contains(body, `"signup":true`)
+	s.Regexp(`data-stat="maintenance">\s*Off`, body)
+	s.Regexp(`data-stat="signup">\s*Open`, body)
 
 	form := url.Values{
 		"name":               {"SaaS Starter"},
@@ -155,8 +154,8 @@ func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 	s.Nil(err)
 
 	after := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Contains(after, `"maintenance":true`)
-	s.Contains(after, `"signup":false`)
-	s.Contains(after, `"version":`)
-	s.Contains(after, `"logSize":`)
+	s.Regexp(`data-stat="maintenance">\s*On`, after)
+	s.Regexp(`data-stat="signup">\s*Closed`, after)
+	s.Contains(after, "Version")
+	s.Regexp(`Logs\s*<a href="/admin/logs" class="pull-right text-mono">[0-9.]+ [KM]?B</a>`, after)
 }

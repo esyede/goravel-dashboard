@@ -14,6 +14,12 @@
   "has_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut sebelum menerima undangan ini.",
   "show": {
     "permissions_title": "Peran Anda",
-    "has_team": "Anda sudah tergabung dalam tim. Setiap akun hanya bisa berada di satu tim — keluar atau hapus tim Anda saat ini terlebih dahulu."
+    "has_team": "Anda sudah tergabung dalam tim. Setiap akun hanya bisa berada di satu tim — keluar atau hapus tim Anda saat ini terlebih dahulu.",
+    "title": "Anda diundang untuk bergabung dengan :team",
+    "subtitle": "Undangan ini dikirim ke :email.",
+    "login_cta": "Masuk untuk menerima",
+    "accept_cta": "Terima undangan",
+    "decline_cta": "Tolak undangan",
+    "mismatch": "Anda masuk sebagai :email, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya."
   }
 }

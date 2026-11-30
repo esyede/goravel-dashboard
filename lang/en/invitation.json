@@ -14,6 +14,12 @@
   "has_team": "You already belong to a team. Leave or delete it before accepting this invitation.",
   "show": {
     "permissions_title": "Your role",
-    "has_team": "You already belong to a team. Each account can belong to one team only — leave or delete your current team first."
+    "has_team": "You already belong to a team. Each account can belong to one team only — leave or delete your current team first.",
+    "title": "You're invited to join :team",
+    "subtitle": "This invitation was sent to :email.",
+    "login_cta": "Log in to accept",
+    "accept_cta": "Accept invitation",
+    "decline_cta": "Decline invitation",
+    "mismatch": "You are signed in as :email, but this invitation is for another address. Sign out first to accept it."
   }
 }

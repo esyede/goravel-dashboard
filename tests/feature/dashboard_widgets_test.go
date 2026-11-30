@@ -48,11 +48,10 @@ func (s *DashboardWidgetsTestSuite) TestAdminDashboardShowsRecentSignupsAndActiv
 
 	// Login creates the row the activity widget shows.
 	body := s.content(s.get(cookie, "/admin/dashboard"))
-	s.Contains(body, `"recentSignups":`)
-	s.Contains(body, `"email":"budi@example.com"`)
-	s.Contains(body, `"email":"citra@example.com"`)
-	s.Contains(body, `"recentActivity":`)
-	s.Contains(body, `"action":"admin.login"`)
+	s.Contains(body, `href="/admin/users/`)
+	s.Contains(body, "budi@example.com")
+	s.Contains(body, "citra@example.com")
+	s.Contains(body, `data-action="admin.login"`)
 }
 
 // TestTeamFeedShowsOnlyCurrentTeamRows covers M8-4 team activity feed.
@@ -70,8 +69,8 @@ func (s *DashboardWidgetsTestSuite) TestTeamFeedShowsOnlyCurrentTeamRows() {
 	cookie := s.login(owner.Email)
 	body := s.content(s.get(cookie, fmt.Sprintf("/teams/%d/dashboard", first.ID)))
 
-	// 2 team.create rows exist; only 1 lands in this team's feed (props JSON).
-	s.Equal(1, strings.Count(body, `"action":"team.create"`))
+	// 2 team.create rows exist; only 1 lands in this team's feed.
+	s.Equal(1, strings.Count(body, `data-action="team.create"`))
 }
 
 func (s *DashboardWidgetsTestSuite) log(action string, teamID uint) {

@@ -81,8 +81,10 @@ func (s *TeamFlowTestSuite) TestTeamDashboardSharesCurrentTeam() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	res.AssertSee([]string{`"currentTeam"`, `"isOwner":true`}, false)
-	res.AssertSee([]string{`"manage_projects":true`}, false)
+	body := s.content(res)
+	s.Contains(body, "<b>Acme</b>")                                                 // current team in the header
+	s.Contains(body, "ayu@example.com · Owner")                                     // role in the user menu
+	s.Contains(body, fmt.Sprintf(`href="/htmx/teams/%d/projects/create"`, team.ID)) // manage_projects → New project
 }
 
 func (s *TeamFlowTestSuite) TestNonMemberGets403() {
@@ -362,11 +364,13 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 	res.AssertOk()
 
 	body := s.content(res)
-	s.Contains(body, `"members":1`)
-	s.Contains(body, `"projects":1`)
-	s.Contains(body, `"pending":1`)
-	s.Contains(body, `"slotsUsed":1`)
-	s.Contains(body, `"checklist":{"invite":true,"project":true,"rename":false}`)
+	s.Contains(body, `data-members="1"`)
+	s.Contains(body, `data-stat="projects">1<`)
+	s.Contains(body, `data-pending="1"`)
+	s.Contains(body, `data-stat="seats">1 / 5<`)
+	s.Contains(body, `data-step="project" data-done="true"`)
+	s.Contains(body, `data-step="invite" data-done="true"`)
+	s.Contains(body, `data-step="rename" data-done="false"`)
 
 	// Renaming the team ticks the last checklist item (M5-3). Timestamps are
 	// second-precision, so cross a second boundary first.
@@ -375,7 +379,8 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), `"rename":true`)
+	// All steps done: the checklist box disappears.
+	s.NotContains(s.content(follow), `data-step="rename"`)
 }
 
 // M8-4: the full audit trail is browsable and paginated (§6).

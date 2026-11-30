@@ -24,7 +24,7 @@ templ AdminFeatures(p *Page, groups []FeatureGroup) {
 				for _, group := range groups {
 					<div class="col-md-6">
 						@Box(BoxProps{Title: p.T("ui.features.groups." + group.Key), NoPadding: true}) {
-							<ul class="list-unstyled no-margin">
+							<ul class="plain-list">
 								for _, row := range group.Rows {
 									@FeatureRowItem(p, row)
 								}
@@ -39,7 +39,7 @@ templ AdminFeatures(p *Page, groups []FeatureGroup) {
 
 // FeatureRowItem is swapped in place after each toggle (hx-target).
 templ FeatureRowItem(p *Page, row FeatureRow) {
-	<li id={ "feature-" + row.Key } class="feature-row" style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--border)">
+	<li id={ "feature-" + row.Key } class="feature-row">
 		<div>
 			<strong>{ p.T("ui.features.items." + row.Key + ".name") }</strong>
 			if row.Enabled {
@@ -47,12 +47,12 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 			} else {
 				<span class="label dot label-default">{ p.T("ui.features.off") }</span>
 			}
-			<p class="text-muted no-margin">{ p.T("ui.features.items." + row.Key + ".description") }</p>
+			<p class="text-muted">{ p.T("ui.features.items." + row.Key + ".description") }</p>
 			if row.Compliance {
-				<p class="text-warning no-margin"><small><i class="fa fa-exclamation-triangle"></i> { p.T("ui.features.compliance") }</small></p>
+				<p class="text-warning"><small><i class="fa fa-exclamation-triangle"></i> { p.T("ui.features.compliance") }</small></p>
 			}
 		</div>
-		<label style="margin:0" aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
+		<label aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
 			@Switch("enabled", row.Enabled, false, templ.Attributes{
 				"hx-patch":   "/admin/features/" + row.Key,
 				"hx-trigger": "change",

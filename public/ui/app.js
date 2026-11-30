@@ -32,7 +32,13 @@
   // Svelte/Inertia need a full page load to boot their app.
   var migrated = (meta('ui-migrated') || '').split(',').filter(Boolean);
   function isMigrated(path) {
-    return migrated.some(function (prefix) { return path === prefix || path.indexOf(prefix.replace(/\/$/, '') + '/') === 0; });
+    var segments = path.split('/');
+    return migrated.some(function (pattern) {
+      var want = pattern.split('/');
+      if (segments.length < want.length) return false;
+      for (var i = 0; i < want.length; i++) if (want[i] !== '*' && want[i] !== segments[i]) return false;
+      return true;
+    });
   }
   d.addEventListener('htmx:confirm', function (e) {
     var el = e.detail.elt;
@@ -67,8 +73,17 @@
     kept = [];
   });
 
+  // <div data-line-chart='{"labels":[…],"series":[…]}'> → AdminLTE.lineChart
+  function initCharts(ctx) {
+    Array.prototype.forEach.call((ctx || d).querySelectorAll('[data-line-chart]'), function (el) {
+      if (el._chart) return;
+      try { el._chart = w.AdminLTE.lineChart(el, JSON.parse(el.getAttribute('data-line-chart'))); } catch (err) { /* keep the data table */ }
+    });
+  }
+
   d.addEventListener('htmx:afterSettle', function (e) {
     var el = e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : d.body;
+    initCharts(el);
     w.AdminLTE.initForms(el);
     w.AdminLTE.initA11y(el);
     Array.prototype.forEach.call(el.querySelectorAll('[data-widget="datatable"]'), function (t) {
@@ -105,6 +120,7 @@
     }
   }, true);
 
-  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', function () { showFlashes(); });
-  else showFlashes();
+  function boot() { showFlashes(); initCharts(); }
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })(window, document);

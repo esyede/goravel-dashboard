@@ -26,10 +26,11 @@ import (
 // versions during the migration.
 const Base = "/htmx"
 
-// MigratedPrefixes lists the paths already served by this package. Links
-// between the two UIs must be full page loads: Inertia (Svelte) skips these
-// prefixes, htmx boosts only these (public/ui/app.js reads the meta tag).
-var MigratedPrefixes = []string{Base + "/", "/admin/features"}
+// MigratedPrefixes lists the paths already served by this package ("*"
+// matches one segment; each pattern also covers its sub-paths). Links between
+// the two UIs must be full page loads: Inertia (Svelte) skips these, htmx
+// boosts only these (public/ui/app.js reads the meta tag).
+var MigratedPrefixes = []string{Base, "/admin/features", "/admin/dashboard", "/teams/*/dashboard"}
 
 // Component is a renderable templ component.
 type Component = templ.Component
@@ -164,6 +165,11 @@ func NewAdminPage(ctx http.Context) *Page {
 // T translates a lang key (lang/{locale}/*.json).
 func (p *Page) T(key string) string {
 	return facades.Lang(p.ctx).Get(key)
+}
+
+// Tf translates a key and fills its :placeholders.
+func (p *Page) Tf(key string, replace map[string]string) string {
+	return facades.Lang(p.ctx).Get(key, translation.Option{Replace: replace})
 }
 
 // Count picks the plural form of key for n and fills :count.

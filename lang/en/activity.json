@@ -1,2 +1,52 @@
 {
+  "team": {
+    "create": "created the team",
+    "rename": "renamed the team",
+    "delete": "deleted the team"
+  },
+  "project": {
+    "create": "created a project",
+    "update": "updated a project",
+    "delete": "deleted a project"
+  },
+  "invite": {
+    "create": "sent an invitation",
+    "accept": "joined the team",
+    "decline": "declined an invitation",
+    "revoke": "revoked an invitation"
+  },
+  "member": {
+    "permissions_changed": "changed a member's role",
+    "remove": "removed a member",
+    "left": "left the team"
+  },
+  "api_token": {
+    "created": "created an API token",
+    "revoked": "revoked an API token"
+  },
+  "admin": {
+    "login": "signed in to the admin panel",
+    "log_file_deleted": "deleted a log file",
+    "settings_changed": "changed system settings",
+    "user_edited": "edited a user",
+    "user_suspended": "suspended a user",
+    "user_unsuspended": "reactivated a user",
+    "feature_toggled": "switched a feature on or off"
+  },
+  "auth": {
+    "login": "signed in",
+    "logout": "signed out",
+    "magic_link": "requested a login link"
+  },
+  "impersonation": {
+    "start": "started impersonating a user",
+    "stop": "stopped impersonating",
+    "write": "made a change while impersonating"
+  },
+  "user": {
+    "deleted": "deleted their account",
+    "email_change_requested": "requested an email change",
+    "exported": "exported account data",
+    "onboarding_completed": "completed onboarding"
+  }
 }

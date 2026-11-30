@@ -1,2 +1,52 @@
 {
+  "team": {
+    "create": "membuat tim",
+    "rename": "mengganti nama tim",
+    "delete": "menghapus tim"
+  },
+  "project": {
+    "create": "membuat proyek",
+    "update": "memperbarui proyek",
+    "delete": "menghapus proyek"
+  },
+  "invite": {
+    "create": "mengirim undangan",
+    "accept": "bergabung ke tim",
+    "decline": "menolak undangan",
+    "revoke": "mencabut undangan"
+  },
+  "member": {
+    "permissions_changed": "mengubah peran anggota",
+    "remove": "mengeluarkan anggota",
+    "left": "keluar dari tim"
+  },
+  "api_token": {
+    "created": "membuat token API",
+    "revoked": "mencabut token API"
+  },
+  "admin": {
+    "login": "masuk ke panel admin",
+    "log_file_deleted": "menghapus file log",
+    "settings_changed": "mengubah pengaturan sistem",
+    "user_edited": "mengubah data pengguna",
+    "user_suspended": "menangguhkan pengguna",
+    "user_unsuspended": "mengaktifkan kembali pengguna",
+    "feature_toggled": "menyalakan/mematikan fitur"
+  },
+  "auth": {
+    "login": "masuk",
+    "logout": "keluar",
+    "magic_link": "meminta tautan login"
+  },
+  "impersonation": {
+    "start": "mulai menyamar sebagai pengguna",
+    "stop": "berhenti menyamar",
+    "write": "membuat perubahan saat menyamar"
+  },
+  "user": {
+    "deleted": "menghapus akunnya",
+    "email_change_requested": "meminta perubahan email",
+    "exported": "mengekspor data akun",
+    "onboarding_completed": "menyelesaikan onboarding"
+  }
 }

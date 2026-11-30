@@ -34,13 +34,22 @@ export function interceptLinks() {
 			return;
 		}
 		// Pages already moved to the server-rendered UI load as full pages.
-		const migrated = page.props?.migratedPaths ?? [];
-		if (migrated.some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix.replace(/\/$/, "") + "/"))) {
+		if (isMigrated(url.pathname)) {
 			return;
 		}
 
 		event.preventDefault();
 		router.visit(url.pathname + url.search + url.hash);
+	});
+}
+
+// isMigrated: the path is served by the server-rendered UI (page.props.
+// migratedPaths, "*" = one segment, sub-paths included) — load it fully.
+function isMigrated(path) {
+	const segments = path.split("/");
+	return (page.props?.migratedPaths ?? []).some((pattern) => {
+		const want = pattern.split("/");
+		return segments.length >= want.length && want.every((part, i) => part === "*" || part === segments[i]);
 	});
 }
 

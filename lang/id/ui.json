@@ -127,5 +127,15 @@
         "description": "Lihat, unduh, dan hapus file log server di panel admin."
       }
     }
+  },
+  "chart": {
+    "show_table": "Tampilkan tabel data",
+    "total": "total :total",
+    "date": "Tanggal",
+    "value": "Nilai",
+    "empty": "Belum ada data pada periode ini.",
+    "keyboard_hint": "Gunakan tombol panah kiri dan kanan untuk membaca tiap hari.",
+    "this_week": "Minggu ini",
+    "today": "Hari ini"
   }
 }

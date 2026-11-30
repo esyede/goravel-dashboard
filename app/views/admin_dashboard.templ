@@ -1,0 +1,231 @@
+package views
+
+import "fmt"
+
+type TopTeam struct {
+	ID       uint
+	Name     string
+	Members  int64
+	Projects int64
+}
+
+type SignupRow struct {
+	ID    uint
+	Name  string
+	Email string
+	At    string
+}
+
+func (s SignupRow) Display() string {
+	if s.Name != "" {
+		return s.Name
+	}
+
+	return s.Email
+}
+
+// AdminDashboardData is everything the admin dashboard shows.
+type AdminDashboardData struct {
+	TotalUsers     int64
+	NewUsers       int64
+	NewUsersDelta  *int64 // % vs the previous 30 days; nil when that period is empty
+	Suspended      int64
+	TotalTeams     int64
+	TotalProjects  int64
+	Signups        Series
+	TeamSeries     Series
+	ProjectSeries  Series
+	ActivitySeries Series
+	TopTeams       []TopTeam
+	RecentSignups  []SignupRow
+	RecentActivity []ActivityEntry
+	Maintenance    bool
+	SignupOpen     bool
+	LogSize        int64
+	Version        string
+}
+
+func newUsersTrend(d AdminDashboardData) *Trend {
+	if d.NewUsersDelta == nil {
+		if d.NewUsers > 0 {
+			return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d", d.NewUsers)}
+		}
+
+		return nil
+	}
+
+	delta := *d.NewUsersDelta
+	switch {
+	case delta > 0:
+		return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d%%", delta)}
+	case delta < 0:
+		return &Trend{Tone: "warning", Down: true, Text: fmt.Sprintf("%d%%", delta)}
+	}
+
+	return &Trend{Tone: "success", Text: "0%"}
+}
+
+func deltaAttr(delta *int64) string {
+	if delta == nil {
+		return "null"
+	}
+
+	return itoa(*delta)
+}
+
+func formatSize(bytes int64) string {
+	switch {
+	case bytes >= 1024*1024:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
+	case bytes >= 1024:
+		return fmt.Sprintf("%.1f KB", float64(bytes)/1024)
+	}
+
+	return fmt.Sprintf("%d B", bytes)
+}
+
+func barWidth(value, peak int64) string {
+	return fmt.Sprintf("--w: %d%%", value*100/max(1, peak))
+}
+
+templ AdminDashboard(p *Page, d AdminDashboardData) {
+	@AdminShell(p) {
+		@ContentHeader(p, adminDashboardActions(p))
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-3 col-sm-6">
+					@KPI(KPIProps{
+						Key: "total_users", Title: p.T("admin.dashboard.total_users"), Value: itoa(d.TotalUsers),
+						Caption: p.Count("admin.dashboard.kpi_new_caption", int(d.NewUsers)), Icon: "users", Tone: "info",
+						Trend: newUsersTrend(d), Spark: d.Signups.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
+						Attrs: templ.Attributes{"data-new-users": itoa(d.NewUsers), "data-new-users-delta": deltaAttr(d.NewUsersDelta)},
+					})
+				</div>
+				<div class="col-lg-3 col-sm-6">
+					@KPI(KPIProps{
+						Key: "total_teams", Title: p.T("admin.dashboard.total_teams"), Value: itoa(d.TotalTeams),
+						Caption: p.Count("admin.dashboard.added_30d", int(d.TeamSeries.Total())), Icon: "briefcase", Tone: "purple",
+						Trend: d.TeamSeries.Added(), Spark: d.TeamSeries.Counts(), Href: "/admin/teams", LinkLabel: p.T("ui.admin.teams"),
+					})
+				</div>
+				<div class="col-lg-3 col-sm-6">
+					@KPI(KPIProps{
+						Key: "total_projects", Title: p.T("admin.dashboard.total_projects"), Value: itoa(d.TotalProjects),
+						Caption: p.Count("admin.dashboard.added_30d", int(d.ProjectSeries.Total())), Icon: "folder", Tone: "success",
+						Trend: d.ProjectSeries.Added(), Spark: d.ProjectSeries.Counts(), Href: "/admin/teams", LinkLabel: p.T("admin.dashboard.top_teams_title"),
+					})
+				</div>
+				<div class="col-lg-3 col-sm-6">
+					@KPI(KPIProps{
+						Key: "activity", Title: p.T("admin.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),
+						Caption: p.Count("admin.dashboard.kpi_activity_caption", int(d.ActivitySeries.Window(7, 0))), Icon: "bolt", Tone: "warning",
+						Trend: d.ActivitySeries.WeekTrend(), Spark: d.ActivitySeries.Counts(), Href: "/admin/activity-logs", LinkLabel: p.T("admin.dashboard.recent_activity_all"),
+					})
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-lg-8">
+					@Box(BoxProps{Title: p.T("admin.dashboard.chart_title"), Subtitle: p.T("admin.dashboard.chart_subtitle")}) {
+						@statBands([]StatBand{
+							{Label: p.T("admin.dashboard.band_signups"), Value: itoa(d.Signups.Total())},
+							{Label: p.T("ui.chart.this_week"), Value: itoa(d.Signups.Window(7, 0)), Trend: d.Signups.WeekTrend()},
+							{Label: p.T("admin.dashboard.band_busiest"), Value: p.busiestDay(d.Signups)},
+							{Key: "suspended_users", Label: p.T("admin.dashboard.suspended_short"), Value: itoa(d.Suspended)},
+						})
+						@LineChart(p, "signups-chart", p.T("admin.dashboard.chart_title"), d.Signups, 240)
+					}
+				</div>
+				<div class="col-lg-4">
+					@Box(BoxProps{Title: p.T("admin.dashboard.system_title"), Subtitle: p.T("admin.dashboard.system_desc"), NoPadding: true}) {
+						<ul class="list-group no-margin">
+							<li class="list-group-item">
+								{ p.T("admin.dashboard.status_maintenance") }
+								<span class={ "label dot pull-right", templ.KV("label-warning", d.Maintenance), templ.KV("label-success", !d.Maintenance) } data-stat="maintenance">
+									if d.Maintenance {
+										{ p.T("admin.dashboard.status_on") }
+									} else {
+										{ p.T("admin.dashboard.status_off") }
+									}
+								</span>
+							</li>
+							<li class="list-group-item">
+								{ p.T("admin.dashboard.status_signup") }
+								<span class={ "label dot pull-right", templ.KV("label-success", d.SignupOpen), templ.KV("label-warning", !d.SignupOpen) } data-stat="signup">
+									if d.SignupOpen {
+										{ p.T("admin.dashboard.status_open") }
+									} else {
+										{ p.T("admin.dashboard.status_closed") }
+									}
+								</span>
+							</li>
+							<li class="list-group-item">
+								{ p.T("admin.dashboard.status_logs_label") }
+								if p.Feature("log_viewer") {
+									<a href="/admin/logs" class="pull-right text-mono">{ formatSize(d.LogSize) }</a>
+								} else {
+									<span class="pull-right text-mono">{ formatSize(d.LogSize) }</span>
+								}
+							</li>
+							<li class="list-group-item">
+								{ p.T("admin.dashboard.status_version_label") }
+								<span class="pull-right text-mono">{ d.Version }</span>
+							</li>
+						</ul>
+					}
+					@Box(BoxProps{Title: p.T("admin.dashboard.top_teams_title"), Subtitle: p.T("admin.dashboard.top_teams_subtitle")}) {
+						if len(d.TopTeams) == 0 {
+							<p class="text-muted">{ p.T("admin.dashboard.top_teams_empty") }</p>
+						} else {
+							<ul class="bar-list">
+								for _, team := range d.TopTeams {
+									<li style={ barWidth(team.Projects, d.TopTeams[0].Projects) }>
+										<span><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }>{ team.Name }</a></span>
+										<b>{ itoa(team.Projects) }</b>
+									</li>
+								}
+							</ul>
+						}
+					}
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-md-6">
+					@Box(BoxProps{Title: p.T("admin.dashboard.recent_signups_title"), Subtitle: p.T("admin.dashboard.recent_signups_desc"), Tools: viewAll("/admin/users", p.T("admin.dashboard.view_users"))}) {
+						if len(d.RecentSignups) == 0 {
+							<p class="text-muted">{ p.T("admin.dashboard.recent_signups_empty") }</p>
+						} else {
+							<ul class="products-list product-list-in-box">
+								for _, user := range d.RecentSignups {
+									<li class="item">
+										<div class="product-img"><span class="avatar bg-info">{ initials(user.Display()) }</span></div>
+										<div class="product-info">
+											<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", user.ID)) } class="product-title">
+												{ user.Display() }
+												<span class="pull-right text-muted text-mono"><small>{ user.At }</small></span>
+											</a>
+											<span class="product-description">{ user.Email }</span>
+										</div>
+									</li>
+								}
+							</ul>
+						}
+					}
+				</div>
+				<div class="col-md-6">
+					@Box(BoxProps{Title: p.T("admin.dashboard.recent_activity_title"), Subtitle: p.T("admin.dashboard.recent_activity_desc"), Tools: viewAll("/admin/activity-logs", p.T("admin.dashboard.recent_activity_all"))}) {
+						if len(d.RecentActivity) == 0 {
+							<p class="text-muted">{ p.T("admin.dashboard.recent_activity_empty") }</p>
+						} else {
+							@Timeline(d.RecentActivity, true)
+						}
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ adminDashboardActions(p *Page) {
+	@LinkButton("/admin/features", "btn-default btn-sm", "sliders", p.T("ui.admin.features"))
+	@LinkButton("/admin/settings", "btn-default btn-sm", "cog", p.T("ui.admin.settings"))
+}

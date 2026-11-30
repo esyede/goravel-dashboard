@@ -15,6 +15,7 @@ import (
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type TeamController struct {
@@ -80,29 +81,57 @@ func (r *TeamController) Store(ctx http.Context) http.Response {
 func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
-	members := r.memberRows(team)
-	pending := r.pendingRows(team)
+	p := views.NewPage(ctx)
+	p.Title = team.Name
+	p.Subtitle = p.T("team.dashboard.subtitle")
+	p.Crumbs = []views.Crumb{{Label: team.Name}}
+
 	projects := r.projects.Projects(team)
 	slotsUsed := r.invitations.SlotsUsed(team)
+	data := views.TeamDashboardData{
+		Pending:        len(r.pendingRows(team)),
+		SlotsUsed:      int(slotsUsed),
+		InviteLimit:    services.TeamInviteLimit,
+		ProjectCount:   len(projects),
+		ActivitySeries: views.Series(support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID)),
+		ProjectSeries:  views.Series(support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID)),
+		HasProject:     len(projects) > 0,
+		HasInvite:      slotsUsed > 0,
+		Renamed:        teamRenamed(team),
+		CanMembers:     p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
+	}
 
-	return app.NewInertiaResponse(ctx, "teams/dashboard", inertia.Props{
-		"members":     len(members),
-		"inviteLimit": services.TeamInviteLimit,
-		"projects":    len(projects),
-		"pending":     len(pending),
-		"slotsUsed":   slotsUsed,
-		"activity":    r.activityRows(team, 10, 0),
-		// Richer widgets: 30-day activity chart, avatars, latest projects.
-		"activitySeries": support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID),
-		"projectSeries":  support.DailyCounts("projects", "created_at", "team_id = ?", 30, team.ID),
-		"memberList":     members,
-		"recentProjects": r.recentProjectRows(team),
-		"checklist": map[string]any{
-			"project": len(projects) > 0,
-			"invite":  slotsUsed > 0,
-			"rename":  teamRenamed(team),
-		},
-	})
+	for _, row := range r.memberRows(team) {
+		member := row.(map[string]any)
+		data.Members = append(data.Members, views.MemberRow{
+			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
+			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
+		})
+	}
+	for _, row := range r.recentProjectRows(team) {
+		project := row.(map[string]any)
+		updated, _ := project["updatedAt"].(string)
+		data.RecentProjects = append(data.RecentProjects, views.ProjectRow{
+			ID: project["id"].(uint), Name: project["name"].(string), Description: project["description"].(string), UpdatedAt: updated,
+		})
+	}
+	for _, row := range r.activityRows(team, 10, 0) {
+		entry := row.(map[string]any)
+		actor := entry["actorName"].(string)
+		if actor == "" {
+			actor = p.T("team.dashboard.someone")
+		}
+		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
+	}
+
+	return views.Render(ctx, http.StatusOK, views.TeamDashboard(p, data))
+}
+
+// ctxPermission reads one capability set by TeamAccess.
+func ctxPermission(ctx http.Context, name string) bool {
+	permissions, _ := ctx.Value("teamPermissions").(map[string]any)
+
+	return permissions[name] == true
 }
 
 // recentProjectRows lists the team's 4 most recently touched projects.

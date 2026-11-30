@@ -1,0 +1,180 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+)
+
+// KPIProps configures one stat card (AdminLTE small-box).
+type KPIProps struct {
+	Key       string // data-stat marker (tests, analytics)
+	Title     string
+	Value     string
+	Caption   string
+	Icon      string
+	Tone      string // info | success | warning | danger | primary | purple
+	Trend     *Trend
+	Spark     []int64
+	Href      string
+	LinkLabel string
+	Attrs     templ.Attributes // extra data-* markers on the card
+	Progress  *Progress        // shown instead of a sparkline
+}
+
+// Progress is a bar in a stat card (percent 0–100, tone = bar color).
+type Progress struct {
+	Percent int
+	Tone    string
+	Caption string
+}
+
+templ KPI(props KPIProps) {
+	<div class={ "small-box", "bg-" + props.Tone } { props.Attrs... }>
+		<div class="inner">
+			<h3 data-stat={ props.Key }>{ props.Value }</h3>
+			<p>{ props.Title }</p>
+			<div class="small-box-meta">
+				if props.Trend != nil {
+					<span class={ "delta", templ.KV("down", props.Trend.Down) }>
+						if props.Trend.Up {
+							<i class="fa fa-arrow-up"></i>
+						} else if props.Trend.Down {
+							<i class="fa fa-arrow-down"></i>
+						}
+						{ props.Trend.Text }
+					</span>
+				}
+				{ props.Caption }
+			</div>
+			if props.Progress != nil {
+				<div class="kpi-progress">
+					<small>{ props.Progress.Caption }</small>
+					<div class="progress xs"><div class={ "progress-bar", "progress-bar-" + props.Progress.Tone } style={ fmt.Sprintf("width: %d%%", props.Progress.Percent) }></div></div>
+				</div>
+			} else if len(props.Spark) > 1 {
+				@sparkline(props.Spark)
+			}
+		</div>
+		<div class="icon"><i class={ "fa fa-" + props.Icon }></i></div>
+		if props.Href != "" {
+			<a href={ templ.SafeURL(props.Href) } class="small-box-footer">{ props.LinkLabel } <i class="fa fa-arrow-circle-right"></i></a>
+		}
+	</div>
+}
+
+templ sparkline(counts []int64) {
+	{{ area, line := sparklinePaths(counts) }}
+	<svg class="sparkline" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+		<path d={ area } fill="currentColor" fill-opacity=".08"></path>
+		<path d={ line } fill="none" stroke="currentColor" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+	</svg>
+}
+
+// StatBand is a row of small figures above a chart.
+type StatBand struct {
+	Key   string
+	Label string
+	Value string
+	Trend *Trend
+}
+
+templ statBands(bands []StatBand) {
+	<div class="row text-center" style="margin-bottom:10px">
+		for _, band := range bands {
+			<div class="col-xs-6 col-md-3">
+				<div class="text-muted"><small>{ band.Label }</small></div>
+				<div style="font-size:20px;font-weight:600" data-stat={ band.Key }>
+					{ band.Value }
+					if band.Trend != nil {
+						<small class={ "text-" + band.Trend.Tone }>{ band.Trend.Text }</small>
+					}
+				</div>
+			</div>
+		}
+	</div>
+}
+
+// LineChart draws a series with AdminLTE.lineChart (public/ui/app.js) and
+// keeps the numbers readable without JS in a collapsible data table.
+templ LineChart(p *Page, id, label string, series Series, height int) {
+	<div id={ id } class="chart" style={ "min-height:" + itoa(int64(height+34)) + "px" } data-line-chart={ chartConfig(label, height, shortDays(series), ChartSeries{Name: label, Data: series.Counts()}) }></div>
+	<details class="chart-data">
+		<summary class="text-muted"><small>{ p.T("ui.chart.show_table") }</small></summary>
+		<table class="table table-condensed">
+			<thead><tr><th>{ p.T("ui.chart.date") }</th><th class="text-right">{ p.T("ui.chart.value") }</th></tr></thead>
+			<tbody>
+				for _, day := range series {
+					<tr><td class="text-mono">{ day.Day }</td><td class="text-right">{ itoa(day.Count) }</td></tr>
+				}
+			</tbody>
+		</table>
+	</details>
+}
+
+// ActivityEntry is one audit row in a timeline.
+type ActivityEntry struct {
+	Actor  string
+	Action string
+	Label  string
+	At     string // "Y-m-d H:i"
+	Icon   string
+	Tone   string
+}
+
+// activityIcon picks a timeline icon + color from the action's namespace.
+func activityIcon(action string) (string, string) {
+	switch {
+	case strings.HasPrefix(action, "project."):
+		return "folder", "bg-success"
+	case strings.HasPrefix(action, "invite.") || strings.HasPrefix(action, "member."):
+		return "user-plus", "bg-primary"
+	case strings.HasPrefix(action, "team."):
+		return "briefcase", "bg-info"
+	case strings.HasPrefix(action, "admin.") || strings.HasPrefix(action, "impersonation."):
+		return "shield", "bg-warning"
+	case strings.HasPrefix(action, "auth.") || strings.HasPrefix(action, "2fa."):
+		return "key", "bg-purple"
+	}
+
+	return "circle-o", "bg-gray"
+}
+
+// NewActivityEntry translates an action into a readable verb phrase.
+func (p *Page) NewActivityEntry(actor, action, at string) ActivityEntry {
+	label := p.T("activity." + action)
+	if label == "activity."+action {
+		label = action
+	}
+	icon, tone := activityIcon(action)
+
+	return ActivityEntry{Actor: actor, Action: action, Label: label, At: at, Icon: icon, Tone: tone}
+}
+
+// Timeline groups entries by day (newest first, as given).
+templ Timeline(entries []ActivityEntry, showAction bool) {
+	<ul class="timeline">
+		for i, entry := range entries {
+			if i == 0 || entry.At[:10] != entries[i-1].At[:10] {
+				<li class="time-label"><span>{ entry.At[:10] }</span></li>
+			}
+			<li data-action={ entry.Action }>
+				<i class={ "fa fa-" + entry.Icon, entry.Tone }></i>
+				<div class="timeline-item">
+					<span class="time">{ timeOf(entry.At) }</span>
+					<h3 class="timeline-header"><strong>{ entry.Actor }</strong> { entry.Label }</h3>
+					if showAction {
+						<div class="timeline-body text-mono text-muted"><small>{ entry.Action }</small></div>
+					}
+				</div>
+			</li>
+		}
+	</ul>
+}
+
+func timeOf(at string) string {
+	if len(at) >= 16 {
+		return at[11:16]
+	}
+
+	return at
+}

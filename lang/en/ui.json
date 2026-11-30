@@ -127,5 +127,15 @@
         "description": "Browse, download and delete server log files in the admin panel."
       }
     }
+  },
+  "chart": {
+    "show_table": "Show data table",
+    "total": ":total total",
+    "date": "Date",
+    "value": "Value",
+    "empty": "No data in this period yet.",
+    "keyboard_hint": "Use the left and right arrow keys to read each day.",
+    "this_week": "This week",
+    "today": "Today"
   }
 }
