@@ -55,7 +55,9 @@
 			items: team
 				? [
 						{ href: `/teams/${team.id}/dashboard`, label: "app.nav.dashboard", icon: LayoutDashboardIcon },
-						{ href: `/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon },
+						...(features.projects !== false
+							? [{ href: `/teams/${team.id}/projects`, label: "app.nav.projects", icon: FolderKanbanIcon }]
+							: []),
 					]
 				: [{ href: "/teams/create", label: "app.nav.create_team", icon: PlusIcon }],
 		},
@@ -65,7 +67,7 @@
 				? [
 						{ href: `/teams/${team.id}/settings/members`, label: "app.nav.members", icon: UsersIcon },
 						{ href: `/teams/${team.id}/settings/general`, label: "app.nav.settings", icon: SettingsIcon },
-						...(canManageSettings
+						...(canManageSettings && features.api !== false
 							? [{ href: `/teams/${team.id}/settings/api`, label: "app.nav.api", icon: KeyRoundIcon }]
 							: []),
 					]
@@ -78,12 +80,16 @@
 				...(features.twoFactor
 					? [{ href: "/settings/two-factor", label: "app.account.security", icon: ShieldIcon }]
 					: []),
-				{
-					href: "/notifications",
-					label: "app.account.notifications",
-					icon: BellIcon,
-					badge: notifications.unread > 0 ? notifications.unread : null,
-				},
+				...(features.notifications !== false
+					? [
+							{
+								href: "/notifications",
+								label: "app.account.notifications",
+								icon: BellIcon,
+								badge: notifications.unread > 0 ? notifications.unread : null,
+							},
+						]
+					: []),
 			],
 		},
 	]);
@@ -122,7 +128,9 @@
 	{/snippet}
 
 	{#snippet actions()}
-		<NotificationBell {notifications} />
+		{#if features.notifications !== false}
+			<NotificationBell {notifications} />
+		{/if}
 		<PreferenceControls />
 	{/snippet}
 

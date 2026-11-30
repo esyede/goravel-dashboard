@@ -24,7 +24,7 @@
 	import TrashIcon from "@lucide/svelte/icons/trash-2";
 	import XIcon from "@lucide/svelte/icons/x";
 
-	let { user, memberships, activity, errors = {} } = $props();
+	let { user, memberships, activity, errors = {}, features = {} } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let name = $state(user.name);
@@ -45,7 +45,8 @@
 
 	const tabs = [
 		{ value: "profile", label: "admin.users.profile_title", icon: UserIcon },
-		{ value: "impersonate", label: "admin.users.tab_impersonate", icon: EyeIcon },
+		// svelte-ignore state_referenced_locally
+		...(features.impersonation !== false ? [{ value: "impersonate", label: "admin.users.tab_impersonate", icon: EyeIcon }] : []),
 		{ value: "suspension", label: "admin.users.tab_suspension", icon: BanIcon },
 		{ value: "delete", label: "admin.users.tab_delete", icon: TrashIcon },
 	];
@@ -88,6 +89,12 @@
 	function destroy() {
 		router.delete(`/admin/users/${user.id}`);
 	}
+
+	// Plain (non-Inertia) form: send the CSRF token from the XSRF-TOKEN cookie.
+	function csrfToken() {
+		const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+		return match ? decodeURIComponent(match[1]) : "";
+	}
 </script>
 
 <PageTitle title={user.name || user.email} />
@@ -110,6 +117,7 @@
 			</Badge>
 		{/if}
 		<form method="post" action={`/admin/users/${user.id}/export`}>
+			<input type="hidden" name="_token" value={csrfToken()} />
 			<Button type="submit" variant="outline" size="sm">
 				<DownloadIcon />
 				{$t("admin.users.export_data")}

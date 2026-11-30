@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/contracts/route"
 	"github.com/goravel/framework/facades"
 	frameworkmiddleware "github.com/goravel/framework/http/middleware"
 
@@ -43,8 +44,9 @@ func Web() {
 	facades.Route().Get("/terms", legalController.Terms)
 	facades.Route().Get("/privacy", legalController.Privacy)
 
-	facades.Route().Get("/invitations/{token}", invitationController.Show)
-	facades.Route().Post("/invitations/{token}/decline", invitationController.Decline)
+	invitations := facades.Route().Middleware(middleware.Feature(services.FeatureInvitations))
+	invitations.Get("/invitations/{token}", invitationController.Show)
+	invitations.Post("/invitations/{token}/decline", invitationController.Decline)
 
 	impersonationController := controllers.NewImpersonationController()
 	facades.Route().Post("/impersonation/exit", impersonationController.Exit)
@@ -63,9 +65,14 @@ func Web() {
 	authenticated.Get("/onboarding", authController.ShowOnboarding)
 	authenticated.Post("/onboarding", authController.CompleteOnboarding)
 	authenticated.Post("/logout", authController.Logout)
-	authenticated.Post("/invitations/{token}/accept", invitationController.Accept)
+	facades.Route().Middleware(middleware.Authenticate(), middleware.Feature(services.FeatureInvitations)).
+		Post("/invitations/{token}/accept", invitationController.Accept)
 
 	member := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding())
+	memberFeature := func(key string, extra ...http.Middleware) route.Router {
+		chain := []http.Middleware{middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.Feature(key)}
+		return facades.Route().Middleware(append(chain, extra...)...)
+	}
 
 	member.Get("/dashboard", func(ctx http.Context) http.Response {
 		team := services.NewTeamService().ResolveCurrentTeam(support.User(ctx))
@@ -81,51 +88,60 @@ func Web() {
 
 	member.Get("/settings/profile", settingsController.ShowProfile)
 	member.Patch("/settings/profile", settingsController.UpdateProfile)
-	member.Delete("/settings/profile", settingsController.Destroy)
-	member.Get("/settings/export", settingsController.Export)
+	memberFeature(services.FeatureAccountDeletion).Delete("/settings/profile", settingsController.Destroy)
+	memberFeature(services.FeatureDataExport).Get("/settings/export", settingsController.Export)
 	// Every request mails the target address: same limits as the login link.
-	facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), frameworkmiddleware.Throttle("magic-link")).
+	memberFeature(services.FeatureEmailChange, frameworkmiddleware.Throttle("magic-link")).
 		Post("/settings/email", settingsController.RequestEmailChange)
 	member.Get("/settings/two-factor", settingsController.ShowTwoFactor)
 	member.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	member.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	member.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
 
-	member.Get("/notifications", notificationController.Index)
-	member.Post("/notifications/read-all", notificationController.ReadAll)
-	member.Post("/notifications/{notification}/read", notificationController.Read)
+	notifications := memberFeature(services.FeatureNotifications)
+	notifications.Get("/notifications", notificationController.Index)
+	notifications.Post("/notifications/read-all", notificationController.ReadAll)
+	notifications.Post("/notifications/{notification}/read", notificationController.Read)
 
 	team := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess())
+	// Feature-gated groups are built from a fresh router each time (never
+	// derived from another group) so their middleware slices never alias.
+	teamFeature := func(key string) route.Router {
+		return facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(key))
+	}
 
 	team.Get("/teams/{team}/dashboard", teamController.Dashboard)
 	team.Get("/teams/{team}/activity", teamController.Activity)
 	team.Get("/teams/{team}/settings/general", teamController.SettingsGeneral)
-	team.Get("/teams/{team}/settings/api", teamController.SettingsApi)
-	team.Post("/teams/{team}/settings/api", teamController.StoreApiToken)
-	team.Delete("/teams/{team}/settings/api/{token}", teamController.DestroyApiToken)
+	apiTokens := teamFeature(services.FeatureAPI)
+	apiTokens.Get("/teams/{team}/settings/api", teamController.SettingsApi)
+	apiTokens.Post("/teams/{team}/settings/api", teamController.StoreApiToken)
+	apiTokens.Delete("/teams/{team}/settings/api/{token}", teamController.DestroyApiToken)
 	team.Get("/teams/{team}/settings/members", teamController.Members)
-	team.Get("/teams/{team}/projects", projectController.Index)
-	team.Get("/teams/{team}/projects/create", projectController.ShowCreate)
-	team.Post("/teams/{team}/projects/create", projectController.Store)
-	team.Get("/teams/{team}/projects/{project}", projectController.Show)
-	team.Get("/teams/{team}/projects/{project}/edit", projectController.ShowEdit)
-	team.Patch("/teams/{team}/projects/{project}", projectController.Update)
-	team.Delete("/teams/{team}/projects/{project}", projectController.Destroy)
+	projects := teamFeature(services.FeatureProjects)
+	projects.Get("/teams/{team}/projects", projectController.Index)
+	projects.Get("/teams/{team}/projects/create", projectController.ShowCreate)
+	projects.Post("/teams/{team}/projects/create", projectController.Store)
+	projects.Get("/teams/{team}/projects/{project}", projectController.Show)
+	projects.Get("/teams/{team}/projects/{project}/edit", projectController.ShowEdit)
+	projects.Patch("/teams/{team}/projects/{project}", projectController.Update)
+	projects.Delete("/teams/{team}/projects/{project}", projectController.Destroy)
 
 	// Go-only UI prototype (templ + htmx + Alpine), same module and rules.
 	htmxProjects := controllers.NewProjectHtmxController()
-	team.Get("/htmx/teams/{team}/projects", htmxProjects.Index)
-	team.Get("/htmx/teams/{team}/projects/create", htmxProjects.ShowCreate)
-	team.Post("/htmx/teams/{team}/projects/create", htmxProjects.Store)
-	team.Get("/htmx/teams/{team}/projects/{project}", htmxProjects.Show)
-	team.Get("/htmx/teams/{team}/projects/{project}/edit", htmxProjects.ShowEdit)
-	team.Patch("/htmx/teams/{team}/projects/{project}", htmxProjects.Update)
-	team.Delete("/htmx/teams/{team}/projects/{project}", htmxProjects.Destroy)
+	projects.Get("/htmx/teams/{team}/projects", htmxProjects.Index)
+	projects.Get("/htmx/teams/{team}/projects/create", htmxProjects.ShowCreate)
+	projects.Post("/htmx/teams/{team}/projects/create", htmxProjects.Store)
+	projects.Get("/htmx/teams/{team}/projects/{project}", htmxProjects.Show)
+	projects.Get("/htmx/teams/{team}/projects/{project}/edit", htmxProjects.ShowEdit)
+	projects.Patch("/htmx/teams/{team}/projects/{project}", htmxProjects.Update)
+	projects.Delete("/htmx/teams/{team}/projects/{project}", htmxProjects.Destroy)
 	team.Patch("/teams/{team}", teamController.Update)
 	team.Patch("/teams/{team}/members/{user}", teamController.UpdateMember)
 	team.Delete("/teams/{team}/members/{user}", teamController.DestroyMember)
-	team.Post("/teams/{team}/invitations", invitationController.Store)
-	team.Post("/teams/{team}/invitations/{invitation}/resend", invitationController.Resend)
-	team.Delete("/teams/{team}/invitations/{invitation}", invitationController.Destroy)
+	teamInvitations := teamFeature(services.FeatureInvitations)
+	teamInvitations.Post("/teams/{team}/invitations", invitationController.Store)
+	teamInvitations.Post("/teams/{team}/invitations/{invitation}/resend", invitationController.Resend)
+	teamInvitations.Delete("/teams/{team}/invitations/{invitation}", invitationController.Destroy)
 	team.Delete("/teams/{team}", teamController.Destroy)
 }

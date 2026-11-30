@@ -57,6 +57,10 @@ func init() {
 		"port": config.Env("APP_PORT", "3000"),
 		// HTTP Timeout, default is 3 seconds
 		"request_timeout": 3,
+		// CSRF protection for session-based (browser) requests. Off by default
+		// only under APP_ENV=testing so suites can post without tokens;
+		// tests/feature/csrf_test.go switches it on.
+		"csrf": config.Env("HTTP_CSRF", config.Env("APP_ENV", "production") != "testing"),
 		// HTTPS Configuration
 		"tls": map[string]any{
 			// HTTPS Host

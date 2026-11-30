@@ -23,12 +23,13 @@
 		roles = ["admin", "editor", "viewer"],
 		flash = {},
 		errors = {},
+			features = {},
 	} = $props();
 
 	const base = $derived(`/teams/${currentTeam.id}`);
 	const isOwner = $derived(currentTeam.isOwner);
 	const isAdmin = $derived(currentTeam.role === "admin");
-	const canInvite = $derived(isOwner || currentTeam.permissions.manage_members);
+	const canInvite = $derived(features.invitations !== false && (isOwner || currentTeam.permissions.manage_members));
 	const atCap = $derived(slotsUsed >= inviteLimit);
 	// The owner hands out any role; admins only editor/viewer (server enforces the same).
 	const invitableRoles = $derived(isOwner ? roles : roles.filter((role) => role !== "admin"));

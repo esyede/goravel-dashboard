@@ -91,26 +91,46 @@ App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host 
   as long as `public/hot` exists (created by `npm run dev`).
 - Pages render client-side (Inertia + Svelte); there is no SSR process.
 
-### Prototype: Go-only UI (templ + htmx + Alpine)
+### Server-rendered UI (templ + htmx + Alpine on AdminLTE Lite) — migration in progress
 
-The Projects module also exists as a Node-free prototype at `/htmx/teams/{team}/projects`,
-next to the Svelte version (same services, permissions, flash keys and session):
+The UI is moving from Inertia + Svelte to a Node-free stack. Migrated so far: the shell
+(member + admin layouts), Projects (`/htmx/teams/{team}/projects`) and the admin
+**Features** page (`/admin/features`). The rest still runs on Svelte until its phase lands.
 
 | Piece | Where |
 |---|---|
-| Components / pages | `app/views/*.templ` (generated `*_templ.go` are committed, so `go build` needs no codegen) |
-| Controller | `app/http/controllers/project_htmx_controller.go` |
-| CSS | `resources/css/ui.css` → `public/ui/app.css` via the Tailwind standalone CLI |
-| JS | `public/ui/vendor/` — htmx 2.0.11 + Alpine 3.17.5, vendored (no npm) |
-| Strings | `lang/{en,id}/project.json`, `lang/{en,id}/ui.json` (server-side `facades.Lang`) |
+| Components / layouts / pages | `app/views/*.templ` (generated `*_templ.go` are committed, so `go build` needs no codegen) |
+| Template | `public/ui/vendor/adminlte-2.0.0/` — AdminLTE Lite, one CSS + one JS file, no build step |
+| JS | htmx 2.0.11 + Alpine 3.17.5 (vendored) and `public/ui/app.js` (CSRF header, flash toasts, re-init after swaps) |
+| Strings | `lang/{en,id}/*.json` (server-side `facades.Lang`) |
 
 ```bash
-scripts/ui.sh          # templ generate + build public/ui/app.css (downloads a checksum-pinned Tailwind CLI to bin/)
+scripts/ui.sh          # regenerate templ code (go tool templ generate)
 scripts/ui.sh watch    # regenerate on change; run next to ./air.sh
 ```
 
-Validation errors come back as `422` with just the form fragment (htmx swaps it in place);
-successful writes answer `HX-Location`, so navigation stays SPA-like without a client router.
+Page layout rules: title + breadcrumb on the left, the page's primary action top-right;
+forms in a box with Save/Cancel in the box footer; destructive actions in a separate danger
+box behind a confirmation modal; row actions in a `⋯` dropdown at the end of the row.
+Validation errors come back as `422` with just the form fragment; successful writes answer
+`HX-Location`, so navigation stays SPA-like without a client router.
+
+### Feature switches
+
+Admins switch optional features on/off at **Admin → Features** (global, effective
+immediately, activity-logged): projects, invitations, public API (+ token page),
+notifications, email change, data export, account deletion, impersonation, server log
+viewer. A switched-off feature answers 404 on all its routes (the API with its
+`not_found` envelope), disappears from menus and stops side effects; its data is kept.
+Register a new one in `app/services/features.go` and guard its routes with
+`middleware.Feature("key")`.
+
+### CSRF
+
+State-changing browser requests need the session's CSRF token: htmx sends it from
+`<meta name="csrf-token">`, Inertia echoes the `XSRF-TOKEN` cookie, plain forms post `_token`.
+The Bearer API is exempt. Tests run with CSRF off (`APP_ENV=testing`); `tests/feature/csrf_test.go`
+turns it on.
 
 ### Mail in development
 

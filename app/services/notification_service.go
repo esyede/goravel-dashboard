@@ -116,7 +116,13 @@ func (r *NotificationService) UnreadCount(user *models.User) int64 {
 }
 
 // notify fires a catalog notification without failing the triggering action.
+// While the notifications feature is off nothing is stored (the action itself
+// still happens).
 func notify(user *models.User, notificationType string, replaces map[string]string, data map[string]any) {
+	if !FeatureEnabled(nil, FeatureNotifications) {
+		return
+	}
+
 	if err := NewNotificationService().NotifyText(user, notificationType, replaces, data); err != nil {
 		facades.Log().Error(fmt.Sprintf("notification %s: %v", notificationType, err))
 	}

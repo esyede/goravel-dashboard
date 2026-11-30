@@ -1,0 +1,73 @@
+package views
+
+// FeatureRow is one switch on the admin Features page.
+type FeatureRow struct {
+	Key        string
+	Enabled    bool
+	Compliance bool
+}
+
+// FeatureGroup holds the rows of one section, in registry order.
+type FeatureGroup struct {
+	Key  string
+	Rows []FeatureRow
+}
+
+templ AdminFeatures(p *Page, groups []FeatureGroup) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="callout callout-info">
+				<p>{ p.T("ui.features.intro") }</p>
+			</div>
+			<div class="row">
+				for _, group := range groups {
+					<div class="col-md-6">
+						@Box(BoxProps{Title: p.T("ui.features.groups." + group.Key), NoPadding: true}) {
+							<ul class="list-unstyled no-margin">
+								for _, row := range group.Rows {
+									@FeatureRowItem(p, row)
+								}
+							</ul>
+						}
+					</div>
+				}
+			</div>
+		</section>
+	}
+}
+
+// FeatureRowItem is swapped in place after each toggle (hx-target).
+templ FeatureRowItem(p *Page, row FeatureRow) {
+	<li id={ "feature-" + row.Key } class="feature-row" style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--border)">
+		<div>
+			<strong>{ p.T("ui.features.items." + row.Key + ".name") }</strong>
+			if row.Enabled {
+				<span class="label dot label-success">{ p.T("ui.features.on") }</span>
+			} else {
+				<span class="label dot label-default">{ p.T("ui.features.off") }</span>
+			}
+			<p class="text-muted no-margin">{ p.T("ui.features.items." + row.Key + ".description") }</p>
+			if row.Compliance {
+				<p class="text-warning no-margin"><small><i class="fa fa-exclamation-triangle"></i> { p.T("ui.features.compliance") }</small></p>
+			}
+		</div>
+		<label style="margin:0" aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
+			@Switch("enabled", row.Enabled, false, templ.Attributes{
+				"hx-patch":   "/admin/features/" + row.Key,
+				"hx-trigger": "change",
+				"hx-target":  "#feature-" + row.Key,
+				"hx-swap":    "outerHTML",
+				"data-confirm-off": confirmOff(p, row),
+			})
+		</label>
+	</li>
+}
+
+func confirmOff(p *Page, row FeatureRow) string {
+	if !row.Compliance {
+		return ""
+	}
+
+	return p.T("ui.features.confirm_compliance")
+}

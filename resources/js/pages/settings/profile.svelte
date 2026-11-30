@@ -16,7 +16,7 @@
 	import MailIcon from "@lucide/svelte/icons/mail";
 	import DatabaseIcon from "@lucide/svelte/icons/database";
 
-	let { auth, errors = {}, twoFactorEnabled = false } = $props();
+	let { auth, errors = {}, twoFactorEnabled = false, features = {} } = $props();
 
 	const locales = [
 		{ value: "en", label: "app.locale.en" },
@@ -48,10 +48,16 @@
 		router.delete("/settings/profile", { ...track, data: { confirm: confirmText } });
 	}
 
+	// Admin feature switches decide which tabs exist (snapshot on load).
+	// svelte-ignore state_referenced_locally
+	const canExport = features.data_export !== false;
+	// svelte-ignore state_referenced_locally
+	const canDelete = features.account_deletion !== false;
 	const tabs = [
 		{ value: "profile", label: "settings.profile.details_title", icon: UserIcon },
-		{ value: "email", label: "settings.profile.email_title", icon: MailIcon },
-		{ value: "data", label: "settings.profile.data_tab", icon: DatabaseIcon },
+		// svelte-ignore state_referenced_locally
+		...(features.email_change !== false ? [{ value: "email", label: "settings.profile.email_title", icon: MailIcon }] : []),
+		...(canExport || canDelete ? [{ value: "data", label: "settings.profile.data_tab", icon: DatabaseIcon }] : []),
 	];
 	const tab = hashTab(tabs.map((item) => item.value));
 
@@ -140,13 +146,16 @@
 	</Tabs.Content>
 
 	<Tabs.Content value="data" class="grid gap-4">
-		<Frame title={$t("settings.profile.export_title")} description={$t("settings.profile.data_body")}>
-			<Button href="/settings/export" download variant="outline" size="sm">
-				<DownloadIcon />
-				{$t("settings.profile.export")}
-			</Button>
-		</Frame>
+		{#if canExport}
+			<Frame title={$t("settings.profile.export_title")} description={$t("settings.profile.data_body")}>
+				<Button href="/settings/export" download variant="outline" size="sm">
+					<DownloadIcon />
+					{$t("settings.profile.export")}
+				</Button>
+			</Frame>
+		{/if}
 
+		{#if canDelete}
 		<Frame title={$t("settings.profile.delete_title")} description={$t("settings.profile.delete_body")} tone="danger">
 			<Dialog.Root>
 				<Dialog.Trigger>
@@ -176,6 +185,7 @@
 				</Dialog.Content>
 			</Dialog.Root>
 		</Frame>
+		{/if}
 	</Tabs.Content>
 </Tabs.Root>
 

@@ -28,6 +28,8 @@ elif [ "$DB_CONNECTION" = "mysql" ]; then
 fi
 
 # 2) frontend type check
+go tool templ generate
+
 npm run check
 
 # 3) frontend build (feature tests assert on the built client assets)

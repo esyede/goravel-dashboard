@@ -10,13 +10,16 @@
     "api": "API tokens",
     "workspace": "Workspace",
     "open_menu": "Navigation menu",
-    "team_group": "Team"
+    "team_group": "Team",
+    "account": "Account",
+    "toggle": "Toggle navigation",
+    "search": "Search menu…"
   },
   "account": {
     "label": "Account",
     "profile": "Profile",
     "security": "Security",
-    "logout": "Logout",
+    "logout": "Sign out",
     "notifications": "Notifications"
   },
   "theme": {
@@ -32,8 +35,97 @@
     "server": "Something went wrong. Please try again.",
     "not_found_title": "Page not found",
     "not_found_body": "This page doesn't exist or was moved.",
-    "back_dashboard": "Back to dashboard"
+    "back_dashboard": "Back to dashboard",
+    "expired": "Your session expired. Reload the page and try again.",
+    "forbidden": "You don't have permission to do that.",
+    "offline": "Could not reach the server. Check your connection."
   },
-  "prototype": "Prototype: templ + htmx",
-  "svelte_version": "Svelte version"
+  "skip": "Skip to content",
+  "footer": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
+  "prefs": {
+    "title": "Preferences",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Auto",
+    "accent": "Accent color",
+    "density": "Density",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "language": "Language"
+  },
+  "notifications": {
+    "unread": "{0} No unread notifications|{1} :count unread notification|[2,*] :count unread notifications",
+    "view_all": "View all notifications"
+  },
+  "admin": {
+    "badge": "Admin",
+    "overview": "Overview",
+    "manage": "Manage",
+    "system": "System",
+    "dashboard": "Dashboard",
+    "users": "Users",
+    "teams": "Teams",
+    "activity_logs": "Activity log",
+    "logs": "Server logs",
+    "settings": "Settings",
+    "features": "Features"
+  },
+  "features": {
+    "subtitle": "Switch optional modules on or off",
+    "intro": "Switching a feature off hides it everywhere and closes its pages and API endpoints. Its data is kept and comes back when you switch it on again. Changes apply immediately.",
+    "on": "On",
+    "off": "Off",
+    "enabled": "Feature switched on.",
+    "disabled": "Feature switched off.",
+    "compliance": "May be legally required (GDPR right of access / erasure).",
+    "confirm_compliance": "This feature may be legally required for your users (GDPR). Switch it off anyway?",
+    "groups": {
+      "team": "Team modules",
+      "integrations": "Integrations",
+      "account": "Account self-service",
+      "admin": "Admin tools"
+    },
+    "items": {
+      "projects": {
+        "name": "Projects",
+        "description": "Team projects in the app and the API."
+      },
+      "invitations": {
+        "name": "Invitations",
+        "description": "Invite people to a team by email or share link."
+      },
+      "api": {
+        "name": "Public API",
+        "description": "API tokens page and every /api/v1 endpoint."
+      },
+      "notifications": {
+        "name": "Notifications",
+        "description": "In-app inbox and header bell. While off, no new notifications are stored."
+      },
+      "email_change": {
+        "name": "Email change",
+        "description": "Members can change their own sign-in email."
+      },
+      "data_export": {
+        "name": "Data export",
+        "description": "Members can download their own data as JSON."
+      },
+      "account_deletion": {
+        "name": "Account deletion",
+        "description": "Members can delete their own account."
+      },
+      "impersonation": {
+        "name": "Impersonation",
+        "description": "Admins can sign in as a user for support."
+      },
+      "log_viewer": {
+        "name": "Server log viewer",
+        "description": "Browse, download and delete server log files in the admin panel."
+      }
+    }
+  }
 }

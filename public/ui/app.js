@@ -1,0 +1,94 @@
+/*
+ * Glue between htmx, AdminLTE Lite and the server. Plain ES5, no build step.
+ *
+ * - CSRF: every htmx request sends X-CSRF-TOKEN from <meta name="csrf-token">.
+ * - Flash: server-rendered <template data-flash="success|danger|…" data-message="…">
+ *   and HX-Trigger {"toast": {...}} both become AdminLTE toasts.
+ * - Swaps: AdminLTE widgets are wired again in swapped content; on boosted
+ *   navigation (body swap) open modals are closed first and the toast
+ *   container survives the swap.
+ * - Errors: failed requests show a toast instead of failing silently.
+ */
+(function (w, d) {
+  'use strict';
+
+  function meta(name) {
+    var m = d.querySelector('meta[name="' + name + '"]');
+    return m ? m.getAttribute('content') : '';
+  }
+
+  function message(key) {
+    return d.body.getAttribute('data-msg-' + key) || '';
+  }
+
+  function showFlashes(ctx) {
+    Array.prototype.forEach.call((ctx || d).querySelectorAll('[data-flash]'), function (el) {
+      w.AdminLTE.toast({ type: el.getAttribute('data-flash'), message: el.getAttribute('data-message') });
+      el.remove();
+    });
+  }
+
+  d.addEventListener('htmx:configRequest', function (e) {
+    var token = meta('csrf-token');
+    if (token) e.detail.headers['X-CSRF-TOKEN'] = token;
+  });
+
+  // HX-Trigger: {"toast": {"type": "success", "message": "…"}}
+  d.addEventListener('toast', function (e) {
+    if (e.detail && e.detail.message) w.AdminLTE.toast(e.detail);
+  });
+
+  var kept = [];
+  d.addEventListener('htmx:beforeSwap', function (e) {
+    if (e.detail.target !== d.body) return;
+    Array.prototype.forEach.call(d.querySelectorAll('.modal.in'), function (m) { w.AdminLTE.closeModal(m); });
+    kept = Array.prototype.slice.call(d.body.querySelectorAll(':scope > .toast-container'));
+  });
+
+  d.addEventListener('htmx:afterSwap', function (e) {
+    if (e.detail.target !== d.body) return;
+    kept.forEach(function (node) { d.body.appendChild(node); });
+    kept = [];
+  });
+
+  d.addEventListener('htmx:afterSettle', function (e) {
+    var el = e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : d.body;
+    w.AdminLTE.initForms(el);
+    w.AdminLTE.initA11y(el);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-widget="datatable"]'), function (t) {
+      if (!t._dataTable) w.AdminLTE.DataTable(t);
+    });
+    showFlashes(el);
+  });
+
+  // A request fired from inside a modal closes it once it succeeds.
+  d.addEventListener('htmx:afterRequest', function (e) {
+    if (!e.detail.successful) return;
+    var modal = e.detail.elt.closest && e.detail.elt.closest('.modal.in');
+    if (modal) w.AdminLTE.closeModal(modal);
+  });
+
+  d.addEventListener('htmx:responseError', function (e) {
+    var status = e.detail.xhr ? e.detail.xhr.status : 0;
+    w.AdminLTE.toast({ type: 'danger', message: message(status === 419 ? 'expired' : status === 403 ? 'forbidden' : 'error') });
+  });
+
+  d.addEventListener('htmx:sendError', function () {
+    w.AdminLTE.toast({ type: 'danger', message: message('offline') });
+  });
+
+  // Switching off a feature marked data-confirm-off asks first; cancelling
+  // restores the switch before htmx sees the change (capture phase).
+  d.addEventListener('change', function (e) {
+    var el = e.target;
+    var question = el && el.getAttribute && el.getAttribute('data-confirm-off');
+    if (!question || el.checked) return;
+    if (!w.confirm(question)) {
+      el.checked = true;
+      e.stopPropagation();
+    }
+  }, true);
+
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', function () { showFlashes(); });
+  else showFlashes();
+})(window, document);

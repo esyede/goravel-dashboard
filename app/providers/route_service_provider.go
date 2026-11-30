@@ -25,7 +25,7 @@ func (receiver *RouteServiceProvider) Register(app foundation.Application) {
 func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 	// Add HTTP middleware (ImpersonationAudit last: I10 write attribution).
 	middlewares := append([]http.Middleware{middleware.StaticCache()}, apphttp.Kernel{}.Middleware()...)
-	middlewares = append(middlewares, middleware.InertiaRedirect(), middleware.MaintenanceMode(), middleware.ImpersonationAudit())
+	middlewares = append(middlewares, middleware.VerifyCsrf(), middleware.InertiaRedirect(), middleware.MaintenanceMode(), middleware.ImpersonationAudit())
 	facades.Route().GlobalMiddleware(middlewares...)
 
 	receiver.configureRateLimiting()

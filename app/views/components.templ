@@ -1,63 +1,139 @@
 package views
 
-// Shared building blocks. Class strings are copied from the shadcn-svelte
-// components (resources/js/components/ui) so both UIs look the same.
+import "strings"
 
-const buttonBase = "focus-visible:border-ring focus-visible:ring-ring/50 rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 active:translate-y-px [&_svg:not([class*='size-'])]:size-4 inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer"
+// Building blocks on AdminLTE Lite markup (box, form-group, modal, …).
+// Layout rules for every page:
+//   - ContentHeader: title + breadcrumb; the page's primary action sits top-right.
+//   - Forms live in a Box; Save/Cancel sit in the box footer (form-actions).
+//   - Destructive actions live in a separate danger Box and always confirm in a Modal.
 
-var buttonVariants = map[string]string{
-	"default":     "bg-primary text-primary-foreground hover:bg-primary/80",
-	"outline":     "border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 shadow-xs",
-	"ghost":       "hover:bg-muted hover:text-foreground dark:hover:bg-muted/50",
-	"destructive": "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
+// BoxProps configures a Box.
+type BoxProps struct {
+	Title     string
+	Subtitle  string
+	Tone      string // "", "primary", "danger", …
+	Tools     templ.Component
+	Footer    templ.Component
+	NoPadding bool
+	ID        string
 }
 
-var buttonSizes = map[string]string{
-	"default": "h-9 gap-1.5 px-2.5",
-	"sm":      "h-8 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5",
-	"icon":    "size-9",
-	"icon-sm": "size-8 rounded-[min(var(--radius-md),10px)]",
-}
-
-// ButtonClass returns the class list for a button-styled element.
-func ButtonClass(variant, size string) string {
-	return buttonBase + " " + buttonVariants[variant] + " " + buttonSizes[size]
-}
-
-const inputClass = "dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs transition-[color,box-shadow] focus-visible:ring-3 aria-invalid:ring-3 md:text-sm w-full min-w-0 outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
-
-const textareaClass = "border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border bg-transparent px-2.5 py-2 text-base shadow-xs transition-[color,box-shadow] focus-visible:ring-3 aria-invalid:ring-3 md:text-sm flex field-sizing-content min-h-16 w-full outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
-
-const labelClass = "gap-2 text-sm leading-none font-medium flex items-center select-none"
-
-// LinkButton is an <a> styled as a button.
-templ LinkButton(href, variant, size string, attrs templ.Attributes) {
-	<a href={ templ.SafeURL(href) } class={ ButtonClass(variant, size) } { attrs... }>
-		{ children... }
-	</a>
-}
-
-// Field is a label + control + validation message.
-templ Field(id, label, err string) {
-	<div class="grid gap-2">
-		<label for={ id } class={ labelClass }>{ label }</label>
-		{ children... }
-		if err != "" {
-			<p class="text-sm text-destructive">{ err }</p>
+templ Box(props BoxProps) {
+	<div
+		if props.ID != "" {
+			id={ props.ID }
+		}
+		class={ "box", templ.KV("box-"+props.Tone, props.Tone != "") }
+	>
+		if props.Title != "" || props.Tools != nil {
+			<div class="box-header with-border">
+				<h3 class="box-title">
+					{ props.Title }
+					if props.Subtitle != "" {
+						<small>{ props.Subtitle }</small>
+					}
+				</h3>
+				if props.Tools != nil {
+					<div class="box-tools">
+						@props.Tools
+					</div>
+				}
+			</div>
+		}
+		<div class={ "box-body", templ.KV("no-padding", props.NoPadding) }>
+			{ children... }
+		</div>
+		if props.Footer != nil {
+			<div class="box-footer form-actions">
+				@props.Footer
+			</div>
 		}
 	</div>
 }
 
-templ Input(id, value string, maxLength int, disabled bool, err string) {
+// ContentHeader is the page title row: title (+ subtitle), breadcrumb and the
+// page's actions on the right.
+templ ContentHeader(p *Page, actions templ.Component) {
+	<section class="content-header">
+		<h1>
+			{ p.Title }
+			if p.Subtitle != "" {
+				<small>{ p.Subtitle }</small>
+			}
+		</h1>
+		if len(p.Crumbs) > 0 {
+			<ol class="breadcrumb" aria-label="Breadcrumb">
+				for i, crumb := range p.Crumbs {
+					if i == len(p.Crumbs)-1 {
+						<li class="active" aria-current="page">{ crumb.Label }</li>
+					} else {
+						<li>
+							<a href={ templ.SafeURL(crumb.Href) }>
+								if i == 0 {
+									<i class="fa fa-home"></i>
+								}
+								{ crumb.Label }
+							</a>
+						</li>
+					}
+				}
+			</ol>
+		}
+		if actions != nil {
+			<div class="content-header-actions">
+				@actions
+			</div>
+		}
+	</section>
+}
+
+// FormGroup is label + control + help/error text.
+templ FormGroup(id, label, err, help string) {
+	<div class={ "form-group", templ.KV("has-error", err != "") }>
+		<label class="control-label" for={ id }>{ label }</label>
+		{ children... }
+		if err != "" {
+			<p class="help-block" id={ id + "-error" }>{ err }</p>
+		} else if help != "" {
+			<p class="help-block">{ help }</p>
+		}
+	</div>
+}
+
+// InputProps configures a text input.
+type InputProps struct {
+	ID          string
+	Type        string
+	Value       string
+	Placeholder string
+	MaxLength   int
+	Required    bool
+	Disabled    bool
+	Autofocus   bool
+	Err         string
+}
+
+templ Input(props InputProps) {
 	<input
-		id={ id }
-		name={ id }
-		value={ value }
-		maxlength={ maxLength }
-		required
-		disabled?={ disabled }
-		aria-invalid?={ err != "" }
-		class={ inputClass }
+		type={ orDefault(props.Type, "text") }
+		id={ props.ID }
+		name={ props.ID }
+		value={ props.Value }
+		class="form-control"
+		if props.Placeholder != "" {
+			placeholder={ props.Placeholder }
+		}
+		if props.MaxLength > 0 {
+			maxlength={ props.MaxLength }
+		}
+		required?={ props.Required }
+		disabled?={ props.Disabled }
+		autofocus?={ props.Autofocus }
+		if props.Err != "" {
+			aria-invalid="true"
+			aria-describedby={ props.ID + "-error" }
+		}
 	/>
 }
 
@@ -66,161 +142,132 @@ templ Textarea(id, value string, rows, maxLength int, disabled bool, err string)
 		id={ id }
 		name={ id }
 		rows={ rows }
-		maxlength={ maxLength }
+		class="form-control"
+		if maxLength > 0 {
+			maxlength={ maxLength }
+			data-counter
+		}
 		disabled?={ disabled }
-		aria-invalid?={ err != "" }
-		class={ textareaClass }
+		if err != "" {
+			aria-invalid="true"
+			aria-describedby={ id + "-error" }
+		}
 	>{ value }</textarea>
 }
 
-// Frame is the ReUI-style panel: header row (title · description · actions)
-// over one raised inner panel.
-templ Frame(title, description string, danger, flush bool, actions templ.Component) {
-	<section class={ "relative flex min-w-0 flex-col rounded-lg border bg-card bg-clip-padding", templ.KV("border-destructive/30", danger) }>
-		if title != "" || actions != nil {
-			<header class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2">
-				<div class="flex min-w-0 flex-col gap-0.5">
-					if title != "" {
-						<h2 class={ "truncate text-sm font-semibold", templ.KV("text-destructive", danger) }>{ title }</h2>
+// Switch is the template's toggle switch around a checkbox.
+templ Switch(name string, checked, disabled bool, attrs templ.Attributes) {
+	<span class="switch">
+		<input type="checkbox" name={ name } value="true" checked?={ checked } disabled?={ disabled } { attrs... }/>
+		<span></span>
+	</span>
+}
+
+// LinkButton is an <a> styled as a button ("btn btn-primary", …).
+templ LinkButton(href, class, icon, label string) {
+	<a href={ templ.SafeURL(href) } class={ "btn " + class }>
+		if icon != "" {
+			<i class={ "fa fa-" + icon }></i>
+		}
+		{ label }
+	</a>
+}
+
+// ModalProps configures a Modal; Footer holds its buttons.
+type ModalProps struct {
+	ID       string
+	Title    string
+	Subtitle string
+	Icon     string
+	Tone     string // "", "danger", …
+	Size     string // "", "sm", "lg"
+	Footer   templ.Component
+}
+
+templ Modal(props ModalProps) {
+	<div
+		class={ "modal", templ.KV("modal-"+props.Tone, props.Tone != "") }
+		id={ props.ID }
+		tabindex="-1"
+		aria-hidden="true"
+		aria-labelledby={ props.ID + "-title" }
+	>
+		<div class={ "modal-dialog", templ.KV("modal-"+props.Size, props.Size != "") }>
+			<div class="modal-content">
+				<div class="modal-header">
+					if props.Icon != "" {
+						<span class="modal-icon"><i class={ "fa fa-" + props.Icon }></i></span>
 					}
-					if description != "" {
-						<p class="text-xs text-muted-foreground">{ description }</p>
-					}
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+					<h4 class="modal-title" id={ props.ID + "-title" }>
+						{ props.Title }
+						if props.Subtitle != "" {
+							<small class="modal-subtitle">{ props.Subtitle }</small>
+						}
+					</h4>
 				</div>
-				if actions != nil {
-					<div class="flex shrink-0 items-center gap-1.5">
-						@actions
+				<div class="modal-body">
+					{ children... }
+				</div>
+				if props.Footer != nil {
+					<div class="modal-footer">
+						@props.Footer
 					</div>
 				}
-			</header>
-		}
-		<div
-			class={
-				"relative -mx-px -mb-px grow rounded-lg border bg-card bg-clip-padding",
-				templ.KV("-mt-px", title == "" && actions == nil),
-				templ.KV("overflow-hidden", flush),
-				templ.KV("p-4", !flush),
-			}
-		>
-			{ children... }
-		</div>
-	</section>
-}
-
-// PageHeader is the title row at the top of the content panel.
-templ PageHeader(title, description string, actions templ.Component) {
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-		<div class="min-w-0">
-			<h1 class="truncate text-lg font-semibold tracking-tight">{ title }</h1>
-			if description != "" {
-				<p class="text-sm text-muted-foreground">{ description }</p>
-			}
-		</div>
-		if actions != nil {
-			<div class="flex shrink-0 flex-wrap items-center gap-2">
-				@actions
 			</div>
+		</div>
+	</div>
+}
+
+// EmptyState is the template's empty placeholder with an optional action.
+templ EmptyState(icon, title, body string, action templ.Component) {
+	<div class="empty-state">
+		<span class="empty-state-icon"><i class={ "fa fa-" + icon }></i></span>
+		<h4>{ title }</h4>
+		if body != "" {
+			<p>{ body }</p>
+		}
+		if action != nil {
+			@action
 		}
 	</div>
 }
 
-// ConfirmDialog is an Alpine-driven modal; the trigger and the confirm
-// button are passed in so the confirm button can carry hx-* attributes.
-templ ConfirmDialog(title, body, cancel string, trigger templ.Component, confirm templ.Component) {
-	<div x-data="{ open: false }" x-on:keydown.escape.window="open = false">
-		<span x-on:click="open = true">
-			@trigger
-		</span>
-		<template x-teleport="body">
-			<div x-show="open" x-cloak class="fixed inset-0 z-50">
-				<div
-					x-show="open"
-					x-transition.opacity.duration.100ms
-					x-on:click="open = false"
-					class="fixed inset-0 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
-				></div>
-				<div
-					x-show="open"
-					x-transition.duration.100ms
-					role="dialog"
-					aria-modal="true"
-					class="bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%_-_2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl p-6 text-sm ring-1 outline-none sm:max-w-md"
-				>
-					<div class="grid gap-1.5">
-						<h2 class="text-base font-medium">{ title }</h2>
-						<p class="text-sm text-muted-foreground">{ body }</p>
-					</div>
-					<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-						<button type="button" x-on:click="open = false" class={ ButtonClass("outline", "default") }>{ cancel }</button>
-						@confirm
-					</div>
-				</div>
-			</div>
-		</template>
-	</div>
+// CSRFField carries the token for plain (non-htmx) form posts.
+templ CSRFField(p *Page) {
+	<input type="hidden" name="_token" value={ p.CSRF }/>
 }
 
-// Toasts shows the flash message once, top-right, and fades it out.
-templ Toasts(success, failure string) {
-	<div class="pointer-events-none fixed top-4 right-4 z-50 flex w-80 flex-col gap-2">
-		if success != "" {
-			@toast(success, "circle-check", "text-success")
+// Flash hands the one-shot flash to public/ui/app.js, which shows it as a toast.
+templ Flash(p *Page) {
+	if p.FlashSuccess != "" {
+		<template data-flash="success" data-message={ p.FlashSuccess }></template>
+	}
+	if p.FlashError != "" {
+		<template data-flash="danger" data-message={ p.FlashError }></template>
+	}
+}
+
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+
+	return value
+}
+
+func initials(name string) string {
+	parts := strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '@' || r == '.' })
+	out := ""
+	for _, part := range parts {
+		out += strings.ToUpper(string([]rune(part)[0]))
+		if len([]rune(out)) == 2 {
+			break
 		}
-		if failure != "" {
-			@toast(failure, "circle-x", "text-destructive")
-		}
-	</div>
-}
+	}
+	if out == "" {
+		return "?"
+	}
 
-templ toast(message, icon, tone string) {
-	<div
-		x-data="{ show: true }"
-		x-init="setTimeout(() => show = false, 4000)"
-		x-show="show"
-		x-transition.opacity.duration.200ms
-		role="status"
-		class="pointer-events-auto flex items-center gap-2.5 rounded-lg border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"
-	>
-		<span class={ "shrink-0", tone }>
-			@Icon(icon, "size-4")
-		</span>
-		<span class="flex-1">{ message }</span>
-	</div>
-}
-
-// Icon renders a lucide icon inline (no icon font, no JS).
-templ Icon(name, class string) {
-	<svg
-		xmlns="http://www.w3.org/2000/svg"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="2"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-		class={ class }
-		aria-hidden="true"
-	>
-		@templ.Raw(icons[name])
-	</svg>
-}
-
-var icons = map[string]string{
-	"plus":             `<path d="M5 12h14"/><path d="M12 5v14"/>`,
-	"pencil":           `<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>`,
-	"folder-kanban":    `<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/>`,
-	"layout-dashboard": `<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>`,
-	"users":            `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>`,
-	"settings":         `<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`,
-	"key-round":        `<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>`,
-	"user":             `<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>`,
-	"bell":             `<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`,
-	"chevron-right":    `<path d="m9 18 6-6-6-6"/>`,
-	"sun":              `<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>`,
-	"moon":             `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`,
-	"circle-check":     `<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>`,
-	"circle-x":         `<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>`,
-	"menu":             `<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>`,
-	"loader":           `<path d="M21 12a9 9 0 1 1-6.219-8.56"/>`,
-	"external":         `<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`,
+	return out
 }

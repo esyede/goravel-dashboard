@@ -1,11 +1,12 @@
 package views
 
-import "strings"
+import "strconv"
 
 type navItem struct {
 	Href   string
 	Label  string
 	Icon   string
+	Badge  int64
 	Active bool
 }
 
@@ -14,33 +15,69 @@ type navGroup struct {
 	Items []navItem
 }
 
-// navGroups mirrors layouts/app.svelte. Projects points at the prototype;
-// the other entries open the Svelte pages (both UIs share session + data).
-func (p *Page) navGroups() []navGroup {
+func (p *Page) item(href, labelKey, icon string) navItem {
+	return navItem{Href: href, Label: p.T(labelKey), Icon: icon, Active: p.Active(href)}
+}
+
+// memberNav: Workspace / Team / Account. Items of switched-off features are
+// left out; pages not migrated yet link to their Svelte version.
+func (p *Page) memberNav() []navGroup {
 	if p.Team == nil {
-		return nil
+		return []navGroup{{Label: p.T("ui.nav.account"), Items: p.accountItems()}}
 	}
 
-	projects := p.TeamURL("/projects")
-	groups := []navGroup{
-		{Label: p.T("ui.nav.workspace"), Items: []navItem{
-			{Href: p.SvelteURL("/dashboard"), Label: p.T("ui.nav.dashboard"), Icon: "layout-dashboard"},
-			{Href: projects, Label: p.T("ui.nav.projects"), Icon: "folder-kanban", Active: strings.HasPrefix(p.Path, projects)},
-		}},
-		{Label: p.T("ui.nav.team_group"), Items: []navItem{
-			{Href: p.SvelteURL("/settings/members"), Label: p.T("ui.nav.members"), Icon: "users"},
-			{Href: p.SvelteURL("/settings/general"), Label: p.T("ui.nav.settings"), Icon: "settings"},
-		}},
-		{Label: p.T("ui.account.label"), Items: []navItem{
-			{Href: "/settings/profile", Label: p.T("ui.account.profile"), Icon: "user"},
-			{Href: "/notifications", Label: p.T("ui.account.notifications"), Icon: "bell"},
-		}},
-	}
-	if p.Team.IsOwner || p.Team.CanManageSettings {
-		groups[1].Items = append(groups[1].Items, navItem{Href: p.SvelteURL("/settings/api"), Label: p.T("ui.nav.api"), Icon: "key-round"})
+	workspace := []navItem{p.item(p.SvelteURL("/dashboard"), "ui.nav.dashboard", "dashboard")}
+	if p.Feature("projects") {
+		workspace = append(workspace, p.item(p.TeamURL("/projects"), "ui.nav.projects", "folder"))
 	}
 
-	return groups
+	team := []navItem{
+		p.item(p.SvelteURL("/settings/members"), "ui.nav.members", "users"),
+		p.item(p.SvelteURL("/settings/general"), "ui.nav.settings", "cog"),
+	}
+	if p.Feature("api") && (p.Team.IsOwner || p.Team.CanManageSettings) {
+		team = append(team, p.item(p.SvelteURL("/settings/api"), "ui.nav.api", "key"))
+	}
+
+	return []navGroup{
+		{Label: p.T("ui.nav.workspace"), Items: workspace},
+		{Label: p.T("ui.nav.team_group"), Items: team},
+		{Label: p.T("ui.nav.account"), Items: p.accountItems()},
+	}
+}
+
+func (p *Page) accountItems() []navItem {
+	items := []navItem{p.item("/settings/profile", "ui.account.profile", "user")}
+	if p.Feature("two_factor") {
+		items = append(items, p.item("/settings/two-factor", "ui.account.security", "shield"))
+	}
+	if p.Feature("notifications") {
+		notifications := p.item("/notifications", "ui.account.notifications", "bell")
+		notifications.Badge = p.Unread
+		items = append(items, notifications)
+	}
+
+	return items
+}
+
+func (p *Page) adminNav() []navGroup {
+	system := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "file-text-o")}
+	if p.Feature("log_viewer") {
+		system = append(system, p.item("/admin/logs", "ui.admin.logs", "terminal"))
+	}
+	system = append(system,
+		p.item("/admin/settings", "ui.admin.settings", "cog"),
+		p.item("/admin/features", "ui.admin.features", "sliders"),
+	)
+
+	return []navGroup{
+		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
+		{Label: p.T("ui.admin.manage"), Items: []navItem{
+			p.item("/admin/users", "ui.admin.users", "users"),
+			p.item("/admin/teams", "ui.admin.teams", "briefcase"),
+		}},
+		{Label: p.T("ui.admin.system"), Items: system},
+	}
 }
 
 func (p *Page) documentTitle() string {
@@ -51,155 +88,258 @@ func (p *Page) documentTitle() string {
 	return p.Title + " · " + p.AppName
 }
 
-func navIconClass(active bool) string {
-	if active {
-		return "size-4 shrink-0"
+func (p *Page) homeURL() string {
+	switch {
+	case p.IsAdmin:
+		return "/admin/dashboard"
+	case p.Team != nil:
+		return p.SvelteURL("/dashboard")
 	}
 
-	return "size-4 shrink-0 text-muted-foreground"
-}
-
-func initial(s string) string {
-	if s == "" {
-		return "?"
-	}
-
-	return strings.ToUpper(string([]rune(s)[0]))
+	return "/dashboard"
 }
 
 // htmxConfig swaps 422 responses (validation errors re-render the form) and
-// keeps other errors out of the page.
-const htmxConfig = `{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}],"defaultSwapStyle":"innerHTML"}`
+// keeps other errors out of the page (app.js shows a toast instead).
+const htmxConfig = `{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}],"scrollIntoViewOnBoost":false}`
 
-// themeBoot applies the saved theme before paint; it shares mode-watcher's
-// storage key so the Svelte UI and this one stay in sync.
-const themeBoot = `(function(){var m=(localStorage.getItem("mode-watcher-mode")||"dark").replace(/"/g,"");var d=m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)})()`
+// prefsBoot applies the saved theme and personalization before first paint
+// (AdminLTE Lite's own snippet: no stored theme = follow the OS).
+const prefsBoot = `try{var r=document.documentElement,s=localStorage;r.setAttribute('data-theme',s.getItem('alte-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));['accent','density','skin','transparency','style'].forEach(function(k){var v=s.getItem('alte-'+k);if(v)r.setAttribute('data-'+k,v)})}catch(e){}`
 
-// Shell is the member layout: floating sidebar + inset content panel.
-templ Shell(p *Page) {
+templ document(p *Page, bodyClass string) {
 	<!DOCTYPE html>
 	<html lang={ p.Locale }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
+			<meta name="csrf-token" content={ p.CSRF }/>
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<title>{ p.documentTitle() }</title>
-			@templ.Raw("<script>" + themeBoot + "</script>")
-			<link rel="stylesheet" href={ AssetURL("/ui/app.css") }/>
+			@templ.Raw("<script>" + prefsBoot + "</script>")
+			<link rel="stylesheet" href={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.css") }/>
+			<script src={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.js") } defer></script>
 			<script src="/ui/vendor/htmx-2.0.11.min.js" defer></script>
 			<script src="/ui/vendor/alpine-3.17.5.min.js" defer></script>
+			<script src={ AssetURL("/ui/app.js") } defer></script>
 		</head>
-		<body hx-boost="true" class="antialiased">
-			@Toasts(p.FlashSuccess, p.FlashError)
-			<div x-data="{ menu: false }" class="flex h-svh w-full overflow-hidden bg-muted text-foreground dark:bg-black">
-				<aside class="hidden w-64 shrink-0 p-2 md:flex">
-					<div class="flex size-full flex-col rounded-lg bg-background shadow-sm ring-1 ring-border">
-						@sidebar(p)
-					</div>
-				</aside>
-				<!-- Mobile drawer -->
-				<div x-show="menu" x-cloak class="fixed inset-0 z-40 md:hidden">
-					<div x-on:click="menu = false" x-transition.opacity class="fixed inset-0 bg-black/30"></div>
-					<div x-show="menu" x-transition class="fixed inset-y-0 left-0 flex w-72 flex-col bg-background shadow-lg">
-						@sidebar(p)
-					</div>
-				</div>
-				<div class="m-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-sm ring-1 ring-border md:ml-0">
-					<header class="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/70 px-4 backdrop-blur-md">
-						<button type="button" x-on:click="menu = true" class={ ButtonClass("ghost", "icon-sm") + " -ml-1.5 md:hidden" } aria-label={ p.T("ui.nav.open_menu") }>
-							@Icon("menu", "")
-						</button>
-						<nav class="flex min-w-0 flex-1 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
-							for i, crumb := range p.Crumbs {
-								if i > 0 {
-									@Icon("chevron-right", "size-3.5 shrink-0 text-muted-foreground")
-								}
-								if i == len(p.Crumbs)-1 {
-									<span class="truncate text-foreground">{ crumb.Label }</span>
-								} else if crumb.Href != "" {
-									<a href={ templ.SafeURL(crumb.Href) } class="truncate text-muted-foreground hover:text-foreground">{ crumb.Label }</a>
-								} else {
-									<span class="truncate text-muted-foreground">{ crumb.Label }</span>
-								}
-							}
-						</nav>
-						<span class="hidden rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground sm:inline">{ p.T("ui.prototype") }</span>
-						@themeToggle(p)
-					</header>
-					<main id="main" class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-						{ children... }
-					</main>
-				</div>
-			</div>
+		<body
+			class={ "hold-transition", bodyClass }
+			hx-boost="true"
+			data-msg-error={ p.T("ui.errors.server") }
+			data-msg-expired={ p.T("ui.errors.expired") }
+			data-msg-forbidden={ p.T("ui.errors.forbidden") }
+			data-msg-offline={ p.T("ui.errors.offline") }
+		>
+			<a class="skip-link" href="#main">{ p.T("ui.skip") }</a>
+			{ children... }
+			@Flash(p)
 		</body>
 	</html>
 }
 
-templ sidebar(p *Page) {
-	<div class="flex h-12 shrink-0 items-center px-2">
-		if p.Team != nil {
-			<a href={ templ.SafeURL(p.SvelteURL("/dashboard")) } class="flex min-w-0 items-center gap-2 rounded-md p-1 pr-2 hover:bg-muted">
-				<span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-					{ initial(p.Team.Name) }
-				</span>
-				<span class="grid min-w-0 leading-tight">
-					<span class="truncate text-sm font-semibold">{ p.Team.Name }</span>
-					<span class="truncate text-xs text-muted-foreground">{ p.RoleLabel() }</span>
-				</span>
-			</a>
-		}
-	</div>
-	<nav class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-1">
-		for _, group := range p.navGroups() {
-			<div class="flex flex-col py-1">
-				<p class="flex h-8 items-center px-2 text-xs text-muted-foreground">{ group.Label }</p>
-				<ul class="flex flex-col gap-px">
-					for _, item := range group.Items {
-						<li>
-							<a
-								href={ templ.SafeURL(item.Href) }
-								if item.Active {
-									aria-current="page"
-								}
-								class={
-									"flex h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
-									templ.KV("bg-muted font-medium text-foreground", item.Active),
-									templ.KV("text-foreground/80 hover:bg-muted/60 hover:text-foreground", !item.Active),
-								}
-							>
-								@Icon(item.Icon, navIconClass(item.Active))
-								<span class="flex-1 truncate">{ item.Label }</span>
-							</a>
-						</li>
-					}
-				</ul>
-			</div>
-		}
-	</nav>
-	<div class="shrink-0 p-2">
-		<div class="flex items-center gap-2 rounded-md p-2">
-			<span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">{ initial(p.DisplayName()) }</span>
-			<span class="grid min-w-0 leading-tight">
-				<span class="truncate text-sm font-medium">{ p.DisplayName() }</span>
-				<span class="truncate text-xs text-muted-foreground">{ p.UserEmail }</span>
-			</span>
-		</div>
-	</div>
+// Shell is the member layout.
+templ Shell(p *Page) {
+	@layout(p, p.memberNav()) {
+		{ children... }
+	}
 }
 
-templ themeToggle(p *Page) {
-	<button
-		type="button"
-		x-data="{ dark: document.documentElement.classList.contains('dark') }"
-		x-on:click="dark = !dark; document.documentElement.classList.toggle('dark', dark); localStorage.setItem('mode-watcher-mode', dark ? 'dark' : 'light')"
-		class={ ButtonClass("ghost", "icon-sm") }
-		aria-label={ p.T("ui.theme.toggle") }
-	>
-		<span x-show="dark">
-			@Icon("sun", "")
-		</span>
-		<span x-show="!dark" x-cloak>
-			@Icon("moon", "")
-		</span>
-	</button>
+// AdminShell is the admin-panel layout.
+templ AdminShell(p *Page) {
+	@layout(p, p.adminNav()) {
+		{ children... }
+	}
+}
+
+templ layout(p *Page, nav []navGroup) {
+	@document(p, "sidebar-mini") {
+		<div class="wrapper">
+			<header class="main-header">
+				<a href={ templ.SafeURL(p.homeURL()) } class="logo">
+					<span>
+						if p.IsAdmin {
+							<b>{ p.AppName }</b> { p.T("ui.admin.badge") }
+						} else if p.Team != nil {
+							<b>{ p.Team.Name }</b>
+						} else {
+							<b>{ p.AppName }</b>
+						}
+					</span>
+				</a>
+				<nav class="navbar">
+					<a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label={ p.T("ui.nav.toggle") }></a>
+					<div class="navbar-custom-menu">
+						<ul class="nav navbar-nav">
+							if !p.IsAdmin && p.Feature("notifications") {
+								@notificationsMenu(p)
+							}
+							<li>
+								<a href="#" data-toggle="theme" aria-label={ p.T("ui.theme.toggle") }>
+									<i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
+								</a>
+							</li>
+							<li>
+								<a href="#" data-toggle="control-sidebar" aria-label={ p.T("ui.prefs.title") }><i class="fa fa-sliders"></i></a>
+							</li>
+							@userMenu(p)
+						</ul>
+					</div>
+				</nav>
+			</header>
+			<aside class="main-sidebar">
+				<section class="sidebar">
+					<form action="#" class="sidebar-form" role="search" hx-boost="false">
+						<div class="input-group">
+							<span class="input-group-addon"><i class="fa fa-search"></i></span>
+							<input type="search" class="form-control" placeholder={ p.T("ui.nav.search") } aria-label={ p.T("ui.nav.search") } autocomplete="off"/>
+							<kbd>/</kbd>
+						</div>
+					</form>
+					<ul class="sidebar-menu" data-widget="tree">
+						for _, group := range nav {
+							if len(group.Items) > 0 {
+								<li class="header">{ group.Label }</li>
+								for _, item := range group.Items {
+									<li class={ templ.KV("active", item.Active) }>
+										<a
+											href={ templ.SafeURL(item.Href) }
+											if item.Active {
+												aria-current="page"
+											}
+										>
+											<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
+											if item.Badge > 0 {
+												<span class="pull-right-container"><span class="label label-primary pull-right">{ strconv.FormatInt(item.Badge, 10) }</span></span>
+											}
+										</a>
+									</li>
+								}
+							}
+						}
+					</ul>
+				</section>
+			</aside>
+			<main class="content-wrapper" id="main" tabindex="-1">
+				{ children... }
+			</main>
+			<footer class="main-footer">
+				<div class="pull-right hidden-xs">
+					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a>
+				</div>
+				<strong>{ p.AppName }</strong>
+			</footer>
+			@preferencesPanel(p)
+		</div>
+	}
+}
+
+templ notificationsMenu(p *Page) {
+	<li class="dropdown notifications-menu">
+		<a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label={ p.T("ui.account.notifications") }>
+			<i class="fa fa-bell"></i>
+			if p.Unread > 0 {
+				<span class="label label-warning">{ strconv.FormatInt(p.Unread, 10) }</span>
+			}
+		</a>
+		<ul class="dropdown-menu">
+			<li class="header">{ p.Count("ui.notifications.unread", int(p.Unread)) }</li>
+			if len(p.Notifications) > 0 {
+				<li>
+					<ul class="menu">
+						for _, n := range p.Notifications {
+							<li>
+								<a href={ templ.SafeURL(n.URL) }>
+									<i class={ "fa", templ.KV("fa-circle text-primary", !n.Read), templ.KV("fa-circle-o text-muted", n.Read) }></i> { n.Title }
+								</a>
+							</li>
+						}
+					</ul>
+				</li>
+			}
+			<li class="footer"><a href="/notifications">{ p.T("ui.notifications.view_all") }</a></li>
+		</ul>
+	</li>
+}
+
+templ userMenu(p *Page) {
+	<li class="dropdown user user-menu">
+		<a href="#" class="dropdown-toggle" data-toggle="dropdown">
+			<span class="avatar avatar-sm bg-primary">{ initials(p.DisplayName()) }</span>
+			<span class="hidden-xs">{ p.DisplayName() }</span>
+		</a>
+		<ul class="dropdown-menu">
+			<li class="user-header">
+				<span class="avatar avatar-lg bg-primary">{ initials(p.DisplayName()) }</span>
+				<p>
+					{ p.DisplayName() }
+					<small>
+						if p.IsAdmin {
+							{ p.AdminEmail }
+						} else {
+							{ p.UserEmail } · { p.RoleLabel() }
+						}
+					</small>
+				</p>
+			</li>
+			<li class="user-footer">
+				if !p.IsAdmin {
+					<div class="pull-left">
+						<a href="/settings/profile" class="btn btn-default btn-sm"><i class="fa fa-user"></i> { p.T("ui.account.profile") }</a>
+					</div>
+				}
+				<div class="pull-right">
+					<form
+						method="post"
+						if p.IsAdmin {
+							action="/admin/logout"
+						} else {
+							action="/logout"
+						}
+						hx-boost="false"
+					>
+						@CSRFField(p)
+						<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> { p.T("ui.account.logout") }</button>
+					</form>
+				</div>
+			</li>
+		</ul>
+	</li>
+}
+
+// preferencesPanel is AdminLTE's control sidebar: theme and personalization
+// (saved per browser) plus the interface language.
+templ preferencesPanel(p *Page) {
+	<aside class="control-sidebar" aria-label={ p.T("ui.prefs.title") }>
+		<div class="tab-content">
+			<div class="tab-pane active">
+				<h3 class="control-sidebar-heading">{ p.T("ui.prefs.theme") }</h3>
+				<div class="theme-switch" role="group" aria-label={ p.T("ui.prefs.theme") }>
+					<button type="button" data-set-theme="light"><i class="fa fa-sun"></i> { p.T("ui.prefs.light") }</button>
+					<button type="button" data-set-theme="dark"><i class="fa fa-moon"></i> { p.T("ui.prefs.dark") }</button>
+					<button type="button" data-set-theme="system"><i class="fa fa-desktop"></i> { p.T("ui.prefs.system") }</button>
+				</div>
+				<h3 class="control-sidebar-heading">{ p.T("ui.prefs.accent") }</h3>
+				<div class="accent-swatches" role="group" aria-label={ p.T("ui.prefs.accent") }>
+					<button type="button" data-set-pref="accent:default" style="--sw: #2563eb" aria-label="Blue" title="Blue"></button>
+					<button type="button" data-set-pref="accent:indigo" style="--sw: #4f46e5" aria-label="Indigo" title="Indigo"></button>
+					<button type="button" data-set-pref="accent:violet" style="--sw: #7c3aed" aria-label="Violet" title="Violet"></button>
+					<button type="button" data-set-pref="accent:teal" style="--sw: #0d9488" aria-label="Teal" title="Teal"></button>
+					<button type="button" data-set-pref="accent:rose" style="--sw: #e11d48" aria-label="Rose" title="Rose"></button>
+					<button type="button" data-set-pref="accent:slate" style="--sw: #334155" aria-label="Slate" title="Slate"></button>
+				</div>
+				<h3 class="control-sidebar-heading">{ p.T("ui.prefs.density") }</h3>
+				<div class="theme-switch cols-2" role="group" aria-label={ p.T("ui.prefs.density") }>
+					<button type="button" data-set-pref="density:default">{ p.T("ui.prefs.comfortable") }</button>
+					<button type="button" data-set-pref="density:compact">{ p.T("ui.prefs.compact") }</button>
+				</div>
+				<h3 class="control-sidebar-heading">{ p.T("ui.prefs.language") }</h3>
+				<div class="btn-group btn-group-justified" role="group" aria-label={ p.T("ui.prefs.language") }>
+					<a href="/locale/en" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "en") } hx-boost="false">English</a>
+					<a href="/locale/id" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "id") } hx-boost="false">Indonesia</a>
+				</div>
+			</div>
+		</div>
+	</aside>
 }

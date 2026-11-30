@@ -8,17 +8,18 @@
 	import ScrollTextIcon from "@lucide/svelte/icons/scroll-text";
 	import FileTextIcon from "@lucide/svelte/icons/file-text";
 	import SettingsIcon from "@lucide/svelte/icons/settings";
+	import ToggleRightIcon from "@lucide/svelte/icons/toggle-right";
 	import LogOutIcon from "@lucide/svelte/icons/log-out";
 	import AppShell from "@/components/app/app-shell.svelte";
 	import FlashToasts from "@/components/app/flash-toasts.svelte";
 	import PreferenceControls from "@/components/app/preference-controls.svelte";
 	import UserMenu from "@/components/app/user-menu.svelte";
 
-	let { children, auth, flash = {}, appName = "" } = $props();
+	let { children, auth, flash = {}, appName = "", features = {} } = $props();
 
 	const brandName = $derived(appName || $t("app.brand"));
 
-	const groups = [
+	const groups = $derived([
 		{
 			label: "admin.nav.overview",
 			items: [{ href: "/admin/dashboard", label: "admin.nav.dashboard", icon: LayoutDashboardIcon }],
@@ -34,11 +35,12 @@
 			label: "admin.nav.system",
 			items: [
 				{ href: "/admin/activity-logs", label: "admin.nav.activity_logs", icon: ScrollTextIcon },
-				{ href: "/admin/logs", label: "admin.nav.logs", icon: FileTextIcon },
+				...(features.log_viewer !== false ? [{ href: "/admin/logs", label: "admin.nav.logs", icon: FileTextIcon }] : []),
 				{ href: "/admin/settings", label: "admin.nav.settings", icon: SettingsIcon },
+				{ href: "/admin/features", label: "admin.nav.features", icon: ToggleRightIcon },
 			],
 		},
-	];
+	]);
 
 	const menuItems = $derived([
 		{ label: $t("app.account.logout"), icon: LogOutIcon, onSelect: () => router.post("/admin/logout") },

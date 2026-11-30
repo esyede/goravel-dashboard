@@ -10,7 +10,10 @@
     "api": "Token API",
     "workspace": "Ruang kerja",
     "open_menu": "Menu navigasi",
-    "team_group": "Tim"
+    "team_group": "Tim",
+    "account": "Akun",
+    "toggle": "Buka/tutup navigasi",
+    "search": "Cari menu…"
   },
   "account": {
     "label": "Akun",
@@ -32,8 +35,97 @@
     "server": "Terjadi kesalahan. Silakan coba lagi.",
     "not_found_title": "Halaman tidak ditemukan",
     "not_found_body": "Halaman ini tidak ada atau telah dipindahkan.",
-    "back_dashboard": "Kembali ke dasbor"
+    "back_dashboard": "Kembali ke dasbor",
+    "expired": "Sesi Anda berakhir. Muat ulang halaman lalu coba lagi.",
+    "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
+    "offline": "Tidak dapat menghubungi server. Periksa koneksi Anda."
   },
-  "prototype": "Prototipe: templ + htmx",
-  "svelte_version": "Versi Svelte"
+  "skip": "Lewati ke konten",
+  "footer": {
+    "terms": "Ketentuan",
+    "privacy": "Privasi"
+  },
+  "prefs": {
+    "title": "Preferensi",
+    "theme": "Tema",
+    "light": "Terang",
+    "dark": "Gelap",
+    "system": "Otomatis",
+    "accent": "Warna aksen",
+    "density": "Kepadatan",
+    "comfortable": "Lega",
+    "compact": "Ringkas",
+    "language": "Bahasa"
+  },
+  "notifications": {
+    "unread": "{0} Tidak ada notifikasi belum dibaca|[1,*] :count notifikasi belum dibaca",
+    "view_all": "Lihat semua notifikasi"
+  },
+  "admin": {
+    "badge": "Admin",
+    "overview": "Ringkasan",
+    "manage": "Kelola",
+    "system": "Sistem",
+    "dashboard": "Dasbor",
+    "users": "Pengguna",
+    "teams": "Tim",
+    "activity_logs": "Log aktivitas",
+    "logs": "Log server",
+    "settings": "Pengaturan",
+    "features": "Fitur"
+  },
+  "features": {
+    "subtitle": "Nyalakan atau matikan modul opsional",
+    "intro": "Fitur yang dimatikan disembunyikan di semua tempat, halaman dan endpoint API-nya ditutup. Datanya tetap tersimpan dan kembali saat fitur dinyalakan lagi. Perubahan langsung berlaku.",
+    "on": "Aktif",
+    "off": "Nonaktif",
+    "enabled": "Fitur dinyalakan.",
+    "disabled": "Fitur dimatikan.",
+    "compliance": "Mungkin diwajibkan hukum (GDPR: hak akses / penghapusan data).",
+    "confirm_compliance": "Fitur ini mungkin diwajibkan hukum untuk pengguna Anda (GDPR). Tetap matikan?",
+    "groups": {
+      "team": "Modul tim",
+      "integrations": "Integrasi",
+      "account": "Layanan mandiri akun",
+      "admin": "Alat admin"
+    },
+    "items": {
+      "projects": {
+        "name": "Proyek",
+        "description": "Proyek tim di aplikasi dan API."
+      },
+      "invitations": {
+        "name": "Undangan",
+        "description": "Undang orang ke tim lewat email atau tautan."
+      },
+      "api": {
+        "name": "API publik",
+        "description": "Halaman token API dan semua endpoint /api/v1."
+      },
+      "notifications": {
+        "name": "Notifikasi",
+        "description": "Kotak masuk dan lonceng di header. Saat mati, notifikasi baru tidak disimpan."
+      },
+      "email_change": {
+        "name": "Ganti email",
+        "description": "Anggota bisa mengganti email masuknya sendiri."
+      },
+      "data_export": {
+        "name": "Ekspor data",
+        "description": "Anggota bisa mengunduh datanya sendiri sebagai JSON."
+      },
+      "account_deletion": {
+        "name": "Hapus akun",
+        "description": "Anggota bisa menghapus akunnya sendiri."
+      },
+      "impersonation": {
+        "name": "Impersonasi",
+        "description": "Admin bisa masuk sebagai pengguna untuk bantuan."
+      },
+      "log_viewer": {
+        "name": "Penampil log server",
+        "description": "Lihat, unduh, dan hapus file log server di panel admin."
+      }
+    }
+  }
 }

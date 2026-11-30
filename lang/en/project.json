@@ -23,7 +23,9 @@
     "cancel": "Cancel"
   },
   "actions": {
-    "edit": "Edit project"
+    "edit": "Edit project",
+    "label": "Actions",
+    "view": "View"
   },
   "created": "Project created.",
   "updated": "Project updated.",
@@ -33,5 +35,6 @@
   "details": "Details",
   "team": "Team",
   "column_created": "Created",
-  "count": "{1} :count project|[2,*] :count projects"
+  "count": "{1} :count project|[2,*] :count projects",
+  "empty_title": "No projects yet"
 }

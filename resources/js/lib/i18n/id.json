@@ -493,7 +493,8 @@
       "badge": "Panel admin",
       "overview": "Ringkasan",
       "manage": "Kelola",
-      "system": "Sistem"
+      "system": "Sistem",
+      "features": "Fitur"
     },
     "placeholder": {
       "body": "Bagian ini akan hadir pada milestone berikutnya."
@@ -766,7 +767,8 @@
       "settings_changed": "mengubah pengaturan sistem",
       "user_edited": "mengubah data pengguna",
       "user_suspended": "menangguhkan pengguna",
-      "user_unsuspended": "mengaktifkan kembali pengguna"
+      "user_unsuspended": "mengaktifkan kembali pengguna",
+      "feature_toggled": "menyalakan/mematikan fitur"
     },
     "auth": {
       "login": "masuk",

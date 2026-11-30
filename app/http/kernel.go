@@ -84,6 +84,16 @@ func (receiver *InertiaResponse) Render() error {
 		settings.String(receiver.ctx, "app.default_locale"),
 		services.TwoFactorEnabled(receiver.ctx),
 	)
+	// Feature switches (admin → Features) drive which menus and actions show.
+	features := map[string]any{"twoFactor": services.TwoFactorEnabled(receiver.ctx)}
+	for key, enabled := range services.FeatureStates(receiver.ctx) {
+		features[key] = enabled
+	}
+	props["features"] = features
+	if !features[services.FeatureNotifications].(bool) {
+		props["notifications"] = map[string]any{"unread": 0, "latest": []any{}}
+	}
+
 	for _, p := range receiver.props {
 		maps.Copy(props, p)
 	}

@@ -493,7 +493,8 @@
       "badge": "Admin panel",
       "overview": "Overview",
       "manage": "Manage",
-      "system": "System"
+      "system": "System",
+      "features": "Features"
     },
     "placeholder": {
       "body": "This section is coming in a later milestone."
@@ -766,7 +767,8 @@
       "settings_changed": "changed system settings",
       "user_edited": "edited a user",
       "user_suspended": "suspended a user",
-      "user_unsuspended": "reactivated a user"
+      "user_unsuspended": "reactivated a user",
+      "feature_toggled": "switched a feature on or off"
     },
     "auth": {
       "login": "signed in",

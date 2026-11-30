@@ -23,7 +23,9 @@
     "cancel": "Batal"
   },
   "actions": {
-    "edit": "Ubah proyek"
+    "edit": "Ubah proyek",
+    "label": "Aksi",
+    "view": "Lihat"
   },
   "created": "Proyek dibuat.",
   "updated": "Proyek diperbarui.",
@@ -33,5 +35,6 @@
   "details": "Detail",
   "team": "Tim",
   "column_created": "Dibuat",
-  "count": ":count proyek"
+  "count": ":count proyek",
+  "empty_title": "Belum ada proyek"
 }

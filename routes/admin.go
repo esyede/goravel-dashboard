@@ -7,6 +7,7 @@ import (
 
 	"goravel/app/http/controllers/admin"
 	"goravel/app/http/middleware"
+	"goravel/app/services"
 )
 
 // Admin registers the platform panel routes (§6, M6-2).
@@ -18,6 +19,7 @@ func Admin() {
 	activityLogController := admin.NewActivityLogController()
 	logController := admin.NewLogController()
 	settingsController := admin.NewSettingsController()
+	featureController := admin.NewFeatureController()
 
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
@@ -41,16 +43,20 @@ func Admin() {
 	panel.Post("/admin/users/{user}/suspend", userController.Suspend)
 	panel.Post("/admin/users/{user}/unsuspend", userController.Unsuspend)
 	panel.Delete("/admin/users/{user}", userController.Destroy)
-	panel.Post("/admin/users/{user}/impersonate", userController.Impersonate)
+	facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureImpersonation)).
+		Post("/admin/users/{user}/impersonate", userController.Impersonate)
 	panel.Post("/admin/users/{user}/export", userController.ExportData)
 	panel.Get("/admin/teams", teamController.Index)
 	panel.Get("/admin/teams/{team}", teamController.Show)
 	panel.Get("/admin/activity-logs", activityLogController.Index)
-	panel.Get("/admin/logs", logController.Index)
-	panel.Delete("/admin/logs", logController.DestroyMany)
-	panel.Get("/admin/logs/{file}/download", logController.Download)
-	panel.Get("/admin/logs/{file}", logController.Show)
-	panel.Delete("/admin/logs/{file}", logController.Destroy)
+	logs := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureLogViewer))
+	logs.Get("/admin/logs", logController.Index)
+	logs.Delete("/admin/logs", logController.DestroyMany)
+	logs.Get("/admin/logs/{file}/download", logController.Download)
+	logs.Get("/admin/logs/{file}", logController.Show)
+	logs.Delete("/admin/logs/{file}", logController.Destroy)
+	panel.Get("/admin/features", featureController.Index)
+	panel.Patch("/admin/features/{feature}", featureController.Update)
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
 	panel.Get("/admin/settings/two-factor", settingsController.ShowTwoFactor)

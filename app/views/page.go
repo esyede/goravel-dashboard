@@ -1,6 +1,6 @@
-// Package views holds the Go-only UI prototype: templ components rendered on
-// the server, enhanced with htmx (requests/swaps) and Alpine.js (local UI
-// state). Styling mirrors the Svelte UI's shadcn tokens (resources/css/ui.css).
+// Package views renders the server-side UI: templ components on the AdminLTE
+// Lite template (public/ui/vendor), enhanced with htmx (requests and swaps)
+// and Alpine.js (local UI state). No Node.js toolchain is involved.
 package views
 
 import (
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/a-h/templ"
@@ -21,8 +22,12 @@ import (
 	"goravel/app/support"
 )
 
-// Base prefixes every prototype route so it runs next to the Svelte pages.
+// Base prefixes the member pages that still run next to their Svelte
+// versions during the migration.
 const Base = "/htmx"
+
+// Component is a renderable templ component.
+type Component = templ.Component
 
 type Crumb struct {
 	Label string
@@ -38,58 +43,114 @@ type Team struct {
 	CanManageSettings bool
 }
 
-// Page is everything the shell needs: who is looking, in which team and
-// locale, and the one-shot flash message.
+// NotificationItem is one entry of the header bell.
+type NotificationItem struct {
+	Title string
+	Body  string
+	URL   string
+	Read  bool
+}
+
+// Page is everything a layout needs: who is looking, where, in which locale,
+// which features are on, and the one-shot flash message.
 type Page struct {
 	ctx          http.Context
 	Title        string
+	Subtitle     string
 	Path         string
 	Locale       string
 	AppName      string
-	UserName     string
-	UserEmail    string
-	Team         *Team
+	CSRF         string
 	Crumbs       []Crumb
 	FlashSuccess string
 	FlashError   string
+	Features     map[string]bool
+
+	// Member area.
+	UserName      string
+	UserEmail     string
+	Team          *Team
+	Unread        int64
+	Notifications []NotificationItem
+
+	// Admin panel.
+	IsAdmin    bool
+	AdminName  string
+	AdminEmail string
 }
 
-func NewPage(ctx http.Context) *Page {
+func newPage(ctx http.Context) *Page {
 	settings := services.NewSettingsService()
 	locale := support.ResolveLocale(ctx, settings.String(ctx, "app.default_locale"))
 	facades.Lang(ctx).SetLocale(locale)
 
 	p := &Page{
-		ctx:     ctx,
-		Path:    ctx.Request().Path(),
-		Locale:  locale,
-		AppName: settings.String(ctx, "app.name"),
+		ctx:      ctx,
+		Path:     ctx.Request().Path(),
+		Locale:   locale,
+		AppName:  settings.String(ctx, "app.name"),
+		Features: services.FeatureStates(ctx),
 	}
-
-	if user := support.User(ctx); user != nil {
-		p.UserName, p.UserEmail = user.Name, user.Email
-
-		if team := support.Team(ctx); team != nil {
-			permissions, _ := ctx.Value("teamPermissions").(map[string]any)
-			role, _ := ctx.Value("teamRole").(string)
-			p.Team = &Team{
-				ID:                team.ID,
-				Name:              team.Name,
-				Role:              role,
-				IsOwner:           team.OwnerID == user.ID,
-				CanManageProjects: permissions["manage_projects"] == true,
-				CanManageSettings: permissions["manage_settings"] == true,
-			}
-		}
-	}
+	p.Features["two_factor"] = services.TwoFactorEnabled(ctx)
 
 	if session := ctx.Request().Session(); session != nil {
+		p.CSRF = session.Token()
 		if key, ok := session.Pull("flash.success").(string); ok {
 			p.FlashSuccess = p.T(key)
 		}
 		if key, ok := session.Pull("flash.error").(string); ok {
 			p.FlashError = p.T(key)
 		}
+	}
+
+	return p
+}
+
+// NewPage builds the member-area page context.
+func NewPage(ctx http.Context) *Page {
+	p := newPage(ctx)
+
+	user := support.User(ctx)
+	if user == nil {
+		return p
+	}
+
+	p.UserName, p.UserEmail = user.Name, user.Email
+
+	if team := support.Team(ctx); team != nil {
+		permissions, _ := ctx.Value("teamPermissions").(map[string]any)
+		role, _ := ctx.Value("teamRole").(string)
+		p.Team = &Team{
+			ID:                team.ID,
+			Name:              team.Name,
+			Role:              role,
+			IsOwner:           team.OwnerID == user.ID,
+			CanManageProjects: permissions["manage_projects"] == true,
+			CanManageSettings: permissions["manage_settings"] == true,
+		}
+	}
+
+	if p.Feature(services.FeatureNotifications) {
+		p.Unread = support.UnreadCount(user)
+		for _, row := range support.LatestNotifications(user, 5) {
+			data := support.NotificationData(row.Data)
+			url, _ := data["url"].(string)
+			if url == "" {
+				url = "/notifications"
+			}
+			p.Notifications = append(p.Notifications, NotificationItem{Title: row.Title, Body: row.Body, URL: url, Read: row.ReadAt != nil})
+		}
+	}
+
+	return p
+}
+
+// NewAdminPage builds the admin-panel page context.
+func NewAdminPage(ctx http.Context) *Page {
+	p := newPage(ctx)
+	p.IsAdmin = true
+	if admin := support.Admin(ctx); admin != nil {
+		p.AdminName, p.AdminEmail = admin.Name, admin.Email
 	}
 
 	return p
@@ -107,14 +168,24 @@ func (p *Page) Count(key string, n int) string {
 	})
 }
 
-// TeamURL builds a prototype URL inside the current team.
+// Feature reports whether an admin-switchable feature is on.
+func (p *Page) Feature(key string) bool {
+	return p.Features[key]
+}
+
+// TeamURL builds a migrated (htmx) URL inside the current team.
 func (p *Page) TeamURL(path string) string {
 	return fmt.Sprintf("%s/teams/%d%s", Base, p.Team.ID, path)
 }
 
-// SvelteURL is the same team page in the Svelte UI.
+// SvelteURL is a team page that has not been migrated yet.
 func (p *Page) SvelteURL(path string) string {
 	return fmt.Sprintf("/teams/%d%s", p.Team.ID, path)
+}
+
+// Active reports whether the current path is href or below it.
+func (p *Page) Active(href string) bool {
+	return p.Path == href || strings.HasPrefix(p.Path, strings.TrimSuffix(href, "/")+"/")
 }
 
 func (p *Page) CanWriteProjects() bool {
@@ -122,7 +193,12 @@ func (p *Page) CanWriteProjects() bool {
 }
 
 func (p *Page) DisplayName() string {
-	if p.UserName != "" {
+	switch {
+	case p.IsAdmin && p.AdminName != "":
+		return p.AdminName
+	case p.IsAdmin:
+		return p.AdminEmail
+	case p.UserName != "":
 		return p.UserName
 	}
 
@@ -167,13 +243,10 @@ func Redirect(ctx http.Context, path string) http.Response {
 	return ctx.Response().Redirect(http.StatusSeeOther, path)
 }
 
-// Component is a renderable templ component.
-type Component = templ.Component
-
 var assetVersions sync.Map
 
-// AssetURL appends a content hash to a public/ui asset URL so a rebuilt file
-// gets a new URL (browsers never keep a stale stylesheet).
+// AssetURL appends a content hash to a public/ui asset URL so a changed file
+// gets a new URL (browsers never keep a stale script or stylesheet).
 func AssetURL(path string) string {
 	if version, ok := assetVersions.Load(path); ok {
 		return path + "?v=" + version.(string)
