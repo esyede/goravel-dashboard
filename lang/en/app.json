@@ -3,5 +3,8 @@
   "footer": {
     "terms": "Terms",
     "privacy": "Privacy"
+  },
+  "errors": {
+    "server": "Something went wrong. Please try again."
   }
 }

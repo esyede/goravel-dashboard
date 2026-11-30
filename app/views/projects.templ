@@ -1,0 +1,224 @@
+package views
+
+import "strconv"
+
+type ProjectRow struct {
+	ID          uint
+	Name        string
+	Description string
+	UpdatedAt   string
+	CreatedAt   string
+}
+
+func (r ProjectRow) path() string {
+	return "/projects/" + strconv.FormatUint(uint64(r.ID), 10)
+}
+
+// ProjectForm is the form state: submitted values plus per-field errors.
+type ProjectForm struct {
+	Name        string
+	Description string
+	Errors      map[string]string
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+
+	return s
+}
+
+func minute(datetime string) string {
+	if len(datetime) >= 16 {
+		return datetime[:16]
+	}
+
+	return orDash(datetime)
+}
+
+templ ProjectsIndex(p *Page, projects []ProjectRow) {
+	@Shell(p) {
+		@PageHeader(p.T("project.title"), p.T("project.subtitle"), newProjectButton(p, "default"))
+		@Frame("", "", false, true, nil) {
+			if len(projects) == 0 {
+				<div class="flex flex-col items-start gap-3 px-4 py-10 sm:flex-row sm:items-center sm:justify-between">
+					<p class="text-sm text-muted-foreground">{ p.T("project.empty") }</p>
+					@newProjectButton(p, "outline")
+				</div>
+			} else {
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="border-b text-left text-xs text-muted-foreground">
+							<th class="px-4 py-2.5 font-medium">{ p.T("project.name") }</th>
+							<th class="hidden px-4 py-2.5 font-medium md:table-cell">{ p.T("project.description") }</th>
+							<th class="px-4 py-2.5 text-right font-medium">{ p.T("project.column_updated") }</th>
+							if p.CanWriteProjects() {
+								<th class="w-12 px-4 py-2.5"><span class="sr-only">{ p.T("project.actions.edit") }</span></th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, project := range projects {
+							<tr class="border-b last:border-0 hover:bg-muted/40">
+								<td class="px-4 py-3 font-medium whitespace-nowrap">
+									<a href={ templ.SafeURL(p.TeamURL(project.path())) } class="hover:underline">{ project.Name }</a>
+								</td>
+								<td class="hidden w-full max-w-0 truncate px-4 py-3 text-muted-foreground md:table-cell">{ orDash(project.Description) }</td>
+								<td class="px-4 py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">{ minute(project.UpdatedAt) }</td>
+								if p.CanWriteProjects() {
+									<td class="px-2 py-2 text-right">
+										@LinkButton(p.TeamURL(project.path()+"/edit"), "ghost", "icon-sm", templ.Attributes{"aria-label": p.T("project.actions.edit")}) {
+											@Icon("pencil", "")
+										}
+									</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+				<p class="border-t px-4 py-2.5 text-xs text-muted-foreground">{ p.Count("project.count", len(projects)) }</p>
+			}
+		}
+	}
+}
+
+templ newProjectButton(p *Page, variant string) {
+	if p.CanWriteProjects() {
+		@LinkButton(p.TeamURL("/projects/create"), variant, "default", nil) {
+			@Icon("plus", "")
+			{ p.T("project.new") }
+		}
+	}
+}
+
+templ ProjectShow(p *Page, project ProjectRow) {
+	@Shell(p) {
+		@PageHeader(project.Name, "", projectShowActions(p, project))
+		@Frame(p.T("project.details"), "", false, false, nil) {
+			<dl class="grid gap-4 text-sm sm:grid-cols-[10rem_1fr]">
+				<dt class="text-muted-foreground">{ p.T("project.description") }</dt>
+				<dd class="whitespace-pre-line">
+					if project.Description == "" {
+						<span class="text-muted-foreground">{ p.T("project.empty_description") }</span>
+					} else {
+						{ project.Description }
+					}
+				</dd>
+				<dt class="text-muted-foreground">{ p.T("project.column_created") }</dt>
+				<dd class="tabular-nums">{ minute(project.CreatedAt) }</dd>
+				<dt class="text-muted-foreground">{ p.T("project.column_updated") }</dt>
+				<dd class="tabular-nums">{ minute(project.UpdatedAt) }</dd>
+			</dl>
+		}
+	}
+}
+
+templ projectShowActions(p *Page, project ProjectRow) {
+	if p.CanWriteProjects() {
+		@LinkButton(p.TeamURL(project.path()+"/edit"), "outline", "default", nil) {
+			@Icon("pencil", "")
+			{ p.T("project.actions.edit") }
+		}
+	}
+}
+
+templ ProjectCreate(p *Page, form ProjectForm) {
+	@Shell(p) {
+		@PageHeader(p.T("project.create.title"), "", nil)
+		@Frame(p.T("project.details"), p.T("project.create.subtitle"), false, false, nil) {
+			<div class="max-w-2xl">
+				@ProjectFormFragment(p, p.TeamURL("/projects/create"), false, p.T("project.create.submit"), p.TeamURL("/projects"), form)
+			</div>
+		}
+	}
+}
+
+templ ProjectEdit(p *Page, project ProjectRow, form ProjectForm) {
+	@Shell(p) {
+		@PageHeader(p.T("project.edit.title"), "", nil)
+		<div class="grid gap-4">
+			@Frame(p.T("project.details"), p.T("project.edit.subtitle"), false, false, nil) {
+				<div class="max-w-2xl">
+					@ProjectFormFragment(p, p.TeamURL(project.path()), true, p.T("project.edit.submit"), p.TeamURL(project.path()), form)
+				</div>
+			}
+			if p.CanWriteProjects() {
+				@Frame(p.T("project.delete.title"), p.T("project.delete.body"), true, false, nil) {
+					@ConfirmDialog(p.T("project.delete.title"), p.T("project.delete.body"), p.T("project.delete.cancel"), deleteTrigger(p), deleteConfirm(p, project))
+				}
+			}
+		</div>
+	}
+}
+
+templ deleteTrigger(p *Page) {
+	<button type="button" class={ ButtonClass("destructive", "default") }>{ p.T("project.delete.title") }</button>
+}
+
+templ deleteConfirm(p *Page, project ProjectRow) {
+	<button
+		type="button"
+		hx-delete={ p.TeamURL(project.path()) }
+		hx-disabled-elt="this"
+		class={ ButtonClass("destructive", "default") }
+	>
+		{ p.T("project.delete.confirm") }
+	</button>
+}
+
+// ProjectFormFragment is the swappable form: a 422 response re-renders just
+// this element with the errors, keeping what the user typed.
+templ ProjectFormFragment(p *Page, action string, patch bool, submit, cancelHref string, form ProjectForm) {
+	<form
+		id="project-form"
+		if patch {
+			hx-patch={ action }
+		} else {
+			hx-post={ action }
+			method="post"
+			action={ templ.SafeURL(action) }
+		}
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		class="grid gap-5"
+	>
+		@Field("name", p.T("project.name"), form.Errors["name"]) {
+			@Input("name", form.Name, 120, !p.CanWriteProjects(), form.Errors["name"])
+		}
+		@Field("description", p.T("project.description"), form.Errors["description"]) {
+			@Textarea("description", form.Description, 6, 2000, !p.CanWriteProjects(), form.Errors["description"])
+		}
+		if p.CanWriteProjects() {
+			<div class="flex gap-2">
+				<button type="submit" class={ ButtonClass("default", "default") }>
+					<span class="htmx-indicator hidden [.htmx-request_&]:inline-flex">
+						@Icon("loader", "size-4 animate-spin")
+					</span>
+					{ submit }
+				</button>
+				@LinkButton(cancelHref, "ghost", "default", nil) {
+					{ p.T("project.delete.cancel") }
+				}
+			</div>
+		}
+	</form>
+}
+
+templ NotFound(p *Page) {
+	@Shell(p) {
+		<div class="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center">
+			<p class="text-4xl font-semibold tabular-nums text-muted-foreground">404</p>
+			<h1 class="text-lg font-semibold">{ p.T("ui.errors.not_found_title") }</h1>
+			<p class="text-sm text-muted-foreground">{ p.T("ui.errors.not_found_body") }</p>
+			if p.Team != nil {
+				<div class="mt-2">
+					@LinkButton(p.TeamURL("/projects"), "outline", "default", nil) {
+						{ p.T("ui.nav.projects") }
+					}
+				</div>
+			}
+		</div>
+	}
+}

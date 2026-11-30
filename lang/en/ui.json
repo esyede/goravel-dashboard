@@ -1,0 +1,39 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "teams": "Team",
+    "teams_empty": "No teams yet",
+    "create_team": "Create team",
+    "projects": "Projects",
+    "members": "Members",
+    "settings": "Team settings",
+    "api": "API tokens",
+    "workspace": "Workspace",
+    "open_menu": "Navigation menu",
+    "team_group": "Team"
+  },
+  "account": {
+    "label": "Account",
+    "profile": "Profile",
+    "security": "Security",
+    "logout": "Logout",
+    "notifications": "Notifications"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  },
+  "errors": {
+    "server": "Something went wrong. Please try again.",
+    "not_found_title": "Page not found",
+    "not_found_body": "This page doesn't exist or was moved.",
+    "back_dashboard": "Back to dashboard"
+  },
+  "prototype": "Prototype: templ + htmx",
+  "svelte_version": "Svelte version"
+}

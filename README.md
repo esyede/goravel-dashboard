@@ -30,7 +30,7 @@ invariants (§2) are the source of truth for anything not covered here.
 
 ## Prerequisites
 
-- **Go** 1.24+ and **Node** 20+ (npm)
+- **Go** 1.26+ and **Node** 20+ (npm)
 - **Database** — PostgreSQL (default), MySQL or SQLite; switch with `DB_CONNECTION`.
   With Flock's Postgres: `localhost:5432`, user `postgres`
 - **SMTP** — any provider; with Flock's mail catcher: `localhost:2525`, mails land as
@@ -90,6 +90,27 @@ App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host 
 - `npm run dev` — frontend side: Vite HMR; the app serves assets from the dev server
   as long as `public/hot` exists (created by `npm run dev`).
 - Pages render client-side (Inertia + Svelte); there is no SSR process.
+
+### Prototype: Go-only UI (templ + htmx + Alpine)
+
+The Projects module also exists as a Node-free prototype at `/htmx/teams/{team}/projects`,
+next to the Svelte version (same services, permissions, flash keys and session):
+
+| Piece | Where |
+|---|---|
+| Components / pages | `app/views/*.templ` (generated `*_templ.go` are committed, so `go build` needs no codegen) |
+| Controller | `app/http/controllers/project_htmx_controller.go` |
+| CSS | `resources/css/ui.css` → `public/ui/app.css` via the Tailwind standalone CLI |
+| JS | `public/ui/vendor/` — htmx 2.0.11 + Alpine 3.17.5, vendored (no npm) |
+| Strings | `lang/{en,id}/project.json`, `lang/{en,id}/ui.json` (server-side `facades.Lang`) |
+
+```bash
+scripts/ui.sh          # templ generate + build public/ui/app.css (downloads a checksum-pinned Tailwind CLI to bin/)
+scripts/ui.sh watch    # regenerate on change; run next to ./air.sh
+```
+
+Validation errors come back as `422` with just the form fragment (htmx swaps it in place);
+successful writes answer `HX-Location`, so navigation stays SPA-like without a client router.
 
 ### Mail in development
 

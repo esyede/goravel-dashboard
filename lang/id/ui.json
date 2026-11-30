@@ -1,0 +1,39 @@
+{
+  "nav": {
+    "dashboard": "Dasbor",
+    "teams": "Tim",
+    "teams_empty": "Belum ada tim",
+    "create_team": "Buat tim",
+    "projects": "Proyek",
+    "members": "Anggota",
+    "settings": "Pengaturan tim",
+    "api": "Token API",
+    "workspace": "Ruang kerja",
+    "open_menu": "Menu navigasi",
+    "team_group": "Tim"
+  },
+  "account": {
+    "label": "Akun",
+    "profile": "Profil",
+    "security": "Keamanan",
+    "logout": "Keluar",
+    "notifications": "Notifikasi"
+  },
+  "theme": {
+    "toggle": "Ganti tema"
+  },
+  "roles": {
+    "owner": "Pemilik",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Pengamat"
+  },
+  "errors": {
+    "server": "Terjadi kesalahan. Silakan coba lagi.",
+    "not_found_title": "Halaman tidak ditemukan",
+    "not_found_body": "Halaman ini tidak ada atau telah dipindahkan.",
+    "back_dashboard": "Kembali ke dasbor"
+  },
+  "prototype": "Prototipe: templ + htmx",
+  "svelte_version": "Versi Svelte"
+}

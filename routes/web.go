@@ -111,6 +111,16 @@ func Web() {
 	team.Get("/teams/{team}/projects/{project}/edit", projectController.ShowEdit)
 	team.Patch("/teams/{team}/projects/{project}", projectController.Update)
 	team.Delete("/teams/{team}/projects/{project}", projectController.Destroy)
+
+	// Go-only UI prototype (templ + htmx + Alpine), same module and rules.
+	htmxProjects := controllers.NewProjectHtmxController()
+	team.Get("/htmx/teams/{team}/projects", htmxProjects.Index)
+	team.Get("/htmx/teams/{team}/projects/create", htmxProjects.ShowCreate)
+	team.Post("/htmx/teams/{team}/projects/create", htmxProjects.Store)
+	team.Get("/htmx/teams/{team}/projects/{project}", htmxProjects.Show)
+	team.Get("/htmx/teams/{team}/projects/{project}/edit", htmxProjects.ShowEdit)
+	team.Patch("/htmx/teams/{team}/projects/{project}", htmxProjects.Update)
+	team.Delete("/htmx/teams/{team}/projects/{project}", htmxProjects.Destroy)
 	team.Patch("/teams/{team}", teamController.Update)
 	team.Patch("/teams/{team}/members/{user}", teamController.UpdateMember)
 	team.Delete("/teams/{team}/members/{user}", teamController.DestroyMember)

@@ -42,6 +42,10 @@ func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 	if buildFS, err := fs.Sub(support.Assets, "public/build"); err == nil {
 		facades.Route().StaticFS("/build", nethttp.FS(buildFS))
 	}
+	// Go-only UI prototype assets (Tailwind output, vendored htmx/Alpine, font).
+	if uiFS, err := fs.Sub(support.Assets, "public/ui"); err == nil {
+		facades.Route().StaticFS("/ui", nethttp.FS(uiFS))
+	}
 }
 
 func (receiver *RouteServiceProvider) configureRateLimiting() {

@@ -1,0 +1,37 @@
+{
+  "title": "Proyek",
+  "subtitle": "Semua yang sedang dikerjakan tim ini.",
+  "new": "Proyek baru",
+  "empty": "Belum ada proyek. Buat proyek pertama.",
+  "empty_description": "Tidak ada deskripsi.",
+  "name": "Nama",
+  "description": "Deskripsi",
+  "create": {
+    "title": "Proyek baru",
+    "subtitle": "Proyek hanya berlaku untuk tim ini.",
+    "submit": "Buat proyek"
+  },
+  "edit": {
+    "title": "Ubah proyek",
+    "subtitle": "Ganti nama proyek atau perbarui deskripsinya.",
+    "submit": "Simpan perubahan"
+  },
+  "delete": {
+    "title": "Hapus proyek",
+    "body": "Ini akan menghapus proyek secara permanen. Tindakan ini tidak dapat dibatalkan.",
+    "confirm": "Hapus",
+    "cancel": "Batal"
+  },
+  "actions": {
+    "edit": "Ubah proyek"
+  },
+  "created": "Proyek dibuat.",
+  "updated": "Proyek diperbarui.",
+  "deleted": "Proyek dihapus.",
+  "not_found": "Proyek ini tidak ada.",
+  "column_updated": "Diperbarui",
+  "details": "Detail",
+  "team": "Tim",
+  "column_created": "Dibuat",
+  "count": ":count proyek"
+}

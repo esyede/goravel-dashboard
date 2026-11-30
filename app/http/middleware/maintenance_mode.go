@@ -16,6 +16,7 @@ var maintenanceExemptPathPrefixes = []string{
 	"/impersonation/exit",
 	"/locale/",
 	"/build",
+	"/ui/",
 	"/resources",
 	"/@",
 	"/node_modules/",

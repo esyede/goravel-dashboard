@@ -9,12 +9,15 @@ COPY . .
 RUN rm -f public/hot && npm run build
 
 # --- Go binary (lang, views and public/build are embedded) -----------------
-FROM golang:1.25-alpine AS server
+FROM golang:1.26-alpine AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=assets /src/public/build ./public/build
+# Go-only UI prototype: templ codegen + Tailwind standalone CLI (no Node;
+# the musl build of the CLI links libstdc++).
+RUN apk add --no-cache libstdc++ && ./scripts/ui.sh
 RUN rm -f public/hot && CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
 
 # --- Runtime ---------------------------------------------------------------

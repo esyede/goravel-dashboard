@@ -3,5 +3,8 @@
   "footer": {
     "terms": "Ketentuan",
     "privacy": "Privasi"
+  },
+  "errors": {
+    "server": "Terjadi kesalahan. Silakan coba lagi."
   }
 }

@@ -1,0 +1,37 @@
+{
+  "title": "Projects",
+  "subtitle": "Everything this team is working on.",
+  "new": "New project",
+  "empty": "No projects yet. Create the first one.",
+  "empty_description": "No description.",
+  "name": "Name",
+  "description": "Description",
+  "create": {
+    "title": "New project",
+    "subtitle": "Projects are scoped to this team.",
+    "submit": "Create project"
+  },
+  "edit": {
+    "title": "Edit project",
+    "subtitle": "Rename the project or update its description.",
+    "submit": "Save changes"
+  },
+  "delete": {
+    "title": "Delete project",
+    "body": "This permanently deletes the project. This cannot be undone.",
+    "confirm": "Delete",
+    "cancel": "Cancel"
+  },
+  "actions": {
+    "edit": "Edit project"
+  },
+  "created": "Project created.",
+  "updated": "Project updated.",
+  "deleted": "Project deleted.",
+  "not_found": "This project does not exist.",
+  "column_updated": "Updated",
+  "details": "Details",
+  "team": "Team",
+  "column_created": "Created",
+  "count": "{1} :count project|[2,*] :count projects"
+}
