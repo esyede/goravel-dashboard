@@ -259,7 +259,7 @@ func (r *SettingsController) Destroy(ctx http.Context) http.Response {
 	}
 
 	// Logout first so the audit row lands as system with no dangling actor (I17).
-	ctx.Request().Session().Forget("user_id")
+	support.LogoutGuard(ctx, support.UserGuard)
 
 	if err := services.Log(ctx, "user.deleted", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))

@@ -7,6 +7,7 @@ import (
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/services"
+	"goravel/app/support"
 )
 
 type impersonationAudit struct {
@@ -25,7 +26,7 @@ func (r *impersonationAudit) Handle(ctx http.Context) {
 	session := ctx.Request().Session()
 	method := ctx.Request().Method()
 
-	if session != nil && session.Get("impersonator_admin_id") != nil &&
+	if session != nil && session.Get(support.ImpersonatorKey) != nil &&
 		method != "GET" && method != "HEAD" && ctx.Request().Path() != "/impersonation/exit" {
 		props := map[string]any{"method": method, "path": ctx.Request().Path()}
 		if err := services.Log(ctx, "impersonation.write", "", nil, nil, props); err != nil {

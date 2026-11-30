@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"github.com/goravel/framework/contracts/http"
+
+	"goravel/app/support"
 )
 
 type redirectIfAuthenticated struct {
@@ -17,16 +19,13 @@ func (r *redirectIfAuthenticated) Signature() string {
 }
 
 func (r *redirectIfAuthenticated) Handle(ctx http.Context) {
-	session := ctx.Request().Session()
-	if session != nil {
-		if session.Get("user_id") != nil {
-			ctx.Response().Redirect(http.StatusFound, "/dashboard").Render()
-			return
-		}
-		if session.Get("admin_id") != nil {
-			ctx.Response().Redirect(http.StatusFound, "/admin/dashboard").Render()
-			return
-		}
+	if _, ok := support.GuardID(ctx, support.UserGuard); ok {
+		ctx.Response().Redirect(http.StatusFound, "/dashboard").Render()
+		return
+	}
+	if _, ok := support.GuardID(ctx, support.AdminGuard); ok {
+		ctx.Response().Redirect(http.StatusFound, "/admin/dashboard").Render()
+		return
 	}
 
 	ctx.Request().Next()

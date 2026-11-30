@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"github.com/goravel/framework/contracts/http"
-	"github.com/goravel/framework/facades"
 	goravelsession "github.com/goravel/framework/session"
 
 	"goravel/app/models"
@@ -13,7 +12,7 @@ type authenticateAdmin struct {
 }
 
 // AuthenticateAdmin requires a logged-in admin and reloads the account on every request (§4.3, I9).
-// While impersonating there is no admin_id in the session, so the panel stays unreachable (I10).
+// While impersonating the admin guard is logged out, so the panel stays unreachable (I10).
 func AuthenticateAdmin() http.Middleware {
 	return &authenticateAdmin{}
 }
@@ -29,15 +28,16 @@ func (r *authenticateAdmin) Handle(ctx http.Context) {
 		return
 	}
 
-	adminID := session.Get("admin_id")
-	if adminID == nil {
+	guard := support.Guard(ctx, support.AdminGuard)
+	if !guard.Check() {
 		ctx.Response().Redirect(http.StatusFound, "/admin/login").Render()
 		return
 	}
 
 	var admin models.Admin
-	if err := facades.Orm().Query().Where("id", adminID).FirstOrFail(&admin); err != nil {
-		session.Forget("admin_id")
+	if err := guard.User(&admin); err != nil {
+		// The account is gone: drop the stale login.
+		support.LogoutGuard(ctx, support.AdminGuard)
 		ctx.Response().Redirect(http.StatusFound, "/admin/login").Render()
 		return
 	}

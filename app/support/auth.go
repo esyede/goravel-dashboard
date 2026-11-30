@@ -1,27 +1,64 @@
 package support
 
 import (
+	"strconv"
+
+	contractsauth "github.com/goravel/framework/contracts/auth"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/session"
 
 	"goravel/app/models"
 )
 
-// SessionUser loads the session's member on routes without the Authenticate middleware (§4.3).
-func SessionUser(ctx http.Context) *models.User {
-	session := ctx.Request().Session()
-	if session == nil {
+// Auth guards (config/auth.go): both are Goravel session guards, so one
+// browser may hold a member and an admin login at the same time (D7).
+const (
+	UserGuard  = "user"
+	AdminGuard = "admin"
+)
+
+// ImpersonatorKey holds the admin id behind an impersonation (I10).
+const ImpersonatorKey = "impersonator_admin_id"
+
+// Guard returns the named session guard, or nil when the request has no
+// session (Bearer API, /up, assets): Goravel's session guard needs one.
+func Guard(ctx http.Context, name string) contractsauth.GuardDriver {
+	if ctx == nil || !ctx.Request().HasSession() {
 		return nil
 	}
 
-	userID := session.Get("user_id")
-	if userID == nil {
+	return facades.Auth(ctx).Guard(name)
+}
+
+// GuardID returns the account id the guard holds in the session.
+func GuardID(ctx http.Context, name string) (uint, bool) {
+	guard := Guard(ctx, name)
+	if guard == nil {
+		return 0, false
+	}
+
+	raw, err := guard.ID()
+	if err != nil {
+		return 0, false
+	}
+
+	id, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+
+	return uint(id), true
+}
+
+// SessionUser loads the session's member on routes without the Authenticate middleware (§4.3).
+func SessionUser(ctx http.Context) *models.User {
+	guard := Guard(ctx, UserGuard)
+	if guard == nil {
 		return nil
 	}
 
 	var user models.User
-	if err := facades.Orm().Query().Where("id", userID).FirstOrFail(&user); err != nil {
+	if err := guard.User(&user); err != nil {
 		return nil
 	}
 
@@ -48,18 +85,13 @@ func Admin(ctx http.Context) *models.Admin {
 
 // SessionAdmin loads the session's admin on routes without the AuthenticateAdmin middleware (§4.3, M6-2).
 func SessionAdmin(ctx http.Context) *models.Admin {
-	session := ctx.Request().Session()
-	if session == nil {
-		return nil
-	}
-
-	adminID := session.Get("admin_id")
-	if adminID == nil {
+	guard := Guard(ctx, AdminGuard)
+	if guard == nil {
 		return nil
 	}
 
 	var admin models.Admin
-	if err := facades.Orm().Query().Where("id", adminID).FirstOrFail(&admin); err != nil {
+	if err := guard.User(&admin); err != nil {
 		return nil
 	}
 
@@ -75,33 +107,40 @@ func Team(ctx http.Context) *models.Team {
 	return nil
 }
 
-// LoginUser starts the member session on a fresh session id (session fixation
-// guard, §4.3) and drops any stale impersonation state.
+// LoginUser starts the member session and drops any stale impersonation
+// state. The guard swaps the session id (session fixation guard, §4.3).
 func LoginUser(ctx http.Context, id uint) {
-	regenerateSession(ctx)
-	ctx.Request().Session().Forget("impersonator_admin_id")
-	ctx.Request().Session().Put("user_id", id)
+	ctx.Request().Session().Forget(ImpersonatorKey)
+	login(ctx, UserGuard, id)
 }
 
-// LoginAdmin starts the admin session on a fresh session id. Logging in as an
-// admin ends an impersonation in progress, so the panel never opens while
-// acting as a user (I10).
+// LoginAdmin starts the admin session. Logging in as an admin ends an
+// impersonation in progress, so the panel never opens while acting as a
+// user (I10).
 func LoginAdmin(ctx http.Context, id uint) {
-	regenerateSession(ctx)
-	if ctx.Request().Session().Get("impersonator_admin_id") != nil {
-		ctx.Request().Session().Forget("impersonator_admin_id")
-		ctx.Request().Session().Forget("user_id")
+	if ctx.Request().Session().Get(ImpersonatorKey) != nil {
+		ctx.Request().Session().Forget(ImpersonatorKey)
+		LogoutGuard(ctx, UserGuard)
 	}
-	ctx.Request().Session().Put("admin_id", id)
+	login(ctx, AdminGuard, id)
 }
 
-// regenerateSession swaps the session id (keeping its data) and re-sends the cookie.
-func regenerateSession(ctx http.Context) {
-	sess := ctx.Request().Session()
-	if err := sess.Regenerate(true); err != nil {
-		facades.Log().Error("regenerate session: " + err.Error())
+// LogoutGuard ends one identity, keeping the other (and flashes) in the session.
+func LogoutGuard(ctx http.Context, name string) {
+	if guard := Guard(ctx, name); guard != nil {
+		if err := guard.Logout(); err != nil {
+			facades.Log().Error("logout " + name + ": " + err.Error())
+		}
+	}
+}
+
+func login(ctx http.Context, name string, id uint) {
+	guard := Guard(ctx, name)
+	if guard == nil {
 		return
 	}
 
-	session.WriteCookie(ctx, sess)
+	if _, err := guard.LoginUsingID(id); err != nil {
+		facades.Log().Error("login " + name + ": " + err.Error())
+	}
 }

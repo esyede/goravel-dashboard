@@ -28,15 +28,24 @@ func init() {
 		//
 		// Supported drivers: "jwt", "session"
 		"guards": map[string]any{
+			// Members and admins sign in with magic links; both identities
+			// live in the cookie session (auth_user_id / auth_admin_id).
 			"user": map[string]any{
-				"driver":   "jwt",
+				"driver":   "session",
 				"provider": "user",
+			},
+			"admin": map[string]any{
+				"driver":   "session",
+				"provider": "admin",
 			},
 		},
 
 		// Supported: "orm"
 		"providers": map[string]any{
 			"user": map[string]any{
+				"driver": "orm",
+			},
+			"admin": map[string]any{
 				"driver": "orm",
 			},
 		},

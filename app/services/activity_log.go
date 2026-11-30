@@ -7,8 +7,10 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	"github.com/spf13/cast"
 
 	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // Log appends one activity_logs row (append-only, §5). The actor is resolved
@@ -50,36 +52,20 @@ func activityActor(ctx http.Context) (string, *uint) {
 		return "system", nil
 	}
 
-	if id := session.Get("impersonator_admin_id"); id != nil {
-		actorID := toUint(id)
+	if id := session.Get(support.ImpersonatorKey); id != nil {
+		actorID := cast.ToUint(id)
 		return "admin", &actorID
 	}
 	// A browser may hold both identities (D7): the panel acts as the admin,
 	// the member app as the user.
-	adminID, userID := session.Get("admin_id"), session.Get("user_id")
-	if adminID != nil && (userID == nil || strings.HasPrefix(ctx.Request().Path(), "/admin")) {
-		actorID := toUint(adminID)
-		return "admin", &actorID
+	adminID, isAdmin := support.GuardID(ctx, support.AdminGuard)
+	userID, isUser := support.GuardID(ctx, support.UserGuard)
+	if isAdmin && (!isUser || strings.HasPrefix(ctx.Request().Path(), "/admin")) {
+		return "admin", &adminID
 	}
-	if userID != nil {
-		actorID := toUint(userID)
-		return "user", &actorID
+	if isUser {
+		return "user", &userID
 	}
 
 	return "system", nil
-}
-
-func toUint(value any) uint {
-	switch typed := value.(type) {
-	case uint:
-		return typed
-	case int:
-		return uint(typed)
-	case int64:
-		return uint(typed)
-	case float64:
-		return uint(typed)
-	}
-
-	return 0
 }

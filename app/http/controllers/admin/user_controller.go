@@ -368,10 +368,10 @@ func (r *UserController) Impersonate(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, back)
 	}
 
-	session := ctx.Request().Session()
-	session.Put("user_id", user.ID)
-	session.Put("impersonator_admin_id", support.Admin(ctx).ID)
-	session.Forget("admin_id")
+	adminID := support.Admin(ctx).ID
+	support.LogoutGuard(ctx, support.AdminGuard)
+	support.LoginUser(ctx, user.ID)
+	ctx.Request().Session().Put(support.ImpersonatorKey, adminID)
 
 	if err := services.Log(ctx, "impersonation.start", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))

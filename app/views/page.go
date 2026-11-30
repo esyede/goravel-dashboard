@@ -155,7 +155,7 @@ func NewPage(ctx http.Context) *Page {
 	p.UserName, p.UserEmail = user.Name, user.Email
 
 	if session := ctx.Request().Session(); session != nil {
-		if adminID := session.Get("impersonator_admin_id"); adminID != nil {
+		if adminID := session.Get(support.ImpersonatorKey); adminID != nil {
 			var admin models.Admin
 			if err := facades.Orm().Query().Where("id", adminID).FirstOrFail(&admin); err == nil {
 				p.Impersonator = admin.Name

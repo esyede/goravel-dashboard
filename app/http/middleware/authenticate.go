@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"github.com/goravel/framework/contracts/http"
-	"github.com/goravel/framework/facades"
 	goravelsession "github.com/goravel/framework/session"
 
 	"goravel/app/models"
@@ -28,15 +27,16 @@ func (r *authenticate) Handle(ctx http.Context) {
 		return
 	}
 
-	userID := session.Get("user_id")
-	if userID == nil {
+	guard := support.Guard(ctx, support.UserGuard)
+	if !guard.Check() {
 		ctx.Response().Redirect(http.StatusFound, "/login").Render()
 		return
 	}
 
 	var user models.User
-	if err := facades.Orm().Query().Where("id", userID).FirstOrFail(&user); err != nil {
-		session.Forget("user_id")
+	if err := guard.User(&user); err != nil {
+		// The account is gone: drop the stale login.
+		support.LogoutGuard(ctx, support.UserGuard)
 		ctx.Response().Redirect(http.StatusFound, "/login").Render()
 		return
 	}

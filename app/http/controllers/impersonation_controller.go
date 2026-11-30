@@ -5,6 +5,7 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	"github.com/spf13/cast"
 
 	"goravel/app/services"
 	"goravel/app/support"
@@ -20,7 +21,7 @@ func NewImpersonationController() *ImpersonationController {
 // Exit restores the admin session behind an impersonation (§4.3, D9, I10, M7-3).
 func (r *ImpersonationController) Exit(ctx http.Context) http.Response {
 	session := ctx.Request().Session()
-	if session == nil || session.Get("impersonator_admin_id") == nil {
+	if session == nil || session.Get(support.ImpersonatorKey) == nil {
 		return ctx.Response().Redirect(http.StatusFound, "/")
 	}
 
@@ -30,9 +31,9 @@ func (r *ImpersonationController) Exit(ctx http.Context) http.Response {
 		}
 	}
 
-	session.Put("admin_id", session.Get("impersonator_admin_id"))
-	session.Forget("user_id")
-	session.Forget("impersonator_admin_id")
+	adminID := cast.ToUint(session.Pull(support.ImpersonatorKey))
+	support.LogoutGuard(ctx, support.UserGuard)
+	support.LoginAdmin(ctx, adminID)
 
 	return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")
 }
