@@ -25,7 +25,7 @@ func (receiver *RouteServiceProvider) Register(app foundation.Application) {
 func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 	// Add HTTP middleware (ImpersonationAudit last: I10 write attribution).
 	middlewares := append([]http.Middleware{middleware.StaticCache()}, apphttp.Kernel{}.Middleware()...)
-	middlewares = append(middlewares, middleware.VerifyCsrf(), middleware.InertiaRedirect(), middleware.HtmxRedirect(), middleware.MaintenanceMode(), middleware.ImpersonationAudit())
+	middlewares = append(middlewares, middleware.VerifyCsrf(), middleware.HtmxRedirect(), middleware.MaintenanceMode(), middleware.ImpersonationAudit())
 	facades.Route().GlobalMiddleware(middlewares...)
 
 	receiver.configureRateLimiting()
@@ -35,14 +35,10 @@ func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 	routes.Admin()
 	routes.Api()
 
-	// Built assets (npm run build), embedded into the binary. Must stay last:
-	// the fiber driver rebuilds its router on every GlobalMiddleware() and
-	// Recover() call (routes.Web calls Recover), silently dropping any route
-	// registered before that.
-	if buildFS, err := fs.Sub(support.Assets, "public/build"); err == nil {
-		facades.Route().StaticFS("/build", nethttp.FS(buildFS))
-	}
-	// Go-only UI prototype assets (Tailwind output, vendored htmx/Alpine, font).
+	// UI assets (AdminLTE Lite, htmx, Alpine, app.js/css), embedded into the
+	// binary. Must stay last: the fiber driver rebuilds its router on every
+	// GlobalMiddleware() and Recover() call (routes.Web calls Recover),
+	// silently dropping any route registered before that.
 	if uiFS, err := fs.Sub(support.Assets, "public/ui"); err == nil {
 		facades.Route().StaticFS("/ui", nethttp.FS(uiFS))
 	}

@@ -205,42 +205,6 @@ templ projectFormActions(p *Page, submit, cancelHref string) {
 	}
 }
 
-templ NotFound(p *Page) {
-	@Shell(p) {
-		<section class="content">
-			@Box(BoxProps{}) {
-				@EmptyState("question-circle", p.T("ui.errors.not_found_title"), p.T("ui.errors.not_found_body"), backHome(p))
-			}
-		</section>
-	}
-}
 
-templ backHome(p *Page) {
-	@LinkButton(p.homeURL(), "btn-default btn-sm", "arrow-left", p.T("ui.errors.back_dashboard"))
-}
 
-// AdminNotFound is the 404 page inside the admin panel.
-templ AdminNotFound(p *Page) {
-	@AdminShell(p) {
-		<section class="content">
-			@Box(BoxProps{}) {
-				@EmptyState("question-circle", p.T("ui.errors.not_found_title"), p.T("ui.errors.not_found_body"), backHome(p))
-			}
-		</section>
-	}
-}
 
-// MemberError is a 403/404 page inside the member shell.
-templ MemberError(p *Page, status int) {
-	@Shell(p) {
-		<section class="content">
-			@Box(BoxProps{}) {
-				if status == 403 {
-					@EmptyState("ban", p.T("ui.errors.forbidden_title"), p.T("ui.errors.forbidden_body"), backHome(p))
-				} else {
-					@EmptyState("question-circle", p.T("ui.errors.not_found_title"), p.T("ui.errors.not_found_body"), backHome(p))
-				}
-			}
-		</section>
-	}
-}

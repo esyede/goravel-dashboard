@@ -4,11 +4,10 @@ import (
 	"io/fs"
 
 	"github.com/goravel/framework/contracts/http"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type LegalController struct {
@@ -31,11 +30,10 @@ func (r *LegalController) Privacy(ctx http.Context) http.Response {
 
 // render serves one legal page with the locale content from resources/views/legal.
 func (r *LegalController) render(ctx http.Context, name string) http.Response {
-	locale := support.ResolveLocale(ctx, r.settings.String(ctx, "app.default_locale"))
+	p := views.NewPage(ctx)
+	p.Title = p.T("ui.footer." + name)
 
-	return app.NewInertiaResponse(ctx, "legal/"+name, inertia.Props{
-		"content": readLegalPage(name, locale),
-	})
+	return views.Render(ctx, http.StatusOK, views.Legal(p, readLegalPage(name, p.Locale)))
 }
 
 // readLegalPage loads resources/views/legal/{name}.{locale}.tmpl (en fallback).

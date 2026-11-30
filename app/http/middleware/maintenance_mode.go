@@ -5,8 +5,8 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 
-	app "goravel/app/http"
 	"goravel/app/services"
+	"goravel/app/views"
 )
 
 // maintenanceExemptPathPrefixes are never blocked (I13).
@@ -15,15 +15,9 @@ var maintenanceExemptPathPrefixes = []string{
 	"/api/v1",
 	"/impersonation/exit",
 	"/locale/",
-	"/build",
 	"/ui/",
-	"/resources",
-	"/@",
-	"/node_modules/",
-	"/src/",
 	"/favicon",
 	"/.well-known",
-	"/.vite",
 }
 
 type maintenanceMode struct {
@@ -44,7 +38,7 @@ func (r *maintenanceMode) Handle(ctx http.Context) {
 		return
 	}
 
-	_ = app.NewInertiaError(ctx, http.StatusServiceUnavailable).Render()
+	_ = views.RenderError(ctx, http.StatusServiceUnavailable).Render()
 }
 
 func maintenanceAllowed(path string) bool {

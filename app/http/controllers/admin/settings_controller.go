@@ -59,7 +59,7 @@ func (r *SettingsController) page(ctx http.Context) *views.Page {
 }
 
 func (r *SettingsController) notFound(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
+	return views.RenderError(ctx, http.StatusNotFound)
 }
 
 // Update stores the whitelisted settings and logs the change (§6, M9-1).

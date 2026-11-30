@@ -166,7 +166,7 @@ func (r *LogController) DestroyMany(ctx http.Context) http.Response {
 
 // notFound answers with the branded 404 page (I11).
 func (r *LogController) notFound(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
+	return views.RenderError(ctx, http.StatusNotFound)
 }
 
 func (r *LogController) page(ctx http.Context, file string) *views.Page {

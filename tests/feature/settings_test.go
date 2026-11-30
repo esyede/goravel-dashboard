@@ -129,7 +129,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 	}
 
 	follow := s.get(session, "/login")
-	s.Contains(s.content(follow), `"auth.email_change.wrong_browser"`) // /login is still Svelte
+	s.Contains(s.content(follow), alerted("danger", "auth.email_change.wrong_browser"))
 
 	// A different session is refused too, and the token stays unconsumed.
 	s.user("Budi", "budi@example.com")

@@ -23,6 +23,11 @@ func flashedIn(locale, key string) string {
 	return `data-message="` + html.EscapeString(translator.Get(key)) + `"`
 }
 
+// alerted is how guest pages (login, onboarding…) show a flash inline (en).
+func alerted(tone, key string) string {
+	return `data-alert="` + tone + `">` + html.EscapeString(facades.Lang(context.Background()).Get(key)) + `<`
+}
+
 // listedEmail is how list pages print a user's email under their name.
 func listedEmail(email string) string {
 	return `<small class="text-muted">` + email + `</small>`

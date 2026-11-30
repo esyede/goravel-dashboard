@@ -1,0 +1,267 @@
+package views
+
+import "fmt"
+
+// GuestShell is the centered card layout for signed-out pages (login,
+// 2FA challenge, onboarding, invitations, legal pages, errors).
+templ GuestShell(p *Page, wide bool) {
+	@document(p, "login-page") {
+		<a href="#" class="btn btn-default auth-theme" data-toggle="theme" aria-label={ p.T("ui.theme.toggle") }>
+			<i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
+		</a>
+		<main id="main" class={ "login-box", templ.KV("login-box-wide", wide) }>
+			<div class="login-logo"><a href="/"><span><b>{ p.AppName }</b></span></a></div>
+			<div class="login-box-body">
+				{ children... }
+			</div>
+			<p class="text-center text-muted" style="margin-top:16px">
+				<small>
+					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a> ·
+					if p.Locale == "id" {
+						<a href="/locale/en" hx-boost="false">English</a>
+					} else {
+						<a href="/locale/id" hx-boost="false">Indonesia</a>
+					}
+				</small>
+			</p>
+		</main>
+	}
+}
+
+// guestAlert shows a flash inline (guest pages have no toast area).
+templ guestAlert(tone, message string) {
+	if message != "" {
+		<div class={ "alert", "alert-" + tone } role="alert" data-alert={ tone }>{ message }</div>
+	}
+}
+
+// ---- Login (member + admin) ------------------------------------------
+
+// LoginData drives the magic-link form; Prefix is the lang namespace
+// ("auth.login" / "admin.login").
+type LoginData struct {
+	Action  string
+	Prefix  string
+	Sent    string // success message once the link went out
+	Problem string // error flash
+}
+
+templ Login(p *Page, d LoginData) {
+	@GuestShell(p, false) {
+		<div x-data={ fmt.Sprintf("{ retry: %t }", d.Sent == "") }>
+			if d.Sent != "" {
+				<div x-show="!retry" data-login-sent>
+					<p class="login-box-msg"><strong>{ p.T(d.Prefix + ".check_email_title") }</strong></p>
+					<p class="text-muted">{ p.T(d.Prefix + ".check_email_body") }</p>
+					@guestAlert("success", d.Sent)
+					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
+						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }
+					</button>
+				</div>
+			}
+			<div x-show="retry" x-cloak?={ d.Sent != "" }>
+				<p class="login-box-msg">
+					<strong>{ p.T(d.Prefix + ".title") }</strong>
+					<br/><small class="text-muted">{ p.T(d.Prefix + ".subtitle") }</small>
+				</p>
+				@guestAlert("danger", d.Problem)
+				<form method="post" action={ templ.SafeURL(d.Action) } hx-boost="false" novalidate>
+					@CSRFField(p)
+					<div class={ "form-group", templ.KV("has-error", p.Errors["email"] != "") }>
+						<label for="email" class="sr-only">{ p.T(d.Prefix + ".email") }</label>
+						<input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" required autofocus autocomplete="email"/>
+						if p.Errors["email"] != "" {
+							<p class="help-block" id="email-error">{ p.Errors["email"] }</p>
+						}
+					</div>
+					<button type="submit" class="btn btn-primary btn-block">{ p.T(d.Prefix + ".submit") }</button>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+// ---- 2FA challenge ----------------------------------------------------
+
+templ TwoFactorChallenge(p *Page, problem string) {
+	@GuestShell(p, false) {
+		<div x-data="{ recovery: false }">
+			<p class="login-box-msg">
+				<strong>{ p.T("auth.two_factor.title") }</strong>
+				<br/>
+				<small class="text-muted" x-show="!recovery">{ p.T("auth.two_factor.subtitle") }</small>
+				<small class="text-muted" x-show="recovery" x-cloak>{ p.T("auth.two_factor.recovery_hint") }</small>
+			</p>
+			@guestAlert("danger", problem)
+			<form method="post" action="/login/2fa" hx-boost="false" novalidate>
+				@CSRFField(p)
+				<div class="form-group">
+					<label for="code">
+						<span x-show="!recovery">{ p.T("auth.two_factor.code_label") }</span>
+						<span x-show="recovery" x-cloak>{ p.T("auth.two_factor.recovery_label") }</span>
+					</label>
+					<input id="code" name="code" class="form-control text-center text-mono" required autofocus autocomplete="one-time-code" x-bind:inputmode="recovery ? 'text' : 'numeric'"/>
+				</div>
+				<div class="form-group">
+					<label style="display:flex;align-items:center;gap:8px;font-weight:400">
+						<span class="switch"><input type="checkbox" name="use_recovery" value="1" x-model="recovery"/><span></span></span>
+						{ p.T("auth.two_factor.use_recovery") }
+					</label>
+				</div>
+				<button type="submit" class="btn btn-primary btn-block">{ p.T("auth.two_factor.submit") }</button>
+			</form>
+		</div>
+	}
+}
+
+// ---- Onboarding -------------------------------------------------------
+
+templ Onboarding(p *Page, locale string) {
+	@GuestShell(p, false) {
+		<p class="login-box-msg">
+			<strong>{ p.T("auth.onboarding.title") }</strong>
+			<br/><small class="text-muted">{ p.T("auth.onboarding.subtitle") }</small>
+		</p>
+		@guestAlert("danger", p.FlashError)
+		<form method="post" action="/onboarding" hx-boost="false" novalidate>
+			@CSRFField(p)
+			@FormGroup("name", p.T("auth.onboarding.name"), p.Errors["name"], "") {
+				@Input(InputProps{ID: "name", MaxLength: 255, Required: true, Autofocus: true, Err: p.Errors["name"]})
+			}
+			@FormGroup("locale", p.T("app.locale.label"), "", "") {
+				@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, locale, templ.Attributes{"data-native": true})
+			}
+			<div class={ "form-group", templ.KV("has-error", p.Errors["terms"] != "") }>
+				<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
+					<input type="checkbox" name="terms" value="1" required/>
+					<span>
+						{ p.T("auth.onboarding.consent") }
+						<a href="/terms" target="_blank">{ p.T("ui.footer.terms") }</a> &amp; <a href="/privacy" target="_blank">{ p.T("ui.footer.privacy") }</a>
+					</span>
+				</label>
+				if p.Errors["terms"] != "" {
+					<p class="help-block" id="terms-error">{ p.Errors["terms"] }</p>
+				}
+			</div>
+			<button type="submit" class="btn btn-primary btn-block">{ p.T("auth.onboarding.submit") }</button>
+		</form>
+	}
+}
+
+// ---- Invitation landing -----------------------------------------------
+
+type InvitationView struct {
+	Token       string
+	TeamName    string
+	Email       string
+	Role        string
+	Mismatch    bool
+	HasTeam     bool
+	ViewerEmail string
+}
+
+templ InvitationShow(p *Page, inv InvitationView) {
+	@GuestShell(p, false) {
+		<p class="login-box-msg">
+			<strong>{ p.Tf("invitation.show.title", map[string]string{"team": inv.TeamName}) }</strong>
+			<br/><small class="text-muted">{ p.Tf("invitation.show.subtitle", map[string]string{"email": inv.Email}) }</small>
+		</p>
+		<div class="callout callout-info">
+			<h4>{ p.T("invitation.show.permissions_title") }</h4>
+			<p><span class="label label-primary">{ p.T("ui.roles." + inv.Role) }</span> { p.T("team.role_help." + inv.Role) }</p>
+		</div>
+		if inv.Mismatch {
+			@guestAlert("danger", p.Tf("invitation.show.mismatch", map[string]string{"email": inv.ViewerEmail}))
+		} else if inv.HasTeam {
+			@guestAlert("danger", p.T("invitation.show.has_team"))
+		} else if inv.ViewerEmail != "" {
+			<form method="post" action={ templ.SafeURL("/invitations/" + inv.Token + "/accept") } hx-boost="false">
+				@CSRFField(p)
+				<button type="submit" class="btn btn-primary btn-block">{ p.T("invitation.show.accept_cta") }</button>
+			</form>
+		} else {
+			<a href="/login" class="btn btn-primary btn-block">{ p.T("invitation.show.login_cta") }</a>
+		}
+		if !inv.Mismatch {
+			<form method="post" action={ templ.SafeURL("/invitations/" + inv.Token + "/decline") } hx-boost="false" style="margin-top:8px">
+				@CSRFField(p)
+				<button type="submit" class="btn btn-default btn-block">{ p.T("invitation.show.decline_cta") }</button>
+			</form>
+		}
+	}
+}
+
+// ---- Legal pages ------------------------------------------------------
+
+templ Legal(p *Page, content string) {
+	@GuestShell(p, true) {
+		<article class="legal-content">
+			@templ.Raw(content)
+		</article>
+	}
+}
+
+// ---- Errors -----------------------------------------------------------
+
+func errorKeys(status int) (string, string) {
+	switch status {
+	case 403:
+		return "app.errors.forbidden_title", "app.errors.forbidden_body"
+	case 404:
+		return "app.errors.not_found_title", "app.errors.not_found_body"
+	case 503:
+		return "app.errors.maintenance_title", "app.errors.maintenance_body"
+	}
+
+	return "app.errors.server_title", "app.errors.server_body"
+}
+
+// errorBody is shared by the guest, member and admin error pages.
+templ errorBody(p *Page, status int, back string) {
+	{{ title, body := errorKeys(status) }}
+	<div class="text-center" data-error={ fmt.Sprint(status) }>
+		<p class="text-mono text-muted" style="font-size:40px;margin:0">{ fmt.Sprint(status) }</p>
+		<h3>{ p.T(title) }</h3>
+		<p class="text-muted">{ p.T(body) }</p>
+		if back != "" {
+			<a href={ templ.SafeURL(back) } class="btn btn-default">
+				<i class="fa fa-arrow-left"></i>
+				if back == "/" {
+					{ p.T("app.errors.back_home") }
+				} else {
+					{ p.T("app.errors.back_dashboard") }
+				}
+			</a>
+		}
+	</div>
+}
+
+templ GuestError(p *Page, status int) {
+	@GuestShell(p, false) {
+		if status == 503 {
+			@errorBody(p, status, "")
+		} else {
+			@errorBody(p, status, "/")
+		}
+	}
+}
+
+templ ShellError(p *Page, status int) {
+	if p.IsAdmin {
+		@AdminShell(p) {
+			<section class="content">
+				@Box(BoxProps{}) {
+					@errorBody(p, status, "/admin/dashboard")
+				}
+			</section>
+		}
+	} else {
+		@Shell(p) {
+			<section class="content">
+				@Box(BoxProps{}) {
+					@errorBody(p, status, "/dashboard")
+				}
+			</section>
+		}
+	}
+}

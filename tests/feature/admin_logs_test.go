@@ -187,17 +187,19 @@ func (s *AdminLogsTestSuite) TestDeleteMultiple() {
 
 // Inertia writes must redirect with 303 so the browser follows up with a GET
 // (with 302 the XHR repeats DELETE against the redirect target).
-func (s *AdminLogsTestSuite) TestInertiaDeleteRedirectsWith303() {
+func (s *AdminLogsTestSuite) TestHtmxDeleteNavigatesWithHXLocation() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")
 
+	// htmx gets an in-app navigation instead of a redirect the XHR would follow.
 	s.write("m8-a.log", "a\n")
-	res, err := s.Http(s.T()).WithCookie(cookie).WithHeader("X-Inertia", "true").Delete("/admin/logs/m8-a.log", nil)
+	res, err := s.Http(s.T()).WithCookie(cookie).WithHeader("HX-Request", "true").Delete("/admin/logs/m8-a.log", nil)
 	s.Nil(err)
-	res.AssertStatus(http.StatusSeeOther)
-	s.Equal("/admin/logs", res.Headers().Get("Location"))
+	res.AssertOk()
+	s.Equal("/admin/logs", res.Headers().Get("HX-Location"))
+	s.Empty(res.Headers().Get("Location"))
 
-	// Plain (non-Inertia) requests keep the classic 302.
+	// Plain requests keep the classic 302.
 	s.write("m8-b.log", "b\n")
 	res, err = s.Http(s.T()).WithCookie(cookie).Delete("/admin/logs/m8-b.log", nil)
 	s.Nil(err)

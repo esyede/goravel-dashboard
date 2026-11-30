@@ -6,9 +6,9 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
-	app "goravel/app/http"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type feature struct {
@@ -42,5 +42,5 @@ func (r *feature) Handle(ctx http.Context) {
 		return
 	}
 
-	_ = app.NewInertiaError(ctx, http.StatusNotFound).Render()
+	_ = views.RenderError(ctx, http.StatusNotFound).Render()
 }

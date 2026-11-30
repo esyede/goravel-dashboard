@@ -23,14 +23,6 @@ func TestI18nParityTestSuite(t *testing.T) {
 	suite.Run(t, new(I18nParityTestSuite))
 }
 
-// Every client string exists in both locales with identical key sets (DoD 4).
-func (s *I18nParityTestSuite) TestClientLocalesHaveIdenticalKeys() {
-	en := s.loadJSON("resources/js/lib/i18n/en.json")
-	id := s.loadJSON("resources/js/lib/i18n/id.json")
-
-	s.Equal(flatten(en), flatten(id))
-}
-
 // Server strings mirror the same way (DoD 4).
 func (s *I18nParityTestSuite) TestServerLocalesHaveIdenticalKeys() {
 	entries, err := os.ReadDir(filepath.Join(support.RelativePath, "lang", "en"))
@@ -47,35 +39,41 @@ func (s *I18nParityTestSuite) TestServerLocalesHaveIdenticalKeys() {
 	}
 }
 
-// Every $t("…") key used in a Svelte page resolves in the client catalogue.
+// Every literal key the views and controllers translate exists in lang/en
+// (file.key…); keys built at runtime ("ui.roles." + role) are not checked.
 func (s *I18nParityTestSuite) TestEveryUsedKeyExists() {
-	en := s.loadJSON("resources/js/lib/i18n/en.json")
-	flat := flatten(en)
-
-	pattern := regexp.MustCompile(`\$t\(\s*"([a-z0-9_.]+)"`)
-	used := map[string]bool{}
-
-	err := filepath.Walk(filepath.Join(support.RelativePath, "resources", "js"), func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".svelte") {
-			return err
-		}
-
-		raw, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-
-		for _, match := range pattern.FindAllStringSubmatch(string(raw), -1) {
-			used[match[1]] = true
-		}
-
-		return nil
-	})
+	known := map[string]bool{}
+	entries, err := os.ReadDir(filepath.Join(support.RelativePath, "lang", "en"))
 	s.Nil(err)
-	s.NotEmpty(used)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		prefix := strings.TrimSuffix(entry.Name(), ".json")
+		for key := range flatten(s.loadJSON(filepath.Join("lang", "en", entry.Name()))) {
+			known[prefix+"."+key] = true
+		}
+	}
 
-	for key := range used {
-		s.Contains(flat, key)
+	pattern := regexp.MustCompile(`\b(?:p\.T|p\.Tf|p\.Count|Lang\(ctx\)\.Get|Flash(?:Success|Error))\("([a-z_]+(?:\.[a-z_]*[a-z])+)"`)
+	used := map[string]string{}
+	for _, dir := range []string{"app/views", "app/http/controllers", "app/http/controllers/admin"} {
+		files, err := filepath.Glob(filepath.Join(support.RelativePath, dir, "*"))
+		s.Nil(err)
+		for _, file := range files {
+			if strings.HasSuffix(file, "_templ.go") || !(strings.HasSuffix(file, ".templ") || strings.HasSuffix(file, ".go")) {
+				continue
+			}
+			raw, err := os.ReadFile(file)
+			s.Nil(err)
+			for _, match := range pattern.FindAllStringSubmatch(string(raw), -1) {
+				used[match[1]] = filepath.Base(file)
+			}
+		}
+	}
+	s.NotEmpty(used)
+	for key, file := range used {
+		s.True(known[key], "%s: missing lang key %s", file, key)
 	}
 }
 

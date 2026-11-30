@@ -1,21 +1,12 @@
 # syntax=docker/dockerfile:1
 
-# --- Frontend assets -------------------------------------------------------
-FROM node:22-alpine AS assets
-WORKDIR /src
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY . .
-RUN rm -f public/hot && npm run build
-
-# --- Go binary (lang, views and public/build are embedded) -----------------
+# --- Go binary (UI assets, lang and templates are embedded) ----------------
 FROM golang:1.26-alpine AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=assets /src/public/build ./public/build
-RUN rm -f public/hot && CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
+RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
 
 # --- Runtime ---------------------------------------------------------------
 FROM alpine:3.22

@@ -45,7 +45,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkValidationErrors() {
 
 	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
-	follow.AssertSee([]string{`"errors":{"email"`}, false)
+	follow.AssertSee([]string{`id="email-error"`}, false)
 }
 
 func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
@@ -58,7 +58,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
 
 	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
-	follow.AssertSee([]string{"auth.magic_link_sent"})
+	follow.AssertSee([]string{`data-login-sent`}, false)
 
 	raw, err := s.auth.RequestMagicLink("ayu@example.com")
 	s.Nil(err)
@@ -83,7 +83,9 @@ func (s *AuthFlowTestSuite) TestBadLinkFlashesError() {
 
 	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
-	follow.AssertSee([]string{"auth.invalid_link"})
+	body, err := follow.Content()
+	s.Nil(err)
+	s.Contains(body, alerted("danger", "auth.invalid_link"))
 }
 
 func (s *AuthFlowTestSuite) TestDashboardRequiresLogin() {

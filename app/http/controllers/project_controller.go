@@ -207,7 +207,7 @@ func (r *ProjectController) editPage(ctx http.Context, row views.ProjectRow) *vi
 
 // notFound answers cross-team or missing ids with 404 (D6).
 func (r *ProjectController) notFound(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusNotFound, views.NotFound(r.page(ctx, "")))
+	return views.RenderError(ctx, http.StatusNotFound)
 }
 
 func projectRow(project *models.Project) views.ProjectRow {

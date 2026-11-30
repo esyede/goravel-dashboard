@@ -3,9 +3,6 @@
 .DS_Store
 .env
 .env.*
-node_modules
-public/hot
-public/build
 bin
 storage
 tests/*/storage

@@ -49,7 +49,7 @@ func (s *SettingsEnforcementTestSuite) TestSignupDisabledBlocksNewButNotExisting
 	s.Nil(err)
 	res.AssertFound()
 	body := s.content(s.get(s.session(res), "/login"))
-	s.Contains(body, `"auth.signup_disabled"`)
+	s.Contains(body, alerted("danger", "auth.signup_disabled"))
 
 	count, err := facades.Orm().Query().Model(&models.User{}).Where("email", "baru@example.com").Count()
 	s.Nil(err)
@@ -97,7 +97,7 @@ func (s *SettingsEnforcementTestSuite) TestDefaultLocaleUsedForGuests() {
 	s.set("app.default_locale", "id")
 
 	body := s.content(s.get(nil, "/login"))
-	s.Contains(body, `"locale":"id"`)
+	s.Contains(body, `<html lang="id">`)
 }
 
 // app.name lands in the shared props used by layouts (M9-1).
@@ -105,7 +105,7 @@ func (s *SettingsEnforcementTestSuite) TestAppNameInSharedProps() {
 	s.set("app.name", "Nama Baru")
 
 	body := s.content(s.get(nil, "/login"))
-	s.Contains(body, `"appName":"Nama Baru"`)
+	s.Contains(body, "<b>Nama Baru</b>")
 }
 
 func (s *SettingsEnforcementTestSuite) user(name, email string) *models.User {

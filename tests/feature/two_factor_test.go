@@ -65,7 +65,7 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	s.Equal("/login/2fa", res.Headers().Get("Location"))
 
 	pending := s.session(res)
-	s.Contains(s.content(s.get(pending, "/login")), `"user":null`)
+	s.Contains(s.content(s.get(pending, "/login")), `action="/login/magic-link"`)
 
 	s.get(pending, "/login/2fa").AssertOk()
 
@@ -141,7 +141,7 @@ func (s *TwoFactorTestSuite) TestRecoveryCodeWorksOnce() {
 	second := s.postWith(session2, "/login/2fa", url.Values{"code": {codes[0]}, "use_recovery": {"1"}}.Encode())
 	second.AssertFound()
 	s.Equal("/login/2fa", second.Headers().Get("Location"))
-	s.Contains(s.content(s.get(session2, "/login/2fa")), `"auth.two_factor.invalid_code"`) // /login/2fa is still Svelte
+	s.Contains(s.content(s.get(session2, "/login/2fa")), alerted("danger", "auth.two_factor.invalid_code"))
 	s.NotEmpty(secret)
 }
 

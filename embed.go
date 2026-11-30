@@ -2,9 +2,9 @@ package main
 
 import "embed"
 
-// Assets compiled into the single binary. Vite's manifest is read from
-// public/build/manifest.json (or public/build/.vite/manifest.json), so run
-// `npm run build` before `go build`.
+// Assets compiled into the single binary: the UI (public/ui: AdminLTE Lite,
+// htmx, Alpine, app.js/css), translations and mail/legal templates. The
+// templ components are Go code already (app/views).
 //
 //go:embed all:public lang resources/views
 var embeddedAssets embed.FS

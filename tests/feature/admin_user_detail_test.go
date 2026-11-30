@@ -131,7 +131,7 @@ func (s *AdminUserDetailTestSuite) TestSuspendRejectsSessionAndMagicLinkImmediat
 	refused, err := s.Http(s.T()).Get("/login/magic/" + raw2)
 	s.Nil(err)
 	refused.AssertFound()
-	s.Contains(s.content(s.get(s.session(refused), "/login")), `"auth.suspended"`)
+	s.Contains(s.content(s.get(s.session(refused), "/login")), alerted("danger", "auth.suspended"))
 
 	s.assertActivity(user.ID, "admin.user_suspended")
 

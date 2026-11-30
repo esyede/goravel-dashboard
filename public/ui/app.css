@@ -35,3 +35,11 @@
 
 /* Search boxes in box headers: room for the placeholder. */
 .box-tools .input-icon .form-control { width: 240px; max-width: 100%; }
+
+/* Guest card: wider variant for the legal pages + readable legal typography. */
+.login-box.login-box-wide { max-width: 760px; }
+.legal-content { line-height: 1.65; color: var(--muted); }
+.legal-content h1 { margin: 0 0 4px; font-size: 24px; color: var(--text); }
+.legal-content h1 + p { margin-bottom: 20px; font-size: 12px; }
+.legal-content h2 { margin: 24px 0 8px; font-size: 16px; color: var(--text); }
+.legal-content a { text-decoration: underline; }

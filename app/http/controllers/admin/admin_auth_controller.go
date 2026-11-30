@@ -6,7 +6,7 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
-	app "goravel/app/http"
+	"goravel/app/http/controllers"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
@@ -24,7 +24,7 @@ func NewAuthController() *AuthController {
 
 // ShowLogin renders the admin magic-link login page (§6, M6-2).
 func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "admin/login")
+	return controllers.RenderLogin(ctx, "/admin/login/magic-link", "admin.login")
 }
 
 // MagicLink sends a single-use admin login link (D1, I5, M6-2).

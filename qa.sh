@@ -27,14 +27,19 @@ elif [ "$DB_CONNECTION" = "mysql" ]; then
 		-e "CREATE DATABASE IF NOT EXISTS $DB_NAME"
 fi
 
-# 2) frontend type check
+# 2) templ: the generated code is committed (a plain `go build` needs no
+#    codegen), so it must match the .templ sources
+templ_sum() { cat app/views/*_templ.go | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1; }
+before=$(templ_sum)
 go tool templ generate
+if [ "$before" != "$(templ_sum)" ]; then
+	echo "app/views/*_templ.go were stale and have been regenerated: review and commit them" >&2
+	exit 1
+fi
 
-npm run check
+# 3) static checks
+go vet ./...
 
-# 3) frontend build (feature tests assert on the built client assets)
-npm run build
-
-# 4) backend tests (migrations run fresh in the test bootstrap)
+# 4) tests (migrations run fresh in the test bootstrap)
 APP_ENV=testing DB_CONNECTION=$DB_CONNECTION DB_HOST=$DB_HOST DB_PORT=$DB_PORT DB_USERNAME=$DB_USER DB_DATABASE=$DB_NAME \
 	go test -p 1 ./...

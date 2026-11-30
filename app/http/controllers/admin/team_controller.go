@@ -80,7 +80,7 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 func (r *TeamController) Show(ctx http.Context) http.Response {
 	team, ok := r.findTeam(ctx)
 	if !ok {
-		return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
+		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
 	ownerName := ""

@@ -28,28 +28,6 @@
     });
   }
 
-  // Boosted links only stay inside the server-rendered UI; pages still on
-  // Svelte/Inertia need a full page load to boot their app.
-  var migrated = (meta('ui-migrated') || '').split(',').filter(Boolean);
-  function isMigrated(path) {
-    var segments = path.split('/');
-    return migrated.some(function (pattern) {
-      var want = pattern.split('/');
-      if (segments.length < want.length) return false;
-      for (var i = 0; i < want.length; i++) if (want[i] !== '*' && want[i] !== segments[i]) return false;
-      return true;
-    });
-  }
-  d.addEventListener('htmx:confirm', function (e) {
-    var el = e.detail.elt;
-    if (e.detail.verb !== 'get' || !el || el.tagName !== 'A' || el.hasAttribute('hx-get')) return;
-    var url = new URL(e.detail.path, w.location.href);
-    if (url.origin === w.location.origin && !isMigrated(url.pathname)) {
-      e.preventDefault();
-      w.location.href = url.href;
-    }
-  });
-
   d.addEventListener('htmx:configRequest', function (e) {
     var token = meta('csrf-token');
     if (token) e.detail.headers['X-CSRF-TOKEN'] = token;

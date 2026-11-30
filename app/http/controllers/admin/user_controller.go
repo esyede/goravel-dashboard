@@ -234,7 +234,7 @@ func (r *UserController) detailPage(ctx http.Context, user *models.User) *views.
 }
 
 func (r *UserController) notFound(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusNotFound, views.AdminNotFound(views.NewAdminPage(ctx)))
+	return views.RenderError(ctx, http.StatusNotFound)
 }
 
 // Update edits name, email and locale (M7-2). A direct email change sets

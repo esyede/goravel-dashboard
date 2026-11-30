@@ -12,21 +12,16 @@ case "$ARCH" in
 esac
 
 command -v go >/dev/null || { echo "go not found"; exit 1; }
-command -v node >/dev/null || { echo "node not found"; exit 1; }
-command -v npm >/dev/null || { echo "npm not found"; exit 1; }
-
-echo "Installing npm deps (clean, from lockfile)..."
-npm ci
-
-echo "Building frontend assets..."
-npm run build
 
 echo "Downloading Go modules..."
 go mod download
+
+echo "Generating templ components..."
+go tool templ generate
 
 echo "Building server binary (linux/$ARCH)..."
 CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -ldflags "-s -w" -o "bin/server-linux-$ARCH" .
 
 echo
 echo "Done: bin/server-linux-$ARCH ($(du -h "bin/server-linux-$ARCH" | cut -f1)) — static, stripped, linux/$ARCH"
-echo "Ship: bin/server-linux-$ARCH + .env + storage/ — lang, views and public/build are embedded."
+echo "Ship: bin/server-linux-$ARCH + .env + storage/ — UI assets, lang and templates are embedded."

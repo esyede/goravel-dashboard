@@ -57,9 +57,9 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
-	s.Contains(s.content(landing), `"invitations/show"`)
-	s.Contains(s.content(landing), `"email":"budi@example.com"`)
-	s.Contains(s.content(landing), `"teamName":"Acme"`)
+	s.Contains(s.content(landing), `action="/invitations/`)
+	s.Contains(s.content(landing), "budi@example.com")
+	s.Contains(s.content(landing), "Acme")
 	guest := s.sessionCookie(landing.Cookies())
 
 	// Login returns to the invitation route (route intent preserved).
@@ -144,8 +144,8 @@ func (s *InvitationFlowTestSuite) TestMismatchLandingAndForcedAcceptRejected() {
 	landing, err := s.Http(s.T()).WithCookie(citra).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
-	s.Contains(s.content(landing), `"mismatch":true`)
-	s.Contains(s.content(landing), `"viewerEmail":"citra@example.com"`)
+	s.Contains(s.content(landing), `data-alert="danger"`)
+	s.Contains(s.content(landing), "citra@example.com")
 
 	forced, err := s.Http(s.T()).WithCookie(citra).Post("/invitations/"+raw+"/accept", nil)
 	s.Nil(err)

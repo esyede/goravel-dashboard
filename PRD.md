@@ -1,7 +1,7 @@
-# PRD — Minimal SaaS Starter Kit (Goravel + Inertia + Svelte)
+# PRD — Minimal SaaS Starter Kit (Goravel + templ + htmx + AdminLTE)
 
 > Status: ready for implementation · Language: English (UI ships in **English + Indonesian** only)
-> Ringkasan singkat (ID): Starter kit SaaS lengkap: Goravel 1.18, Postgres, Inertia v3, Svelte 5, Tailwind 4, shadcn-svelte. Dua tipe akun terpisah — **user** (magic link, satu tim per user, role per anggota (admin/editor/viewer), undangan email, maks 5 undangan per tim) dan **admin** (user list/edit/impersonate, activity log, server log viewer, system settings, kelola admin). Plus: **notifikasi in-app**, **public API + API tokens**, **2FA TOTP**, **compliance GDPR** (export/hapus data, terms & privacy), **email template system**. Tanpa billing. Dikerjakan berurutan M0–M15; setiap issue unit kecil untuk AI. Kode best practice Goravel, ramah pemula, komentar minimal.
+> Ringkasan singkat (ID): Starter kit SaaS lengkap: Goravel 1.18, Postgres, UI server-rendered dengan templ di atas AdminLTE Lite + htmx + Alpine.js (tanpa Node.js). Dua tipe akun terpisah — **user** (magic link, satu tim per user, role per anggota (admin/editor/viewer), undangan email, maks 5 undangan per tim) dan **admin** (user list/edit/impersonate, activity log, server log viewer, system settings, kelola admin). Plus: **notifikasi in-app**, **public API + API tokens**, **2FA TOTP**, **compliance GDPR** (export/hapus data, terms & privacy), **email template system**. Tanpa billing. Dikerjakan berurutan M0–M15; setiap issue unit kecil untuk AI. Kode best practice Goravel, ramah pemula, komentar minimal.
 
 ---
 
@@ -13,7 +13,7 @@
 4. Never contradict a **Decision** (§2) or an **Invariant** (§5). If an issue seems to conflict with them, stop and write the conflict in §9 instead of guessing.
 5. If an issue is ambiguous, pick the **simplest** option that satisfies the acceptance line, then record what you chose in §9.
 6. After finishing an issue, tick its checkboxes in this file in the same change.
-7. Forbidden without explicit mention in an issue: new npm/go dependencies, new tables/fields beyond §5, new routes beyond §6, config keys beyond what issues list.
+7. Forbidden without explicit mention in an issue: new Go dependencies or vendored JS/CSS, new tables/fields beyond §5, new routes beyond §6, config keys beyond what issues list.
 
 ## 1. Goal
 
@@ -32,16 +32,14 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 | Backend | Goravel v1.18 (Go 1.27) | facades, service providers, migrations, seeders, tests |
 | HTTP | goravel/fiber | existing |
 | DB | PostgreSQL (local via Flock, `127.0.0.1:5432`) | `database/` migrations + seeders |
-| Frontend | Svelte 5 (runes) + Inertia v3 (`@inertiajs/svelte`) | existing |
-| Build | Vite 8 + laravel-vite-plugin 3 | existing |
-| CSS | Tailwind CSS 4 | existing |
-| UI kit | shadcn-svelte (new) | generated into `resources/js/components/ui`; icons via `lucide-svelte` |
-| i18n | `facades.Lang(ctx)` (server) + `svelte-i18n` (client) | locales: `en`, `id` |
+| Views | templ components (`app/views`, `go tool templ`) | generated `*_templ.go` committed |
+| UI | AdminLTE Lite 2.0 + htmx 2 + Alpine.js 3, vendored in `public/ui` | no Node.js, no CSS build; icons are AdminLTE `fa-*` masks |
+| i18n | `facades.Lang(ctx)` only (`lang/{locale}/*.json`) | locales: `en`, `id` |
 | Email | `facades.Mail()` SMTP via `MailService` templates, delivered by the queue (`jobs.SendMail`) | local: Flock catcher `127.0.0.1:2525` |
 | Background | Goravel queue (database driver) + scheduler, run as goroutines of the app binary | toggles `RUN_QUEUE_WORKER` / `RUN_SCHEDULER` |
 | Auth | Goravel session (cookie) + Bearer tokens for API — **not JWT** | session API: `ctx.Request().Session()` |
 | 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) | only new Go deps allowed |
-| Tests | Go `tests/` + `./qa.sh` | JS: `svelte-check` + `npm run build` |
+| Tests | Go `tests/` + `./qa.sh` | templ output up to date + `go vet` + `go test` |
 
 ### Decisions (fixed — do not change)
 - **D1 — Passwordless only.** No password columns anywhere. Login = email + magic link (users and admins alike).
@@ -60,8 +58,8 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
 - **D15 — Compliance is self-service.** Users download their own data (JSON) and delete their own account; admins can export/delete for a user; terms & privacy pages are public and consent is recorded at onboarding (`terms_accepted_at`). Terms version history is out of scope.
 - **D17 — Admin feature switches (global).** Optional modules are registered in `app/services/features.go` (`projects`, `invitations`, `api`, `notifications`, `email_change`, `data_export`, `account_deletion`, `impersonation`, `log_viewer`) and stored as `features.<key>` settings (default on). Switching one off closes its routes with `middleware.Feature` (web 404, API §4.7 `not_found`), hides its menus/actions and stops side effects (no notifications stored while `notifications` is off); data is never deleted. Core flows (auth, teams, admin panel, settings) are not switchable. No per-team overrides.
-- **D18 — CSRF.** Every session-backed state-changing request (POST/PUT/PATCH/DELETE) must carry the session token (`X-CSRF-TOKEN` from htmx, `X-XSRF-TOKEN` echoed by Inertia from the `XSRF-TOKEN` cookie, or `_token`); mismatch → 419. The Bearer API has no session and is exempt. Disabled only under `APP_ENV=testing` (`http.csrf`), with a dedicated suite that enables it.
-- **D19 — Server-rendered UI (migration in progress).** The UI moves from Inertia + Svelte to templ components on AdminLTE Lite + htmx + Alpine (no Node.js). During the migration both coexist; migrated member pages live under `/htmx/…` until their Svelte version is removed.
+- **D18 — CSRF.** Every session-backed state-changing request (POST/PUT/PATCH/DELETE) must carry the session token (`X-CSRF-TOKEN` from htmx, read from `<meta name="csrf-token">`, or the `_token` form field); mismatch → 419. The Bearer API has no session and is exempt. Disabled only under `APP_ENV=testing` (`http.csrf`), with a dedicated suite that enables it.
+- **D19 — Server-rendered UI, no Node.js.** Every page is a templ component (`app/views`) on AdminLTE Lite, enhanced with htmx (forms, boosted navigation, partial swaps) and Alpine.js (local UI state). Controllers keep "validate → flash → redirect"; `HtmxRedirect` turns redirects to htmx requests into `HX-Location`; invalid htmx forms may answer `422` with the form fragment. The binary embeds `public/ui`, `lang/` and `resources/views/`; no JS toolchain exists in the project.
 - **D16 — Email template system.** Mail copy lives only in the file templates `resources/views/mail/templates/{key}.{locale}.tmpl` (no DB overrides, no in-panel editor); `{{placeholder}}` syntax; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` calls in features).
 
 ### Assumptions
@@ -92,13 +90,14 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - Naming: migrations `M20210101000001CreateUsersTable` (pattern `M<YYYYMMDDHHMMSS><PascalCase>`), providers `x_service_provider.go`, snake_case tables, singular model names, exported functions PascalCase.
 - Errors: `fmt.Errorf("context: %w", err)`; user-facing text via `facades.Lang(ctx).Get("group.key")` only — never hardcode display strings. Secrets (TOTP) encrypted with `facades.Crypt()`.
 
-### 4.2 Frontend (Svelte + Inertia + shadcn-svelte)
-- Svelte 5 runes only (`$props()`, `$state()`, `$derived()`). No `export let`, no `$:`, no `on:click` (use `onclick`).
-- shadcn-svelte generated primitives → `resources/js/components/ui/` (**never hand-edit**). App components → `resources/js/components/app/`. Layouts → `resources/js/layouts/` (`app.svelte` member shell, `admin.svelte` panel shell, `guest.svelte` auth pages).
-- Pages: `resources/js/pages/<feature>/<page>.svelte` (member) and `resources/js/pages/admin/<feature>/<page>.svelte` (panel). One concept per file.
-- Every display string goes through `svelte-i18n` (`$t('auth.login.title')`). Keys are `group.name` and must exist in **both** `resources/js/lib/i18n/en.json` and `id.json`.
-- Forms: plain `<form onsubmit>` + `router.post/patch` from `@inertiajs/svelte`; server errors render under the field from the shared `errors` object.
-- UI hides actions the user cannot do (`currentTeam.isOwner` / `currentTeam.permissions`) — but the server enforces the same rules again (§4.1).
+### 4.2 Frontend (templ + htmx + Alpine on AdminLTE Lite)
+- Pages and layouts are templ components in `app/views/`: `Shell` (member), `AdminShell` (panel), `GuestShell` (auth, invitation, legal, errors). Shared blocks live in `components.templ`, `widgets.templ`, `lists.templ`, `confirm.templ`. Use AdminLTE markup/classes (`box`, `form-group`, `modal`, …) and its `fa-*` icons only.
+- Every page receives a `*views.Page` (`NewPage` / `NewAdminPage`): user, team + permissions, feature switches, flash, field errors, one-shot secrets, CSRF token. Never read identity in a template any other way.
+- Every display string goes through `p.T` / `p.Tf` / `p.Count` (`facades.Lang`). Keys exist in **both** `lang/en` and `lang/id`.
+- Forms: htmx (`hx-post` / `hx-patch` / `hx-delete`); controllers flash + redirect (→ `HX-Location`) or answer `422` with the form fragment. Plain forms (`hx-boost="false"`) only for auth flows and downloads; they post `_token`.
+- Layout rules: page primary action top-right in the content header; Save/Cancel in the box footer; destructive actions in a danger box behind a confirmation modal (`ConfirmModal`); row actions in a `⋯` menu.
+- No inline `on*` handlers (templ rejects them): behaviour comes from htmx/Alpine attributes or `public/ui/app.js` (`data-autosubmit`, `data-line-chart`, `data-confirm-off`).
+- UI hides actions the user cannot do (`p.Team` permissions, `p.Feature`) — but the server enforces the same rules again (§4.1).
 
 ### 4.3 Auth mechanics (implement once, reuse everywhere)
 - Session keys: `user_id`, `admin_id`, `impersonator_admin_id`, `pending_2fa` (see I16), `locale` (guests only).
@@ -114,39 +113,20 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - Magic-link tokens (users and admins alike): raw = 32 random bytes hex (`crypto/rand`); DB stores **SHA-256 hash only**; single-use (`used_at`); user links expire in 30 minutes. Multiple unused tokens may exist; older links stay valid until used or expired. Share hashing/expiry helpers in `app/support/token.go` for all token tables (magic links, invitations, API tokens, recovery codes).
 - **Impersonation** (D9): `POST /admin/users/{user}/impersonate` moves the admin session to `user_id = target`, stores `impersonator_admin_id`, forgets `admin_id`. `POST /impersonation/exit` reverses it. While impersonating, the member app shows a fixed banner "Viewing as {user} — {admin}" with an Exit button (M7-3).
 
-### 4.4 Inertia shared shape & error/flash flow
-`app/providers/inertia_service_provider.go` shares exactly this (extend only by recording in §9):
-
-```json
-{
-  "auth": {
-    "user": { "id": 1, "name": "Ayu", "email": "a@b.c", "locale": "en" },
-    "admin": { "id": 1, "name": "Root", "email": "root@saas.test", "locale": "en" },
-    "teams": [{ "id": 1, "name": "Acme", "isOwner": true }]
-  },
-  "currentTeam": { "id": 1, "name": "Acme", "isOwner": true, "role": "owner",
-                   "permissions": { "manage_projects": true, "manage_members": true, "manage_settings": true } },
-  "impersonation": { "adminName": "Root" },
-  "notifications": { "unread": 0 },
-  "locale": "en",
-  "flash": { "success": null, "error": null },
-  "errors": {}
-}
-```
-- `auth.user` / `auth.admin` are `null` when absent. `auth.teams` is `[]` on admin pages. `currentTeam` is `null` outside `/teams/{team}/…`. `impersonation` is `null` unless active. `notifications.unread` is 0 for guests/admins.
-- For the owner, `permissions` is all-true and read-only. Permission flags always come from the server (never trusted from the client).
-- Validation failure → redirect back + `errors: { field: message }`.
-- Action success → redirect + `flash.success` (lang key). Action refused (cap, permission) → redirect back + `flash.error` (lang key). Toasts (`sonner`) read `flash` once in each layout.
-- Hard failures → HTTP error pages (403/404/500), see M5-2.
+### 4.4 Page context & error/flash flow
+- `views.Page` carries: user (`UserName`/`UserEmail`) or admin (`IsAdmin`, `AdminName`), `Team` (id, name, role, `IsOwner`, `CanManageProjects`, `CanManageSettings`; resolved from `/teams/{team}` or the user's current team), `Features` (D17 switches + `two_factor`), `Unread` + latest notifications, `Impersonator`, `Locale`, `AppName`, `CSRF`.
+- Validation failure → redirect back with `errors` (shown under each field via `p.Errors`), or `422` + form fragment for htmx forms.
+- Action success → redirect + `flash.success` (lang key); refused → redirect + `flash.error`. Member/admin pages show flashes as AdminLTE toasts (`public/ui/app.js`); guest pages show them inline.
+- One-shot secrets (recovery codes, 2FA setup, invite link, API token) are flashed once and rendered on the next page only.
+- Hard failures → `views.RenderError` (403/404/500/503) in the admin shell, the member shell or the guest card.
 
 ### 4.5 i18n
 - Server translations: JSON files under **`lang/{locale}/{group}.json`** (Goravel default `lang_path: "lang"` in `config/app.go`). Groups: `auth`, `team`, `invite`, `app`, `admin`, `activity`, `settings`, `notification`, `api`.
-- Client translations: `resources/js/lib/i18n/en.json`, `id.json` (mirroring server groups).
 - Locale resolution order: `users.locale`/`admins.locale` (logged in) → session `locale` → `settings[app.default_locale]` (M9) → `APP_LOCALE` env (default `en`).
 - Emails render in the recipient's locale (default `en` for unknown addresses); email template files exist per locale (D16).
 
 ### 4.6 Testing & QA
-- `./qa.sh` (created in M0-5): 1) ensure DB `goravel_test` exists on local Postgres; 2) `APP_ENV=testing DB_DATABASE=goravel_test go test ./...` (migrations run fresh in test bootstrap); 3) `npm run check`; 4) `npm run build`.
+- `./qa.sh` (created in M0-5): 1) ensure DB `goravel_test` exists on local Postgres; 2) `go tool templ generate` and fail if `app/views/*_templ.go` changed (stale generated code); 3) `go vet ./...`; 4) `APP_ENV=testing DB_DATABASE=goravel_test go test -p 1 ./...` (migrations run fresh in test bootstrap).
 - Prefer **service-level unit tests** for business rules (permissions, tokens, cap, settings, log paths, TOTP); add **feature tests** (HTTP through `facades.Route()`) only for critical flows (magic link, invite accept, impersonation, API auth).
 - Every issue that changes logic adds or updates tests in the same change.
 
@@ -220,7 +200,7 @@ Capabilities per role (team-level; unrelated to platform admins):
 - **I10** Impersonation rules: only `users` (never admins, never suspended users); the panel is unreachable while impersonating (no `admin_id` in session); start, end, and **every write action** performed during impersonation is logged to `activity_logs` with `actor_type: admin`.
 - **I11** Server log viewer safety: only files directly in `storage/logs` matching `^[a-zA-Z0-9_\-\.]+\.log$`; never resolve symlinks outside; viewing shows at most the last 512 KB of a file; download/delete accept the same whitelist.
 - **I12** Settings keys are whitelisted and typed (list in §5). Unknown keys are rejected. Reads go through `SettingsService` (cached per request). Env remains authoritative for infrastructure (D10).
-- **I13** Maintenance mode returns a friendly 503 page for all member routes but never blocks `/admin/*`, `/api/v1`, `/impersonation/exit`, locale switching, or Vite/asset/HMR paths.
+- **I13** Maintenance mode returns a friendly 503 page for all member routes but never blocks `/admin/*`, `/api/v1`, `/impersonation/exit`, locale switching, `/up`, or the `/ui/` assets.
 - **I14** Notifications are created server-side only and are strictly user-scoped (users read their own rows; unread count shared per request). No websockets (D12).
 - **I15** API tokens: `sk_` + 32 random bytes hex, SHA-256 at rest, raw shown once on creation; the token acts with the creator's **current** effective permissions inside its `team_id` only; 401 for missing/revoked/expired tokens; 60 req/min/token; removing a member auto-revokes their API tokens for that team; token create/manage requires owner or `manage_settings`.
 - **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
@@ -620,7 +600,7 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 1. Code follows §4 and never breaks §2/§5; comments only for non-obvious *why*.
 2. Logic changes ship with tests (service-level minimum); critical flows also get feature tests.
 3. `./qa.sh` green.
-4. New UI strings exist in both `en.json` and `id.json` (client) and `lang/{en,id}` (server, when used server-side).
+4. New UI strings exist in both `lang/en` and `lang/id` (the i18n suite checks parity and that every literal key used in views/controllers exists).
 5. All checkboxes of the issue ticked and its Acceptance line verified.
 
 ## 9. Open questions & deviation log (AI: append here, never silently deviate)
@@ -664,3 +644,4 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2; M5 ← M1–M4; M6 ←
 | 2026-11-21 | post-M15 | **Log viewer + Inertia 303** (user request): `/admin/logs` and `/admin/logs/{file}` render one two-pane viewer (file list with sort and per-file menu, parsed entries with level filters and expandable traces, search in file / across all files, delete multiple via new `DELETE /admin/logs`). Fixed: gonertia's net/http middleware (302→303 for Inertia PUT/PATCH/DELETE) never ran under fiber, so browsers replayed every write against its redirect target; `middleware.InertiaRedirect` now does the conversion (regression test in `admin_logs_test.go`). `admin/logs/{file}` also no longer crashes when `matches` was serialised as `null`. | Done |
 | 2026-11-21 | post-M15 | **Log viewer pagination** (user request): `LogFileService.Entries` streams the whole file once, keeping only each entry's byte range, level group and search hit, then reads back just the requested page (newest first, 1-based entry numbers). Replaces the 512 KB tail + client-side parsing in the viewer; the unused `matches` prop is gone. 10 MB / 65k entries answers in ~65 ms. | Done |
 | 2026-11-21 | post-M15 | **Activity log viewer + tabbed settings** (user request): `/admin/activity-logs` uses the log-viewer layout (actor/category facets with counts, date range, free-text `q` over action/actor/team/properties with literal LIKE matching, `per_page` 25/50/100, expandable rows, numbered pagination). Admin system settings (App/Access/Maintenance/Security) and account settings (Profile/Email/Data & privacy) are tabbed; the tab lives in the URL hash and errors jump to their tab. | Done |
+| 2026-11-30 | post-M15 | **UI rewrite: templ + htmx + Alpine on AdminLTE Lite, Node.js removed** (user request). Every page is server-rendered (§4.2, D19); Svelte, Inertia (gonertia), Vite, Tailwind, shadcn-svelte, `package.json` and the client i18n catalog are gone (strings moved to `lang/`). Admin **feature switches** (D17, I19, `/admin/features`) and **CSRF** (D18) added. Milestone notes above that mention Svelte pages/components describe the original implementation; the routes, rules and acceptance criteria they verify still hold and are covered by the HTML-asserting test suites. |

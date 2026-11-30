@@ -4,9 +4,5 @@
 .env.*
 !.env.example
 storage/framework
-node_modules
-bun.lock
-public/hot
-public/build
 bin/
 tests/*/storage

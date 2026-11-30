@@ -6,10 +6,10 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type teamAccess struct {
@@ -56,5 +56,5 @@ func (r *teamAccess) Handle(ctx http.Context) {
 }
 
 func denyTeamAccess(ctx http.Context) {
-	_ = app.NewInertiaError(ctx, http.StatusForbidden).Render()
+	_ = views.RenderError(ctx, http.StatusForbidden).Render()
 }

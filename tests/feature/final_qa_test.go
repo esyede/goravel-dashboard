@@ -188,7 +188,7 @@ func (s *FinalQATestSuite) TestSecuritySpotChecks() {
 	s.Nil(err)
 	consumed := s.mustGet(nil, "/login/magic/"+magic)
 	consumed.AssertFound()
-	s.Contains(s.content(s.get(s.session(consumed), "/login")), `"auth.suspended"`)
+	s.Contains(s.content(s.get(s.session(consumed), "/login")), alerted("danger", "auth.suspended"))
 
 	// Suspended admins lose the panel too.
 	_, err = facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).

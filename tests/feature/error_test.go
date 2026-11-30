@@ -44,28 +44,32 @@ func (s *ErrorPageTestSuite) TestForbiddenPage() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
 	res.AssertStatus(403)
-	s.Contains(s.content(res), `"errors/403"`)
+	s.Contains(s.content(res), `data-error="403"`)
 }
 
 func (s *ErrorPageTestSuite) TestNotFoundPage() {
 	res, err := s.Http(s.T()).Get("/no-such-page")
 	s.Nil(err)
 	res.AssertStatus(404)
-	s.Contains(s.content(res), `"errors/404"`)
+	s.Contains(s.content(res), `data-error="404"`)
 }
 
 func (s *ErrorPageTestSuite) TestErrorPageShells() {
 	// Guest gets the guest shell, member gets the app shell (M5-2).
 	guest, err := s.Http(s.T()).Get("/no-such-page")
 	s.Nil(err)
-	s.Contains(s.content(guest), `"errors/404"`)
+	s.Contains(s.content(guest), `data-error="404"`)
 
 	s.user("Ayu", "ayu@example.com")
 	cookie := s.login("ayu@example.com")
 
 	member := s.get(cookie, "/no-such-page")
 	member.AssertStatus(404)
-	s.Contains(s.content(member), `"errors/404"`)
+	s.Contains(s.content(member), `data-error="404"`)
+	// Member shell (sidebar) vs. the guest card.
+	s.Contains(s.content(member), `class="main-sidebar"`)
+	s.NotContains(s.content(guest), `class="main-sidebar"`)
+	s.Contains(s.content(guest), `class="login-box`)
 }
 
 func (s *ErrorPageTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {

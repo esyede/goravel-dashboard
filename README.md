@@ -1,7 +1,8 @@
-# SaaS Starter (Goravel + Inertia + Svelte)
+# SaaS Starter (Goravel + templ + htmx + AdminLTE)
 
-A multi-tenant SaaS starter kit built on [Goravel](https://goravel.dev) (Go) with
-Inertia.js and Svelte 5:
+A multi-tenant SaaS starter kit built on [Goravel](https://goravel.dev) (Go). The UI is
+server-rendered with [templ](https://templ.guide) on the AdminLTE Lite template, enhanced
+with htmx and Alpine.js — **no Node.js toolchain**: one Go binary carries the whole app.
 
 - **Auth** — passwordless magic links (users + admins), 2FA (TOTP + single-use recovery codes)
 - **Teams** — one team per user; per-member roles (`admin` / `editor` / `viewer`) set by the owner,
@@ -10,8 +11,8 @@ Inertia.js and Svelte 5:
   team-scoped module (copy it to add your own)
 - **Account** — profile, locale (EN/ID), email change, 2FA management, notifications inbox,
   self-service JSON data export and account deletion (GDPR-style, audit rows anonymized)
-- **Admin panel** — users (search, suspend, impersonate, CSV/JSON export), system settings,
-  activity log, server log viewer, system settings
+- **Admin panel** — users (search, suspend, impersonate, CSV/JSON export), teams, system
+  settings, activity log, server log viewer, and **feature switches** (turn optional modules on/off)
 - **Public REST API** — versioned `/api/v1` with team-scoped Bearer tokens ([docs](./docs/api.md))
 - **Platform** — terms & privacy pages with recorded consent, maintenance mode, i18n (EN/ID), dark mode
 
@@ -22,20 +23,19 @@ invariants (§2) are the source of truth for anything not covered here.
 
 | Layer | Choice |
 |---|---|
-| Backend | Goravel 1.18 (Go) — routing, GORM ORM, validation, sessions, mail, i18n |
-| Frontend | Inertia.js ([gonertia](https://github.com/romsar/gonertia)) + Svelte 5 runes |
-| UI kit | shadcn-svelte (vega preset, lucide icons) + Tailwind CSS |
+| Backend | Goravel 1.18 (Go) — routing, GORM ORM, validation, sessions, mail, i18n, queue, scheduler |
+| Views | templ components (`app/views`), compiled into the binary |
+| UI | AdminLTE Lite (one CSS + one JS file), htmx 2 (requests, swaps, boosted navigation), Alpine.js 3 (local state) — all vendored under `public/ui`, no build step |
 | Database | PostgreSQL (default), MySQL/MariaDB or SQLite — switched via `DB_CONNECTION` |
-| Bundler | Vite (client bundle) |
 
 ## Prerequisites
 
-- **Go** 1.26+ and **Node** 20+ (npm)
+- **Go** 1.26+ (nothing else to install: templ runs as `go tool templ`)
 - **Database** — PostgreSQL (default), MySQL or SQLite; switch with `DB_CONNECTION`.
   With Flock's Postgres: `localhost:5432`, user `postgres`
 - **SMTP** — any provider; with Flock's mail catcher: `localhost:2525`, mails land as
   `.eml` files under `~/.local/share/flock/mail/default/`
-- Optional: **air** (Go hot reload, auto-installed by `./air.sh`), **psql** or **mysql**
+- Optional: **air** (hot reload, auto-installed by `./dev.sh`), **psql** or **mysql**
   client (test database creation for `./qa.sh`)
 
 ## Quick start (development)
@@ -50,17 +50,10 @@ Edit `.env` at minimum: `DB_HOST/DB_PORT/DB_DATABASE/DB_USERNAME/DB_PASSWORD`,
 and `MAIL_*` for your SMTP/catcher.
 
 ```bash
-npm install                           # frontend deps
-go mod download                       # backend deps
+go mod download                       # deps
 go run . artisan migrate              # create tables
 go run . artisan db:seed              # optional: demo data
-```
-
-Run two processes (each in its own terminal):
-
-```bash
-npm run dev                           # Vite dev server (HMR) on :3200
-go run .                              # app server on :3000 — or ./air.sh for Go hot reload
+./dev.sh                              # app on :3000 with hot reload (or: go run .)
 ```
 
 Open <http://localhost:3000> and log in as `demo@saas.test` — the magic link arrives in the
@@ -85,43 +78,30 @@ App: <http://localhost:3000> · Mailpit: <http://localhost:8035>. Override host 
 
 ### Hot reload
 
-- `./air.sh` — Go side: rebuilds and restarts on every change
-  (installs `air` via `go install github.com/air-verse/air@latest` if missing).
-- `npm run dev` — frontend side: Vite HMR; the app serves assets from the dev server
-  as long as `public/hot` exists (created by `npm run dev`).
-- Pages render client-side (Inertia + Svelte); there is no SSR process.
+`./dev.sh` runs [air](https://github.com/air-verse/air): every change to `.go`, `.templ`,
+`lang/*.json` or `public/ui` assets regenerates the templ code and restarts the server.
+Without air: `go tool templ generate && go run .` (or `scripts/ui.sh watch` next to it).
 
-### Server-rendered UI (templ + htmx + Alpine on AdminLTE Lite) — migration in progress
-
-The UI is moving from Inertia + Svelte to a Node-free stack. Migrated: the whole **admin
-panel** and the whole **member area** (dashboard, projects, members & invitations, team
-settings, API tokens, team activity, notifications, profile, 2FA). Still on Svelte until the
-auth phase lands: login / magic link / 2FA challenge, onboarding, the invitation landing page,
-terms & privacy and the error pages (`views.MigratedPrefixes` lists what templ serves; links
-between the two UIs are full page loads).
-
-Controllers keep the plain "validate → flash → redirect" flow: for htmx requests the
-`HtmxRedirect` middleware turns the redirect into `HX-Location` (migrated target) or
-`HX-Redirect` (Svelte target), and invalid forms may answer `422` with just the form.
+### UI (templ + htmx + Alpine on AdminLTE Lite)
 
 | Piece | Where |
 |---|---|
-| Components / layouts / pages | `app/views/*.templ` (generated `*_templ.go` are committed, so `go build` needs no codegen) |
+| Layouts / pages / components | `app/views/*.templ` (the generated `*_templ.go` are committed, so `go build` needs no codegen; `qa.sh` fails when they are stale) |
+| Page context | `views.Page` (`NewPage` / `NewAdminPage`): user, team, permissions, features, flash, errors, CSRF token |
+| Template | `public/ui/vendor/adminlte-2.0.0/` — AdminLTE Lite, one CSS + one JS file |
+| JS | htmx 2.0.11 + Alpine 3.17.5 (vendored) and `public/ui/app.js` (CSRF header, flash toasts, chart/widget init after swaps, autosubmit selects) |
+| Project CSS | `public/ui/app.css` — small layer over the template's CSS variables |
 | Confirmations | `ConfirmModal` + `confirmAction(...)`: one dialog per page, the request goes through `htmx.ajax` |
-| Template | `public/ui/vendor/adminlte-2.0.0/` — AdminLTE Lite, one CSS + one JS file, no build step |
-| JS | htmx 2.0.11 + Alpine 3.17.5 (vendored) and `public/ui/app.js` (CSRF header, flash toasts, re-init after swaps) |
-| Strings | `lang/{en,id}/*.json` (server-side `facades.Lang`) |
+| Strings | `lang/{en,id}/*.json` via `facades.Lang` (`p.T`, `p.Tf`, `p.Count`) |
 
-```bash
-scripts/ui.sh          # regenerate templ code (go tool templ generate)
-scripts/ui.sh watch    # regenerate on change; run next to ./air.sh
-```
+Controllers keep the plain "validate → flash → redirect" flow; for htmx requests the
+`HtmxRedirect` middleware turns the redirect into `HX-Location` (in-app navigation, URL
+pushed). Invalid forms answer `422` with just the form so typed values stay; error pages
+(`views.RenderError`) pick the admin shell, the member shell or the guest card.
 
 Page layout rules: title + breadcrumb on the left, the page's primary action top-right;
 forms in a box with Save/Cancel in the box footer; destructive actions in a separate danger
 box behind a confirmation modal; row actions in a `⋯` dropdown at the end of the row.
-Validation errors come back as `422` with just the form fragment; successful writes answer
-`HX-Location`, so navigation stays SPA-like without a client router.
 
 ### Feature switches
 
@@ -136,7 +116,7 @@ Register a new one in `app/services/features.go` and guard its routes with
 ### CSRF
 
 State-changing browser requests need the session's CSRF token: htmx sends it from
-`<meta name="csrf-token">`, Inertia echoes the `XSRF-TOKEN` cookie, plain forms post `_token`.
+`<meta name="csrf-token">` (`X-CSRF-TOKEN`), plain forms post `_token`.
 The Bearer API is exempt. Tests run with CSRF off (`APP_ENV=testing`); `tests/feature/csrf_test.go`
 turns it on.
 
@@ -170,15 +150,17 @@ goes through `MailService.Send`.
 ### Tests & QA gate
 
 ```bash
-./qa.sh                                                    # full gate: svelte-check + builds + tests
-APP_ENV=testing DB_DATABASE=goravel_test go test -p 1 ./... # Go tests only
+./qa.sh                                                    # full gate: templ up to date + go vet + tests
+APP_ENV=testing DB_DATABASE=goravel_test go test -p 1 ./... # tests only
 APP_ENV=testing DB_DATABASE=goravel_test go test ./tests/feature/ -run TestFinalQATestSuite -v
-npm run check                                              # svelte-check (must be 0 errors, 0 warnings)
 ```
 
 `qa.sh` creates the `goravel_test` database if missing and reuses it (tests run
 `migrate:fresh` in their bootstrap). Test packages must run with `-p 1` — they share one
 database. Feature suites live in `tests/feature/` (HTTP + DB), unit suites in `tests/unit/`.
+Guard suites keep the UI honest: every page renders without templ sanitization placeholders
+or raw lang keys, every icon a template uses exists in AdminLTE Lite, and every literal lang
+key used in views/controllers exists in `lang/en`.
 
 The same gate runs against every supported engine — the code uses only the ORM query
 builder, so switching engines is a `.env` change:
@@ -193,26 +175,26 @@ DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh # SQLite (file path in DB_DA
 
 | Path | Purpose |
 |---|---|
-| `app/http/controllers/` | web handlers, render Inertia pages (`app.NewInertiaResponse`) |
+| `app/http/controllers/` | web handlers, render templ pages (`views.Render`) |
 | `app/http/controllers/admin/` | admin panel handlers |
 | `app/http/controllers/api/` | public REST API handlers (§4.7 envelopes) |
-| `app/http/middleware/` | `Authenticate`, `NeedsOnboarding`, `TeamAccess`, `AuthenticateToken`, … |
+| `app/http/middleware/` | `Authenticate`, `NeedsOnboarding`, `TeamAccess`, `Feature`, `VerifyCsrf`, `HtmxRedirect`, … |
+| `app/views/` | templ layouts, pages and components + `Page` context |
 | `app/models/` | GORM models (`users`, `teams`, `team_user`, `projects`, `api_tokens`, …) |
-| `app/services/` | business rules — auth, teams, projects, mail, notifications, 2FA, API tokens |
-| `app/support/` | shared Inertia props, flash helpers, session identity, token hashing |
-| `app/console/commands/` | artisan commands (`admin:create`, `mail:preview`) |
+| `app/services/` | business rules — auth, teams, projects, mail, notifications, 2FA, API tokens, features |
+| `app/support/` | flash helpers, session identity, token hashing, embedded assets |
+| `app/jobs/` | queue jobs (mail delivery) |
+| `app/console/commands/` | artisan commands (`admin:create`, `mail:preview`, `app:prune`) |
 | `database/migrations/` | schema; register new ones in `database/kernel.go` |
 | `database/seeders/` | demo dataset |
-| `lang/{en,id}/` | server-side strings (notifications, API errors) via `facades.Lang` |
+| `lang/{en,id}/` | every UI and server string — both locales keep identical keys |
+| `public/ui/` | AdminLTE Lite, htmx, Alpine (vendored) + `app.js` / `app.css` |
 | `resources/views/mail/templates/` | mail templates, one file per key × locale |
-| `resources/js/pages/` | Inertia pages (Svelte 5 runes) |
-| `resources/js/layouts/` | `app` (member), `guest` (auth/legal), `admin`, `shell` (errors) |
-| `resources/js/components/ui/` | shadcn-svelte components — generated, never hand-edit |
-| `resources/js/lib/i18n/` | client strings (`en.json` / `id.json`) — every UI string lives in both |
+| `resources/views/legal/` | terms & privacy content per locale |
 | `routes/` | route map — must match §6 of `PRD.md` |
 | `docs/api.md` | public REST API reference (`/api/v1`, Bearer tokens) |
 | `tests/` | feature suites (HTTP + DB) and unit suites |
-| `qa.sh` | `npm run check` + `npm run build` + `go test` — must stay green |
+| `qa.sh` | templ up to date + `go vet` + `go test` — must stay green |
 
 ## How to add a team-scoped module
 
@@ -227,14 +209,15 @@ Mirror the Projects module (M4):
    (add the flag in `team_permission.go` and grant it to roles in `RolePermissions` if the module needs its own).
 3. **Controller** — `app/http/controllers/<module>_controller.go`: validate with
    `ctx.Request().Validate` (e.g. `required|string|max:120`), answer missing rows with
-   `app.NewInertiaError(ctx, 404)`, flash a lang key on success/refusal and redirect
-   back to the index (§4.4).
+   `views.RenderError(ctx, 404)`, flash a lang key on success/refusal and redirect
+   back to the index (§4.4); for htmx forms answer `422` with the form fragment.
 4. **Routes** — register under the `team` group in `routes/web.go` and add the paths to
    the route map in `PRD.md` §6 first; routes outside that table are forbidden.
-5. **UI + tests** — pages in `resources/js/pages/<module>/` (gate action buttons with
-   `currentTeam.permissions.…`), strings in both `resources/js/lib/i18n/{en,id}.json`,
-   and a feature suite in `tests/feature/` covering CRUD, cross-team isolation (→ 404)
-   and the permission gate.
+5. **UI + tests** — pages in `app/views/<module>.templ` (copy `projects.templ`; gate action
+   buttons with `p.Team` permissions, add the nav item in `layout.templ`), strings in
+   `lang/{en,id}/<module>.json`, optionally a feature switch (`services/features.go` +
+   `middleware.Feature`), and a feature suite in `tests/feature/` covering CRUD, cross-team
+   isolation (→ 404) and the permission gate.
 
 ## Deployment
 
@@ -245,18 +228,16 @@ Mirror the Projects module (M4):
 ./prod.sh arm64        # linux/arm64 → bin/server-linux-arm64
 ```
 
-Output: static, stripped, single binary (lang + views + `public/build` embedded).
+Output: static, stripped, single binary (UI assets, lang and templates embedded).
 Or manually:
 
 ```bash
-npm ci && npm run build                                   # → public/build/ (client + manifest)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o bin/server-linux-amd64 .
 ```
 
 Ship: `bin/server-linux-<arch>`, `.env` and a writable `storage/` (sessions + logs). `lang/`,
-`resources/views/` and `public/build/` are compiled into the binary (disk copies take
-precedence in development, see `app/support/assets.go`). `public/hot` must **not** exist
-in production (it is only created by `npm run dev`).
+`resources/views/` and `public/ui/` are compiled into the binary (disk copies take
+precedence in development, see `app/support/assets.go`).
 
 ### Configure
 
@@ -297,7 +278,7 @@ Optional tuning: `QUEUE_CONCURRENCY` (default 2), `RUN_QUEUE_WORKER` / `RUN_SCHE
 
 | Process | Command | Notes |
 |---|---|---|
-| App | `./bin/server-linux-amd64` | listens on `APP_HOST:APP_PORT`, also serves `/build` assets |
+| App | `./bin/server-linux-amd64` | listens on `APP_HOST:APP_PORT`, also serves the `/ui` assets (versioned URLs are cached as immutable) |
 
 The same binary also runs the **queue worker** (database driver: outgoing mail, retried with
 backoff, failures land in `failed_jobs`) and the **scheduler** (`app:prune` daily) as
@@ -310,7 +291,7 @@ It sets no cookie and stays up in maintenance mode — point load balancers, Doc
 `HEALTHCHECK` and uptime monitors at it.
 
 Run it under systemd/supervisor/Docker. A reverse proxy (nginx, Caddy) terminates TLS
-and forwards to the app port; no websocket config is needed (HMR is dev-only).
+and forwards to the app port; no websocket config is needed.
 
 Sketch for nginx:
 
@@ -343,7 +324,7 @@ server {
   framework-level variant.
 - **Mail** — configure real SMTP before launch; templates are files under
   `resources/views/mail/templates/`, and `mail:preview` sends a sample through the full pipeline.
-- **Upgrades** — pull, `npm ci && npm run build`, `go build`, restart the app,
+- **Upgrades** — pull, `go build` (or `./prod.sh`), restart the app,
   then `./bin/server-linux-amd64 artisan migrate`.
 
 ## Public API

@@ -2,6 +2,7 @@ package feature
 
 import (
 	"net/http"
+	"regexp"
 	"net/url"
 	"strings"
 	"testing"
@@ -37,20 +38,18 @@ func (s *CsrfTestSuite) TestStateChangingRequestsNeedTheToken() {
 	s.Nil(err)
 	page.AssertOk()
 
-	var session, xsrf *http.Cookie
+	var session *http.Cookie
 	for _, cookie := range page.Cookies() {
-		switch cookie.Name {
-		case facades.Config().GetString("session.cookie"):
+		if cookie.Name == facades.Config().GetString("session.cookie") {
 			session = cookie
-		case "XSRF-TOKEN":
-			xsrf = cookie
 		}
 	}
 	s.Require().NotNil(session)
-	s.Require().NotNil(xsrf)
-	token, err := url.QueryUnescape(xsrf.Value)
+	body, err := page.Content()
 	s.Nil(err)
-	s.NotEmpty(token)
+	match := regexp.MustCompile(`<meta name="csrf-token" content="([^"]+)"`).FindStringSubmatch(body)
+	s.Require().NotNil(match)
+	token := match[1]
 
 	post := func(headers map[string]string, body string) testinghttp.Response {
 		req := s.Http(s.T()).WithCookie(session).WithHeader("Content-Type", "application/x-www-form-urlencoded")
@@ -67,10 +66,12 @@ func (s *CsrfTestSuite) TestStateChangingRequestsNeedTheToken() {
 	post(nil, "email=a@example.com").AssertStatus(419)
 	post(map[string]string{"X-CSRF-TOKEN": "nope"}, "email=a@example.com").AssertStatus(419)
 
-	// htmx header, Inertia's cookie echo and the plain form field all pass.
+	// The htmx header and the plain form field both pass.
 	post(map[string]string{"X-CSRF-TOKEN": token}, "email=b@example.com").AssertFound()
-	post(map[string]string{"X-XSRF-TOKEN": xsrf.Value}, "email=c@example.com").AssertFound()
 	post(nil, url.Values{"email": {"d@example.com"}, "_token": {token}}.Encode()).AssertFound()
+
+	// Plain forms carry the token as a hidden field.
+	s.Contains(body, `name="_token" value="`+token+`"`)
 }
 
 // The Bearer API has no session, so CSRF never applies to it.

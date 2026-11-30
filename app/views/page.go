@@ -24,38 +24,6 @@ import (
 )
 
 
-// MigratedPrefixes lists the paths already served by this package ("*"
-// matches one segment; each pattern also covers its sub-paths). Links between
-// the two UIs must be full page loads: Inertia (Svelte) skips these, htmx
-// boosts only these (public/ui/app.js reads the meta tag).
-var MigratedPrefixes = []string{
-	"/admin/features", "/admin/dashboard", "/admin/users", "/admin/teams", "/admin/activity-logs", "/admin/logs", "/admin/settings",
-	"/dashboard", "/teams", "/notifications", "/settings",
-}
-
-// IsMigrated reports whether path is served by this package (MigratedPrefixes).
-func IsMigrated(path string) bool {
-	segments := strings.Split(path, "/")
-	for _, pattern := range MigratedPrefixes {
-		want := strings.Split(pattern, "/")
-		if len(segments) < len(want) {
-			continue
-		}
-		match := true
-		for i, part := range want {
-			if part != "*" && part != segments[i] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-
-	return false
-}
-
 // Component is a renderable templ component.
 type Component = templ.Component
 
@@ -177,6 +145,10 @@ func NewPage(ctx http.Context) *Page {
 
 	user := support.User(ctx)
 	if user == nil {
+		// Outside the Authenticate middleware (fallback 404, errors).
+		user = support.SessionUser(ctx)
+	}
+	if user == nil {
 		return p
 	}
 
@@ -236,7 +208,11 @@ func NewPage(ctx http.Context) *Page {
 func NewAdminPage(ctx http.Context) *Page {
 	p := newPage(ctx)
 	p.IsAdmin = true
-	if admin := support.Admin(ctx); admin != nil {
+	admin := support.Admin(ctx)
+	if admin == nil {
+		admin = support.SessionAdmin(ctx)
+	}
+	if admin != nil {
 		p.AdminName, p.AdminEmail = admin.Name, admin.Email
 	}
 
@@ -354,5 +330,33 @@ func AssetURL(path string) string {
 
 // MemberErrorPage renders a 403/404 inside the member shell.
 func MemberErrorPage(ctx http.Context, status int) http.Response {
-	return Render(ctx, status, MemberError(NewPage(ctx), status))
+	return RenderError(ctx, status)
+}
+
+// RenderError renders the branded error page in the right layout: the admin
+// panel shell for a signed-in admin under /admin, the member shell for a
+// signed-in, onboarded member, the guest card otherwise (always for 503).
+func RenderError(ctx http.Context, status int) http.Response {
+	var p *Page
+	var page templ.Component
+	switch {
+	case status == http.StatusServiceUnavailable:
+	case strings.HasPrefix(ctx.Request().Path(), "/admin") && (support.Admin(ctx) != nil || support.SessionAdmin(ctx) != nil):
+		p = NewAdminPage(ctx)
+	default:
+		if user := support.SessionUser(ctx); user != nil && user.TermsAcceptedAt != nil {
+			p = NewPage(ctx)
+		}
+	}
+
+	if p != nil {
+		page = ShellError(p, status)
+	} else {
+		p = newPage(ctx)
+		page = GuestError(p, status)
+	}
+	title, _ := errorKeys(status)
+	p.Title = p.T(title)
+
+	return Render(ctx, status, page)
 }

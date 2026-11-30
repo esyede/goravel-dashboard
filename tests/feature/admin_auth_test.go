@@ -84,7 +84,7 @@ func (s *AdminAuthFlowTestSuite) TestMagicLinkPOSTCreatesToken() {
 	s.Nil(token.UsedAt)
 
 	follow := s.get(s.session(res), "/admin/login")
-	s.Contains(s.content(follow), `"admin.magic_link_sent"`)
+	s.Contains(s.content(follow), alerted("success", "admin.magic_link_sent"))
 }
 
 func (s *AdminAuthFlowTestSuite) TestGuestsAndMembersBlocked() {
@@ -134,7 +134,7 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	s.Equal("/admin/login", blocked.Headers().Get("Location"))
 	// Invalidate rotates the session id: the browser carries the new cookie.
 	follow := s.get(s.session(blocked), "/admin/login")
-	s.Contains(s.content(follow), `"admin.suspended"`)
+	s.Contains(s.content(follow), alerted("danger", "admin.suspended"))
 
 	// And a suspended admin cannot consume a magic link either (I9).
 	second, err := s.auth.RequestMagicLink("admin@saas.test")
@@ -143,7 +143,7 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/admin/login", consumed.Headers().Get("Location"))
-	s.Contains(s.content(s.get(s.session(consumed), "/admin/login")), `"admin.suspended"`)
+	s.Contains(s.content(s.get(s.session(consumed), "/admin/login")), alerted("danger", "admin.suspended"))
 }
 
 func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
@@ -156,7 +156,7 @@ func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
 	s.Equal("/admin/login", res.Headers().Get("Location"))
 
 	follow := s.get(s.session(res), "/admin/login")
-	s.Contains(s.content(follow), `"admin.invalid_link"`)
+	s.Contains(s.content(follow), alerted("danger", "admin.invalid_link"))
 
 	count, err := facades.Orm().Query().Model(&models.Admin{}).Count()
 	s.Nil(err)

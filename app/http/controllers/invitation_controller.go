@@ -5,12 +5,11 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
-	inertia "github.com/romsar/gonertia/v3"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type InvitationController struct {
@@ -237,18 +236,13 @@ func (r *InvitationController) render(ctx http.Context, invitation *models.TeamI
 		hasTeam = !mismatch && services.HasTeam(viewer)
 	}
 
-	return app.NewInertiaResponse(ctx, "invitations/show", inertia.Props{
-		"invitation": map[string]any{
-			"token":       ctx.Request().Route("token"),
-			"teamName":    team.Name,
-			"email":       invitation.Email,
-			"role":        invitation.Role,
-			"permissions": services.RolePermissions(invitation.Role).Map(),
-			"mismatch":    mismatch,
-			"hasTeam":     hasTeam,
-			"viewerEmail": viewerEmail,
-		},
-	})
+	p := views.NewPage(ctx)
+	p.Title = p.Tf("invitation.show.title", map[string]string{"team": team.Name})
+
+	return views.Render(ctx, http.StatusOK, views.InvitationShow(p, views.InvitationView{
+		Token: ctx.Request().Route("token"), TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
+		Mismatch: mismatch, HasTeam: hasTeam, ViewerEmail: viewerEmail,
+	}))
 }
 
 func (r *InvitationController) findByToken(raw string) *models.TeamInvitation {

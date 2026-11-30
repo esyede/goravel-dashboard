@@ -8,21 +8,21 @@ import (
 	"github.com/goravel/framework/facades"
 	frameworkmiddleware "github.com/goravel/framework/http/middleware"
 
-	app "goravel/app/http"
 	"goravel/app/http/controllers"
 	"goravel/app/http/middleware"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 func Web() {
 	// Branded error responses (M5-2).
 	facades.Route().Fallback(func(ctx http.Context) http.Response {
-		return app.NewInertiaError(ctx, http.StatusNotFound)
+		return views.RenderError(ctx, http.StatusNotFound)
 	})
 	facades.Route().Recover(func(ctx http.Context, err any) {
 		facades.Log().Error(fmt.Sprintf("recover: %v", err))
-		_ = app.NewInertiaError(ctx, http.StatusInternalServerError).Render()
+		_ = views.RenderError(ctx, http.StatusInternalServerError).Render()
 	})
 	authController := controllers.NewAuthController()
 	legalController := controllers.NewLegalController()

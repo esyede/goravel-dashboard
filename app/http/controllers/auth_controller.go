@@ -9,10 +9,10 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
-	app "goravel/app/http"
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type AuthController struct {
@@ -27,7 +27,7 @@ func NewAuthController() *AuthController {
 
 // ShowLogin renders the magic-link login page (D1).
 func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "auth/login")
+	return renderLogin(ctx, "/login/magic-link", "auth.login")
 }
 
 // MagicLink sends a single-use login link (D1, I5).
@@ -140,7 +140,14 @@ func (r *AuthController) Logout(ctx http.Context) http.Response {
 
 // ShowOnboarding renders the one-time profile setup (D2).
 func (r *AuthController) ShowOnboarding(ctx http.Context) http.Response {
-	return app.NewInertiaResponse(ctx, "auth/onboarding")
+	p := views.NewPage(ctx)
+	p.Title = p.T("auth.onboarding.title")
+	locale := "en"
+	if user := support.User(ctx); user != nil && user.Locale != "" {
+		locale = user.Locale
+	}
+
+	return views.Render(ctx, http.StatusOK, views.Onboarding(p, locale))
 }
 
 // CompleteOnboarding stores the name and locale chosen at first login (D2).
@@ -217,7 +224,12 @@ func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
-	return app.NewInertiaResponse(ctx, "auth/two-factor", nil)
+	p := views.NewPage(ctx)
+	p.Title = p.T("auth.two_factor.title")
+	problem := p.FlashError
+	p.FlashError = ""
+
+	return views.Render(ctx, http.StatusOK, views.TwoFactorChallenge(p, problem))
 }
 
 // VerifyTwoFactor completes the pending login after a valid code (I16, M12-3).
@@ -296,4 +308,20 @@ func (r *AuthController) verifyCode(ctx http.Context, twoFactor *services.TwoFac
 	support.ClearTwoFactorChallenge(ctx)
 
 	return nil
+}
+
+// renderLogin shows a magic-link form (member or admin). Flashes render
+// inline: success switches the card to "check your inbox".
+func renderLogin(ctx http.Context, action, prefix string) http.Response {
+	p := views.NewPage(ctx)
+	p.Title = p.T(prefix + ".title")
+	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError}
+	p.FlashSuccess, p.FlashError = "", ""
+
+	return views.Render(ctx, http.StatusOK, views.Login(p, data))
+}
+
+// RenderLogin is renderLogin for other packages (the admin login).
+func RenderLogin(ctx http.Context, action, prefix string) http.Response {
+	return renderLogin(ctx, action, prefix)
 }
