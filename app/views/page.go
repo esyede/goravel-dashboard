@@ -5,8 +5,12 @@ package views
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"strconv"
+	"sync"
 
 	"github.com/a-h/templ"
 	"github.com/goravel/framework/contracts/http"
@@ -165,3 +169,24 @@ func Redirect(ctx http.Context, path string) http.Response {
 
 // Component is a renderable templ component.
 type Component = templ.Component
+
+var assetVersions sync.Map
+
+// AssetURL appends a content hash to a public/ui asset URL so a rebuilt file
+// gets a new URL (browsers never keep a stale stylesheet).
+func AssetURL(path string) string {
+	if version, ok := assetVersions.Load(path); ok {
+		return path + "?v=" + version.(string)
+	}
+
+	raw, err := fs.ReadFile(support.Assets, "public"+path)
+	if err != nil {
+		return path
+	}
+
+	sum := sha256.Sum256(raw)
+	version := hex.EncodeToString(sum[:])[:12]
+	assetVersions.Store(path, version)
+
+	return path + "?v=" + version
+}

@@ -85,7 +85,7 @@ templ Shell(p *Page) {
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<title>{ p.documentTitle() }</title>
 			@templ.Raw("<script>" + themeBoot + "</script>")
-			<link rel="stylesheet" href="/ui/app.css"/>
+			<link rel="stylesheet" href={ AssetURL("/ui/app.css") }/>
 			<script src="/ui/vendor/htmx-2.0.11.min.js" defer></script>
 			<script src="/ui/vendor/alpine-3.17.5.min.js" defer></script>
 		</head>

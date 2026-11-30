@@ -38,7 +38,7 @@ func (r *webSession) Signature() string {
 }
 
 func (r *webSession) Handle(ctx http.Context) {
-	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/build/") || path == "/up" {
+	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/build/") || strings.HasPrefix(path, "/ui/") || path == "/up" {
 		ctx.Request().Next()
 		return
 	}
