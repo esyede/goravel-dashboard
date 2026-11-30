@@ -9,9 +9,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/goravel/framework/contracts/mail"
+	"github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/jobs"
 	"goravel/app/support"
 )
 
@@ -45,27 +46,47 @@ func Placeholders(key string) []string {
 	return templatePlaceholders[key]
 }
 
-// Send renders the template key in the recipient locale and mails it (D16, I18).
-// Unknown placeholders become empty and are logged; data["app"] defaults to the
-// runtime app name (M9-1).
+// Send renders the template key in the recipient locale and queues delivery
+// (D16, I18). Template errors are returned right away; SMTP failures are
+// retried by the queue worker (jobs.SendMail) and end up in failed_jobs.
+// Unknown placeholders become empty and are logged; data["app"] defaults to
+// the runtime app name (M9-1).
 func (r *MailService) Send(key, locale, to string, data map[string]string) error {
-	subject, body, err := r.Render(key, locale, data)
+	subject, htmlBody, err := r.compose(key, locale, data)
 	if err != nil {
 		return err
+	}
+
+	return facades.Queue().Job(&jobs.SendMail{}, []queue.Arg{
+		{Type: "string", Value: to},
+		{Type: "string", Value: subject},
+		{Type: "string", Value: htmlBody},
+	}).OnConnection(facades.Config().GetString("queue.default", "sync")).Dispatch()
+}
+
+// SendNow renders and delivers immediately, bypassing the queue (mail:preview).
+func (r *MailService) SendNow(key, locale, to string, data map[string]string) error {
+	subject, htmlBody, err := r.compose(key, locale, data)
+	if err != nil {
+		return err
+	}
+
+	return jobs.Deliver(to, subject, htmlBody)
+}
+
+// compose renders the subject and the layout-wrapped HTML body.
+func (r *MailService) compose(key, locale string, data map[string]string) (string, string, error) {
+	subject, body, err := r.Render(key, locale, data)
+	if err != nil {
+		return "", "", err
 	}
 
 	htmlBody, err := renderLayout(subject, body)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 
-	return facades.Mail().
-		To([]string{to}).
-		Subject(subject).
-		Content(mail.Content{
-			Html: htmlBody,
-		}).
-		Send()
+	return subject, htmlBody, nil
 }
 
 // Render loads the file template (locale → en fallback) and replaces

@@ -1,0 +1,123 @@
+package feature
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+	"github.com/stretchr/testify/suite"
+
+	"goravel/app/jobs"
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/tests"
+)
+
+// Production plumbing: health probe, housekeeping and queued mail.
+type OperationsTestSuite struct {
+	suite.Suite
+	tests.TestCase
+}
+
+func TestOperationsTestSuite(t *testing.T) {
+	suite.Run(t, new(OperationsTestSuite))
+}
+
+func (s *OperationsTestSuite) SetupTest() {
+	s.TruncateAllTables()
+}
+
+// /up answers 200 JSON without minting a session, even in maintenance mode.
+func (s *OperationsTestSuite) TestHealthProbe() {
+	for _, maintenance := range []string{"false", "true"} {
+		s.Empty(services.NewSettingsService().Update(map[string]string{"app.maintenance": maintenance}))
+
+		res, err := s.Http(s.T()).Get("/up")
+		s.Nil(err)
+		res.AssertOk()
+		s.Empty(res.Headers().Get("Set-Cookie"))
+
+		body, err := res.Content()
+		s.Nil(err)
+		var payload map[string]string
+		s.Nil(json.Unmarshal([]byte(body), &payload))
+		s.Equal("ok", payload["status"])
+	}
+}
+
+// app:prune drops stale rows and keeps live ones.
+func (s *OperationsTestSuite) TestPruneRemovesStaleRowsOnly() {
+	now := carbon.Now()
+	at := func(c *carbon.Carbon) *carbon.DateTime { return carbon.NewDateTime(c) }
+
+	user := models.User{Name: "Ayu", Email: "ayu@example.com", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(&user))
+
+	s.Nil(facades.Orm().Query().Create(&[]models.AuthToken{
+		{Email: "old@example.com", Purpose: services.PurposeLogin, TokenHash: "old", ExpiresAt: at(now.Copy().SubDays(3))},
+		{Email: "live@example.com", Purpose: services.PurposeLogin, TokenHash: "live", ExpiresAt: at(now.Copy().AddMinutes(10))},
+	}))
+	s.Nil(facades.Orm().Query().Create(&[]models.AdminAuthToken{
+		{Email: "old@example.com", TokenHash: "old", ExpiresAt: at(now.Copy().SubDays(3))},
+		{Email: "live@example.com", TokenHash: "live", ExpiresAt: at(now.Copy().AddMinutes(10))},
+	}))
+	s.Nil(facades.Orm().Query().Create(&[]models.Notification{
+		{UserID: user.ID, Type: "t", Title: "old read", ReadAt: at(now.Copy().SubDays(100)), CreatedAt: at(now.Copy().SubDays(120))},
+		{UserID: user.ID, Type: "t", Title: "old unread", CreatedAt: at(now.Copy().SubDays(120))},
+		{UserID: user.ID, Type: "t", Title: "new read", ReadAt: at(now), CreatedAt: at(now)},
+	}))
+
+	s.Nil(facades.Artisan().Call("--no-ansi app:prune"))
+
+	var tokens []models.AuthToken
+	s.Nil(facades.Orm().Query().Find(&tokens))
+	s.Len(tokens, 1)
+	s.Equal("live", tokens[0].TokenHash)
+
+	var adminTokens []models.AdminAuthToken
+	s.Nil(facades.Orm().Query().Find(&adminTokens))
+	s.Len(adminTokens, 1)
+	s.Equal("live", adminTokens[0].TokenHash)
+
+	var notifications []models.Notification
+	s.Nil(facades.Orm().Query().Order("id").Find(&notifications))
+	s.Len(notifications, 2)
+	s.Equal("old unread", notifications[0].Title)
+	s.Equal("new read", notifications[1].Title)
+}
+
+// With the database connection, MailService.Send stores a job instead of
+// talking to SMTP inside the request; template errors still fail fast.
+func (s *OperationsTestSuite) TestMailIsQueued() {
+	previous := facades.Config().GetString("queue.default")
+	facades.Config().Add("queue.default", "database")
+	defer facades.Config().Add("queue.default", previous)
+
+	mail := services.NewMailService()
+	s.Nil(mail.Send("auth.magic_link", "en", "ayu@example.com", map[string]string{"link": "https://x.test/l"}))
+	s.NotNil(mail.Send("nope.nope", "en", "ayu@example.com", nil))
+
+	count, err := facades.DB().Table("jobs").Count()
+	s.Nil(err)
+	s.Equal(int64(1), count)
+}
+
+// SMTP failures retry with growing backoff, then give up.
+func (s *OperationsTestSuite) TestSendMailRetryPolicy() {
+	job := &jobs.SendMail{}
+	smtpDown := errors.New("dial tcp: connection refused")
+
+	var last time.Duration
+	for attempt := 1; attempt < jobs.SendMailMaxAttempts; attempt++ {
+		retry, delay := job.ShouldRetry(smtpDown, attempt)
+		s.True(retry)
+		s.Greater(delay, last)
+		last = delay
+	}
+
+	retry, _ := job.ShouldRetry(smtpDown, jobs.SendMailMaxAttempts)
+	s.False(retry)
+}

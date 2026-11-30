@@ -3,6 +3,7 @@ package console
 import (
 	"github.com/goravel/framework/contracts/console"
 	"github.com/goravel/framework/contracts/schedule"
+	"github.com/goravel/framework/facades"
 
 	"goravel/app/console/commands"
 )
@@ -11,12 +12,16 @@ type Kernel struct {
 }
 
 func (kernel Kernel) Schedule() []schedule.Event {
-	return []schedule.Event{}
+	return []schedule.Event{
+		// Housekeeping; idempotent, so overlapping instances are harmless.
+		facades.Schedule().Command("app:prune").Cron(facades.Config().GetString("prune.schedule", "0 3 * * *")).SkipIfStillRunning(),
+	}
 }
 
 func (kernel Kernel) Commands() []console.Command {
 	return []console.Command{
 		&commands.MailPreview{},
 		&commands.AdminCreate{},
+		&commands.Prune{},
 	}
 }

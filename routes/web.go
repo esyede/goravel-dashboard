@@ -36,6 +36,8 @@ func Web() {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	})
 
+	facades.Route().Get(controllers.HealthPath, controllers.NewHealthController().Show)
+
 	facades.Route().Get("/locale/{locale}", localeController.Switch)
 
 	facades.Route().Get("/terms", legalController.Terms)

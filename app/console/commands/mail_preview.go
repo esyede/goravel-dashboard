@@ -30,7 +30,7 @@ func (r *MailPreview) Handle(ctx console.Context) error {
 		to = "preview@saas.test"
 	}
 
-	err := services.NewMailService().Send("auth.magic_link", "en", to, map[string]string{
+	err := services.NewMailService().SendNow("auth.magic_link", "en", to, map[string]string{
 		"link": "https://example.com/login/magic/sample",
 	})
 	if err != nil {

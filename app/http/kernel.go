@@ -27,7 +27,8 @@ func (kernel Kernel) Middleware() []http.Middleware {
 }
 
 // webSession starts the cookie session everywhere except the stateless public
-// API (§4.7): Bearer requests must not mint a session file + Set-Cookie each call.
+// API (§4.7) and the health probe: Bearer requests and probes must not mint a
+// session file + Set-Cookie each call.
 type webSession struct {
 	inner http.Middleware
 }
@@ -37,7 +38,7 @@ func (r *webSession) Signature() string {
 }
 
 func (r *webSession) Handle(ctx http.Context) {
-	if strings.HasPrefix(ctx.Request().Path(), "/api/") {
+	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || path == "/up" {
 		ctx.Request().Next()
 		return
 	}

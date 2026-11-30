@@ -1,14 +1,24 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/support"
 	"goravel/bootstrap"
+)
+
+// Graceful shutdown budget: HTTP drains first, then cron and queue jobs.
+// Keep the sum below the supervisor's stop timeout (docker-compose: 75s).
+const (
+	httpShutdownTimeout       = 15 * time.Second
+	backgroundShutdownTimeout = 45 * time.Second
 )
 
 func main() {
@@ -16,28 +26,66 @@ func main() {
 	support.Embedded = embeddedAssets
 
 	// This bootstraps the framework and gets it ready for use.
+	// `./server artisan …` runs the command and exits inside Boot().
 	bootstrap.Boot()
 
-	// Create a channel to listen for OS signals
+	// One binary runs every process: HTTP server, queue worker and scheduler.
+	// Toggle the background processes per instance with RUN_QUEUE_WORKER /
+	// RUN_SCHEDULER (e.g. scale web replicas, keep one worker+scheduler).
+	var worker queue.Worker
+	if facades.Config().EnvBool("RUN_QUEUE_WORKER", true) && facades.Config().GetString("queue.default") != "sync" {
+		worker = facades.Queue().Worker(queue.Args{Tries: 3})
+		go func() {
+			if err := worker.Run(); err != nil {
+				facades.Log().Errorf("Queue worker error: %v", err)
+			}
+		}()
+	}
+
+	runScheduler := facades.Config().EnvBool("RUN_SCHEDULER", true) && len(facades.Schedule().Events()) > 0
+	if runScheduler {
+		go facades.Schedule().Run()
+	}
+
+	serverErr := make(chan error, 1)
+	go func() {
+		serverErr <- facades.Route().Run()
+	}()
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	// Start http server by facades.Route().
-	go func() {
-		if err := facades.Route().Run(); err != nil {
-			facades.Log().Errorf("Route Run error: %v", err)
+	exitCode := 0
+	select {
+	case <-quit:
+	case err := <-serverErr:
+		// The HTTP server could not start (e.g. port in use) or stopped: exit
+		// non-zero so the supervisor restarts us instead of idling forever.
+		facades.Log().Errorf("Route Run error: %v", err)
+		exitCode = 1
+	}
+
+	// Stop accepting requests first; lingering idle connections are dropped
+	// after httpShutdownTimeout so a stuck client can't hold the process.
+	httpCtx, cancelHTTP := context.WithTimeout(context.Background(), httpShutdownTimeout)
+	defer cancelHTTP()
+	if err := facades.Route().Shutdown(httpCtx); err != nil {
+		facades.Log().Warningf("Route Shutdown: %v", err)
+	}
+
+	// Then let running cron jobs and in-flight queue jobs finish.
+	if runScheduler {
+		scheduleCtx, cancelSchedule := context.WithTimeout(context.Background(), backgroundShutdownTimeout)
+		defer cancelSchedule()
+		if err := facades.Schedule().Shutdown(scheduleCtx); err != nil {
+			facades.Log().Errorf("Schedule Shutdown error: %v", err)
 		}
-	}()
-
-	// Listen for the OS signal
-	go func() {
-		<-quit
-		if err := facades.Route().Shutdown(); err != nil {
-			facades.Log().Errorf("Route Shutdown error: %v", err)
+	}
+	if worker != nil {
+		if err := worker.Shutdown(); err != nil {
+			facades.Log().Errorf("Queue Shutdown error: %v", err)
 		}
+	}
 
-		os.Exit(0)
-	}()
-
-	select {}
+	os.Exit(exitCode)
 }

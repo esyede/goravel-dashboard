@@ -1,6 +1,8 @@
 package config
 
 import (
+	"strings"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/template/html/v2"
 	fiberfacades "github.com/goravel/fiber/facades"
@@ -11,6 +13,13 @@ import (
 
 func init() {
 	config := facades.Config()
+
+	var trustedProxies []string
+	for _, proxy := range strings.Split(config.EnvString("HTTP_TRUSTED_PROXIES", ""), ",") {
+		if proxy = strings.TrimSpace(proxy); proxy != "" {
+			trustedProxies = append(trustedProxies, proxy)
+		}
+	}
 	config.Add("http", map[string]any{
 		"default": "fiber",
 		// HTTP Drivers
@@ -24,6 +33,13 @@ func init() {
 				// Optional, default is 4096 KB
 				"body_limit":   4096,
 				"header_limit": 4096,
+				// Behind a reverse proxy: read the client IP (rate limits, audit
+				// log) from this header, but only for requests coming from
+				// HTTP_TRUSTED_PROXIES (comma-separated IPs/CIDRs). Unset = use
+				// the socket address; the header is never trusted from others.
+				"proxy_header":               config.Env("HTTP_PROXY_HEADER", ""),
+				"enable_trusted_proxy_check": len(trustedProxies) > 0,
+				"trusted_proxies":            trustedProxies,
 				"route": func() (route.Route, error) {
 					return fiberfacades.Route("fiber"), nil
 				},

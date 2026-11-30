@@ -47,6 +47,10 @@ func (r *maintenanceMode) Handle(ctx http.Context) {
 }
 
 func maintenanceAllowed(path string) bool {
+	if path == "/up" {
+		return true
+	}
+
 	for _, prefix := range maintenanceExemptPathPrefixes {
 		if strings.HasPrefix(path, prefix) {
 			return true

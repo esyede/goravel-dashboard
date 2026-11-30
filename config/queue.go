@@ -6,9 +6,18 @@ import (
 
 func init() {
 	config := facades.Config()
+
+	// Mail is queued by default so SMTP latency/outages never block a request;
+	// tests stay synchronous and deterministic.
+	defaultConnection := "database"
+	if config.Env("APP_ENV", "production") == "testing" {
+		defaultConnection = "sync"
+	}
+
 	config.Add("queue", map[string]any{
-		// Default Queue Connection Name
-		"default": config.Env("QUEUE_CONNECTION", "sync"),
+		// Default Queue Connection Name: "database" (worker runs inside the app
+		// binary, see main.go) or "sync" (inline, no worker).
+		"default": config.Env("QUEUE_CONNECTION", defaultConnection),
 
 		// Queue Connections
 		//
@@ -20,9 +29,9 @@ func init() {
 			},
 			"database": map[string]any{
 				"driver":     "database",
-				"connection": "postgres",
+				"connection": config.Env("DB_CONNECTION", "postgres"),
 				"queue":      "default",
-				"concurrent": 1,
+				"concurrent": config.Env("QUEUE_CONCURRENCY", 2),
 			},
 		},
 

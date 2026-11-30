@@ -37,7 +37,8 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 | CSS | Tailwind CSS 4 | existing |
 | UI kit | shadcn-svelte (new) | generated into `resources/js/components/ui`; icons via `lucide-svelte` |
 | i18n | `facades.Lang(ctx)` (server) + `svelte-i18n` (client) | locales: `en`, `id` |
-| Email | `facades.Mail()` SMTP via `MailService` templates | local: Flock catcher `127.0.0.1:2525` |
+| Email | `facades.Mail()` SMTP via `MailService` templates, delivered by the queue (`jobs.SendMail`) | local: Flock catcher `127.0.0.1:2525` |
+| Background | Goravel queue (database driver) + scheduler, run as goroutines of the app binary | toggles `RUN_QUEUE_WORKER` / `RUN_SCHEDULER` |
 | Auth | Goravel session (cookie) + Bearer tokens for API — **not JWT** | session API: `ctx.Request().Session()` |
 | 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) | only new Go deps allowed |
 | Tests | Go `tests/` + `./qa.sh` | JS: `svelte-check` + `npm run build` |
@@ -61,7 +62,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D16 — Email template system.** Mail copy lives only in the file templates `resources/views/mail/templates/{key}.{locale}.tmpl` (no DB overrides, no in-panel editor); `{{placeholder}}` syntax; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` calls in features).
 
 ### Assumptions
-- Dev mail = Flock catcher (`127.0.0.1:2525`); prod = SMTP via `MAIL_*` env. Mail sent synchronously (no queue).
+- Dev mail = Flock catcher (`127.0.0.1:2525`); prod = SMTP via `MAIL_*` env. Mail is rendered at request time (template errors fail fast) and delivered by the queue worker (`QUEUE_CONNECTION=database`, 5 attempts with backoff, then `failed_jobs`); tests use `sync`.
 - Session driver `file` in dev. DB/cookie session driver is out of scope.
 - One database, team-scoped rows (no schema-per-tenant, no subdomains).
 - Single admin role (no RBAC inside the admin panel).
@@ -75,7 +76,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 
 **In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (file templates) · terms & privacy pages · GDPR export/delete flows.
 
-**Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, queues/jobs, subdomains, file uploads, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
+**Out** — billing/plans/payments, OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, user-defined background jobs beyond mail + housekeeping, subdomains, file uploads, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
 
 ## 4. Architecture & conventions
 
@@ -236,6 +237,7 @@ Public (guest):
 | GET | `/invitations/{token}` | invitation landing page (works logged-out) |
 | GET | `/terms` · GET `/privacy` | legal pages (M13) |
 | GET | `/locale/{locale}` | switch locale (`en`/`id`) → redirect back |
+| GET | `/up` | health probe: `200 {"status":"ok"}` / `503` when the DB is down; no session, exempt from maintenance |
 
 Member app (`Authenticate`):
 | Method | Path | Purpose |
