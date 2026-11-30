@@ -29,6 +29,8 @@ type UsersIndexData struct {
 	Pager  Pager
 	Query  string
 	Status string
+	From   string
+	To     string
 }
 
 func (d UsersIndexData) exportURL() string {
@@ -132,6 +134,7 @@ templ usersFilters(p *Page, d UsersIndexData) {
 			<i class="fa fa-search"></i>
 			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ p.T("admin.users.search_placeholder") } aria-label={ p.T("admin.users.search") }/>
 		</div>
+		@DateRange(p, d.From, d.To)
 		@Select("status", []Option{
 			{Value: "all", Label: p.T("admin.users.status_all")},
 			{Value: "active", Label: p.T("admin.users.status_active")},

@@ -166,8 +166,10 @@ type LogMatchPage struct {
 
 // SearchAll runs a literal search over the tail of every log file, newest
 // first, collecting at most limit matches (I11: same whitelist and tail cap),
-// and returns the requested page of them.
-func (r *LogFileService) SearchAll(query string, limit, page, perPage int) (LogMatchPage, error) {
+// and returns the requested page of them. from/to (YYYY-MM-DD, either may be
+// "") keep lines of entries logged on those days; continuation lines belong
+// to the entry above them.
+func (r *LogFileService) SearchAll(query, from, to string, limit, page, perPage int) (LogMatchPage, error) {
 	if perPage < 1 {
 		perPage = 25
 	}
@@ -191,8 +193,12 @@ func (r *LogFileService) SearchAll(query string, limit, page, perPage int) (LogM
 		if err != nil {
 			continue
 		}
+		day := ""
 		for i, line := range strings.Split(content, "\n") {
-			if !strings.Contains(line, query) {
+			if lineDay := logDay(line); lineDay != "" {
+				day = lineDay
+			}
+			if !strings.Contains(line, query) || !inDays(day, from, to) {
 				continue
 			}
 			matches = append(matches, LogMatch{File: file.Name, Line: i + 1, Text: line})

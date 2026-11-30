@@ -3,11 +3,22 @@ package views
 import "strconv"
 
 type navItem struct {
-	Href   string
-	Label  string
-	Icon   string
-	Badge  int64
-	Active bool
+	Href     string
+	Label    string
+	Icon     string
+	Badge    int64
+	Active   bool
+	Children []navItem // set: a treeview parent; Href is unused
+}
+
+// group makes a treeview parent, open while one of its children is active.
+func (p *Page) group(labelKey, icon string, children ...navItem) navItem {
+	item := navItem{Label: p.T(labelKey), Icon: icon, Children: children}
+	for _, child := range children {
+		item.Active = item.Active || child.Active
+	}
+
+	return item
 }
 
 type navGroup struct {
@@ -68,10 +79,10 @@ func (p *Page) adminNav() []navGroup {
 	if p.Feature("log_viewer") {
 		system = append(system, p.item("/admin/logs", "ui.admin.logs", "terminal"))
 	}
-	system = append(system,
-		p.item("/admin/settings", "ui.admin.settings", "cog"),
-		p.item("/admin/features", "ui.admin.features", "sliders"),
-	)
+	system = append(system, p.group("ui.admin.settings", "cog",
+		p.item("/admin/settings", "ui.admin.settings_system", "circle-o"),
+		p.item("/admin/features", "ui.admin.features", "circle-o"),
+	))
 
 	return []navGroup{
 		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
@@ -125,6 +136,7 @@ templ document(p *Page, bodyClass string) {
 			<link rel="stylesheet" href={ AssetURL("/ui/app.css") }/>
 			<script src={ AssetURL("/ui/vendor/adminlte-2.0.0/adminlte.min.js") } defer></script>
 			<script src="/ui/vendor/htmx-2.0.11.min.js" defer></script>
+			<script src={ AssetURL("/ui/daterange.js") } defer></script>
 			<script src="/ui/vendor/alpine-3.17.5.min.js" defer></script>
 			<script src={ AssetURL("/ui/app.js") } defer></script>
 		</head>
@@ -206,19 +218,23 @@ templ layout(p *Page, nav []navGroup) {
 							if len(group.Items) > 0 {
 								<li class="header">{ group.Label }</li>
 								for _, item := range group.Items {
-									<li class={ templ.KV("active", item.Active) }>
-										<a
-											href={ templ.SafeURL(item.Href) }
-											if item.Active {
-												aria-current="page"
-											}
-										>
-											<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
-											if item.Badge > 0 {
-												<span class="pull-right-container"><span class="label label-primary pull-right">{ strconv.FormatInt(item.Badge, 10) }</span></span>
-											}
-										</a>
-									</li>
+									if len(item.Children) > 0 {
+										@navTree(item)
+									} else {
+										<li class={ templ.KV("active", item.Active) }>
+											<a
+												href={ templ.SafeURL(item.Href) }
+												if item.Active {
+													aria-current="page"
+												}
+											>
+												<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
+												if item.Badge > 0 {
+													<span class="pull-right-container"><span class="label label-primary pull-right">{ strconv.FormatInt(item.Badge, 10) }</span></span>
+												}
+											</a>
+										</li>
+									}
 								}
 							}
 						}
@@ -364,4 +380,28 @@ templ impersonationBanner(p *Page) {
 			<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> { p.T("impersonation.exit") }</button>
 		</form>
 	</div>
+}
+
+// navTree is a sidebar treeview (AdminLTE Lite markup), open on its pages.
+templ navTree(item navItem) {
+	<li class={ "treeview", templ.KV("active menu-open", item.Active) }>
+		<a href="#">
+			<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
+			<span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span>
+		</a>
+		<ul class="treeview-menu">
+			for _, child := range item.Children {
+				<li class={ templ.KV("active", child.Active) }>
+					<a
+						href={ templ.SafeURL(child.Href) }
+						if child.Active {
+							aria-current="page"
+						}
+					>
+						<i class={ "fa fa-" + child.Icon }></i> <span>{ child.Label }</span>
+					</a>
+				</li>
+			}
+		</ul>
+	</li>
 }

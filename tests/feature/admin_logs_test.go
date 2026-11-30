@@ -295,3 +295,28 @@ func (s *AdminLogsTestSuite) content(res testinghttp.Response) string {
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
 }
+
+// Entries and the cross-file search filter on the entry's day; continuation
+// lines (stack traces) belong to the entry above them.
+func (s *AdminLogsTestSuite) TestEntriesFilterByDateRange() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.write("m8-a.log", "[2026-11-20 09:00:00.000] local.info: marker early\n"+
+		"[2026-11-21 09:00:00.000] local.error: marker middle\n[Trace] marker frame\n"+
+		"[2026-11-22 09:00:00.000] local.info: marker late\n")
+
+	middle := s.content(s.get(cookie, "/admin/logs/m8-a.log?from=2026-11-21&to=2026-11-21"))
+	s.Contains(middle, `data-total="1"`)
+	s.Contains(middle, ">marker middle</small>")
+	s.Contains(middle, `data-level="error" data-count="1"`)
+	s.Contains(middle, `data-level="info" data-count="0"`)
+
+	open := s.content(s.get(cookie, "/admin/logs/m8-a.log?from=2026-11-21"))
+	s.Contains(open, `data-total="2"`)
+
+	search := s.content(s.get(cookie, "/admin/logs?q=marker&from=2026-11-21&to=2026-11-21"))
+	s.Contains(search, `data-total="2"`) // the entry line and its trace line
+	s.Contains(search, "marker frame")
+	s.NotContains(search, "marker early")
+}

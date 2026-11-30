@@ -36,9 +36,10 @@ func (r *LogController) Index(ctx http.Context) http.Response {
 	}
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
-	data := views.LogsData{Files: r.files(ctx), Query: query, PerPage: perPage, Limit: logSearchLimit}
+	days := support.DayRangeFrom(ctx)
+	data := views.LogsData{Files: r.files(ctx), Query: query, PerPage: perPage, Limit: logSearchLimit, From: days.From, To: days.To}
 	if query != "" {
-		page, _ := r.logs.SearchAll(query, logSearchLimit, pageNumber, perPage)
+		page, _ := r.logs.SearchAll(query, days.From, days.To, logSearchLimit, pageNumber, perPage)
 		data.Matches = &page
 	}
 
@@ -77,13 +78,14 @@ func (r *LogController) Show(ctx http.Context) http.Response {
 	}
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
-	page, err := r.logs.Entries(name, services.LogPageQuery{Page: pageNumber, PerPage: perPage, Query: query, Levels: levels})
+	days := support.DayRangeFrom(ctx)
+	page, err := r.logs.Entries(name, services.LogPageQuery{Page: pageNumber, PerPage: perPage, Query: query, Levels: levels, From: days.From, To: days.To})
 	if err != nil {
 		return r.notFound(ctx)
 	}
 
 	return views.Render(ctx, http.StatusOK, views.AdminLogs(r.page(ctx, name), views.LogsData{
-		Files: r.files(ctx), File: name, Query: query, PerPage: perPage, Levels: levels, Entries: &page,
+		Files: r.files(ctx), File: name, Query: query, PerPage: perPage, Levels: levels, Entries: &page, From: days.From, To: days.To,
 	}))
 }
 

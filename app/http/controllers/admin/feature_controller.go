@@ -28,7 +28,7 @@ func (r *FeatureController) Index(ctx http.Context) http.Response {
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("ui.admin.features")
 	p.Subtitle = p.T("ui.features.subtitle")
-	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.settings"), Href: "/admin/settings"}, {Label: p.Title}}
 
 	var groups []views.FeatureGroup
 	for _, feature := range services.Features {

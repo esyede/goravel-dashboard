@@ -20,6 +20,8 @@ type LogsData struct {
 	Entries  *services.LogPage
 	Matches  *services.LogMatchPage
 	Limit    int
+	From     string
+	To       string
 }
 
 func (d LogsData) values() url.Values {
@@ -32,6 +34,12 @@ func (d LogsData) values() url.Values {
 	}
 	if d.PerPage != 25 {
 		values.Set("per_page", fmt.Sprint(d.PerPage))
+	}
+	if d.From != "" {
+		values.Set("from", d.From)
+	}
+	if d.To != "" {
+		values.Set("to", d.To)
 	}
 
 	return values
@@ -134,7 +142,9 @@ templ logFiles(p *Page, d LogsData) {
 			if len(d.Files) == 0 {
 				@EmptyState("terminal", p.T("admin.logs.empty"), "", nil)
 			} else {
-				<form id="logs-form" hx-delete="/admin/logs" hx-confirm={ p.T("admin.logs.delete_many_title") + "?" } x-on:change="count = $el.querySelectorAll('input:checked').length">
+				// hx-disinherit: the file links inside are boosted and would
+				// otherwise pick up this form's delete confirmation.
+				<form id="logs-form" hx-delete="/admin/logs" hx-confirm={ p.T("admin.logs.delete_many_title") + "?" } hx-disinherit="hx-confirm hx-delete" x-on:change="count = $el.querySelectorAll('input:checked').length">
 					<div class="list-group no-margin">
 						for _, file := range d.Files {
 							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } style="display:flex;gap:8px;align-items:center" data-file={ file.Name }>
@@ -174,6 +184,7 @@ templ logSearchForm(p *Page, d LogsData, placeholder string) {
 			<i class="fa fa-search"></i>
 			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ placeholder } aria-label={ p.T("admin.logs.search") }/>
 		</div>
+		@DateRange(p, d.From, d.To)
 		@Select("per_page", []Option{
 			{"25", p.Count("admin.logs.per_page_option", 25)},
 			{"50", p.Count("admin.logs.per_page_option", 50)},

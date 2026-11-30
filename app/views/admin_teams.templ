@@ -16,13 +16,15 @@ type TeamsIndexData struct {
 	Rows  []TeamListRow
 	Pager Pager
 	Query string
+	From  string
+	To    string
 }
 
 templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			@Box(BoxProps{Title: p.T("admin.teams.list_title"), Tools: searchForm("/admin/teams", d.Query, p.T("admin.teams.search_placeholder"), p.T("admin.teams.search")), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{Title: p.T("admin.teams.list_title"), Tools: teamsFilters(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				if len(d.Rows) == 0 {
 					@EmptyState("briefcase", p.T("admin.teams.empty"), "", nil)
 				} else {
@@ -54,6 +56,17 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 			}
 		</section>
 	}
+}
+
+// teamsFilters: name search and created-date range (boosted GET form).
+templ teamsFilters(p *Page, d TeamsIndexData) {
+	<form method="get" action="/admin/teams" class="form-inline" role="search">
+		<div class="input-icon" style="display:inline-block">
+			<i class="fa fa-search"></i>
+			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ p.T("admin.teams.search_placeholder") } aria-label={ p.T("admin.teams.search") }/>
+		</div>
+		@DateRange(p, d.From, d.To)
+	</form>
 }
 
 // searchForm is a boosted GET search box for a list's box header.

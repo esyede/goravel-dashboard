@@ -3,6 +3,8 @@ package views
 import (
 	"fmt"
 	"slices"
+
+	"goravel/app/support"
 )
 
 // ---- Create team -----------------------------------------------------
@@ -435,13 +437,13 @@ templ tokenModal(p *Page) {
 
 // ---- Team activity ----------------------------------------------------
 
-templ TeamActivity(p *Page, entries []ActivityEntry, pager Pager) {
+templ TeamActivity(p *Page, entries []ActivityEntry, days support.DayRange, pager Pager) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-md-8">
-					@Box(BoxProps{PlainFooter: true, Footer: Pagination(p, pager)}) {
+					@Box(BoxProps{Tools: dateRangeForm(p, pager.Base, days), PlainFooter: true, Footer: Pagination(p, pager)}) {
 						if len(entries) == 0 {
 							@EmptyState("file-text-o", p.T("team.activity.empty"), "", nil)
 						} else {

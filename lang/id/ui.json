@@ -74,6 +74,7 @@
     "activity_logs": "Log aktivitas",
     "logs": "Log server",
     "settings": "Pengaturan",
+    "settings_system": "Sistem",
     "features": "Fitur"
   },
   "features": {
@@ -148,5 +149,23 @@
     "search": "Cari",
     "filter": "Saring",
     "actions": "Aksi"
+  },
+  "daterange": {
+    "label": "Rentang tanggal",
+    "placeholder": "Pilih tanggal",
+    "clear": "Hapus rentang tanggal",
+    "today": "Hari Ini",
+    "yesterday": "Kemarin",
+    "last_30": "30 Hari Terakhir",
+    "last_90": "90 Hari Terakhir",
+    "this_month": "Bulan Ini",
+    "this_year": "Tahun Ini",
+    "last_year": "Tahun Lalu",
+    "prev_year": "Tahun sebelumnya",
+    "prev_month": "Bulan sebelumnya",
+    "next_month": "Bulan berikutnya",
+    "next_year": "Tahun berikutnya",
+    "cancel": "Batal",
+    "apply": "Terapkan"
   }
 }

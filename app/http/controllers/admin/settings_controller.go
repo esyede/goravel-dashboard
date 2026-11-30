@@ -53,7 +53,7 @@ func (r *SettingsController) page(ctx http.Context) *views.Page {
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.settings.title")
 	p.Subtitle = p.T("admin.settings.subtitle")
-	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.settings"), Href: "/admin/settings"}, {Label: p.T("ui.admin.settings_system")}}
 
 	return p
 }

@@ -235,3 +235,43 @@ func (s *AdminUsersListTestSuite) content(res testinghttp.Response) string {
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
 }
+
+// Users and teams filter on their created date (inclusive days, ?from=&to=).
+func (s *AdminUsersListTestSuite) TestListsFilterByCreatedDateRange() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	old := s.user("Lama", "lama@example.com")
+	fresh := s.user("Baru", "baru@example.com")
+	backdate := carbon.NewDateTime(carbon.Parse("2020-05-10 12:00:00"))
+	_, err := facades.Orm().Query().Model(&models.User{}).Where("id", old.ID).Update("created_at", backdate)
+	s.Nil(err)
+
+	inRange := s.content(s.get(cookie, "/admin/users?from=2020-05-01&to=2020-05-10"))
+	s.Contains(inRange, `data-total="1"`)
+	s.Contains(inRange, listedEmail("lama@example.com"))
+	s.NotContains(inRange, listedEmail("baru@example.com"))
+	// The pager and the CSV export keep the range.
+	s.Contains(inRange, `from=2020-05-01`)
+
+	// A reversed range is swapped, a malformed day is ignored.
+	s.Contains(s.content(s.get(cookie, "/admin/users?from=2020-05-31&to=2020-05-01")), `data-total="1"`)
+	s.Contains(s.content(s.get(cookie, "/admin/users?from=2020-13-45")), `data-total="2"`)
+
+	export, err := s.get(cookie, "/admin/users/export?from=2020-05-01&to=2020-05-31").Content()
+	s.Nil(err)
+	s.Contains(export, "lama@example.com")
+	s.NotContains(export, "baru@example.com")
+
+	team, err := services.NewTeamService().CreateTeam(old, "Lama Team")
+	s.Nil(err)
+	_, err = services.NewTeamService().CreateTeam(fresh, "Baru Team")
+	s.Nil(err)
+	_, err = facades.Orm().Query().Model(&models.Team{}).Where("id", team.ID).Update("created_at", backdate)
+	s.Nil(err)
+
+	teams := s.content(s.get(cookie, "/admin/teams?from=2020-05-10&to=2020-05-10"))
+	s.Contains(teams, `data-total="1"`)
+	s.Contains(teams, "<strong>Lama Team</strong>")
+	s.NotContains(teams, "<strong>Baru Team</strong>")
+}

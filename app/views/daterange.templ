@@ -1,0 +1,124 @@
+package views
+
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
+
+// dateRangePresets are the quick picks on the left of the picker; daterange.js
+// resolves each key to a from/to pair in the browser's local time.
+var dateRangePresets = []string{"today", "yesterday", "last_30", "last_90", "this_month", "this_year", "last_year"}
+
+// dateRangeLabel is the trigger's text before Alpine takes over (no-JS view).
+func dateRangeLabel(from, to string) string {
+	switch {
+	case from == "" && to == "":
+		return ""
+	case from == to || to == "":
+		return from
+	case from == "":
+		return "… – " + to
+	}
+
+	return from + " – " + to
+}
+
+// DateRange is the date range filter of a list: it sits inside the list's GET
+// filter form and owns the "from"/"to" parameters (YYYY-MM-DD, inclusive).
+// Apply fills the hidden inputs and submits the form; the × clears the range.
+// Markup follows AdminLTE Lite (input-icon, btn, dropdown surface); the
+// calendar itself is daterange.js.
+templ DateRange(p *Page, from, to string) {
+	<div
+		class="daterange"
+		x-data={ fmt.Sprintf("dateRange(%q, %q)", from, to) }
+		x-on:keydown.escape="cancel()"
+		x-on:click.outside="cancel()"
+		data-locale={ p.Locale }
+	>
+		<input type="hidden" name="from" value={ from } x-bind:value="from" x-bind:disabled="!from" disabled?={ from == "" }/>
+		<input type="hidden" name="to" value={ to } x-bind:value="to" x-bind:disabled="!to" disabled?={ to == "" }/>
+		<div class="input-icon input-icon-right">
+			<input
+				type="text"
+				readonly
+				class="form-control input-sm daterange-input"
+				placeholder={ p.T("ui.daterange.placeholder") }
+				value={ dateRangeLabel(from, to) }
+				x-bind:value="label()"
+				x-on:click="toggle()"
+				x-on:keydown.enter.prevent="toggle()"
+				x-on:keydown.space.prevent="toggle()"
+				aria-haspopup="dialog"
+				x-bind:aria-expanded="open"
+				aria-label={ p.T("ui.daterange.label") }
+			/>
+			<i class="fa fa-calendar" x-show="!from && !to"></i>
+			<button type="button" class="daterange-clear" x-show="from || to" x-cloak x-on:click="clear()" aria-label={ p.T("ui.daterange.clear") }>
+				<i class="fa fa-times"></i>
+			</button>
+		</div>
+		<div class="daterange-panel" x-show="open" x-cloak role="dialog" aria-label={ p.T("ui.daterange.label") }>
+			<div class="daterange-main">
+				<ul class="daterange-presets">
+					for _, preset := range dateRangePresets {
+						<li>
+							<button type="button" x-on:click={ fmt.Sprintf("preset(%q)", preset) } x-bind:class={ fmt.Sprintf("{ active: activePreset === %q }", preset) }>
+								{ p.T("ui.daterange." + preset) }
+							</button>
+						</li>
+					}
+				</ul>
+				<div class="daterange-body">
+					<div class="daterange-nav">
+						<span>
+							<button type="button" class="btn btn-box-tool" x-on:click="shift(-12)" aria-label={ p.T("ui.daterange.prev_year") }><i class="fa fa-angle-double-left"></i></button>
+							<button type="button" class="btn btn-box-tool" x-on:click="shift(-1)" aria-label={ p.T("ui.daterange.prev_month") }><i class="fa fa-angle-left"></i></button>
+						</span>
+						<strong x-text="title()"></strong>
+						<span>
+							<button type="button" class="btn btn-box-tool" x-on:click="shift(1)" aria-label={ p.T("ui.daterange.next_month") }><i class="fa fa-angle-right"></i></button>
+							<button type="button" class="btn btn-box-tool" x-on:click="shift(12)" aria-label={ p.T("ui.daterange.next_year") }><i class="fa fa-angle-double-right"></i></button>
+						</span>
+					</div>
+					<div class="daterange-months">
+						<template x-for="month in months()" x-bind:key="month.key">
+							<table class="daterange-month">
+								<thead>
+									<tr>
+										<template x-for="(name, i) in weekdays" x-bind:key="i">
+											<th x-text="name"></th>
+										</template>
+									</tr>
+								</thead>
+								<tbody>
+									<template x-for="week in month.weeks" x-bind:key="week[0].iso">
+										<tr>
+											<template x-for="day in week" x-bind:key="day.iso">
+												<td x-bind:class="dayClass(day)">
+													<button type="button" x-text="day.n" x-on:click="pick(day.iso)" x-on:mouseenter="hover = day.iso" x-bind:aria-pressed="day.iso === draftFrom || day.iso === draftTo"></button>
+												</td>
+											</template>
+										</tr>
+									</template>
+								</tbody>
+							</table>
+						</template>
+					</div>
+				</div>
+			</div>
+			<div class="daterange-footer">
+				<button type="button" class="btn btn-default btn-sm" x-on:click="cancel()">{ p.T("ui.daterange.cancel") }</button>
+				<button type="button" class="btn btn-primary btn-sm" x-on:click="apply()" x-bind:disabled="!draftFrom">{ p.T("ui.daterange.apply") }</button>
+			</div>
+		</div>
+	</div>
+}
+
+// dateRangeForm is a list's filter form when the date range is its only filter.
+templ dateRangeForm(p *Page, action string, days support.DayRange) {
+	<form method="get" action={ templ.SafeURL(action) } class="form-inline" role="search">
+		@DateRange(p, days.From, days.To)
+	</form>
+}

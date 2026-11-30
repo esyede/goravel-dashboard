@@ -17,6 +17,10 @@ func TestTemplateIconsExist(t *testing.T) {
 	root := support.RelativePath
 	css, err := os.ReadFile(filepath.Join(root, "public/ui/vendor/adminlte-2.0.0/adminlte.min.css"))
 	assert.Nil(t, err)
+	// Project additions (same mask-icon technique) live in app.css.
+	extra, err := os.ReadFile(filepath.Join(root, "public/ui/app.css"))
+	assert.Nil(t, err)
+	css = append(css, extra...)
 
 	defined := map[string]bool{}
 	for _, match := range regexp.MustCompile(`\.fa-([a-z0-9-]+)`).FindAllStringSubmatch(string(css), -1) {

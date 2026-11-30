@@ -391,7 +391,7 @@ func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
 	s.Nil(err)
 	cookie := s.login("ayu@example.com")
 
-	for i := 0; i < 25; i++ {
+	for i := 0; i < 30; i++ {
 		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{
 			ActorType: "user", ActorID: &owner.ID,
 			TeamID: &team.ID, SubjectType: "team", SubjectID: &team.ID,
@@ -402,7 +402,7 @@ func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	s.Contains(s.content(res), `data-total="25"`)
+	s.Contains(s.content(res), `data-total="30"`)
 	s.Contains(s.content(res), `?page=2"`)
 
 	tail, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity?page=2", team.ID))

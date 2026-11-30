@@ -52,18 +52,41 @@ type LogPage struct {
 }
 
 // LogPageQuery selects a page: newest entries first, optionally narrowed to
-// some level groups and to entries containing a literal string.
+// some level groups, to entries containing a literal string and to entries
+// logged between From and To (inclusive YYYY-MM-DD days, either may be "").
 type LogPageQuery struct {
 	Page    int
 	PerPage int
 	Query   string
 	Levels  []string
+	From    string
+	To      string
+}
+
+// logDay is the YYYY-MM-DD day of a log entry header line, "" otherwise.
+func logDay(line string) string {
+	if m := logEntryHeader.FindStringSubmatch(line); m != nil {
+		return m[1][:10]
+	}
+
+	return ""
+}
+
+// inDays reports whether day falls in [from, to]; with no bounds every entry
+// matches, with bounds entries without a timestamp never do.
+func inDays(day, from, to string) bool {
+	if from == "" && to == "" {
+		return true
+	}
+
+	return day != "" && (from == "" || day >= from) && (to == "" || day <= to)
 }
 
 // entryRef locates an entry on disk without keeping its text in memory.
 type entryRef struct {
 	start, end int64
 	group      string
+	day        string
 	hit        bool
 }
 
@@ -94,9 +117,9 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
 			if m := logEntryHeader.FindStringSubmatch(trimmed); m != nil || len(refs) == 0 {
-				group := "debug"
+				group, day := "debug", ""
 				if m != nil {
-					group = LogLevelGroup(m[3])
+					group, day = LogLevelGroup(m[3]), m[1][:10]
 				} else if strings.TrimSpace(trimmed) == "" {
 					offset += int64(len(line))
 					if readErr != nil {
@@ -104,7 +127,7 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 					}
 					continue
 				}
-				refs = append(refs, entryRef{start: offset, group: group})
+				refs = append(refs, entryRef{start: offset, group: group, day: day})
 			}
 			current := &refs[len(refs)-1]
 			current.end = offset + int64(len(line))
@@ -131,6 +154,9 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 	for i := len(refs) - 1; i >= 0; i-- {
 		ref := refs[i]
 		if q.Query != "" && !ref.hit {
+			continue
+		}
+		if !inDays(ref.day, q.From, q.To) {
 			continue
 		}
 		page.Counts[ref.group]++

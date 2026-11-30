@@ -15,7 +15,7 @@ import (
 	"goravel/app/views"
 )
 
-const activityPerPage = 50
+const activityPerPage = 25
 
 // activityQuery joins the display names the list shows and searches.
 func activityQuery() orm.Query {
@@ -229,20 +229,22 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 		category = ""
 	}
 
+	days := support.DayRangeFrom(ctx)
+
 	return activityFilters{
 		Action:    strings.TrimSpace(ctx.Request().Query("action")),
 		ActorType: actorType,
 		Category:  category,
 		Query:     strings.TrimSpace(ctx.Request().Query("q")),
-		From:      validDay(ctx.Request().Query("from")),
-		To:        validDay(ctx.Request().Query("to")),
+		From:      days.From,
+		To:        days.To,
 	}
 }
 
-// perPage accepts 25, 50 or 100 entries per page (default 50).
+// perPage accepts 25, 50 or 100 entries per page (default 25).
 func (r *ActivityLogController) perPage(ctx http.Context) int {
 	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
-	if perPage != 25 && perPage != 100 {
+	if perPage != 50 && perPage != 100 {
 		return activityPerPage
 	}
 
@@ -288,25 +290,9 @@ func (r activityFilters) where() (string, []any) {
 		args = append(args, r.ActorType)
 	}
 
-	if r.From != "" {
-		// Bind times, not strings: SQLite stores RFC3339 text ("…T…Z"), which
-		// never compares right against "YYYY-MM-DD HH:MM:SS".
-		clauses = append(clauses, "al.created_at >= ?")
-		args = append(args, carbon.NewDateTime(carbon.Parse(r.From).StartOfDay()))
-	}
-	if r.To != "" {
-		clauses = append(clauses, "al.created_at < ?")
-		args = append(args, carbon.NewDateTime(carbon.Parse(r.To).AddDay().StartOfDay()))
-	}
+	dayClauses, dayArgs := support.DayRange{From: r.From, To: r.To}.Clauses("al.created_at")
+	clauses = append(clauses, dayClauses...)
+	args = append(args, dayArgs...)
 
 	return strings.Join(clauses, " AND "), args
-}
-
-// validDay accepts YYYY-MM-DD only, empty otherwise (M8-2).
-func validDay(value string) string {
-	if len(value) == 10 && carbon.Parse(value).IsValid() && carbon.Parse(value).ToDateString() == value {
-		return value
-	}
-
-	return ""
 }

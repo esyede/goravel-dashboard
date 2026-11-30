@@ -35,6 +35,7 @@ func NewUserController() *UserController {
 type userFilters struct {
 	Query  string
 	Status string
+	Days   support.DayRange // joined (created_at)
 }
 
 // userRow is one rendered row of the user list (M7-1).
@@ -88,9 +89,11 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 	data := views.UsersIndexData{
 		Query:  filters.Query,
 		Status: filters.Status,
+		From:   filters.Days.From,
+		To:     filters.Days.To,
 		Pager: views.Pager{
 			Page: page, LastPage: lastPage, Total: total, Base: "/admin/users",
-			Query: url.Values{"q": {filters.Query}, "status": {strings.TrimPrefix(filters.Status, "all")}},
+			Query: url.Values{"q": {filters.Query}, "status": {strings.TrimPrefix(filters.Status, "all")}, "from": {filters.Days.From}, "to": {filters.Days.To}},
 		},
 	}
 	for _, row := range rows {
@@ -508,6 +511,7 @@ func (r *UserController) filters(ctx http.Context) userFilters {
 	return userFilters{
 		Query:  strings.TrimSpace(ctx.Request().Query("q")),
 		Status: status,
+		Days:   support.DayRangeFrom(ctx),
 	}
 }
 
@@ -537,6 +541,10 @@ func (r userFilters) where() (string, []any) {
 	case "suspended":
 		clauses = append(clauses, "u.suspended_at IS NOT NULL")
 	}
+
+	dayClauses, dayArgs := r.Days.Clauses("u.created_at")
+	clauses = append(clauses, dayClauses...)
+	args = append(args, dayArgs...)
 
 	return strings.Join(clauses, " AND "), args
 }

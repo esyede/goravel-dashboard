@@ -1,9 +1,11 @@
 package controllers
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	contractshttp "github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
@@ -27,10 +29,30 @@ func NewNotificationController() *NotificationController {
 func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.Response {
 	user := support.User(ctx)
 
+	const perPage = 25
+	days := support.DayRangeFrom(ctx)
+	scope := func() orm.Query {
+		query := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", user.ID)
+		clauses, args := days.Clauses("created_at")
+		for i, clause := range clauses {
+			query = query.Where(clause, args[i])
+		}
+
+		return query
+	}
+	total, err := scope().Count()
+	if err != nil {
+		total = 0
+	}
+	lastPage := max(1, int((total+perPage-1)/perPage))
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	page = min(max(page, 1), lastPage)
+
 	var rows []models.Notification
-	_ = facades.Orm().Query().
-		Where("user_id", user.ID).
+	_ = scope().
 		OrderByDesc("id").
+		Offset((page - 1) * perPage).
+		Limit(perPage).
 		Get(&rows)
 
 	items := make([]views.InboxItem, 0, len(rows))
@@ -47,7 +69,10 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 	p.Subtitle = p.T("notifications.subtitle")
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 
-	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items))
+	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items, days, views.Pager{
+		Page: page, LastPage: lastPage, Total: total, Base: "/notifications",
+		Query: url.Values{"from": {days.From}, "to": {days.To}},
+	}))
 }
 
 // Read marks one notification read and follows its deep link when present (§6).

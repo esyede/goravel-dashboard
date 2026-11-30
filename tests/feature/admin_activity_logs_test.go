@@ -137,7 +137,7 @@ func (s *AdminActivityLogsTestSuite) TestCategorySearchAndFacets() {
 	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?per_page=25")), `<option value="25" selected>`)
 }
 
-func (s *AdminActivityLogsTestSuite) TestPagination50PerPage() {
+func (s *AdminActivityLogsTestSuite) TestPagination25PerPage() {
 	s.admin("Root", "admin@saas.test")
 	cookie := s.login("admin@saas.test")
 
@@ -146,11 +146,15 @@ func (s *AdminActivityLogsTestSuite) TestPagination50PerPage() {
 	}
 
 	first := s.content(s.get(cookie, "/admin/activity-logs"))
-	s.Equal(50, strings.Count(first, `data-action="bulk.event"`))
+	s.Equal(25, strings.Count(first, `data-action="bulk.event"`))
 	s.Contains(first, `href="/admin/activity-logs?page=2"`)
 
-	second := s.content(s.get(cookie, "/admin/activity-logs?page=2"))
-	s.Equal(10, strings.Count(second, `data-action="bulk.event"`))
+	last := s.content(s.get(cookie, "/admin/activity-logs?page=3"))
+	s.Equal(10, strings.Count(last, `data-action="bulk.event"`))
+
+	// 50 per page is still selectable.
+	wide := s.content(s.get(cookie, "/admin/activity-logs?per_page=50"))
+	s.Equal(50, strings.Count(wide, `data-action="bulk.event"`))
 }
 
 // log inserts an activity row directly (fixture helper, M8-2).

@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -117,7 +118,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 			ID: project["id"].(uint), Name: project["name"].(string), Description: project["description"].(string), UpdatedAt: updated,
 		})
 	}
-	for _, row := range r.activityRows(team, 10, 0) {
+	for _, row := range r.activityRows(team, support.DayRange{}, 10, 0) {
 		entry := row.(map[string]any)
 		actor := entry["actorName"].(string)
 		if actor == "" {
@@ -157,7 +158,7 @@ func (r *TeamController) recentProjectRows(team *models.Team) []any {
 }
 
 // activityRows lists the team's latest audit entries (M8-4).
-func (r *TeamController) activityRows(team *models.Team, limit, offset int) []any {
+func (r *TeamController) activityRows(team *models.Team, days support.DayRange, limit, offset int) []any {
 	var entries []struct {
 		ID          uint
 		Action      string
@@ -166,12 +167,17 @@ func (r *TeamController) activityRows(team *models.Team, limit, offset int) []an
 		SubjectID   uint64
 		CreatedAt   *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("activity_logs al").
+	query := facades.Orm().Query().Table("activity_logs al").
 		Join("LEFT JOIN users u ON al.actor_type = 'user' AND u.id = al.actor_id").
 		Select("al.id", "al.action", "al.created_at",
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
 			"COALESCE(u.name, '') AS actor_name").
-		Where("al.team_id = ?", team.ID).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
+		Where("al.team_id = ?", team.ID)
+	clauses, args := days.Clauses("al.created_at")
+	for i, clause := range clauses {
+		query = query.Where(clause, args[i])
+	}
+	_ = query.OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
@@ -189,13 +195,19 @@ func (r *TeamController) activityRows(team *models.Team, limit, offset int) []an
 func (r *TeamController) Activity(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
-	const perPage = 20
+	const perPage = 25
+	days := support.DayRangeFrom(ctx)
 	page, _ := strconv.Atoi(ctx.Request().Query("page"))
 	if page < 1 {
 		page = 1
 	}
 
-	total, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("team_id", team.ID).Count()
+	counter := facades.Orm().Query().Model(&models.ActivityLog{}).Where("team_id", team.ID)
+	clauses, args := days.Clauses("created_at")
+	for i, clause := range clauses {
+		counter = counter.Where(clause, args[i])
+	}
+	total, err := counter.Count()
 	if err != nil {
 		total = 0
 	}
@@ -209,7 +221,7 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 
 	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
 	var entries []views.ActivityEntry
-	for _, row := range r.activityRows(team, perPage, (page-1)*perPage) {
+	for _, row := range r.activityRows(team, days, perPage, (page-1)*perPage) {
 		entry := row.(map[string]any)
 		actor := entry["actorName"].(string)
 		if actor == "" {
@@ -218,8 +230,9 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
 	}
 
-	return views.Render(ctx, http.StatusOK, views.TeamActivity(p, entries, views.Pager{
+	return views.Render(ctx, http.StatusOK, views.TeamActivity(p, entries, days, views.Pager{
 		Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
+		Query: url.Values{"from": {days.From}, "to": {days.To}},
 	}))
 }
 

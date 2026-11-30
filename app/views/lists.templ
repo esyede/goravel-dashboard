@@ -67,33 +67,35 @@ func (g Pager) items() []int {
 	return append(out, g.LastPage)
 }
 
+// Pagination always shows the numbered pages, even when everything fits on
+// one page, so every list has the same footer.
 templ Pagination(p *Page, g Pager) {
+	{{ g.LastPage = max(g.LastPage, 1) }}
+	{{ g.Page = min(max(g.Page, 1), g.LastPage) }}
 	<div class="clearfix">
 		<span class="text-muted" data-total={ strconv.FormatInt(g.Total, 10) }>{ p.Count("ui.list.total", int(g.Total)) }</span>
-		if g.LastPage > 1 {
-			<ul class="pagination pagination-sm no-margin pull-right" aria-label={ p.T("ui.list.pagination") }>
-				<li class={ templ.KV("disabled", g.Page <= 1) }>
-					<a href={ templ.SafeURL(g.URL(max(1, g.Page-1))) } aria-label={ p.T("ui.list.previous") }>&laquo;</a>
-				</li>
-				for _, n := range g.items() {
-					if n == 0 {
-						<li class="disabled"><span>…</span></li>
-					} else {
-						<li class={ templ.KV("active", n == g.Page) }>
-							<a
-								href={ templ.SafeURL(g.URL(n)) }
-								if n == g.Page {
-									aria-current="page"
-								}
-							>{ strconv.Itoa(n) }</a>
-						</li>
-					}
+		<ul class="pagination pagination-sm no-margin pull-right" aria-label={ p.T("ui.list.pagination") }>
+			<li class={ templ.KV("disabled", g.Page <= 1) }>
+				<a href={ templ.SafeURL(g.URL(max(1, g.Page-1))) } aria-label={ p.T("ui.list.previous") }>&laquo;</a>
+			</li>
+			for _, n := range g.items() {
+				if n == 0 {
+					<li class="disabled"><span>…</span></li>
+				} else {
+					<li class={ templ.KV("active", n == g.Page) }>
+						<a
+							href={ templ.SafeURL(g.URL(n)) }
+							if n == g.Page {
+								aria-current="page"
+							}
+						>{ strconv.Itoa(n) }</a>
+					</li>
 				}
-				<li class={ templ.KV("disabled", g.Page >= g.LastPage) }>
-					<a href={ templ.SafeURL(g.URL(min(g.LastPage, g.Page+1))) } aria-label={ p.T("ui.list.next") }>&raquo;</a>
-				</li>
-			</ul>
-		}
+			}
+			<li class={ templ.KV("disabled", g.Page >= g.LastPage) }>
+				<a href={ templ.SafeURL(g.URL(min(g.LastPage, g.Page+1))) } aria-label={ p.T("ui.list.next") }>&raquo;</a>
+			</li>
+		</ul>
 	</div>
 }
 

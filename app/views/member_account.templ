@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 // ---- Notifications ----------------------------------------------------
 
@@ -13,42 +17,50 @@ type InboxItem struct {
 	URL     string
 }
 
-templ NotificationsIndex(p *Page, items []InboxItem) {
+// NotificationsIndex is an inbox in AdminLTE Lite's mailbox list: unread
+// rows are bold with a dot, a click marks the row read and follows its link.
+templ NotificationsIndex(p *Page, items []InboxItem, days support.DayRange, pager Pager) {
 	@Shell(p) {
 		@ContentHeader(p, notificationsActions(p))
 		<section class="content">
-			<div class="row">
-				<div class="col-md-8">
-					@Box(BoxProps{NoPadding: true}) {
-						if len(items) == 0 {
-							@EmptyState("bell", p.T("notifications.empty"), "", nil)
-						} else {
-							<ul class="products-list product-list-in-box" style="padding:0 16px">
+			@Box(BoxProps{Tools: dateRangeForm(p, "/notifications", days), NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager)}) {
+				if len(items) == 0 {
+					@EmptyState("bell", p.T("notifications.empty"), "", nil)
+				} else {
+					<div class="mailbox-messages table-responsive">
+						<table class="table table-hover no-margin">
+							<tbody>
 								for _, item := range items {
-									<li class="item" data-notification={ fmt.Sprint(item.ID) } data-read={ fmt.Sprint(item.Read) }>
-										<div class="product-img">
-											<span class={ "avatar", templ.KV("bg-primary", !item.Read), templ.KV("bg-gray", item.Read) }><i class="fa fa-bell"></i></span>
-										</div>
-										<div class="product-info">
-											<form hx-post={ fmt.Sprintf("/notifications/%d/read", item.ID) } style="display:inline">
-												<button type="submit" class="btn btn-link product-title" style="padding:0;text-align:left">
+									<tr class={ templ.KV("unread", !item.Read) } data-notification={ fmt.Sprint(item.ID) } data-read={ fmt.Sprint(item.Read) }>
+										<td class="mailbox-star" style="width:1%">
+											if item.Read {
+												<i class="fa fa-circle-o text-muted" aria-hidden="true"></i>
+											} else {
+												<i class="fa fa-circle text-primary" aria-hidden="true"></i>
+											}
+										</td>
+										<td class="mailbox-subject">
+											<form hx-post={ fmt.Sprintf("/notifications/%d/read", item.ID) } class="no-margin">
+												<button type="submit" class="btn btn-link" style="padding:0;text-align:left;white-space:normal;color:inherit">
 													if item.Read {
 														{ item.Title }
 													} else {
-														<strong>{ item.Title }</strong>
+														<b>{ item.Title }</b>
+													}
+													if item.Body != "" {
+														<span class="text-muted"> &mdash; { item.Body }</span>
 													}
 												</button>
 											</form>
-											<span class="pull-right text-muted text-mono"><small>{ item.Created }</small></span>
-											<span class="product-description">{ item.Body }</span>
-										</div>
-									</li>
+										</td>
+										<td class="mailbox-date text-muted" style="width:1%;white-space:nowrap"><small>{ item.Created }</small></td>
+									</tr>
 								}
-							</ul>
-						}
-					}
-				</div>
-			</div>
+							</tbody>
+						</table>
+					</div>
+				}
+			}
 		</section>
 	}
 }

@@ -43,3 +43,46 @@
 .legal-content h1 + p { margin-bottom: 20px; font-size: 12px; }
 .legal-content h2 { margin: 24px 0 8px; font-size: 16px; color: var(--text); }
 .legal-content a { text-decoration: underline; }
+
+/* Date range filter (views.DateRange + daterange.js): a dropdown surface with
+   presets, two months and Cancel/Apply, on the template's tokens. */
+.fa-angle-double-left { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 17-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E"); }
+.fa-angle-double-right { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 17 5-5-5-5M13 17l5-5-5-5'/%3E%3C/svg%3E"); }
+.daterange { position: relative; display: inline-block; vertical-align: middle; }
+.daterange .daterange-input { width: 230px; max-width: 100%; cursor: pointer; background: var(--surface); }
+.daterange-clear { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); padding: 3px 5px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); line-height: 1; cursor: pointer; }
+.daterange-clear:hover { color: var(--text); background: var(--hover); }
+.daterange-panel {
+  position: absolute; z-index: 1000; top: calc(100% + 6px); right: 0; width: max-content; max-width: calc(100vw - 24px);
+  text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  animation: alte-pop .14s var(--ease);
+}
+.daterange-main { display: flex; }
+.daterange-presets { list-style: none; margin: 0; padding: 6px; min-width: 150px; border-right: 1px solid var(--border); }
+.daterange-presets button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font-size: 13px; text-align: left; cursor: pointer; }
+.daterange-presets button:hover { background: var(--hover); color: var(--text); }
+.daterange-presets button.active { background: var(--primary-soft); color: var(--link); font-weight: 500; }
+.daterange-body { padding: 10px 12px 6px; }
+.daterange-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13.5px; }
+.daterange-nav strong { font-weight: 600; }
+.daterange-months { display: flex; gap: 20px; }
+.daterange-month { border-collapse: separate; border-spacing: 0 2px; }
+.daterange-month th { width: 36px; padding: 6px 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--primary); }
+.daterange-month td { padding: 0; text-align: center; }
+.daterange-month td button { width: 36px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.daterange-month td button:hover { background: var(--hover); }
+.daterange-month td.is-out button { color: var(--muted); opacity: .55; }
+.daterange-month td.is-today button { color: var(--link); font-weight: 600; }
+.daterange-month td.is-range { background: var(--primary-soft); }
+.daterange-month td.is-range button { color: var(--link); border-radius: 0; }
+.daterange-month td.is-start { background: linear-gradient(to right, transparent 50%, var(--primary-soft) 50%); }
+.daterange-month td.is-end { background: linear-gradient(to left, transparent 50%, var(--primary-soft) 50%); }
+.daterange-month td.is-start.is-end { background: none; }
+.daterange-month td.is-start button, .daterange-month td.is-end button { background: var(--primary-solid); color: #fff; font-weight: 600; }
+.daterange-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+@media (max-width: 767px) {
+  .daterange-main { flex-direction: column; }
+  .daterange-presets { display: flex; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+  .daterange-presets button { width: auto; padding: 6px 10px; }
+  .daterange-months > :last-child { display: none; }
+}

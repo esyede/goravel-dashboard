@@ -74,6 +74,7 @@
     "activity_logs": "Activity log",
     "logs": "Server logs",
     "settings": "Settings",
+    "settings_system": "System",
     "features": "Features"
   },
   "features": {
@@ -148,5 +149,23 @@
     "search": "Search",
     "filter": "Filter",
     "actions": "Actions"
+  },
+  "daterange": {
+    "label": "Date range",
+    "placeholder": "Pick a date range",
+    "clear": "Clear date range",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last_30": "Last 30 days",
+    "last_90": "Last 90 days",
+    "this_month": "This month",
+    "this_year": "This year",
+    "last_year": "Last year",
+    "prev_year": "Previous year",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "next_year": "Next year",
+    "cancel": "Cancel",
+    "apply": "Apply"
   }
 }

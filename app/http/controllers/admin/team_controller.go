@@ -14,7 +14,7 @@ import (
 	"goravel/app/views"
 )
 
-const teamsPerPage = 20
+const teamsPerPage = 25
 
 // TeamController gives the panel read-only visibility into teams (§6, M7-1):
 // without it team names across the panel are dead ends and inspection means
@@ -41,10 +41,16 @@ type teamRow struct {
 func (r *TeamController) Index(ctx http.Context) http.Response {
 	query := strings.TrimSpace(ctx.Request().Query("q"))
 
-	where, args := "1 = 1", []any{}
+	days := appsupport.DayRangeFrom(ctx)
+	clauses, args := []string{"1 = 1"}, []any{}
 	if query != "" {
-		where, args = "LOWER(t.name) LIKE LOWER(?) ESCAPE '!'", []any{"%" + escapeLike(query) + "%"}
+		clauses = append(clauses, "LOWER(t.name) LIKE LOWER(?) ESCAPE '!'")
+		args = append(args, "%"+escapeLike(query)+"%")
 	}
+	dayClauses, dayArgs := days.Clauses("t.created_at")
+	clauses = append(clauses, dayClauses...)
+	args = append(args, dayArgs...)
+	where := strings.Join(clauses, " AND ")
 
 	total, _ := facades.Orm().Query().Table("teams t").Where(where, args...).Count()
 
@@ -67,7 +73,9 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 
 	data := views.TeamsIndexData{
 		Query: query,
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{"q": {query}}},
+		From:  days.From,
+		To:    days.To,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{"q": {query}, "from": {days.From}, "to": {days.To}}},
 	}
 	for _, row := range r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage) {
 		data.Rows = append(data.Rows, views.TeamListRow(row))

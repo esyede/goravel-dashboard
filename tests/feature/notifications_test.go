@@ -178,3 +178,25 @@ func (s *NotificationsTestSuite) content(res testinghttp.Response) string {
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
 }
+
+// The inbox filters on the notification's date and keeps the range when paging.
+func (s *NotificationsTestSuite) TestInboxFiltersByDateRange() {
+	budi := s.user("Budi", "budi@example.com")
+	s.Nil(s.notifications.Notify(budi, "member.joined", "Old one", "B", nil))
+	s.Nil(s.notifications.Notify(budi, "member.joined", "New one", "B", nil))
+	rows := s.rowsFor(budi)
+	_, err := facades.Orm().Query().Model(&models.Notification{}).Where("id", rows[0].ID).
+		Update("created_at", carbon.NewDateTime(carbon.Parse("2020-05-10 12:00:00")))
+	s.Nil(err)
+
+	cookie := s.login("budi@example.com")
+	all := s.content(s.get(cookie, "/notifications"))
+	s.Contains(all, `data-total="2"`)
+
+	filtered := s.content(s.get(cookie, "/notifications?from=2020-05-01&to=2020-05-31"))
+	s.Contains(filtered, `data-total="1"`)
+	// (The header bell lists the latest notifications whatever the filter.)
+	s.Contains(filtered, `data-notification="`+nid(rows[0].ID)+`"`)
+	s.NotContains(filtered, `data-notification="`+nid(rows[1].ID)+`"`)
+	s.Contains(filtered, `name="from" value="2020-05-01"`)
+}

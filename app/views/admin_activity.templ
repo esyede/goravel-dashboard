@@ -33,7 +33,7 @@ func (f ActivityFilters) Values() url.Values {
 	set("q", f.Query)
 	set("from", f.From)
 	set("to", f.To)
-	if f.PerPage != 0 && f.PerPage != 50 {
+	if f.PerPage != 0 && f.PerPage != 25 {
 		values.Set("per_page", fmt.Sprint(f.PerPage))
 	}
 
@@ -177,22 +177,6 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 							}
 						</div>
 					}
-					@Box(BoxProps{Title: p.T("admin.activity.filter_dates")}) {
-						<form method="get" action="/admin/activity-logs">
-							for key, values := range d.Filters.Values() {
-								if key != "from" && key != "to" {
-									<input type="hidden" name={ key } value={ values[0] }/>
-								}
-							}
-							@FormGroup("from", p.T("admin.activity.filter_from"), "", "") {
-								<input type="date" id="from" name="from" value={ d.Filters.From } class="form-control input-sm"/>
-							}
-							@FormGroup("to", p.T("admin.activity.filter_to"), "", "") {
-								<input type="date" id="to" name="to" value={ d.Filters.To } class="form-control input-sm"/>
-							}
-							<button type="submit" class="btn btn-default btn-sm btn-block">{ p.T("admin.activity.filter_apply") }</button>
-						</form>
-					}
 				</div>
 				<div class="col-md-9">
 					@Box(BoxProps{Title: p.T("admin.activity.list_title"), Tools: activityToolbar(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
@@ -282,7 +266,7 @@ templ facetLink(facet, href, label string, count int64, active bool) {
 templ activityToolbar(p *Page, d ActivityIndexData) {
 	<form method="get" action="/admin/activity-logs" class="form-inline" role="search">
 		for key, values := range d.Filters.Values() {
-			if key != "q" && key != "action" && key != "per_page" {
+			if key != "q" && key != "action" && key != "per_page" && key != "from" && key != "to" {
 				<input type="hidden" name={ key } value={ values[0] }/>
 			}
 		}
@@ -290,6 +274,7 @@ templ activityToolbar(p *Page, d ActivityIndexData) {
 			<i class="fa fa-search"></i>
 			<input type="search" name="q" value={ d.Filters.Query } class="form-control input-sm" placeholder={ p.T("admin.activity.search_placeholder") } aria-label={ p.T("admin.activity.search_placeholder") }/>
 		</div>
+		@DateRange(p, d.Filters.From, d.Filters.To)
 		@Select("action", actionOptions(p, d.Actions), d.Filters.Action, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.activity.filter_action")})
 		@Select("per_page", []Option{{"25", "25"}, {"50", "50"}, {"100", "100"}}, fmt.Sprint(d.Filters.PerPage), templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("ui.list.pagination")})
 	</form>
