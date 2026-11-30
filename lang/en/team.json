@@ -135,7 +135,10 @@
     "category_any": "All categories",
     "filter_category": "Category",
     "filter_member": "Member",
-    "member_any": "All members"
+    "member_any": "All members",
+    "admin_actor": ":name (admin)",
+    "actor_admin": "An admin",
+    "actor_system": "System"
   },
   "settings": {
     "general": {

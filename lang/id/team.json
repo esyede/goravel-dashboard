@@ -135,7 +135,10 @@
     "category_any": "Semua kategori",
     "filter_category": "Kategori",
     "filter_member": "Anggota",
-    "member_any": "Semua anggota"
+    "member_any": "Semua anggota",
+    "admin_actor": ":name (admin)",
+    "actor_admin": "Seorang admin",
+    "actor_system": "Sistem"
   },
   "settings": {
     "general": {

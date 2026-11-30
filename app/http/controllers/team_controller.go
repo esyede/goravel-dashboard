@@ -122,10 +122,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	}
 	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0) {
 		entry := row.(map[string]any)
-		actor := entry["actorName"].(string)
-		if actor == "" {
-			actor = p.T("team.dashboard.someone")
-		}
+		actor := teamActor(p, entry)
 		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
 	}
 
@@ -188,6 +185,7 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 	var entries []struct {
 		ID          uint
 		Action      string
+		ActorType   string
 		ActorName   string
 		SubjectType string
 		SubjectID   uint64
@@ -195,16 +193,17 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 	}
 	query := facades.Orm().Query().Table("activity_logs al").
 		Join("LEFT JOIN users u ON al.actor_type = 'user' AND u.id = al.actor_id").
-		Select("al.id", "al.action", "al.created_at",
+		Join("LEFT JOIN admins a ON al.actor_type = 'admin' AND a.id = al.actor_id").
+		Select("al.id", "al.action", "al.created_at", "al.actor_type",
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
-			"COALESCE(u.name, '') AS actor_name").
+			"COALESCE(NULLIF(u.name, ''), u.email, NULLIF(a.name, ''), a.email, '') AS actor_name").
 		Where("al.team_id = ?", team.ID)
 	_ = filter.apply(query).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		rows = append(rows, map[string]any{
-			"id": entry.ID, "action": entry.Action, "actorName": entry.ActorName,
+			"id": entry.ID, "action": entry.Action, "actorName": entry.ActorName, "actorType": entry.ActorType,
 			"subjectType": entry.SubjectType, "subjectId": entry.SubjectID,
 			"createdAt": support.FormatTime(entry.CreatedAt, "Y-m-d H:i"),
 		})
@@ -246,10 +245,7 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 	var entries []views.ActivityEntry
 	for _, row := range r.activityRows(team, filter, perPage, (page-1)*perPage) {
 		entry := row.(map[string]any)
-		actor := entry["actorName"].(string)
-		if actor == "" {
-			actor = p.T("team.dashboard.someone")
-		}
+		actor := teamActor(p, entry)
 		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
 	}
 
@@ -666,4 +662,24 @@ func (r *TeamController) teamPage(ctx http.Context, titleKey, subtitleKey string
 	p.Crumbs = []views.Crumb{{Label: p.Team.Name, Href: p.TeamURL("/dashboard")}, {Label: p.Title}}
 
 	return p
+}
+
+// teamActor names who did an audit entry for team pages: the member, an
+// admin marked as such (support work, e.g. impersonation), or the system.
+func teamActor(p *views.Page, entry map[string]any) string {
+	name, _ := entry["actorName"].(string)
+	switch entry["actorType"] {
+	case "admin":
+		if name == "" {
+			name = p.T("team.activity.actor_admin")
+		}
+		return p.Tf("team.activity.admin_actor", map[string]string{"name": name})
+	case "system":
+		return p.T("team.activity.actor_system")
+	}
+	if name == "" {
+		return p.T("team.dashboard.someone")
+	}
+
+	return name
 }

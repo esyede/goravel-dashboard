@@ -479,3 +479,22 @@ func (s *TeamFlowTestSuite) TestMembersFilterByRole() {
 	s.NotContains(body, fmt.Sprintf(`data-member="%d"`, owner.ID))
 	s.Contains(body, "Never") // Budi never signed in
 }
+
+// Admin entries (support work such as impersonation) name the admin and say
+// so; system entries say "System"; nobody is an anonymous "Someone".
+func (s *TeamFlowTestSuite) TestActivityNamesAdminAndSystemActors() {
+	owner := s.user("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	admin := &models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(admin))
+	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "admin", ActorID: &admin.ID, TeamID: &team.ID, Action: "api_token.created"}))
+	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "system", TeamID: &team.ID, Action: "team.update"}))
+
+	res, err := s.Http(s.T()).WithCookie(s.login("ayu@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
+	s.Nil(err)
+	body := s.content(res)
+	s.Contains(body, "Root (admin)")
+	s.Contains(body, "System")
+	s.NotContains(body, "Someone")
+}
