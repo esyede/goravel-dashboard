@@ -299,7 +299,7 @@ templ activityToolbar(p *Page, d ActivityIndexData) {
 		@FilterSearch("q", d.Filters.Query, p.T("admin.activity.search_placeholder"))
 		@DateRange(p, "activity", d.Filters.From, d.Filters.To)
 		@FilterSelect("action", p.T("admin.activity.filter_action"), actionOptions(p, d.Actions), d.Filters.Action)
-		@FilterSelect("team", p.T("admin.activity.column_team"), append([]Option{{Value: "", Label: p.T("admin.activity.filter_team_any")}}, d.Teams...), IDValue(d.Filters.Team))
+		@FilterRemoteSelect("team", p.T("admin.activity.column_team"), "/admin/teams/options", append([]Option{{Value: "", Label: p.T("admin.activity.filter_team_any")}}, d.Teams...), IDValue(d.Filters.Team))
 		if d.Filters.User > 0 {
 			<a href={ templ.SafeURL(d.Filters.With("user", "")) } class="btn btn-default btn-sm" data-user-chip title={ p.T("admin.activity.filter_user_clear") }>
 				<i class="fa fa-user"></i> { orDefault(d.Filters.UserName, fmt.Sprint(d.Filters.User)) } <i class="fa fa-times"></i>

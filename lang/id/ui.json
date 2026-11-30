@@ -134,7 +134,7 @@
       },
       "kyc": {
         "name": "Verifikasi identitas (KYC)",
-        "description": "Member mengunggah foto KTP dan selfie memegang KTP; admin menyetujui atau menolak secara manual."
+        "description": "Member mengunggah foto kartu identitas dan selfie memegangnya; admin menyetujui atau menolak secara manual."
       }
     }
   },

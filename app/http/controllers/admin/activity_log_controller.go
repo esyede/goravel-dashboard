@@ -115,7 +115,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	data := views.ActivityIndexData{
 		Filters: viewFilters,
 		Actions: r.actions(),
-		Teams:   teamOptions(),
+		Teams:   selectedTeam(filters.TeamID),
 		Actors:  facets.Actors,
 		Pager:   views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/activity-logs", Query: viewFilters.Values()},
 	}

@@ -382,7 +382,7 @@
     "not_pending": "This submission was already reviewed.",
     "review": "Review",
     "view": "View",
-    "checklist": "Check that the KTP is readable, the selfie shows the same person holding the same KTP, and the name matches the account.",
+    "checklist": "Check that the ID is readable and valid, the selfie shows the same person holding the same ID, and the name matches the account.",
     "pending_title": "KYC waiting for review",
     "pending_body": "{1} 1 member is waiting for identity approval.|[2,*] :count members are waiting for identity approval.",
     "review_now": "Review now"

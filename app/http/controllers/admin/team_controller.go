@@ -114,6 +114,37 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminTeamsIndex(p, data))
 }
 
+// teamOptionsLimit caps one page of remote team-select results.
+const teamOptionsLimit = 20
+
+// Options answers the remote team selects of the filter bars: up to 20
+// teams whose name contains ?q=, by name. JSON {items: [{value, label}],
+// more: bool} — the page never renders the whole team list.
+func (r *TeamController) Options(ctx http.Context) http.Response {
+	query := strings.TrimSpace(ctx.Request().Query("q"))
+	builder := facades.Orm().Query().Table("teams").Select("id", "name")
+	if query != "" {
+		builder = builder.Where("LOWER(name) LIKE LOWER(?) ESCAPE '!'", "%"+escapeLike(query)+"%")
+	}
+
+	var teams []struct {
+		ID   uint
+		Name string
+	}
+	_ = builder.OrderBy("name").OrderBy("id").Limit(teamOptionsLimit + 1).Get(&teams)
+
+	more := len(teams) > teamOptionsLimit
+	if more {
+		teams = teams[:teamOptionsLimit]
+	}
+	items := make([]map[string]string, 0, len(teams))
+	for _, team := range teams {
+		items = append(items, map[string]string{"value": strconv.FormatUint(uint64(team.ID), 10), "label": team.Name})
+	}
+
+	return ctx.Response().Header("Cache-Control", "no-store").Json(http.StatusOK, map[string]any{"items": items, "more": more})
+}
+
 // Show inspects one team: owner, members and projects, read-only (§6).
 func (r *TeamController) Show(ctx http.Context) http.Response {
 	team, ok := r.findTeam(ctx)

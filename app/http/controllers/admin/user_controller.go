@@ -131,7 +131,7 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		Inactive:  filters.Inactive,
 		KYC:       filters.KYC,
 		Team:      views.IDValue(filters.TeamID),
-		Teams:     teamOptions(),
+		Teams:     selectedTeam(filters.TeamID),
 		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values()},
 	}
 	for _, row := range rows {
@@ -655,18 +655,16 @@ func csvSafe(value string) string {
 	return value
 }
 
-// teamOptions lists every team (id, name) for the "team" filter selects.
-func teamOptions() []views.Option {
-	var teams []struct {
-		ID   uint
-		Name string
+// selectedTeam is the one <option> a remote team select starts with: the
+// currently filtered team (the rest is fetched as the admin types).
+func selectedTeam(id uint) []views.Option {
+	if id == 0 {
+		return nil
 	}
-	_ = facades.Orm().Query().Table("teams").Select("id", "name").OrderBy("name").Get(&teams)
-
-	options := make([]views.Option, 0, len(teams))
-	for _, team := range teams {
-		options = append(options, views.Option{Value: strconv.FormatUint(uint64(team.ID), 10), Label: team.Name})
+	var team models.Team
+	if err := facades.Orm().Query().Where("id", id).First(&team); err != nil || team.ID == 0 {
+		return nil
 	}
 
-	return options
+	return []views.Option{{Value: strconv.FormatUint(uint64(team.ID), 10), Label: team.Name}}
 }

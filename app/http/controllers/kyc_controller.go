@@ -14,7 +14,7 @@ import (
 )
 
 // KYCController is the member side of identity verification: the status
-// page and the upload form (KTP photo + selfie holding it; feature "kyc").
+// page and the upload form (ID document photo + selfie holding it; feature "kyc").
 type KYCController struct {
 	kyc *services.KYCService
 }

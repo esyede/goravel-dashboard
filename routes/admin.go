@@ -48,6 +48,7 @@ func Admin() {
 		Post("/admin/users/{user}/impersonate", userController.Impersonate)
 	panel.Post("/admin/users/{user}/export", userController.ExportData)
 	panel.Get("/admin/teams", teamController.Index)
+	panel.Get("/admin/teams/options", teamController.Options)
 	panel.Get("/admin/teams/{team}", teamController.Show)
 	panel.Get("/admin/activity-logs", activityLogController.Index)
 	logs := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureLogViewer))

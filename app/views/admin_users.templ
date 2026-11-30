@@ -1,6 +1,9 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type TeamRef struct {
 	ID   uint
@@ -161,10 +164,10 @@ templ usersFilters(p *Page, d UsersIndexData) {
 		@FilterSearch("q", d.Query, p.T("admin.users.search_placeholder"))
 		@DateRange(p, "joined", d.From, d.To)
 		@FilterSelect("status", p.T("admin.users.column_status"), []Option{
-			{Value: "all", Label: p.T("admin.users.status_all")},
+			{Value: "", Label: p.T("admin.users.status_all")},
 			{Value: "active", Label: p.T("admin.users.status_active")},
 			{Value: "suspended", Label: p.T("admin.users.status_suspended")},
-		}, d.Status)
+		}, strings.TrimPrefix(d.Status, "all"))
 		@FilterSelect("two_factor", p.T("admin.users.column_two_factor"), []Option{
 			{Value: "", Label: p.T("admin.users.filter_two_factor_any")},
 			{Value: "on", Label: p.T("admin.users.filter_two_factor_on")},
@@ -190,7 +193,7 @@ templ usersFilters(p *Page, d UsersIndexData) {
 				{Value: "none", Label: "KYC: " + p.T("kyc.status.none")},
 			}, d.KYC)
 		}
-		@FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
+		@FilterRemoteSelect("team", p.T("admin.users.column_teams"), "/admin/teams/options", append([]Option{{Value: "", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
 	}
 }
 

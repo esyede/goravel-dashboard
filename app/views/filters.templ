@@ -34,6 +34,16 @@ templ FilterSelect(name, label string, options []Option, selected string) {
 	@Select(name, options, selected, templ.Attributes{"class": "input-sm", "data-autosubmit": true, "aria-label": label, "title": label})
 }
 
+// FilterRemoteSelect is a FilterSelect whose options come from url as the
+// admin types (app.js): the page renders only "any" and the current choice,
+// so lists of thousands (teams) stay light.
+templ FilterRemoteSelect(name, label, url string, options []Option, selected string) {
+	@Select(name, options, selected, templ.Attributes{
+		"class": "input-sm", "data-autosubmit": true, "aria-label": label, "title": label,
+		"data-remote": url, "data-minimum-results-for-search": "0",
+	})
+}
+
 // FilterHidden keeps a parameter the bar does not show (e.g. a facet chosen
 // in a sidebar) when the form is submitted.
 templ FilterHidden(values url.Values, skip ...string) {

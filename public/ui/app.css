@@ -122,3 +122,28 @@
 .alert-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 15px 15px 0; }
 .alert-banner > .btn, .alert-banner > form { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 767px) { .alert-banner { flex-direction: column; align-items: stretch; } }
+
+/* KYC upload cards (file-drop + illustration/preview), after the reference:
+   label and "see example" on top, art, button, hint. */
+.kyc-upload-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.kyc-upload-head .control-label { margin: 0; }
+.kyc-upload-head .btn-link { padding: 0; color: var(--text-2); }
+.kyc-drop { gap: 12px; padding: 28px 20px 20px; min-height: 270px; justify-content: center; background: var(--surface); }
+.kyc-drop .kyc-art { display: block; width: 100%; max-width: 150px; }
+.kyc-drop .kyc-pick { pointer-events: none; }
+.kyc-drop .kyc-hint { align-self: flex-start; margin-top: 6px; text-align: left; }
+.kyc-drop.has-file { border-style: solid; border-color: var(--success); }
+.kyc-preview { max-width: 100%; max-height: 160px; border-radius: var(--radius-sm); border: 1px solid var(--border); object-fit: contain; }
+.kyc-file-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kyc-upload.has-error .kyc-drop { border-color: var(--danger); }
+.kyc-example-art { max-width: 240px; margin: 4px auto 16px; }
+.kyc-svg { display: block; width: 100%; height: auto; }
+.kyc-svg-card { fill: var(--gray-soft); stroke: var(--border-strong); stroke-width: 1.5; }
+.kyc-svg-frame { fill: var(--primary-soft); }
+.kyc-svg-photo { fill: var(--info-soft); }
+.kyc-svg-person { fill: var(--primary); opacity: .8; }
+.kyc-svg-hand { fill: var(--warning); opacity: .85; }
+.kyc-svg-line { fill: var(--border-strong); }
+.kyc-svg-line-strong { fill: var(--muted); }
+.kyc-svg-qr { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
+.kyc-svg-qr-dots { fill: var(--text-2); }

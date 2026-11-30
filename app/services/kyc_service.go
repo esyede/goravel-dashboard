@@ -19,7 +19,7 @@ import (
 	"goravel/app/support"
 )
 
-// KYC: members upload a photo of their KTP and a selfie holding it; an
+// KYC: members upload a photo of their ID document and a selfie holding it; an
 // admin approves or rejects with a reason. The status is
 // informational only (badge, admin filters) — nothing is blocked. Files are
 // encrypted at rest (support.EncryptFile) under storage/app/kyc and are only
@@ -42,7 +42,7 @@ var KYCDir = path.Storage("app/kyc")
 
 const kycCryptPurpose = "kyc"
 
-// KYCInput is a submission: the KTP photo and the selfie, as raw bytes.
+// KYCInput is a submission: the ID document photo and the selfie, as raw bytes.
 type KYCInput struct {
 	Document []byte
 	Selfie   []byte
@@ -83,7 +83,7 @@ func (r *KYCService) Find(id uint) (*models.KycSubmission, error) {
 	return &row, nil
 }
 
-// SniffKYCFile checks one upload (the KTP "document" or the "selfie"): size
+// SniffKYCFile checks one upload (the ID "document" or the "selfie"): size
 // and real content type (JPG, PNG or WebP). It returns the content type or
 // a lang key.
 func SniffKYCFile(kind string, data []byte) (string, string) {

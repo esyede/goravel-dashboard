@@ -120,6 +120,45 @@
     setTimeout(function () { off.forEach(function (el) { el.disabled = false; }); }, 0);
   }, true);
 
+  // <select data-remote="/url">: AdminLTE's select-box with options fetched
+  // as the user types (JSON {items: [{value, label}]}), for lists too long
+  // to render (every team). The "any" option and the current choice stay;
+  // requests are debounced and a newer one cancels the older.
+  function remoteSelect(input) {
+    var root = input.closest && input.closest('.select-box');
+    var sel = root && root.querySelector('select[data-remote]');
+    if (!sel || !sel._select) return;
+    clearTimeout(sel._remoteTimer);
+    sel._remoteTimer = setTimeout(function () { loadRemote(sel, input.value.trim()); }, 200);
+  }
+
+  function loadRemote(sel, q) {
+    if (sel._remoteQuery === q) return;
+    sel._remoteQuery = q;
+    if (sel._remoteAbort) sel._remoteAbort.abort();
+    var ctl = w.AbortController ? new AbortController() : null;
+    sel._remoteAbort = ctl;
+    var url = sel.getAttribute('data-remote') + '?q=' + encodeURIComponent(q);
+    fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: ctl && ctl.signal })
+      .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+      .then(function (data) {
+        var keep = Array.prototype.filter.call(sel.options, function (o) { return o.value === '' || o.selected; });
+        sel.innerHTML = '';
+        keep.forEach(function (o) { sel.appendChild(o); });
+        (data.items || []).forEach(function (item) {
+          if (keep.some(function (o) { return o.value === item.value; })) return;
+          sel.appendChild(new Option(item.label, item.value));
+        });
+        sel._select.refresh();
+      })
+      .catch(function () { /* aborted or offline: keep what is shown */ });
+  }
+
+  // Typing in the dropdown's search box, and opening it (its search box
+  // gets focus), both load matches.
+  d.addEventListener('input', function (e) { remoteSelect(e.target); });
+  d.addEventListener('focusin', function (e) { remoteSelect(e.target); });
+
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot);
   else boot();
 })(window, document);

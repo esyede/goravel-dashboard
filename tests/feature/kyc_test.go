@@ -44,9 +44,9 @@ func (s *KYCTestSuite) SetupTest() {
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "true"}))
 }
 
-// A member uploads the KTP and the selfie; the files are stored encrypted,
+// A member uploads the ID document and the selfie; the files are stored encrypted,
 // the submission is pending and logged, and they cannot submit again.
-func (s *KYCTestSuite) TestMemberSubmitsKTPAndSelfie() {
+func (s *KYCTestSuite) TestMemberSubmitsIDAndSelfie() {
 	budi := s.user("Budi", "budi@example.com")
 	cookie := s.login("budi@example.com")
 
@@ -157,12 +157,12 @@ func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
 	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=").AssertFound()
 	s.Equal(models.KYCPending, s.kyc.Latest(budi).Status)
 
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=KTP+is+blurry").AssertFound()
+	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=ID+is+blurry").AssertFound()
 	s.Equal(models.KYCRejected, s.kyc.Latest(budi).Status)
 
 	page := s.content(s.get(member, "/settings/kyc"))
 	s.Contains(page, `data-kyc-status="rejected"`)
-	s.Contains(page, "KTP is blurry")
+	s.Contains(page, "ID is blurry")
 	s.Contains(page, `name="document"`)
 
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()

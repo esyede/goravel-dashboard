@@ -134,7 +134,7 @@
       },
       "kyc": {
         "name": "Identity verification (KYC)",
-        "description": "Members upload a KTP photo and a selfie holding it; admins approve or reject by hand."
+        "description": "Members upload a photo of their ID and a selfie holding it; admins approve or reject by hand."
       }
     }
   },

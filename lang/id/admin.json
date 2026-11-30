@@ -382,7 +382,7 @@
     "not_pending": "Pengajuan ini sudah ditinjau.",
     "review": "Tinjau",
     "view": "Lihat",
-    "checklist": "Pastikan KTP terbaca, selfie menunjukkan orang yang sama memegang KTP yang sama, dan nama sesuai dengan akun.",
+    "checklist": "Pastikan kartu identitas terbaca dan berlaku, selfie menunjukkan orang yang sama memegang kartu yang sama, dan nama sesuai dengan akun.",
     "pending_title": "KYC menunggu ditinjau",
     "pending_body": ":count member menunggu persetujuan identitas.",
     "review_now": "Tinjau sekarang"

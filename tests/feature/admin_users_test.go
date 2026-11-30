@@ -1,6 +1,8 @@
 package feature
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -356,4 +358,50 @@ func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerProjectsAndSize() {
 
 	all := s.content(s.get(cookie, "/admin/teams"))
 	s.Contains(all, `<span class="label label-warning">1</span>`)
+}
+
+// Team filters never render every team: the page carries only "any" and the
+// current choice; the rest comes from /admin/teams/options as the admin types.
+func (s *AdminUsersListTestSuite) TestTeamFilterLoadsTeamsRemotely() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	var picked *models.Team
+	for i := 1; i <= 25; i++ {
+		owner := s.user(fmt.Sprintf("Owner %02d", i), fmt.Sprintf("owner%02d@example.com", i))
+		team, err := services.NewTeamService().CreateTeam(owner, fmt.Sprintf("Team %02d", i))
+		s.Nil(err)
+		if i == 7 {
+			picked = team
+		}
+	}
+
+	page := s.content(s.get(cookie, "/admin/users"))
+	s.Contains(page, `data-remote="/admin/teams/options"`)
+	s.NotContains(page, ">Team 01</option>")
+
+	filtered := s.content(s.get(cookie, "/admin/users?team="+strconv.FormatUint(uint64(picked.ID), 10)))
+	s.Contains(filtered, ">Team 07</option>")
+	s.NotContains(filtered, ">Team 08</option>")
+	s.Contains(s.content(s.get(cookie, "/admin/activity-logs?team="+strconv.FormatUint(uint64(picked.ID), 10))), ">Team 07</option>")
+
+	var first struct {
+		Items []map[string]string `json:"items"`
+		More  bool                `json:"more"`
+	}
+	s.Nil(json.Unmarshal([]byte(s.content(s.get(cookie, "/admin/teams/options"))), &first))
+	s.Len(first.Items, 20)
+	s.True(first.More)
+	s.Equal("Team 01", first.Items[0]["label"])
+
+	var search struct {
+		Items []map[string]string `json:"items"`
+		More  bool                `json:"more"`
+	}
+	s.Nil(json.Unmarshal([]byte(s.content(s.get(cookie, "/admin/teams/options?q=team+2"))), &search))
+	s.Len(search.Items, 6) // Team 20–25
+	s.False(search.More)
+
+	// LIKE wildcards are literal.
+	s.Contains(s.content(s.get(cookie, "/admin/teams/options?q=%25")), `"items":[]`)
 }

@@ -9,7 +9,7 @@
     "rejected": "Rejected"
   },
   "status_help": {
-    "none": "You have not uploaded your KTP yet. Use the form below to get verified.",
+    "none": "You have not uploaded your ID yet. Use the form to get verified.",
     "pending": "Thanks — your documents are being reviewed. You will get a notification when it is done.",
     "approved": "Your identity is verified.",
     "rejected": "Your last submission was rejected. Fix what is described below and submit again."
@@ -17,16 +17,14 @@
   "rejection_reason": "Reason",
   "submitted_at": "Submitted",
   "reviewed_at": "Reviewed",
-  "form_title": "Upload your KTP",
-  "form_help": "Two photos: your KTP, and a selfie holding the same KTP.",
-  "document": "KTP photo",
-  "document_help": "JPG, PNG or WebP, max 5 MB. All corners visible, text readable.",
-  "selfie": "Selfie holding your KTP",
-  "selfie_help": "JPG, PNG or WebP, max 5 MB. Your face and the KTP must be clearly visible.",
+  "form_title": "Upload your ID",
+  "form_help": "Two photos: a government-issued ID (national ID card, passport or driver's license), and a selfie holding the same ID.",
+  "document": "ID document photo",
+  "selfie": "Selfie holding your ID",
   "submit": "Submit for review",
   "submitted": "Your identity was submitted for review.",
   "info_title": "How it works",
-  "info_files": "Upload a photo of your KTP and a selfie holding it.",
+  "info_files": "Upload a photo of your ID document and a selfie holding it.",
   "info_encrypted": "Your files are stored encrypted and only reviewers can see them.",
   "info_review": "An admin checks the photos by hand; you are notified of the result.",
   "errors": {
@@ -37,10 +35,24 @@
   },
   "banner": {
     "none_title": "Verify your identity.",
-    "none_body": "Upload your KTP and a selfie holding it — it only takes a minute.",
+    "none_body": "Upload your ID and a selfie holding it — it only takes a minute.",
     "none_action": "Verify now",
     "rejected_title": "Your identity verification was rejected.",
     "rejected_body": "See the reason and upload new photos.",
     "rejected_action": "Fix and resubmit"
-  }
+  },
+  "see_example": "See example",
+  "choose_file": "Choose file",
+  "change_file": "Change file",
+  "file_hint": "Max 5 MB, JPG, PNG or WebP",
+  "example_title_document": "Example: ID document photo",
+  "example_title_selfie": "Example: selfie holding your ID",
+  "example_document_do_1": "An original, valid ID (national ID card, passport or driver's license) — not a photocopy.",
+  "example_document_do_2": "All four corners inside the photo.",
+  "example_document_do_3": "Name, ID number and photo are sharp and readable.",
+  "example_selfie_do_1": "Your whole face, looking at the camera, no sunglasses or mask.",
+  "example_selfie_do_2": "Hold the same ID next to your face, text facing the camera.",
+  "example_selfie_do_3": "Good light, the ID still readable in the photo.",
+  "example_dont_1": "No blur, glare or cropped edges.",
+  "example_dont_2": "No screenshots, edits or photos of a screen."
 }
