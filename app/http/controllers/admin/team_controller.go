@@ -56,11 +56,13 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 		clauses = append(clauses, "(LOWER(t.name) LIKE LOWER(?) ESCAPE '!' OR EXISTS (SELECT 1 FROM users o WHERE o.id = t.owner_id AND (LOWER(o.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(o.email) LIKE LOWER(?) ESCAPE '!')))")
 		args = append(args, like, like, like)
 	}
+	// Team size: one grouped pass over team_user (team_id index) instead of
+	// a member count per team row.
 	switch size {
 	case "solo":
-		clauses = append(clauses, "(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) <= 1")
+		clauses = append(clauses, "t.id NOT IN (SELECT team_id FROM team_user GROUP BY team_id HAVING count(*) > 1)")
 	case "many":
-		clauses = append(clauses, "(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) > 1")
+		clauses = append(clauses, "t.id IN (SELECT team_id FROM team_user GROUP BY team_id HAVING count(*) > 1)")
 	}
 	dayClauses, dayArgs := days.Clauses("t.created_at")
 	clauses = append(clauses, dayClauses...)

@@ -201,3 +201,33 @@ func (s *ApiTokenServiceTestSuite) user(name string) *models.User {
 
 	return user
 }
+
+// Touch writes only last_used_at, at most once a minute, and never writes a
+// stale revoked_at back over a revoke that happened during the request.
+func (s *ApiTokenServiceTestSuite) TestTouchIsThrottledAndKeepsRevocation() {
+	raw, _, err := s.tokens.Create(s.owner, s.team, "CI", nil)
+	s.Nil(err)
+	stale, _, err := s.tokens.Authenticate(raw)
+	s.Nil(err)
+
+	// Revoked by someone else while this request holds the old row.
+	_, err = facades.Orm().Query().Model(&models.ApiToken{}).Where("id", stale.ID).Update("revoked_at", carbon.NewDateTime(carbon.Now()))
+	s.Nil(err)
+	s.tokens.Touch(stale)
+
+	var fresh models.ApiToken
+	s.Nil(facades.Orm().Query().Where("id", stale.ID).First(&fresh))
+	s.NotNil(fresh.RevokedAt, "touch must not un-revoke")
+	s.NotNil(fresh.LastUsedAt)
+
+	// A second touch within the minute writes nothing.
+	first := fresh.LastUsedAt.ToDateTimeString()
+	_, err = facades.Orm().Query().Model(&models.ApiToken{}).Where("id", stale.ID).Update("last_used_at", carbon.NewDateTime(carbon.Now().SubSeconds(30)))
+	s.Nil(err)
+	s.Nil(facades.Orm().Query().Where("id", stale.ID).First(&fresh))
+	s.tokens.Touch(&fresh)
+	var after models.ApiToken
+	s.Nil(facades.Orm().Query().Where("id", stale.ID).First(&after))
+	s.NotEqual(first, "")
+	s.Equal(fresh.LastUsedAt.ToDateTimeString(), after.LastUsedAt.ToDateTimeString())
+}

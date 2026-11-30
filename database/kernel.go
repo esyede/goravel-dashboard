@@ -31,6 +31,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000018CreateKycSubmissionsTable{},
 		&migrations.M20210101000019DropProjectsTable{},
 		&migrations.M20210101000020CreateUserDevicesTable{},
+		&migrations.M20210101000021AddQueryIndexes{},
 	}
 }
 

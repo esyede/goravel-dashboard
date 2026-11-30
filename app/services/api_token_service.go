@@ -130,11 +130,20 @@ func (r *ApiTokenService) Authenticate(raw string) (*models.ApiToken, *models.Us
 
 // Touch stamps last_used_at (M14-1). Best effort: usage tracking must never
 // fail a request.
+//
+// It writes only last_used_at, at most once a minute: a full-row Save on
+// every API call was write amplification, and it could write a stale
+// revoked_at back over a revoke that landed during the request.
 func (r *ApiTokenService) Touch(token *models.ApiToken) {
-	token.LastUsedAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(token); err != nil {
-		facades.Log().Error(fmt.Sprintf("touch api token: %v", err))
+	if token.LastUsedAt != nil && token.LastUsedAt.Gt(carbon.Now().SubMinute()) {
+		return
 	}
+	now := carbon.NewDateTime(carbon.Now())
+	if _, err := facades.Orm().Query().Model(&models.ApiToken{}).Where("id", token.ID).Update("last_used_at", now); err != nil {
+		facades.Log().Error(fmt.Sprintf("touch api token: %v", err))
+		return
+	}
+	token.LastUsedAt = now
 }
 
 // revoke sets revoked_at on an active token.

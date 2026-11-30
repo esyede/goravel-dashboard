@@ -53,7 +53,15 @@ func SwitchLocale(ctx http.Context, locale string) {
 	}
 }
 
+// accountLocale prefers the account the auth middleware already loaded on
+// this request; only pages outside it read the session again.
 func accountLocale(ctx http.Context) string {
+	if user := User(ctx); user != nil {
+		return user.Locale
+	}
+	if admin := Admin(ctx); admin != nil {
+		return admin.Locale
+	}
 	if user := SessionUser(ctx); user != nil {
 		return user.Locale
 	}

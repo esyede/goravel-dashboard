@@ -477,19 +477,24 @@ func (r *TeamController) routeMember(ctx http.Context, team *models.Team) *model
 
 // memberRows lists team members with their flags for the members table.
 func (r *TeamController) memberRows(team *models.Team) []any {
-	var memberships []models.TeamUser
-	if err := facades.Orm().Query().Where("team_id", team.ID).OrderBy("id").Get(&memberships); err != nil {
+	// One query (was one per member): members join their user rows.
+	var members []struct {
+		ID          uint
+		Name        string
+		Email       string
+		Role        string
+		JoinedAt    *carbon.DateTime
+		LastLoginAt *carbon.DateTime
+	}
+	if err := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
+		Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at", "u.last_login_at").
+		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&members); err != nil {
 		return []any{}
 	}
 
-	rows := make([]any, 0, len(memberships))
-	for _, membership := range memberships {
-		var member models.User
-		if err := facades.Orm().Query().Where("id", membership.UserID).FirstOrFail(&member); err != nil {
-			continue
-		}
-
-		role := membership.Role
+	rows := make([]any, 0, len(members))
+	for _, member := range members {
+		role := member.Role
 		if team.OwnerID == member.ID {
 			role = services.RoleOwner
 		}
@@ -499,7 +504,7 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 			"email":     member.Email,
 			"isOwner":   role == services.RoleOwner,
 			"role":      role,
-			"joined":    support.FormatTime(membership.CreatedAt, "Y-m-d H:i"),
+			"joined":    support.FormatTime(member.JoinedAt, "Y-m-d H:i"),
 			"lastLogin": support.FormatTime(member.LastLoginAt, "Y-m-d H:i"),
 		})
 	}

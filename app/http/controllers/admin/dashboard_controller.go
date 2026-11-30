@@ -1,6 +1,9 @@
 package admin
 
 import (
+	"encoding/json"
+	"time"
+
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support"
@@ -28,32 +31,65 @@ func (r *DashboardController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.Title}}
 
 	settings := services.NewSettingsService()
-	data := views.AdminDashboardData{
-		Signups:        views.Series(appsupport.DailyCounts("users", "created_at", "", 30)),
-		TeamSeries:     views.Series(appsupport.DailyCounts("teams", "created_at", "", 30)),
-		SignInSeries:   views.Series(appsupport.DailyCounts("activity_logs", "created_at", "action = ? AND actor_type = ?", 30, "auth.login", "user")),
-		ActivitySeries: views.Series(appsupport.DailyCounts("activity_logs", "created_at", "", 30)),
-		TopTeams:       r.topTeams(),
-		RecentSignups:  r.recentSignups(),
-		RecentActivity: r.recentActivity(p),
-		Maintenance:    settings.Bool(ctx, "app.maintenance"),
-		SignupOpen:     settings.Bool(ctx, "auth.signup_enabled"),
-		LogSize:        services.NewLogFileService().TotalSize(),
-		Version:        support.Version,
-	}
-	r.stats(&data)
+	data := r.aggregates()
+	// Live parts: newest rows (cheap, by primary key) and the status strip.
+	data.RecentSignups = r.recentSignups()
+	data.RecentActivity = r.recentActivity(p)
+	data.Maintenance = settings.Bool(ctx, "app.maintenance")
+	data.SignupOpen = settings.Bool(ctx, "auth.signup_enabled")
+	data.LogSize = services.NewLogFileService().TotalSize()
+	data.Version = support.Version
 
 	return views.Render(ctx, http.StatusOK, views.AdminDashboard(p, data))
 }
 
-// topTeams ranks the 5 biggest teams by members (the owner included).
+// dashboardCacheKey holds the aggregate half of the dashboard (KPIs, charts,
+// top teams) for dashboardCacheTTL: whole-table counts and daily series cost
+// tens of milliseconds each on large tables and need not be second-accurate.
+const (
+	dashboardCacheKey = "admin.dashboard.aggregates"
+	dashboardCacheTTL = 60 * time.Second
+)
+
+// aggregates returns the cached KPIs, series and top teams (JSON in the
+// cache, so any cache store works).
+func (r *DashboardController) aggregates() views.AdminDashboardData {
+	raw, err := facades.Cache().Remember(dashboardCacheKey, dashboardCacheTTL, func() (any, error) {
+		data := views.AdminDashboardData{
+			Signups:        views.Series(appsupport.DailyCounts("users", "created_at", "", 30)),
+			TeamSeries:     views.Series(appsupport.DailyCounts("teams", "created_at", "", 30)),
+			SignInSeries:   views.Series(appsupport.DailyCounts("activity_logs", "created_at", "action = ? AND actor_type = ?", 30, "auth.login", "user")),
+			ActivitySeries: views.Series(appsupport.DailyCounts("activity_logs", "created_at", "", 30)),
+			TopTeams:       r.topTeams(),
+		}
+		r.stats(&data)
+		encoded, err := json.Marshal(data)
+
+		return string(encoded), err
+	})
+
+	var data views.AdminDashboardData
+	if text, ok := raw.(string); err == nil && ok {
+		_ = json.Unmarshal([]byte(text), &data)
+	}
+
+	return data
+}
+
+// ForgetDashboardCache drops the cached aggregates (tests, admin actions that
+// should show at once).
+func ForgetDashboardCache() {
+	facades.Cache().Forget(dashboardCacheKey)
+}
+
+// topTeams ranks the 5 biggest teams by members (the owner included):
+// count per team over the team_id index first, then fetch just 5 names.
 func (r *DashboardController) topTeams() []views.TopTeam {
 	var teams []views.TopTeam
-	_ = facades.Orm().Query().Table("teams t").
-		Select("t.id", "t.name",
-			"(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) AS members").
-		OrderByDesc("members").OrderBy("t.id").
-		Limit(5).Get(&teams)
+	_ = facades.Orm().Query().Table("(SELECT team_id, count(*) AS members FROM team_user GROUP BY team_id ORDER BY members DESC, team_id LIMIT 5) c").
+		Join("JOIN teams t ON t.id = c.team_id").
+		Select("t.id", "t.name", "c.members").
+		OrderByDesc("c.members").OrderBy("t.id").Get(&teams)
 
 	return teams
 }

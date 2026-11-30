@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
@@ -33,6 +34,17 @@ type ActivityLogController struct {
 
 func NewActivityLogController() *ActivityLogController {
 	return &ActivityLogController{}
+}
+
+// query is the base of the count and facet queries: the actor/team joins
+// only matter to the free-text search (names), so without one they are
+// left out (a count over the bare table is a cheap index scan).
+func (r activityFilters) query() orm.Query {
+	if r.Query != "" {
+		return activityQuery()
+	}
+
+	return facades.Orm().Query().Table("activity_logs al")
 }
 
 // activityFilters are the composable list filters (M8-2).
@@ -81,7 +93,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	where, args := filters.where()
 	perPage := r.perPage(ctx)
 
-	total, _ := activityQuery().Where(where, args...).Count()
+	total, _ := filters.query().Where(where, args...).Count()
 
 	lastPage := int((total + int64(perPage) - 1) / int64(perPage))
 	if lastPage < 1 {
@@ -140,7 +152,7 @@ func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
 		ActorType string
 		Count     int64
 	}
-	_ = activityQuery().Select("al.actor_type", "count(*) AS count").
+	_ = filters.query().Select("al.actor_type", "count(*) AS count").
 		Where(where, args...).Group("al.actor_type").Get(&actors)
 	for _, row := range actors {
 		facets.Actors[row.ActorType] = row.Count
@@ -154,7 +166,7 @@ func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
 		Action string
 		Count  int64
 	}
-	_ = activityQuery().Select("al.action", "count(*) AS count").
+	_ = filters.query().Select("al.action", "count(*) AS count").
 		Where(where, args...).Group("al.action").Get(&actions)
 
 	// Aggregate the <category>.<event> names into their category prefix in Go;
@@ -220,18 +232,31 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 }
 
 // actions lists the distinct action values for the filter select (M8-2).
+// actions lists the distinct action values for the filter select. DISTINCT
+// over the whole audit table is a full scan, and new action names appear
+// only with new code — so the list is cached for a few minutes.
 func (r *ActivityLogController) actions() []string {
-	var rows []struct {
-		Action string
-	}
-	_ = facades.Orm().Query().Table("activity_logs").Distinct("action").OrderBy("action").Get(&rows)
+	raw, err := facades.Cache().Remember("admin.activity.actions", 5*time.Minute, func() (any, error) {
+		var rows []struct {
+			Action string
+		}
+		if err := facades.Orm().Query().Table("activity_logs").Distinct("action").OrderBy("action").Get(&rows); err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(rows))
+		for _, row := range rows {
+			names = append(names, row.Action)
+		}
 
-	actions := make([]string, 0, len(rows))
-	for _, row := range rows {
-		actions = append(actions, row.Action)
+		return strings.Join(names, "\n"), nil
+	})
+
+	text, ok := raw.(string)
+	if err != nil || !ok || text == "" {
+		return []string{}
 	}
 
-	return actions
+	return strings.Split(text, "\n")
 }
 
 func (r *ActivityLogController) filters(ctx http.Context) activityFilters {

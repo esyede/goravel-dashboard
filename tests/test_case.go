@@ -7,7 +7,6 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/testing"
 
-	"goravel/app/services"
 	"goravel/bootstrap"
 )
 
@@ -69,8 +68,9 @@ func (r *TestCase) TruncateAllTables() {
 			names = append(names, table.Name)
 		}
 	}
-	// Cached settings must not outlive the rows they were read from.
-	defer services.ForgetSettingsCache()
+	// Cached values (settings, dashboard aggregates, …) must not outlive the
+	// rows they were read from.
+	defer func() { _ = facades.Cache().Flush() }()
 	if len(names) == 0 {
 		return
 	}
