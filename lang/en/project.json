@@ -36,5 +36,15 @@
   "team": "Team",
   "column_created": "Created",
   "count": "{1} :count project|[2,*] :count projects",
-  "empty_title": "No projects yet"
+  "empty_title": "No projects yet",
+  "filter_date": "Date field",
+  "filter_date_created": "By created date",
+  "filter_date_updated": "By updated date",
+  "no_results": "No project matches these filters.",
+  "search_placeholder": "Search name or description…",
+  "sort": "Order",
+  "sort_created": "Newest first",
+  "sort_name": "Name A–Z",
+  "sort_oldest": "Oldest first",
+  "sort_updated": "Recently updated"
 }

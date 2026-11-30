@@ -20,8 +20,18 @@ type LogsData struct {
 	Entries  *services.LogPage
 	Matches  *services.LogMatchPage
 	Limit    int
-	From     string
-	To       string
+	Window   services.LogWindow
+}
+
+// hourOptions are "00"–"23" for the hour range selects; first is "any".
+func hourOptions(any string) []Option {
+	options := []Option{{"", any}}
+	for h := 0; h < 24; h++ {
+		value := fmt.Sprintf("%02d", h)
+		options = append(options, Option{value, value + ":00"})
+	}
+
+	return options
 }
 
 func (d LogsData) values() url.Values {
@@ -35,11 +45,10 @@ func (d LogsData) values() url.Values {
 	if d.PerPage != 25 {
 		values.Set("per_page", fmt.Sprint(d.PerPage))
 	}
-	if d.From != "" {
-		values.Set("from", d.From)
-	}
-	if d.To != "" {
-		values.Set("to", d.To)
+	for key, value := range map[string]string{"from": d.Window.From, "to": d.Window.To, "hour_from": d.Window.HourFrom, "hour_to": d.Window.HourTo} {
+		if value != "" {
+			values.Set(key, value)
+		}
 	}
 
 	return values
@@ -150,6 +159,11 @@ templ logFiles(p *Page, d LogsData) {
 								<a href={ templ.SafeURL("/admin/logs/" + url.PathEscape(file.Name)) } style="flex:1;min-width:0;color:inherit">
 									<strong class="text-mono" style="display:block;overflow:hidden;text-overflow:ellipsis">{ file.Name }</strong>
 									<small class="text-muted">{ formatSize(file.Size) } · { file.Modified }</small>
+									if file.First != "" {
+										<small class="text-muted" style="display:block" data-span={ file.First + "/" + file.Last } title={ p.T("admin.logs.file_span") }>
+											<i class="fa fa-calendar"></i> { dateRangeLabel(file.First, file.Last) }
+										</small>
+									}
 								</a>
 							</div>
 						}
@@ -173,26 +187,28 @@ templ logFilesTools(p *Page, d LogsData) {
 	}
 }
 
+// logSearchForm: search, date range, hour range and page size (the level
+// buttons ride along as a hidden field).
 templ logSearchForm(p *Page, d LogsData, placeholder string) {
-	<form method="get" action={ templ.SafeURL(d.base()) } class="form-inline" role="search">
+	@FilterBar(p, d.base(), d.Query != "" || d.Window != (services.LogWindow{})) {
 		if len(d.Levels) > 0 {
 			<input type="hidden" name="levels" value={ strings.Join(d.Levels, ",") }/>
 		}
-		<div class="input-icon" style="display:inline-block">
-			<i class="fa fa-search"></i>
-			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ placeholder } aria-label={ p.T("admin.logs.search") }/>
-		</div>
-		@DateRange(p, d.From, d.To)
-		@Select("per_page", []Option{
+		@FilterSearch("q", d.Query, placeholder)
+		@DateRange(p, "log", d.Window.From, d.Window.To)
+		@FilterSelect("hour_from", p.T("admin.logs.hour_from"), hourOptions(p.T("admin.logs.hour_from_any")), d.Window.HourFrom)
+		@FilterSelect("hour_to", p.T("admin.logs.hour_to"), hourOptions(p.T("admin.logs.hour_to_any")), d.Window.HourTo)
+		@FilterSelect("per_page", p.T("admin.logs.per_page"), []Option{
 			{"25", p.Count("admin.logs.per_page_option", 25)},
 			{"50", p.Count("admin.logs.per_page_option", 50)},
 			{"100", p.Count("admin.logs.per_page_option", 100)},
-		}, fmt.Sprint(d.PerPage), templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.logs.per_page")})
-	</form>
+		}, fmt.Sprint(d.PerPage))
+	}
 }
 
 templ logSearchAll(p *Page, d LogsData) {
-	@Box(BoxProps{Title: p.T("admin.logs.search_all"), Tools: logSearchForm(p, d, p.T("admin.logs.search_all_placeholder")), NoPadding: true, PlainFooter: true, Footer: logMatchesPager(p, d)}) {
+	@Box(BoxProps{Title: p.T("admin.logs.search_all"), NoPadding: true, PlainFooter: true, Footer: logMatchesPager(p, d)}) {
+		@logSearchForm(p, d, p.T("admin.logs.search_all_placeholder"))
 		if d.Query == "" {
 			@EmptyState("search", p.T("admin.logs.empty_select"), "", nil)
 		} else if d.Matches == nil || len(d.Matches.Matches) == 0 {
@@ -222,12 +238,13 @@ templ logSearchAll(p *Page, d LogsData) {
 
 templ logMatchesPager(p *Page, d LogsData) {
 	if d.Matches != nil && d.Matches.Total > 0 {
-		@Pagination(p, Pager{Page: d.Matches.Page, LastPage: d.Matches.LastPage, Total: int64(d.Matches.Total), Base: d.base(), Query: d.values()})
+		@Pagination(p, Pager{Page: d.Matches.Page, LastPage: d.Matches.LastPage, Total: int64(d.Matches.Total), Base: d.base(), Query: d.values(), DateField: "log"})
 	}
 }
 
 templ logFileView(p *Page, d LogsData) {
-	@Box(BoxProps{Title: d.File, Subtitle: p.T("admin.logs.tail_notice"), Tools: logSearchForm(p, d, p.Tf("admin.logs.search_file_placeholder", map[string]string{"file": d.File})), NoPadding: true, PlainFooter: true, Footer: Pagination(p, Pager{Page: d.Entries.Page, LastPage: d.Entries.LastPage, Total: int64(d.Entries.Total), Base: d.base(), Query: d.values()})}) {
+	@Box(BoxProps{Title: d.File, Subtitle: p.T("admin.logs.tail_notice"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, Pager{Page: d.Entries.Page, LastPage: d.Entries.LastPage, Total: int64(d.Entries.Total), Base: d.base(), Query: d.values(), DateField: "log"})}) {
+		@logSearchForm(p, d, p.Tf("admin.logs.search_file_placeholder", map[string]string{"file": d.File}))
 		<div style="padding:10px 16px;border-bottom:1px solid var(--border)">
 			<div class="btn-group btn-group-sm" role="group" aria-label={ p.T("admin.logs.all_levels") }>
 				<a href={ templ.SafeURL(d.levelURL("")) } class={ "btn btn-default", templ.KV("active", len(d.Levels) == 0) }>{ p.T("admin.logs.all_levels") }</a>

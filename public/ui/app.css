@@ -49,7 +49,7 @@
 .fa-angle-double-left { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 17-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E"); }
 .fa-angle-double-right { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 17 5-5-5-5M13 17l5-5-5-5'/%3E%3C/svg%3E"); }
 .daterange { position: relative; display: inline-block; vertical-align: middle; }
-.daterange .daterange-input { width: 230px; max-width: 100%; cursor: pointer; background: var(--surface); }
+.daterange .daterange-input { width: 290px; max-width: 100%; cursor: pointer; background: var(--surface); }
 .daterange-clear { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); padding: 3px 5px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); line-height: 1; cursor: pointer; }
 .daterange-clear:hover { color: var(--text); background: var(--hover); }
 .daterange-panel {
@@ -79,10 +79,21 @@
 .daterange-month td.is-end { background: linear-gradient(to left, transparent 50%, var(--primary-soft) 50%); }
 .daterange-month td.is-start.is-end { background: none; }
 .daterange-month td.is-start button, .daterange-month td.is-end button { background: var(--primary-solid); color: #fff; font-weight: 600; }
-.daterange-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.daterange-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.daterange-summary { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.daterange-summary strong { margin-right: 6px; color: var(--text); font-weight: 600; }
 @media (max-width: 767px) {
   .daterange-main { flex-direction: column; }
   .daterange-presets { display: flex; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
   .daterange-presets button { width: auto; padding: 6px 10px; }
   .daterange-months > :last-child { display: none; }
 }
+
+/* List filter bar (views.FilterBar): one wrapping row of filters at the top
+   of a list's box; the date range panel opens to the right of its trigger. */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.filter-bar .form-control { width: auto; max-width: 100%; }
+.filter-bar .filter-search .form-control { width: 240px; }
+.filter-bar .filter-reset { margin-left: auto; }
+.filter-bar .daterange-panel { left: 0; right: auto; }
+@media (max-width: 767px) { .filter-bar .filter-search, .filter-bar .filter-search .form-control, .filter-bar .daterange, .filter-bar .daterange .daterange-input { width: 100%; } }

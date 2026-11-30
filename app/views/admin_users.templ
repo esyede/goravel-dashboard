@@ -14,6 +14,9 @@ type UserListRow struct {
 	Teams     []TeamRef
 	Suspended bool
 	LastLogin string
+	Joined    string
+	TwoFactor bool
+	Verified  bool
 }
 
 func (u UserListRow) Display() string {
@@ -27,10 +30,15 @@ func (u UserListRow) Display() string {
 type UsersIndexData struct {
 	Rows   []UserListRow
 	Pager  Pager
-	Query  string
-	Status string
-	From   string
-	To     string
+	Query     string
+	Status    string
+	From      string
+	To        string
+	TwoFactor string
+	Verified  string
+	Inactive  string
+	Team      string
+	Teams     []Option
 }
 
 func (d UsersIndexData) exportURL() string {
@@ -48,7 +56,8 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 	@AdminShell(p) {
 		@ContentHeader(p, usersIndexActions(p, d))
 		<section class="content" x-data="{ impersonate: '' }">
-			@Box(BoxProps{Title: p.T("admin.users.list_title"), Tools: usersFilters(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{Title: p.T("admin.users.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("joined"))}) {
+				@usersFilters(p, d)
 				if len(d.Rows) == 0 {
 					@EmptyState("users", p.T("admin.users.empty"), "", nil)
 				} else {
@@ -59,6 +68,8 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 									<th>{ p.T("admin.users.column_user") }</th>
 									<th class="hidden-xs">{ p.T("admin.users.column_teams") }</th>
 									<th>{ p.T("admin.users.column_status") }</th>
+									<th class="hidden-xs">{ p.T("admin.users.column_security") }</th>
+									<th class="hidden-xs">{ p.T("admin.users.column_joined") }</th>
 									<th class="hidden-xs">{ p.T("admin.users.column_last_login") }</th>
 									<th style="width:40px"><span class="sr-only">{ p.T("ui.list.actions") }</span></th>
 								</tr>
@@ -79,6 +90,7 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 											if len(user.Teams) == 0 {
 												<span class="text-muted">—</span>
 											} else {
+												<span class="label label-default" title={ p.T("admin.users.column_teams") }>{ fmt.Sprint(len(user.Teams)) }</span>
 												for i, team := range user.Teams {
 													if i > 0 {
 														{ ", " }
@@ -88,6 +100,17 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 											}
 										</td>
 										<td>@userStatus(p, user.Suspended)</td>
+										<td class="hidden-xs" data-two-factor={ fmt.Sprint(user.TwoFactor) } data-verified={ fmt.Sprint(user.Verified) }>
+											if user.TwoFactor {
+												<span class="label label-success" title={ p.T("admin.users.filter_two_factor_on") }><i class="fa fa-shield"></i> 2FA</span>
+											} else {
+												<span class="label label-default" title={ p.T("admin.users.filter_two_factor_off") }>{ p.T("admin.users.no_two_factor") }</span>
+											}
+											if !user.Verified {
+												<span class="label label-warning" title={ p.T("admin.users.filter_verified_no") }>{ p.T("admin.users.unverified_short") }</span>
+											}
+										</td>
+										<td class="hidden-xs text-muted text-mono">{ user.Joined }</td>
 										<td class="hidden-xs text-muted text-mono">{ orDefault(user.LastLogin, p.T("admin.users.never")) }</td>
 										<td class="text-right">
 											<div class="dropdown">
@@ -126,21 +149,35 @@ templ usersIndexActions(p *Page, d UsersIndexData) {
 	</a>
 }
 
-// usersFilters is a GET form: htmx boosts it, so filtering swaps the page
-// and pushes the URL (back/forward and sharing keep working).
+// usersFilters: search, joined range, status, 2FA, email, sign-in activity
+// and team. A boosted GET form: filtering swaps the page and pushes the URL.
 templ usersFilters(p *Page, d UsersIndexData) {
-	<form method="get" action="/admin/users" class="form-inline" role="search">
-		<div class="input-icon" style="display:inline-block">
-			<i class="fa fa-search"></i>
-			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ p.T("admin.users.search_placeholder") } aria-label={ p.T("admin.users.search") }/>
-		</div>
-		@DateRange(p, d.From, d.To)
-		@Select("status", []Option{
+	@FilterBar(p, "/admin/users", len(d.Pager.Query) > 0) {
+		@FilterSearch("q", d.Query, p.T("admin.users.search_placeholder"))
+		@DateRange(p, "joined", d.From, d.To)
+		@FilterSelect("status", p.T("admin.users.column_status"), []Option{
 			{Value: "all", Label: p.T("admin.users.status_all")},
 			{Value: "active", Label: p.T("admin.users.status_active")},
 			{Value: "suspended", Label: p.T("admin.users.status_suspended")},
-		}, d.Status, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.users.column_status")})
-	</form>
+		}, d.Status)
+		@FilterSelect("two_factor", p.T("admin.users.column_two_factor"), []Option{
+			{Value: "", Label: p.T("admin.users.filter_two_factor_any")},
+			{Value: "on", Label: p.T("admin.users.filter_two_factor_on")},
+			{Value: "off", Label: p.T("admin.users.filter_two_factor_off")},
+		}, d.TwoFactor)
+		@FilterSelect("verified", p.T("admin.users.column_email"), []Option{
+			{Value: "", Label: p.T("admin.users.filter_verified_any")},
+			{Value: "yes", Label: p.T("admin.users.filter_verified_yes")},
+			{Value: "no", Label: p.T("admin.users.filter_verified_no")},
+		}, d.Verified)
+		@FilterSelect("inactive", p.T("admin.users.column_last_login"), []Option{
+			{Value: "", Label: p.T("admin.users.filter_inactive_any")},
+			{Value: "30", Label: p.T("admin.users.filter_inactive_30")},
+			{Value: "90", Label: p.T("admin.users.filter_inactive_90")},
+			{Value: "never", Label: p.T("admin.users.filter_inactive_never")},
+		}, d.Inactive)
+		@FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "0", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
+	}
 }
 
 templ userStatus(p *Page, suspended bool) {

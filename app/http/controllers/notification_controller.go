@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,11 +32,29 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 
 	const perPage = 25
 	days := support.DayRangeFrom(ctx)
+	state := ctx.Request().Query("state")
+	if state != "unread" && state != "read" {
+		state = ""
+	}
+	category := ctx.Request().Query("type")
+	if !slices.Contains(views.NotificationCategories, category) {
+		category = ""
+	}
 	scope := func() orm.Query {
 		query := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", user.ID)
 		clauses, args := days.Clauses("created_at")
 		for i, clause := range clauses {
 			query = query.Where(clause, args[i])
+		}
+		switch state {
+		case "unread":
+			query = query.WhereNull("read_at")
+		case "read":
+			query = query.WhereNotNull("read_at")
+		}
+		if category != "" {
+			// Types are "<category>.<event>"; the category is a fixed word.
+			query = query.Where("type LIKE ?", category+".%")
 		}
 
 		return query
@@ -57,7 +76,7 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 
 	items := make([]views.InboxItem, 0, len(rows))
 	for _, row := range rows {
-		item := views.InboxItem{ID: row.ID, Title: row.Title, Body: row.Body, Read: row.ReadAt != nil}
+		item := views.InboxItem{ID: row.ID, Title: row.Title, Body: row.Body, Read: row.ReadAt != nil, Type: row.Type}
 		if row.CreatedAt != nil {
 			item.Created = row.CreatedAt.ToDateTimeString()
 		}
@@ -69,9 +88,9 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 	p.Subtitle = p.T("notifications.subtitle")
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 
-	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items, days, views.Pager{
+	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items, views.InboxFilters{Days: days, State: state, Type: category}, views.Pager{
 		Page: page, LastPage: lastPage, Total: total, Base: "/notifications",
-		Query: url.Values{"from": {days.From}, "to": {days.To}},
+		Query: url.Values{"from": {days.From}, "to": {days.To}, "state": {state}, "type": {category}},
 	}))
 }
 

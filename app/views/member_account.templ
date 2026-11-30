@@ -2,6 +2,8 @@ package views
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"goravel/app/support"
 )
@@ -15,15 +17,78 @@ type InboxItem struct {
 	Read    bool
 	Created string
 	URL     string
+	Type    string // "<category>.<event>"
+}
+
+// NotificationCategories are the type prefixes the inbox can filter by.
+var NotificationCategories = []string{"invite", "member", "permissions", "team", "security"}
+
+// Category is the type's prefix ("" when it is not a known one).
+func (i InboxItem) Category() string {
+	category, _, _ := strings.Cut(i.Type, ".")
+	if slices.Contains(NotificationCategories, category) {
+		return category
+	}
+
+	return ""
+}
+
+// InboxFilters are the inbox's active filters.
+type InboxFilters struct {
+	Days  support.DayRange
+	State string // "" | unread | read
+	Type  string // "" | a NotificationCategories entry
+}
+
+func (f InboxFilters) active() bool {
+	return f.Days != (support.DayRange{}) || f.State != "" || f.Type != ""
+}
+
+func categoryTone(category string) string {
+	switch category {
+	case "security":
+		return "label-danger"
+	case "invite":
+		return "label-info"
+	case "permissions":
+		return "label-warning"
+	case "team", "member":
+		return "label-primary"
+	}
+
+	return "label-default"
+}
+
+// inboxFilters: received range, read state and type.
+templ inboxFilters(p *Page, f InboxFilters) {
+	@FilterBar(p, "/notifications", f.active()) {
+		@DateRange(p, "received", f.Days.From, f.Days.To)
+		@FilterSelect("state", p.T("notifications.filter_state"), []Option{
+			{"", p.T("notifications.state_any")},
+			{"unread", p.T("notifications.state_unread")},
+			{"read", p.T("notifications.state_read")},
+		}, f.State)
+		@FilterSelect("type", p.T("notifications.filter_type"), categoryOptions(p), f.Type)
+	}
+}
+
+func categoryOptions(p *Page) []Option {
+	options := []Option{{"", p.T("notifications.type_any")}}
+	for _, category := range NotificationCategories {
+		options = append(options, Option{category, p.T("notifications.types." + category)})
+	}
+
+	return options
 }
 
 // NotificationsIndex is an inbox in AdminLTE Lite's mailbox list: unread
 // rows are bold with a dot, a click marks the row read and follows its link.
-templ NotificationsIndex(p *Page, items []InboxItem, days support.DayRange, pager Pager) {
+templ NotificationsIndex(p *Page, items []InboxItem, filters InboxFilters, pager Pager) {
 	@Shell(p) {
 		@ContentHeader(p, notificationsActions(p))
 		<section class="content">
-			@Box(BoxProps{Tools: dateRangeForm(p, "/notifications", days), NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager)}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager.Dated("received"))}) {
+				@inboxFilters(p, filters)
 				if len(items) == 0 {
 					@EmptyState("bell", p.T("notifications.empty"), "", nil)
 				} else {
@@ -52,6 +117,11 @@ templ NotificationsIndex(p *Page, items []InboxItem, days support.DayRange, page
 													}
 												</button>
 											</form>
+										</td>
+										<td class="hidden-xs" style="width:1%;white-space:nowrap">
+											if category := item.Category(); category != "" {
+												<a href={ templ.SafeURL("/notifications?type=" + category) } class={ "label", categoryTone(category) } data-category={ category }>{ p.T("notifications.types." + category) }</a>
+											}
 										</td>
 										<td class="mailbox-date text-muted" style="width:1%;white-space:nowrap"><small>{ item.Created }</small></td>
 									</tr>

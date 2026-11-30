@@ -36,5 +36,15 @@
   "team": "Tim",
   "column_created": "Dibuat",
   "count": ":count proyek",
-  "empty_title": "Belum ada proyek"
+  "empty_title": "Belum ada proyek",
+  "filter_date": "Kolom tanggal",
+  "filter_date_created": "Berdasarkan tanggal dibuat",
+  "filter_date_updated": "Berdasarkan tanggal diubah",
+  "no_results": "Tidak ada proyek yang cocok dengan filter ini.",
+  "search_placeholder": "Cari nama atau deskripsi…",
+  "sort": "Urutan",
+  "sort_created": "Terbaru dibuat",
+  "sort_name": "Nama A–Z",
+  "sort_oldest": "Terlama dibuat",
+  "sort_updated": "Terakhir diubah"
 }

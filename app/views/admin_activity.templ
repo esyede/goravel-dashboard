@@ -16,6 +16,9 @@ type ActivityFilters struct {
 	From      string
 	To        string
 	PerPage   int
+	Team      uint
+	User      uint
+	UserName  string // display name of User, for the filter chip
 }
 
 func (f ActivityFilters) Values() url.Values {
@@ -33,6 +36,12 @@ func (f ActivityFilters) Values() url.Values {
 	set("q", f.Query)
 	set("from", f.From)
 	set("to", f.To)
+	if f.Team > 0 {
+		values.Set("team", fmt.Sprint(f.Team))
+	}
+	if f.User > 0 {
+		values.Set("user", fmt.Sprint(f.User))
+	}
 	if f.PerPage != 0 && f.PerPage != 25 {
 		values.Set("per_page", fmt.Sprint(f.PerPage))
 	}
@@ -58,7 +67,7 @@ func (f ActivityFilters) With(key, value string) string {
 }
 
 func (f ActivityFilters) Active() bool {
-	return f.Action != "" || f.ActorType != "all" || f.Category != "" || f.Query != "" || f.From != "" || f.To != ""
+	return f.Action != "" || f.ActorType != "all" || f.Category != "" || f.Query != "" || f.From != "" || f.To != "" || f.Team > 0 || f.User > 0
 }
 
 type ActivityLogRow struct {
@@ -70,6 +79,7 @@ type ActivityLogRow struct {
 	Action      string
 	SubjectType string
 	SubjectID   uint64
+	TeamID      uint64
 	TeamName    string
 	IP          string
 	UserAgent   string
@@ -86,6 +96,7 @@ type ActivityIndexData struct {
 	Pager      Pager
 	Filters    ActivityFilters
 	Actions    []string
+	Teams      []Option
 	Actors     map[string]int64
 	Categories []FacetCount
 }
@@ -179,7 +190,8 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 					}
 				</div>
 				<div class="col-md-9">
-					@Box(BoxProps{Title: p.T("admin.activity.list_title"), Tools: activityToolbar(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+					@Box(BoxProps{Title: p.T("admin.activity.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
+						@activityToolbar(p, d)
 						if len(d.Rows) == 0 {
 							@EmptyState("file-text-o", p.T("admin.activity.empty"), "", nil)
 						} else {
@@ -190,7 +202,9 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 											<th>{ p.T("admin.activity.column_time") }</th>
 											<th>{ p.T("admin.activity.column_actor") }</th>
 											<th>{ p.T("admin.activity.column_action") }</th>
+											<th class="hidden-xs">{ p.T("admin.activity.column_subject") }</th>
 											<th class="hidden-xs">{ p.T("admin.activity.column_team") }</th>
+											<th class="hidden-md hidden-sm hidden-xs">{ p.T("admin.activity.field_ip") }</th>
 											<th style="width:40px"><span class="sr-only">{ p.T("admin.activity.column_details") }</span></th>
 										</tr>
 									</thead>
@@ -202,7 +216,8 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 													<span class={ "label", actorLabelClass(row.ActorType) } data-actor={ row.ActorType }>{ p.T("admin.activity.actor_" + row.ActorType) }</span>
 													if row.ActorName != "" {
 														if row.ActorType == "user" && row.ActorID > 0 {
-															<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", row.ActorID)) }>{ row.ActorName }</a>
+															<a href={ templ.SafeURL(d.Filters.With("user", fmt.Sprint(row.ActorID))) } title={ p.T("admin.activity.filter_by_user") } data-filter-user={ fmt.Sprint(row.ActorID) }>{ row.ActorName }</a>
+															<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", row.ActorID)) } class="text-muted" title={ p.T("admin.activity.open_user") } aria-label={ p.T("admin.activity.open_user") }><i class="fa fa-external-link"></i></a>
 														} else {
 															{ row.ActorName }
 														}
@@ -212,7 +227,21 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 													{ p.actionLabel(row.Action) }
 													<br/><small class="text-mono text-muted" data-action={ row.Action }>{ row.Action }</small>
 												</td>
-												<td class="hidden-xs text-muted">{ orDash(row.TeamName) }</td>
+												<td class="hidden-xs text-mono text-muted" data-subject-cell>
+													if row.SubjectType != "" {
+														<small>{ row.SubjectType } #{ fmt.Sprint(row.SubjectID) }</small>
+													} else {
+														—
+													}
+												</td>
+												<td class="hidden-xs">
+													if row.TeamID > 0 {
+														<a href={ templ.SafeURL(d.Filters.With("team", fmt.Sprint(row.TeamID))) } title={ p.T("admin.activity.filter_by_team") }>{ orDash(row.TeamName) }</a>
+													} else {
+														<span class="text-muted">—</span>
+													}
+												</td>
+												<td class="hidden-md hidden-sm hidden-xs text-mono text-muted"><small>{ orDash(row.IP) }</small></td>
 												<td class="text-right">
 													<button type="button" class="btn btn-box-tool" x-on:click="open = !open" x-bind:aria-expanded="open" aria-label={ p.T("admin.activity.details_open") }>
 														<i class="fa fa-angle-down"></i>
@@ -220,7 +249,7 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 												</td>
 											</tr>
 											<tr x-show="open" x-cloak>
-												<td colspan="5">
+												<td colspan="7">
 													<dl class="dl-horizontal no-margin">
 														if row.SubjectType != "" {
 															<dt>{ p.T("admin.activity.column_subject") }</dt>
@@ -262,22 +291,22 @@ templ facetLink(facet, href, label string, count int64, active bool) {
 	</a>
 }
 
-// activityToolbar: search, action and page size; GET form keeps the facets.
+// activityToolbar: search, date range, action, team, the member chip and page
+// size; the sidebar facets (actor type, category) ride along as hidden fields.
 templ activityToolbar(p *Page, d ActivityIndexData) {
-	<form method="get" action="/admin/activity-logs" class="form-inline" role="search">
-		for key, values := range d.Filters.Values() {
-			if key != "q" && key != "action" && key != "per_page" && key != "from" && key != "to" {
-				<input type="hidden" name={ key } value={ values[0] }/>
-			}
+	@FilterBar(p, "/admin/activity-logs", d.Filters.Active()) {
+		@FilterHidden(d.Filters.Values(), "q", "action", "per_page", "from", "to", "team")
+		@FilterSearch("q", d.Filters.Query, p.T("admin.activity.search_placeholder"))
+		@DateRange(p, "activity", d.Filters.From, d.Filters.To)
+		@FilterSelect("action", p.T("admin.activity.filter_action"), actionOptions(p, d.Actions), d.Filters.Action)
+		@FilterSelect("team", p.T("admin.activity.column_team"), append([]Option{{Value: "0", Label: p.T("admin.activity.filter_team_any")}}, d.Teams...), fmt.Sprint(d.Filters.Team))
+		if d.Filters.User > 0 {
+			<a href={ templ.SafeURL(d.Filters.With("user", "")) } class="btn btn-default btn-sm" data-user-chip title={ p.T("admin.activity.filter_user_clear") }>
+				<i class="fa fa-user"></i> { orDefault(d.Filters.UserName, fmt.Sprint(d.Filters.User)) } <i class="fa fa-times"></i>
+			</a>
 		}
-		<div class="input-icon" style="display:inline-block">
-			<i class="fa fa-search"></i>
-			<input type="search" name="q" value={ d.Filters.Query } class="form-control input-sm" placeholder={ p.T("admin.activity.search_placeholder") } aria-label={ p.T("admin.activity.search_placeholder") }/>
-		</div>
-		@DateRange(p, d.Filters.From, d.Filters.To)
-		@Select("action", actionOptions(p, d.Actions), d.Filters.Action, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("admin.activity.filter_action")})
-		@Select("per_page", []Option{{"25", "25"}, {"50", "50"}, {"100", "100"}}, fmt.Sprint(d.Filters.PerPage), templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("ui.list.pagination")})
-	</form>
+		@FilterSelect("per_page", p.T("ui.list.per_page"), []Option{{"25", p.Count("ui.list.per_page_option", 25)}, {"50", p.Count("ui.list.per_page_option", 50)}, {"100", p.Count("ui.list.per_page_option", 100)}}, fmt.Sprint(d.Filters.PerPage))
+	}
 }
 
 func actionOptions(p *Page, actions []string) []Option {

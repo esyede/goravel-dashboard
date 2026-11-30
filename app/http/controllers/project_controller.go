@@ -2,8 +2,10 @@ package controllers
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
@@ -27,13 +29,61 @@ func NewProjectController() *ProjectController {
 
 func (r *ProjectController) Index(ctx http.Context) http.Response {
 	p := r.page(ctx, "project.title")
+	team := support.Team(ctx)
+
+	filters := views.ProjectFilters{
+		Query:     strings.TrimSpace(ctx.Request().Query("q")),
+		Days:      support.DayRangeFrom(ctx),
+		DateField: ctx.Request().Query("date"),
+		Sort:      ctx.Request().Query("sort"),
+	}
+	if filters.DateField != "updated" {
+		filters.DateField = "created"
+	}
+	order := map[string][2]string{
+		"updated": {"updated_at", "desc"}, "created": {"created_at", "desc"},
+		"oldest": {"created_at", "asc"}, "name": {"name", "asc"},
+	}
+	if _, ok := order[filters.Sort]; !ok {
+		filters.Sort = "updated"
+	}
+
+	scope := func() orm.Query {
+		query := facades.Orm().Query().Model(&models.Project{}).Where("team_id", team.ID)
+		if filters.Query != "" {
+			like := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(filters.Query) + "%"
+			query = query.Where("(LOWER(name) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(description, '')) LIKE LOWER(?) ESCAPE '!')", like, like)
+		}
+		clauses, args := filters.Days.Clauses(filters.DateField + "_at")
+		for i, clause := range clauses {
+			query = query.Where(clause, args[i])
+		}
+
+		return query
+	}
+
+	const perPage = 25
+	total, err := scope().Count()
+	if err != nil {
+		total = 0
+	}
+	lastPage := max(1, int((total+perPage-1)/perPage))
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	page = min(max(page, 1), lastPage)
+
+	var projects []models.Project
+	sort := order[filters.Sort]
+	_ = scope().OrderBy(sort[0], sort[1]).OrderBy("id", sort[1]).Offset((page - 1) * perPage).Limit(perPage).Get(&projects)
 
 	rows := []views.ProjectRow{}
-	for _, project := range r.projects.Projects(support.Team(ctx)) {
+	for _, project := range projects {
 		rows = append(rows, projectRow(&project))
 	}
 
-	return views.Render(ctx, http.StatusOK, views.ProjectsIndex(p, rows))
+	all, _ := facades.Orm().Query().Model(&models.Project{}).Where("team_id", team.ID).Count()
+	pager := views.Pager{Page: page, LastPage: lastPage, Total: total, Base: p.TeamURL("/projects"), Query: filters.Values()}
+
+	return views.Render(ctx, http.StatusOK, views.ProjectsIndex(p, rows, filters, pager, all))
 }
 
 func (r *ProjectController) Show(ctx http.Context) http.Response {

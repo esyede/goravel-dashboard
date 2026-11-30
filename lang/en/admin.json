@@ -135,6 +135,7 @@
     "column_user": "User",
     "column_teams": "Teams",
     "column_status": "Status",
+    "column_joined": "Joined",
     "column_last_login": "Last login",
     "never": "Never",
     "empty": "No users match these filters.",
@@ -184,7 +185,23 @@
     "list_title": "All users",
     "tab_impersonate": "Impersonate",
     "tab_suspension": "Suspension",
-    "tab_delete": "Delete account"
+    "tab_delete": "Delete account",
+    "column_email": "Email",
+    "column_security": "Security",
+    "column_two_factor": "Two-factor",
+    "filter_inactive_30": "No sign-in for 30+ days",
+    "filter_inactive_90": "No sign-in for 90+ days",
+    "filter_inactive_any": "Any sign-in activity",
+    "filter_inactive_never": "Never signed in",
+    "filter_team_any": "All teams",
+    "filter_two_factor_any": "2FA: any",
+    "filter_two_factor_off": "2FA off",
+    "filter_two_factor_on": "2FA on",
+    "filter_verified_any": "Email: any",
+    "filter_verified_no": "Email not verified",
+    "filter_verified_yes": "Email verified",
+    "no_two_factor": "No 2FA",
+    "unverified_short": "Unverified"
   },
   "teams": {
     "title": "Teams",
@@ -207,7 +224,15 @@
     "members_desc": "Who belongs to this team.",
     "projects_title": "Projects",
     "projects_desc": "Projects created by this team.",
-    "projects_empty": "No projects yet."
+    "projects_empty": "No projects yet.",
+    "column_last_activity": "Last activity",
+    "column_pending": "Pending invites",
+    "filter_members_any": "Any size",
+    "filter_members_many": "2+ members",
+    "filter_members_solo": "Owner only",
+    "filter_projects_any": "Any projects",
+    "filter_projects_none": "No projects",
+    "filter_projects_some": "Has projects"
   },
   "activity": {
     "title": "Activity log",
@@ -254,7 +279,12 @@
       "admin": "Admin panel",
       "impersonation": "Impersonation",
       "user": "Accounts"
-    }
+    },
+    "filter_by_team": "Show only this team",
+    "filter_by_user": "Show only this member's activity",
+    "filter_team_any": "All teams",
+    "filter_user_clear": "Clear the member filter",
+    "open_user": "Open user"
   },
   "logs": {
     "title": "Server logs",
@@ -306,6 +336,11 @@
     "no_details": "No stack trace or extra lines.",
     "entries_range": ":from–:to of :total",
     "per_page": "Entries per page",
-    "per_page_option": ":count / page"
+    "per_page_option": ":count / page",
+    "file_span": "Dates of the first and last entry",
+    "hour_from": "From hour",
+    "hour_from_any": "From any hour",
+    "hour_to": "To hour",
+    "hour_to_any": "To any hour"
   }
 }

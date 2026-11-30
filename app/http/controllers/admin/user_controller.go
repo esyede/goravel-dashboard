@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,9 +34,35 @@ func NewUserController() *UserController {
 
 // userFilters are the query-string filters shared by the list and the CSV export (M7-1).
 type userFilters struct {
-	Query  string
-	Status string
-	Days   support.DayRange // joined (created_at)
+	Query     string
+	Status    string
+	Days      support.DayRange // joined (created_at)
+	TwoFactor string           // "" | on | off
+	Verified  string           // "" | yes | no (email)
+	Inactive  string           // "" | 30 | 90 (days without sign-in, never counts) | never
+	TeamID    uint             // member of this team
+}
+
+// Values is the filter query string (pager links, CSV export).
+func (r userFilters) Values() url.Values {
+	values := url.Values{}
+	set := func(key, value string) {
+		if value != "" {
+			values.Set(key, value)
+		}
+	}
+	set("q", r.Query)
+	set("status", strings.TrimPrefix(r.Status, "all"))
+	set("from", r.Days.From)
+	set("to", r.Days.To)
+	set("two_factor", r.TwoFactor)
+	set("verified", r.Verified)
+	set("inactive", r.Inactive)
+	if r.TeamID > 0 {
+		values.Set("team", strconv.FormatUint(uint64(r.TeamID), 10))
+	}
+
+	return values
 }
 
 // userRow is one rendered row of the user list (M7-1).
@@ -48,6 +75,8 @@ type userRow struct {
 	Status    string           `json:"status"`
 	LastLogin string           `json:"lastLogin"`
 	CreatedAt string           `json:"createdAt"`
+	TwoFactor bool             `json:"twoFactor"`
+	Verified  bool             `json:"verified"`
 }
 
 type userPagination struct {
@@ -87,17 +116,20 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
 
 	data := views.UsersIndexData{
-		Query:  filters.Query,
-		Status: filters.Status,
-		From:   filters.Days.From,
-		To:     filters.Days.To,
-		Pager: views.Pager{
-			Page: page, LastPage: lastPage, Total: total, Base: "/admin/users",
-			Query: url.Values{"q": {filters.Query}, "status": {strings.TrimPrefix(filters.Status, "all")}, "from": {filters.Days.From}, "to": {filters.Days.To}},
-		},
+		Query:     filters.Query,
+		Status:    filters.Status,
+		From:      filters.Days.From,
+		To:        filters.Days.To,
+		TwoFactor: filters.TwoFactor,
+		Verified:  filters.Verified,
+		Inactive:  filters.Inactive,
+		Team:      strconv.FormatUint(uint64(filters.TeamID), 10),
+		Teams:     teamOptions(),
+		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values()},
 	}
 	for _, row := range rows {
-		item := views.UserListRow{ID: row.ID, Name: row.Name, Email: row.Email, Suspended: row.Status == "suspended", LastLogin: row.LastLogin}
+		item := views.UserListRow{ID: row.ID, Name: row.Name, Email: row.Email, Suspended: row.Status == "suspended", LastLogin: row.LastLogin, Joined: row.CreatedAt,
+			TwoFactor: row.TwoFactor, Verified: row.Verified}
 		for _, team := range row.TeamList {
 			item.Teams = append(item.Teams, views.TeamRef{ID: team["id"].(uint), Name: team["name"].(string)})
 		}
@@ -171,7 +203,7 @@ func (r *UserController) ExportData(ctx http.Context) http.Response {
 // rows queries the user list with teams count; limit 0 returns all rows (M7-1).
 func (r *UserController) rows(where string, args []any, limit, offset int) []userRow {
 	query := facades.Orm().Query().Table("users u").
-		Select("u.id", "u.name", "u.email", "u.suspended_at", "u.last_login_at", "u.created_at",
+		Select("u.id", "u.name", "u.email", "u.suspended_at", "u.last_login_at", "u.created_at", "u.totp_confirmed_at", "u.email_verified_at",
 			"(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams").
 		Where(where, args...).OrderBy("u.id")
 	if limit > 0 {
@@ -179,19 +211,22 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 	}
 
 	var found []struct {
-		ID          uint
-		Name        string
-		Email       string
-		SuspendedAt *carbon.DateTime
-		LastLoginAt *carbon.DateTime
-		CreatedAt   *carbon.DateTime
-		Teams       int64
+		ID              uint
+		Name            string
+		Email           string
+		SuspendedAt     *carbon.DateTime
+		LastLoginAt     *carbon.DateTime
+		CreatedAt       *carbon.DateTime
+		TotpConfirmedAt *carbon.DateTime
+		EmailVerifiedAt *carbon.DateTime
+		Teams           int64
 	}
 	_ = query.Get(&found)
 
 	rows := make([]userRow, 0, len(found))
 	for _, user := range found {
-		row := userRow{ID: user.ID, Name: user.Name, Email: user.Email, Teams: user.Teams, Status: "active"}
+		row := userRow{ID: user.ID, Name: user.Name, Email: user.Email, Teams: user.Teams, Status: "active",
+			TwoFactor: user.TotpConfirmedAt != nil, Verified: user.EmailVerifiedAt != nil}
 		if user.SuspendedAt != nil {
 			row.Status = "suspended"
 		}
@@ -508,10 +543,24 @@ func (r *UserController) filters(ctx http.Context) userFilters {
 		status = "all"
 	}
 
+	pick := func(key string, allowed ...string) string {
+		value := ctx.Request().Query(key)
+		if slices.Contains(allowed, value) {
+			return value
+		}
+
+		return ""
+	}
+	team, _ := strconv.ParseUint(ctx.Request().Query("team"), 10, 64)
+
 	return userFilters{
-		Query:  strings.TrimSpace(ctx.Request().Query("q")),
-		Status: status,
-		Days:   support.DayRangeFrom(ctx),
+		Query:     strings.TrimSpace(ctx.Request().Query("q")),
+		Status:    status,
+		Days:      support.DayRangeFrom(ctx),
+		TwoFactor: pick("two_factor", "on", "off"),
+		Verified:  pick("verified", "yes", "no"),
+		Inactive:  pick("inactive", "30", "90", "never"),
+		TeamID:    uint(team),
 	}
 }
 
@@ -546,6 +595,31 @@ func (r userFilters) where() (string, []any) {
 	clauses = append(clauses, dayClauses...)
 	args = append(args, dayArgs...)
 
+	switch r.TwoFactor {
+	case "on":
+		clauses = append(clauses, "u.totp_confirmed_at IS NOT NULL")
+	case "off":
+		clauses = append(clauses, "u.totp_confirmed_at IS NULL")
+	}
+	switch r.Verified {
+	case "yes":
+		clauses = append(clauses, "u.email_verified_at IS NOT NULL")
+	case "no":
+		clauses = append(clauses, "u.email_verified_at IS NULL")
+	}
+	switch r.Inactive {
+	case "never":
+		clauses = append(clauses, "u.last_login_at IS NULL")
+	case "30", "90":
+		days, _ := strconv.Atoi(r.Inactive)
+		clauses = append(clauses, "(u.last_login_at IS NULL OR u.last_login_at < ?)")
+		args = append(args, carbon.NewDateTime(carbon.Now().SubDays(days)))
+	}
+	if r.TeamID > 0 {
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM team_user tu WHERE tu.user_id = u.id AND tu.team_id = ?)")
+		args = append(args, r.TeamID)
+	}
+
 	return strings.Join(clauses, " AND "), args
 }
 
@@ -561,4 +635,20 @@ func csvSafe(value string) string {
 	}
 
 	return value
+}
+
+// teamOptions lists every team (id, name) for the "team" filter selects.
+func teamOptions() []views.Option {
+	var teams []struct {
+		ID   uint
+		Name string
+	}
+	_ = facades.Orm().Query().Table("teams").Select("id", "name").OrderBy("name").Get(&teams)
+
+	options := make([]views.Option, 0, len(teams))
+	for _, team := range teams {
+		options = append(options, views.Option{Value: strconv.FormatUint(uint64(team.ID), 10), Label: team.Name})
+	}
+
+	return options
 }

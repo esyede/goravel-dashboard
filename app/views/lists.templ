@@ -12,6 +12,29 @@ type Pager struct {
 	Total    int64
 	Base     string     // list path, e.g. /admin/users
 	Query    url.Values // active filters (page is set per link)
+	// DateField names what the from/to filter applies to (a key of
+	// ui.daterange.fields); the footer then spells out the active range.
+	DateField string
+}
+
+// Dated sets the date field the list's from/to filter applies to.
+func (g Pager) Dated(field string) Pager {
+	g.DateField = field
+
+	return g
+}
+
+// dateNote is "Joined: 2026-11-01 – 2026-11-30" while a range is active.
+func (g Pager) dateNote(p *Page) string {
+	from, to := g.Query.Get("from"), g.Query.Get("to")
+	if g.DateField == "" || (from == "" && to == "") {
+		return ""
+	}
+
+	return p.Tf("ui.daterange.filter_note", map[string]string{
+		"field": p.T("ui.daterange.fields." + g.DateField),
+		"range": dateRangeLabel(from, to),
+	})
 }
 
 // URL links to page n keeping the filters (page 1 drops the parameter).
@@ -73,7 +96,12 @@ templ Pagination(p *Page, g Pager) {
 	{{ g.LastPage = max(g.LastPage, 1) }}
 	{{ g.Page = min(max(g.Page, 1), g.LastPage) }}
 	<div class="clearfix">
-		<span class="text-muted" data-total={ strconv.FormatInt(g.Total, 10) }>{ p.Count("ui.list.total", int(g.Total)) }</span>
+		<span class="text-muted" data-total={ strconv.FormatInt(g.Total, 10) }>
+			{ p.Count("ui.list.total", int(g.Total)) }
+			if note := g.dateNote(p); note != "" {
+				· <span data-date-filter>{ note }</span>
+			}
+		</span>
 		<ul class="pagination pagination-sm no-margin pull-right" aria-label={ p.T("ui.list.pagination") }>
 			<li class={ templ.KV("disabled", g.Page <= 1) }>
 				<a href={ templ.SafeURL(g.URL(max(1, g.Page-1))) } aria-label={ p.T("ui.list.previous") }>&laquo;</a>

@@ -6,8 +6,10 @@ type MemberRow struct {
 	ID      uint
 	Name    string
 	Email   string
-	Role    string
-	IsOwner bool
+	Role      string
+	IsOwner   bool
+	Joined    string // joined the team
+	LastLogin string // "" = never
 }
 
 func (m MemberRow) Display() string {

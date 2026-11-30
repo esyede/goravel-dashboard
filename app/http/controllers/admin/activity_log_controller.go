@@ -11,6 +11,7 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
+	"goravel/app/models"
 	"goravel/app/support"
 	"goravel/app/views"
 )
@@ -42,6 +43,8 @@ type activityFilters struct {
 	Query     string
 	From      string
 	To        string
+	TeamID    uint // entries of this team
+	UserID    uint // entries by this member (actor_type user)
 }
 
 type activityRow struct {
@@ -53,6 +56,7 @@ type activityRow struct {
 	Action      string `json:"action"`
 	SubjectType string `json:"subjectType"`
 	SubjectID   uint64 `json:"subjectId"`
+	TeamID      uint64 `json:"teamId"`
 	TeamName    string `json:"teamName"`
 	IP          string `json:"ip"`
 	UserAgent   string `json:"userAgent"`
@@ -96,11 +100,22 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	viewFilters := views.ActivityFilters{
 		Action: filters.Action, ActorType: filters.ActorType, Category: filters.Category,
 		Query: filters.Query, From: filters.From, To: filters.To, PerPage: perPage,
+		Team: filters.TeamID, User: filters.UserID,
+	}
+	if filters.UserID > 0 {
+		var user models.User
+		if err := facades.Orm().Query().Where("id", filters.UserID).First(&user); err == nil {
+			viewFilters.UserName = user.Name
+			if viewFilters.UserName == "" {
+				viewFilters.UserName = user.Email
+			}
+		}
 	}
 	facets := r.facets(filters)
 	data := views.ActivityIndexData{
 		Filters: viewFilters,
 		Actions: r.actions(),
+		Teams:   teamOptions(),
 		Actors:  facets.Actors,
 		Pager:   views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/activity-logs", Query: viewFilters.Values()},
 	}
@@ -176,6 +191,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 		UserAgent   string
 		Properties  string
 		ActorName   string
+		TeamID      uint64
 		TeamName    string
 	}
 	_ = activityQuery().
@@ -185,7 +201,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 			"COALESCE(al.ip, '') AS ip", "COALESCE(al.user_agent, '') AS user_agent",
 			"COALESCE("+support.AsText("al.properties")+", '') AS properties",
 			"COALESCE(au.name, uu.name, '') AS actor_name",
-			"COALESCE(t.name, '') AS team_name").
+			"COALESCE(al.team_id, 0) AS team_id", "COALESCE(t.name, '') AS team_name").
 		Where(where, args...).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&found)
 
 	rows := make([]activityRow, 0, len(found))
@@ -195,7 +211,7 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 			ActorID:   row.ActorID,
 			ActorName: row.ActorName, Action: row.Action,
 			SubjectType: row.SubjectType, SubjectID: row.SubjectID,
-			TeamName: row.TeamName, IP: row.IP, UserAgent: row.UserAgent,
+			TeamID: row.TeamID, TeamName: row.TeamName, IP: row.IP, UserAgent: row.UserAgent,
 			Properties: row.Properties,
 		})
 	}
@@ -230,8 +246,12 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 	}
 
 	days := support.DayRangeFrom(ctx)
+	team, _ := strconv.ParseUint(ctx.Request().Query("team"), 10, 64)
+	user, _ := strconv.ParseUint(ctx.Request().Query("user"), 10, 64)
 
 	return activityFilters{
+		TeamID:    uint(team),
+		UserID:    uint(user),
 		Action:    strings.TrimSpace(ctx.Request().Query("action")),
 		ActorType: actorType,
 		Category:  category,
@@ -282,6 +302,15 @@ func (r activityFilters) where() (string, []any) {
 		like := "%" + escapeLike(r.Query) + "%"
 		clauses = append(clauses, "(LOWER(al.action) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(au.name, uu.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(t.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE("+support.AsText("al.properties")+", '')) LIKE LOWER(?) ESCAPE '!')")
 		args = append(args, like, like, like, like)
+	}
+
+	if r.TeamID > 0 {
+		clauses = append(clauses, "al.team_id = ?")
+		args = append(args, r.TeamID)
+	}
+	if r.UserID > 0 {
+		clauses = append(clauses, "al.actor_type = 'user' AND al.actor_id = ?")
+		args = append(args, r.UserID)
 	}
 
 	switch r.ActorType {

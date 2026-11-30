@@ -59,34 +59,71 @@ type LogPageQuery struct {
 	PerPage int
 	Query   string
 	Levels  []string
-	From    string
-	To      string
+	Window  LogWindow
 }
 
-// logDay is the YYYY-MM-DD day of a log entry header line, "" otherwise.
-func logDay(line string) string {
+// LogWindow narrows entries by time: From/To are inclusive YYYY-MM-DD days,
+// HourFrom/HourTo inclusive hours of the day ("00"–"23", "" = unset). An
+// hour range that wraps midnight ("22" → "02") is allowed. The zero value
+// matches every entry.
+type LogWindow struct {
+	From     string
+	To       string
+	HourFrom string
+	HourTo   string
+}
+
+// Contains reports whether an entry stamped "YYYY-MM-DD HH:…" falls in the
+// window; with any bound set, entries without a stamp never do.
+func (w LogWindow) Contains(stamp string) bool {
+	if w == (LogWindow{}) {
+		return true
+	}
+	if len(stamp) < 13 {
+		return false
+	}
+	day, hour := stamp[:10], stamp[11:13]
+	if (w.From != "" && day < w.From) || (w.To != "" && day > w.To) {
+		return false
+	}
+	from, to := w.HourFrom, w.HourTo
+	switch {
+	case from == "" && to == "":
+		return true
+	case from == "":
+		return hour <= to
+	case to == "":
+		return hour >= from
+	case from <= to:
+		return hour >= from && hour <= to
+	}
+
+	return hour >= from || hour <= to // wraps midnight
+}
+
+// logStamp is the "YYYY-MM-DD HH:MM…" stamp of an entry header line.
+func logStamp(line string) string {
 	if m := logEntryHeader.FindStringSubmatch(line); m != nil {
-		return m[1][:10]
+		return m[1]
 	}
 
 	return ""
 }
 
-// inDays reports whether day falls in [from, to]; with no bounds every entry
-// matches, with bounds entries without a timestamp never do.
-func inDays(day, from, to string) bool {
-	if from == "" && to == "" {
-		return true
+// logDay is the YYYY-MM-DD day of an entry header line, "" otherwise.
+func logDay(line string) string {
+	if stamp := logStamp(line); stamp != "" {
+		return stamp[:10]
 	}
 
-	return day != "" && (from == "" || day >= from) && (to == "" || day <= to)
+	return ""
 }
 
 // entryRef locates an entry on disk without keeping its text in memory.
 type entryRef struct {
 	start, end int64
 	group      string
-	day        string
+	stamp      string
 	hit        bool
 }
 
@@ -117,9 +154,9 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
 			if m := logEntryHeader.FindStringSubmatch(trimmed); m != nil || len(refs) == 0 {
-				group, day := "debug", ""
+				group, stamp := "debug", ""
 				if m != nil {
-					group, day = LogLevelGroup(m[3]), m[1][:10]
+					group, stamp = LogLevelGroup(m[3]), m[1]
 				} else if strings.TrimSpace(trimmed) == "" {
 					offset += int64(len(line))
 					if readErr != nil {
@@ -127,7 +164,7 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 					}
 					continue
 				}
-				refs = append(refs, entryRef{start: offset, group: group, day: day})
+				refs = append(refs, entryRef{start: offset, group: group, stamp: stamp})
 			}
 			current := &refs[len(refs)-1]
 			current.end = offset + int64(len(line))
@@ -156,7 +193,7 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 		if q.Query != "" && !ref.hit {
 			continue
 		}
-		if !inDays(ref.day, q.From, q.To) {
+		if !q.Window.Contains(ref.stamp) {
 			continue
 		}
 		page.Counts[ref.group]++

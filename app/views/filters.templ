@@ -1,0 +1,52 @@
+package views
+
+import "net/url"
+
+// FilterBar is a list's filter row: a boosted GET form at the top of the
+// list's box (search, date range, selects). Selects submit on change; the
+// search submits on Enter. Changing a filter always goes back to page 1.
+// Reset (shown while any filter is set) links to the bare list.
+templ FilterBar(p *Page, action string, active bool) {
+	<form method="get" action={ templ.SafeURL(action) } class="filter-bar" role="search">
+		{ children... }
+		if active {
+			<a href={ templ.SafeURL(action) } class="btn btn-default btn-sm filter-reset" title={ p.T("ui.list.reset") }>
+				<i class="fa fa-times"></i> { p.T("ui.list.reset") }
+			</a>
+		}
+	</form>
+}
+
+// FilterSearch is the text search of a FilterBar.
+templ FilterSearch(name, value, placeholder string) {
+	<div class="input-icon filter-search">
+		<i class="fa fa-search"></i>
+		<input type="search" name={ name } value={ value } class="form-control input-sm" placeholder={ placeholder } aria-label={ placeholder }/>
+	</div>
+}
+
+// FilterSelect is one auto-submitting select of a FilterBar; label names it
+// for screen readers and on hover, the options carry their own wording.
+templ FilterSelect(name, label string, options []Option, selected string) {
+	@Select(name, options, selected, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": label, "title": label})
+}
+
+// FilterHidden keeps a parameter the bar does not show (e.g. a facet chosen
+// in a sidebar) when the form is submitted.
+templ FilterHidden(values url.Values, skip ...string) {
+	for key, list := range values {
+		if !containsString(skip, key) && len(list) > 0 && list[0] != "" {
+			<input type="hidden" name={ key } value={ list[0] }/>
+		}
+	}
+}
+
+func containsString(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+
+	return false
+}

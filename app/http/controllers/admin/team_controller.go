@@ -35,6 +35,10 @@ type teamRow struct {
 	Members   int64  `json:"members"`
 	Projects  int64  `json:"projects"`
 	CreatedAt string `json:"createdAt"`
+	// LastActivity is the newest audit entry of the team ("" if none).
+	LastActivity string `json:"lastActivity"`
+	// Pending counts open (unaccepted, unexpired) invitations.
+	Pending int64 `json:"pending"`
 }
 
 // Index renders the searchable team list (§6).
@@ -42,10 +46,32 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	query := strings.TrimSpace(ctx.Request().Query("q"))
 
 	days := appsupport.DayRangeFrom(ctx)
+	projects := ctx.Request().Query("projects")
+	if projects != "none" && projects != "some" {
+		projects = ""
+	}
+	size := ctx.Request().Query("members")
+	if size != "solo" && size != "many" {
+		size = ""
+	}
 	clauses, args := []string{"1 = 1"}, []any{}
 	if query != "" {
-		clauses = append(clauses, "LOWER(t.name) LIKE LOWER(?) ESCAPE '!'")
-		args = append(args, "%"+escapeLike(query)+"%")
+		// Team name, or the owner's name or email.
+		like := "%" + escapeLike(query) + "%"
+		clauses = append(clauses, "(LOWER(t.name) LIKE LOWER(?) ESCAPE '!' OR EXISTS (SELECT 1 FROM users o WHERE o.id = t.owner_id AND (LOWER(o.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(o.email) LIKE LOWER(?) ESCAPE '!')))")
+		args = append(args, like, like, like)
+	}
+	switch projects {
+	case "none":
+		clauses = append(clauses, "NOT EXISTS (SELECT 1 FROM projects pr WHERE pr.team_id = t.id)")
+	case "some":
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM projects pr WHERE pr.team_id = t.id)")
+	}
+	switch size {
+	case "solo":
+		clauses = append(clauses, "(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) <= 1")
+	case "many":
+		clauses = append(clauses, "(SELECT count(*) FROM team_user tu WHERE tu.team_id = t.id) > 1")
 	}
 	dayClauses, dayArgs := days.Clauses("t.created_at")
 	clauses = append(clauses, dayClauses...)
@@ -72,10 +98,14 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
 
 	data := views.TeamsIndexData{
-		Query: query,
-		From:  days.From,
-		To:    days.To,
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{"q": {query}, "from": {days.From}, "to": {days.To}}},
+		Query:    query,
+		From:     days.From,
+		To:       days.To,
+		Projects: projects,
+		Members:  size,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{
+			"q": {query}, "from": {days.From}, "to": {days.To}, "projects": {projects}, "members": {size},
+		}},
 	}
 	for _, row := range r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage) {
 		data.Rows = append(data.Rows, views.TeamListRow(row))
@@ -160,8 +190,54 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 			CreatedAt: appsupport.FormatTime(row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
+	r.attachLastActivity(rows)
 
 	return rows
+}
+
+// attachLastActivity fills each row's newest audit entry time and open
+// invitation count (one query each).
+func (r *TeamController) attachLastActivity(rows []teamRow) {
+	ids := make([]any, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	var found []struct {
+		TeamID uint
+		Last   *carbon.DateTime
+	}
+	_ = facades.Orm().Query().Table("activity_logs").
+		Select("team_id", "MAX(created_at) AS last").
+		WhereIn("team_id", ids).Group("team_id").Get(&found)
+
+	last := map[uint]string{}
+	for _, row := range found {
+		last[row.TeamID] = appsupport.FormatTime(row.Last, "Y-m-d H:i")
+	}
+	for i := range rows {
+		rows[i].LastActivity = last[rows[i].ID]
+	}
+
+	var pending []struct {
+		TeamID uint
+		Open   int64
+	}
+	_ = facades.Orm().Query().Table("team_invitations").
+		Select("team_id", "count(*) AS open").
+		WhereIn("team_id", ids).WhereNull("accepted_at").
+		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
+		Group("team_id").Get(&pending)
+	open := map[uint]int64{}
+	for _, row := range pending {
+		open[row.TeamID] = row.Open
+	}
+	for i := range rows {
+		rows[i].Pending = open[rows[i].ID]
+	}
 }
 
 // memberRows lists the team's members with their roles (§6).

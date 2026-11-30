@@ -47,9 +47,11 @@
       view: monthStart(new Date()),
       weekdays: [],
       locale: 'en',
+      field: '',
 
       init: function () {
         this.locale = this.$el.getAttribute('data-locale') || d.documentElement.lang || 'en';
+        this.field = this.$el.getAttribute('data-field') || '';
         var fmt = new Intl.DateTimeFormat(this.locale, { weekday: 'narrow' });
         // 2026-11-29 is a Sunday: the week starts on Sunday.
         for (var i = 0; i < 7; i++) this.weekdays.push(fmt.format(new Date(2026, 10, 29 + i)));
@@ -119,16 +121,27 @@
         this.submit();
       },
 
-      format: function (value) {
+      format: function (value, noYear) {
         var date = parse(value);
-        return date ? date.toLocaleDateString(this.locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        var opts = noYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' };
+        return date ? date.toLocaleDateString(this.locale, opts) : '';
       },
 
-      label: function () {
-        if (!this.from) return '';
-        if (!this.to || this.to === this.from) return this.format(this.from);
-        return this.format(this.from) + ' – ' + this.format(this.to);
+      range: function (from, to) {
+        if (!from) return '';
+        if (!to || to === from) return this.format(from);
+        // Same year: write it once ("1 Nov – 30 Nov 2026").
+        return this.format(from, from.slice(0, 4) === to.slice(0, 4)) + ' – ' + this.format(to);
       },
+
+      // label: the trigger text, prefixed with what is filtered ("Joined: …").
+      label: function () {
+        var text = this.range(this.from, this.to);
+        return text && this.field ? this.field + ': ' + text : text;
+      },
+
+      // draftLabel: the selection inside the open panel.
+      draftLabel: function () { return this.range(this.draftFrom, this.draftTo); },
 
       title: function () {
         var right = addMonths(this.view, 1);

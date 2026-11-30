@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -118,7 +120,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 			ID: project["id"].(uint), Name: project["name"].(string), Description: project["description"].(string), UpdatedAt: updated,
 		})
 	}
-	for _, row := range r.activityRows(team, support.DayRange{}, 10, 0) {
+	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0) {
 		entry := row.(map[string]any)
 		actor := entry["actorName"].(string)
 		if actor == "" {
@@ -158,7 +160,31 @@ func (r *TeamController) recentProjectRows(team *models.Team) []any {
 }
 
 // activityRows lists the team's latest audit entries (M8-4).
-func (r *TeamController) activityRows(team *models.Team, days support.DayRange, limit, offset int) []any {
+// teamActivityFilter narrows the team audit trail: a date range, one member
+// (as the actor) and one action category ("<category>.<event>").
+type teamActivityFilter struct {
+	Days     support.DayRange
+	Member   uint
+	Category string
+}
+
+// apply adds the filter to a query over activity_logs aliased as al.
+func (f teamActivityFilter) apply(query orm.Query) orm.Query {
+	clauses, args := f.Days.Clauses("al.created_at")
+	for i, clause := range clauses {
+		query = query.Where(clause, args[i])
+	}
+	if f.Member > 0 {
+		query = query.Where("al.actor_type = 'user' AND al.actor_id = ?", f.Member)
+	}
+	if f.Category != "" {
+		query = query.Where("(al.action = ? OR al.action LIKE ?)", f.Category, f.Category+".%")
+	}
+
+	return query
+}
+
+func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilter, limit, offset int) []any {
 	var entries []struct {
 		ID          uint
 		Action      string
@@ -173,11 +199,7 @@ func (r *TeamController) activityRows(team *models.Team, days support.DayRange, 
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
 			"COALESCE(u.name, '') AS actor_name").
 		Where("al.team_id = ?", team.ID)
-	clauses, args := days.Clauses("al.created_at")
-	for i, clause := range clauses {
-		query = query.Where(clause, args[i])
-	}
-	_ = query.OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
+	_ = filter.apply(query).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
@@ -196,18 +218,19 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
 	const perPage = 25
-	days := support.DayRangeFrom(ctx)
+	member, _ := strconv.ParseUint(ctx.Request().Query("member"), 10, 64)
+	categories := r.activityCategories(team)
+	category := ctx.Request().Query("category")
+	if !slices.Contains(categories, category) {
+		category = ""
+	}
+	filter := teamActivityFilter{Days: support.DayRangeFrom(ctx), Member: uint(member), Category: category}
 	page, _ := strconv.Atoi(ctx.Request().Query("page"))
 	if page < 1 {
 		page = 1
 	}
 
-	counter := facades.Orm().Query().Model(&models.ActivityLog{}).Where("team_id", team.ID)
-	clauses, args := days.Clauses("created_at")
-	for i, clause := range clauses {
-		counter = counter.Where(clause, args[i])
-	}
-	total, err := counter.Count()
+	total, err := filter.apply(facades.Orm().Query().Table("activity_logs al").Where("al.team_id = ?", team.ID)).Count()
 	if err != nil {
 		total = 0
 	}
@@ -221,7 +244,7 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 
 	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
 	var entries []views.ActivityEntry
-	for _, row := range r.activityRows(team, days, perPage, (page-1)*perPage) {
+	for _, row := range r.activityRows(team, filter, perPage, (page-1)*perPage) {
 		entry := row.(map[string]any)
 		actor := entry["actorName"].(string)
 		if actor == "" {
@@ -230,10 +253,60 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
 	}
 
-	return views.Render(ctx, http.StatusOK, views.TeamActivity(p, entries, days, views.Pager{
-		Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
-		Query: url.Values{"from": {days.From}, "to": {days.To}},
-	}))
+	memberValue := ""
+	if filter.Member > 0 {
+		memberValue = strconv.FormatUint(uint64(filter.Member), 10)
+	}
+	data := views.TeamActivityData{
+		Entries: entries, Days: filter.Days, Member: memberValue, Category: category,
+		Members: r.memberOptions(team), Categories: categories,
+		Pager: views.Pager{
+			Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
+			Query: url.Values{"from": {filter.Days.From}, "to": {filter.Days.To}, "member": {memberValue}, "category": {category}},
+		},
+	}
+
+	return views.Render(ctx, http.StatusOK, views.TeamActivity(p, data))
+}
+
+// activityCategories are the distinct "<category>" prefixes of the team's
+// audit actions, sorted.
+func (r *TeamController) activityCategories(team *models.Team) []string {
+	var actions []struct{ Action string }
+	_ = facades.Orm().Query().Table("activity_logs").Select("action").Where("team_id", team.ID).Group("action").Get(&actions)
+
+	categories := []string{}
+	for _, row := range actions {
+		category, _, _ := strings.Cut(row.Action, ".")
+		if category != "" && !slices.Contains(categories, category) {
+			categories = append(categories, category)
+		}
+	}
+	slices.Sort(categories)
+
+	return categories
+}
+
+// memberOptions lists the team's members (id, display name) for a select.
+func (r *TeamController) memberOptions(team *models.Team) []views.Option {
+	var members []struct {
+		ID    uint
+		Name  string
+		Email string
+	}
+	_ = facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
+		Select("u.id", "u.name", "u.email").Where("tu.team_id = ?", team.ID).OrderBy("u.name").Get(&members)
+
+	options := make([]views.Option, 0, len(members))
+	for _, member := range members {
+		name := member.Name
+		if name == "" {
+			name = member.Email
+		}
+		options = append(options, views.Option{Value: strconv.FormatUint(uint64(member.ID), 10), Label: name})
+	}
+
+	return options
 }
 
 // teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).
@@ -312,12 +385,18 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		UserID:      support.User(ctx).ID,
 		CanInvite:   p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
 		IsAdmin:     role == services.RoleAdmin,
+		RoleFilter:  ctx.Request().Query("role"),
 	}
 	for _, row := range r.memberRows(team) {
 		member := row.(map[string]any)
+		data.Total++
+		if data.RoleFilter != "" && member["role"].(string) != data.RoleFilter {
+			continue
+		}
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
+			Joined: member["joined"].(string), LastLogin: member["lastLogin"].(string),
 		})
 	}
 	for _, row := range r.pendingRows(team) {
@@ -451,11 +530,13 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 			role = services.RoleOwner
 		}
 		rows = append(rows, map[string]any{
-			"id":      member.ID,
-			"name":    member.Name,
-			"email":   member.Email,
-			"isOwner": role == services.RoleOwner,
-			"role":    role,
+			"id":        member.ID,
+			"name":      member.Name,
+			"email":     member.Email,
+			"isOwner":   role == services.RoleOwner,
+			"role":      role,
+			"joined":    support.FormatTime(membership.CreatedAt, "Y-m-d H:i"),
+			"lastLogin": support.FormatTime(member.LastLoginAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -469,13 +550,20 @@ func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 		return views.MemberErrorPage(ctx, http.StatusForbidden)
 	}
 
+	status := ctx.Request().Query("status")
+	if status != "active" && status != "expired" && status != "revoked" {
+		status = ""
+	}
 	tokens := r.apiTokens.List(support.Team(ctx))
 	rows := make([]views.TokenRow, 0, len(tokens))
 	for index := range tokens {
-		rows = append(rows, apiTokenRow(&tokens[index]))
+		row := apiTokenRow(&tokens[index])
+		if status == "" || row.Status() == status {
+			rows = append(rows, row)
+		}
 	}
 
-	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), rows))
+	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{Rows: rows, Status: status, Total: len(tokens)}))
 }
 
 // StoreApiToken mints a token; the raw value flashes exactly once (I15, M14-3).
@@ -566,6 +654,7 @@ func apiTokenRow(token *models.ApiToken) views.TokenRow {
 		LastUsed: support.FormatTime(token.LastUsedAt, "Y-m-d H:i"),
 		Expires:  support.FormatTime(token.ExpiresAt, "Y-m-d"),
 		Revoked:  token.RevokedAt != nil,
+		Expired:  token.RevokedAt == nil && token.ExpiresAt != nil && token.ExpiresAt.Lt(carbon.Now()),
 	}
 }
 

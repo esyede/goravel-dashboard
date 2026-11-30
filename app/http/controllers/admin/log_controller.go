@@ -36,10 +36,10 @@ func (r *LogController) Index(ctx http.Context) http.Response {
 	}
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
-	days := support.DayRangeFrom(ctx)
-	data := views.LogsData{Files: r.files(ctx), Query: query, PerPage: perPage, Limit: logSearchLimit, From: days.From, To: days.To}
+	window := r.window(ctx)
+	data := views.LogsData{Files: r.files(ctx), Query: query, PerPage: perPage, Limit: logSearchLimit, Window: window}
 	if query != "" {
-		page, _ := r.logs.SearchAll(query, days.From, days.To, logSearchLimit, pageNumber, perPage)
+		page, _ := r.logs.SearchAll(query, window, logSearchLimit, pageNumber, perPage)
 		data.Matches = &page
 	}
 
@@ -78,14 +78,14 @@ func (r *LogController) Show(ctx http.Context) http.Response {
 	}
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
-	days := support.DayRangeFrom(ctx)
-	page, err := r.logs.Entries(name, services.LogPageQuery{Page: pageNumber, PerPage: perPage, Query: query, Levels: levels, From: days.From, To: days.To})
+	window := r.window(ctx)
+	page, err := r.logs.Entries(name, services.LogPageQuery{Page: pageNumber, PerPage: perPage, Query: query, Levels: levels, Window: window})
 	if err != nil {
 		return r.notFound(ctx)
 	}
 
 	return views.Render(ctx, http.StatusOK, views.AdminLogs(r.page(ctx, name), views.LogsData{
-		Files: r.files(ctx), File: name, Query: query, PerPage: perPage, Levels: levels, Entries: &page, From: days.From, To: days.To,
+		Files: r.files(ctx), File: name, Query: query, PerPage: perPage, Levels: levels, Entries: &page, Window: window,
 	}))
 }
 
@@ -181,4 +181,20 @@ func (r *LogController) page(ctx http.Context, file string) *views.Page {
 	}
 
 	return p
+}
+
+// window reads the time filters: ?from=&to= days and ?hour_from=&hour_to=
+// hours ("00"–"23"; anything else is ignored).
+func (r *LogController) window(ctx http.Context) services.LogWindow {
+	days := support.DayRangeFrom(ctx)
+	hour := func(key string) string {
+		value := ctx.Request().Query(key)
+		if n, err := strconv.Atoi(value); err == nil && len(value) == 2 && n >= 0 && n <= 23 {
+			return value
+		}
+
+		return ""
+	}
+
+	return services.LogWindow{From: days.From, To: days.To, HourFrom: hour("hour_from"), HourTo: hour("hour_to")}
 }

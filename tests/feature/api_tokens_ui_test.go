@@ -209,3 +209,24 @@ func (s *ApiTokensUITestSuite) content(res testinghttp.Response) string {
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
 }
+
+// Tokens filter by status; an expired token says so.
+func (s *ApiTokensUITestSuite) TestTokensFilterByStatus() {
+	_, active, err := s.tokens.Create(s.owner, s.team, "Active", nil)
+	s.Nil(err)
+	_, expired, err := s.tokens.Create(s.owner, s.team, "Expired", nil)
+	s.Nil(err)
+	_, err = facades.Orm().Query().Model(&models.ApiToken{}).Where("id", expired.ID).
+		Update("expires_at", carbon.NewDateTime(carbon.Now().SubDays(1)))
+	s.Nil(err)
+	cookie := s.login("budi@example.com")
+
+	onlyExpired := s.content(s.get(cookie, s.page+"?status=expired"))
+	s.Contains(onlyExpired, fmt.Sprintf(`data-token="%d"`, expired.ID))
+	s.NotContains(onlyExpired, fmt.Sprintf(`data-token="%d"`, active.ID))
+	s.Contains(onlyExpired, "Expired</span>")
+
+	onlyActive := s.content(s.get(cookie, s.page+"?status=active"))
+	s.Contains(onlyActive, fmt.Sprintf(`data-token="%d"`, active.ID))
+	s.NotContains(onlyActive, fmt.Sprintf(`data-token="%d"`, expired.ID))
+}

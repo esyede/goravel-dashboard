@@ -135,6 +135,7 @@
     "column_user": "Pengguna",
     "column_teams": "Tim",
     "column_status": "Status",
+    "column_joined": "Tanggal daftar",
     "column_last_login": "Login terakhir",
     "never": "Belum pernah",
     "empty": "Tidak ada pengguna yang cocok dengan filter ini.",
@@ -184,7 +185,23 @@
     "list_title": "Semua pengguna",
     "tab_impersonate": "Menyamar",
     "tab_suspension": "Penangguhan",
-    "tab_delete": "Hapus akun"
+    "tab_delete": "Hapus akun",
+    "column_email": "Email",
+    "column_security": "Keamanan",
+    "column_two_factor": "Dua faktor",
+    "filter_inactive_30": "Tidak login 30+ hari",
+    "filter_inactive_90": "Tidak login 90+ hari",
+    "filter_inactive_any": "Semua aktivitas login",
+    "filter_inactive_never": "Belum pernah login",
+    "filter_team_any": "Semua tim",
+    "filter_two_factor_any": "2FA: semua",
+    "filter_two_factor_off": "2FA nonaktif",
+    "filter_two_factor_on": "2FA aktif",
+    "filter_verified_any": "Email: semua",
+    "filter_verified_no": "Email belum diverifikasi",
+    "filter_verified_yes": "Email terverifikasi",
+    "no_two_factor": "Tanpa 2FA",
+    "unverified_short": "Belum verifikasi"
   },
   "teams": {
     "title": "Tim",
@@ -207,7 +224,15 @@
     "members_desc": "Siapa saja yang tergabung di tim ini.",
     "projects_title": "Proyek",
     "projects_desc": "Proyek yang dibuat oleh tim ini.",
-    "projects_empty": "Belum ada proyek."
+    "projects_empty": "Belum ada proyek.",
+    "column_last_activity": "Aktivitas terakhir",
+    "column_pending": "Undangan pending",
+    "filter_members_any": "Semua ukuran",
+    "filter_members_many": "2+ anggota",
+    "filter_members_solo": "Hanya pemilik",
+    "filter_projects_any": "Semua proyek",
+    "filter_projects_none": "Tanpa proyek",
+    "filter_projects_some": "Punya proyek"
   },
   "activity": {
     "title": "Log aktivitas",
@@ -254,7 +279,12 @@
       "admin": "Panel admin",
       "impersonation": "Penyamaran",
       "user": "Akun"
-    }
+    },
+    "filter_by_team": "Tampilkan tim ini saja",
+    "filter_by_user": "Tampilkan aktivitas anggota ini saja",
+    "filter_team_any": "Semua tim",
+    "filter_user_clear": "Hapus filter anggota",
+    "open_user": "Buka pengguna"
   },
   "logs": {
     "title": "Log server",
@@ -306,6 +336,11 @@
     "no_details": "Tidak ada stack trace atau baris tambahan.",
     "entries_range": ":from–:to dari :total",
     "per_page": "Entri per halaman",
-    "per_page_option": ":count / halaman"
+    "per_page_option": ":count / halaman",
+    "file_span": "Tanggal entri pertama dan terakhir",
+    "hour_from": "Dari jam",
+    "hour_from_any": "Dari jam berapa pun",
+    "hour_to": "Sampai jam",
+    "hour_to_any": "Sampai jam berapa pun"
   }
 }

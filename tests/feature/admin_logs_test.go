@@ -320,3 +320,27 @@ func (s *AdminLogsTestSuite) TestEntriesFilterByDateRange() {
 	s.Contains(search, "marker frame")
 	s.NotContains(search, "marker early")
 }
+
+// Hours narrow entries within the day (a range may wrap midnight), and the
+// file list shows the dates each file covers.
+func (s *AdminLogsTestSuite) TestEntriesFilterByHourAndFilesShowSpan() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	s.write("m8-a.log", "[2026-11-20 01:00:00.000] local.info: night one\n"+
+		"[2026-11-20 09:30:00.000] local.info: morning\n"+
+		"[2026-11-21 23:15:00.000] local.info: night two\n")
+
+	morning := s.content(s.get(cookie, "/admin/logs/m8-a.log?hour_from=08&hour_to=12"))
+	s.Contains(morning, `data-total="1"`)
+	s.Contains(morning, ">morning</small>")
+
+	night := s.content(s.get(cookie, "/admin/logs/m8-a.log?hour_from=22&hour_to=02"))
+	s.Contains(night, `data-total="2"`)
+	s.NotContains(night, ">morning</small>")
+
+	// Malformed hours are ignored.
+	s.Contains(s.content(s.get(cookie, "/admin/logs/m8-a.log?hour_from=7&hour_to=99")), `data-total="3"`)
+
+	s.Contains(s.content(s.get(cookie, "/admin/logs")), `data-span="2026-11-20/2026-11-21"`)
+}

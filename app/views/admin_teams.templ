@@ -8,23 +8,28 @@ type TeamListRow struct {
 	OwnerID   uint
 	OwnerName string
 	Members   int64
-	Projects  int64
-	CreatedAt string
+	Projects     int64
+	CreatedAt    string
+	LastActivity string
+	Pending      int64
 }
 
 type TeamsIndexData struct {
 	Rows  []TeamListRow
 	Pager Pager
-	Query string
-	From  string
-	To    string
+	Query    string
+	From     string
+	To       string
+	Projects string // "" | none | some
+	Members  string // "" | solo | many
 }
 
 templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			@Box(BoxProps{Title: p.T("admin.teams.list_title"), Tools: teamsFilters(p, d), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{Title: p.T("admin.teams.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("created"))}) {
+				@teamsFilters(p, d)
 				if len(d.Rows) == 0 {
 					@EmptyState("briefcase", p.T("admin.teams.empty"), "", nil)
 				} else {
@@ -36,6 +41,8 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 									<th>{ p.T("admin.teams.column_owner") }</th>
 									<th class="text-right">{ p.T("admin.teams.column_members") }</th>
 									<th class="text-right">{ p.T("admin.teams.column_projects") }</th>
+									<th class="hidden-xs text-right">{ p.T("admin.teams.column_pending") }</th>
+									<th class="hidden-xs text-right">{ p.T("admin.teams.column_last_activity") }</th>
 									<th class="hidden-xs text-right">{ p.T("admin.teams.column_created") }</th>
 								</tr>
 							</thead>
@@ -46,6 +53,14 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 										<td><a href={ templ.SafeURL(userURL(team.OwnerID, "")) } class="text-muted">{ team.OwnerName }</a></td>
 										<td class="text-right">{ itoa(team.Members) }</td>
 										<td class="text-right">{ itoa(team.Projects) }</td>
+										<td class="hidden-xs text-right">
+											if team.Pending > 0 {
+												<span class="label label-warning">{ itoa(team.Pending) }</span>
+											} else {
+												<span class="text-muted">0</span>
+											}
+										</td>
+										<td class="hidden-xs text-right text-muted text-mono">{ orDash(team.LastActivity) }</td>
 										<td class="hidden-xs text-right text-muted text-mono">{ team.CreatedAt }</td>
 									</tr>
 								}
@@ -58,25 +73,22 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 	}
 }
 
-// teamsFilters: name search and created-date range (boosted GET form).
+// teamsFilters: team/owner search, created range, projects and team size.
 templ teamsFilters(p *Page, d TeamsIndexData) {
-	<form method="get" action="/admin/teams" class="form-inline" role="search">
-		<div class="input-icon" style="display:inline-block">
-			<i class="fa fa-search"></i>
-			<input type="search" name="q" value={ d.Query } class="form-control input-sm" placeholder={ p.T("admin.teams.search_placeholder") } aria-label={ p.T("admin.teams.search") }/>
-		</div>
-		@DateRange(p, d.From, d.To)
-	</form>
-}
-
-// searchForm is a boosted GET search box for a list's box header.
-templ searchForm(action, query, placeholder, label string) {
-	<form method="get" action={ templ.SafeURL(action) } class="form-inline" role="search">
-		<div class="input-icon" style="display:inline-block">
-			<i class="fa fa-search"></i>
-			<input type="search" name="q" value={ query } class="form-control input-sm" placeholder={ placeholder } aria-label={ label }/>
-		</div>
-	</form>
+	@FilterBar(p, "/admin/teams", d.Query != "" || d.From != "" || d.To != "" || d.Projects != "" || d.Members != "") {
+		@FilterSearch("q", d.Query, p.T("admin.teams.search_placeholder"))
+		@DateRange(p, "created", d.From, d.To)
+		@FilterSelect("projects", p.T("admin.teams.column_projects"), []Option{
+			{Value: "", Label: p.T("admin.teams.filter_projects_any")},
+			{Value: "some", Label: p.T("admin.teams.filter_projects_some")},
+			{Value: "none", Label: p.T("admin.teams.filter_projects_none")},
+		}, d.Projects)
+		@FilterSelect("members", p.T("admin.teams.column_members"), []Option{
+			{Value: "", Label: p.T("admin.teams.filter_members_any")},
+			{Value: "solo", Label: p.T("admin.teams.filter_members_solo")},
+			{Value: "many", Label: p.T("admin.teams.filter_members_many")},
+		}, d.Members)
+	}
 }
 
 type TeamDetail struct {

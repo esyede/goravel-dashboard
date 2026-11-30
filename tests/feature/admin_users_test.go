@@ -253,6 +253,10 @@ func (s *AdminUsersListTestSuite) TestListsFilterByCreatedDateRange() {
 	s.NotContains(inRange, listedEmail("baru@example.com"))
 	// The pager and the CSV export keep the range.
 	s.Contains(inRange, `from=2020-05-01`)
+	// The filter says which date it applies to, and the table shows it.
+	s.Contains(inRange, `data-field="Joined"`)
+	s.Contains(inRange, "Joined: 2020-05-01 – 2020-05-10")
+	s.Contains(inRange, "2020-05-10 12:00")
 
 	// A reversed range is swapped, a malformed day is ignored.
 	s.Contains(s.content(s.get(cookie, "/admin/users?from=2020-05-31&to=2020-05-01")), `data-total="1"`)
@@ -274,4 +278,82 @@ func (s *AdminUsersListTestSuite) TestListsFilterByCreatedDateRange() {
 	s.Contains(teams, `data-total="1"`)
 	s.Contains(teams, "<strong>Lama Team</strong>")
 	s.NotContains(teams, "<strong>Baru Team</strong>")
+}
+
+// Users filter on 2FA, email verification, sign-in activity and team; the
+// list shows the security state.
+func (s *AdminUsersListTestSuite) TestListsFilterBySecurityActivityAndTeam() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	secure := s.user("Aman", "aman@example.com")
+	stale := s.user("Lama", "lama@example.com")
+	s.user("Baru", "baru@example.com")
+	now := carbon.NewDateTime(carbon.Now())
+	_, err := facades.Orm().Query().Model(&models.User{}).Where("id", secure.ID).
+		Update(map[string]any{"totp_confirmed_at": now, "email_verified_at": now, "last_login_at": now})
+	s.Nil(err)
+	// Create the team first: it saves the user row.
+	team, err := services.NewTeamService().CreateTeam(stale, "Lama Team")
+	s.Nil(err)
+	_, err = facades.Orm().Query().Model(&models.User{}).Where("id", stale.ID).
+		Update("last_login_at", carbon.NewDateTime(carbon.Now().SubDays(120)))
+	s.Nil(err)
+
+	onlySecure := s.content(s.get(cookie, "/admin/users?two_factor=on"))
+	s.Contains(onlySecure, `data-total="1"`)
+	s.Contains(onlySecure, listedEmail("aman@example.com"))
+	s.Contains(onlySecure, `data-two-factor="true" data-verified="true"`)
+
+	s.Contains(s.content(s.get(cookie, "/admin/users?two_factor=off")), `data-total="2"`)
+	s.Contains(s.content(s.get(cookie, "/admin/users?verified=yes")), `data-total="1"`)
+	s.Contains(s.content(s.get(cookie, "/admin/users?verified=no")), `data-total="2"`)
+
+	// 90+ days: the stale one and the one who never signed in.
+	inactive := s.content(s.get(cookie, "/admin/users?inactive=90"))
+	s.Contains(inactive, `data-total="2"`)
+	s.NotContains(inactive, listedEmail("aman@example.com"))
+	never := s.content(s.get(cookie, "/admin/users?inactive=never"))
+	s.Contains(never, `data-total="1"`)
+	s.Contains(never, listedEmail("baru@example.com"))
+
+	byTeam := s.content(s.get(cookie, "/admin/users?team="+strconv.FormatUint(uint64(team.ID), 10)))
+	s.Contains(byTeam, `data-total="1"`)
+	s.Contains(byTeam, listedEmail("lama@example.com"))
+
+	// Unknown values are ignored.
+	s.Contains(s.content(s.get(cookie, "/admin/users?two_factor=maybe&inactive=7")), `data-total="3"`)
+}
+
+// Teams: owner search, project and size filters, open invitations and the
+// newest activity per team.
+func (s *AdminUsersListTestSuite) TestTeamsFilterByOwnerProjectsAndSize() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	budi := s.user("Budi Santoso", "budi@example.com")
+	citra := s.user("Citra", "citra@example.com")
+	busy, err := services.NewTeamService().CreateTeam(budi, "Busy")
+	s.Nil(err)
+	_, err = services.NewTeamService().CreateTeam(citra, "Quiet")
+	s.Nil(err)
+	_, err = services.NewProjectService().Create(budi, busy, "Website", "")
+	s.Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
+		TeamID: busy.ID, Email: "new@example.com", Role: services.RoleEditor, TokenHash: "x",
+		InvitedBy: budi.ID, ExpiresAt: carbon.NewDateTime(carbon.Now().AddDays(3)),
+	}))
+
+	byOwner := s.content(s.get(cookie, "/admin/teams?q=santoso"))
+	s.Contains(byOwner, `data-total="1"`)
+	s.Contains(byOwner, "<strong>Busy</strong>")
+
+	s.Contains(s.content(s.get(cookie, "/admin/teams?projects=none")), "<strong>Quiet</strong>")
+	s.NotContains(s.content(s.get(cookie, "/admin/teams?projects=none")), "<strong>Busy</strong>")
+	s.Contains(s.content(s.get(cookie, "/admin/teams?projects=some")), `data-total="1"`)
+	s.Contains(s.content(s.get(cookie, "/admin/teams?members=solo")), `data-total="2"`)
+	s.Contains(s.content(s.get(cookie, "/admin/teams?members=many")), `data-total="0"`)
+
+	all := s.content(s.get(cookie, "/admin/teams"))
+	s.Contains(all, `<span class="label label-warning">1</span>`)
 }

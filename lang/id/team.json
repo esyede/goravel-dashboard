@@ -60,7 +60,12 @@
     "confirm_revoke_title": "Cabut undangan?",
     "confirm_revoke_body": "Tautan undangan untuk :name tidak lagi berlaku.",
     "cancel": "Batal",
-    "you": "Anda"
+    "you": "Anda",
+    "joined": "Bergabung",
+    "last_login": "Login terakhir",
+    "never": "Belum pernah",
+    "no_results": "Tidak ada anggota dengan role ini.",
+    "role_any": "Semua role"
   },
   "create": {
     "subtitle": "Tim adalah ruang kerja bersama Anda. Setiap akun hanya bisa berada di satu tim — jika Anda diundang, buka tautan dari email undangan.",
@@ -126,7 +131,11 @@
     "view_all": "Lihat semua",
     "prev": "Sebelumnya",
     "next": "Berikutnya",
-    "page": "Halaman :page dari :pages"
+    "page": "Halaman :page dari :pages",
+    "category_any": "Semua kategori",
+    "filter_category": "Kategori",
+    "filter_member": "Anggota",
+    "member_any": "Semua anggota"
   },
   "settings": {
     "general": {
@@ -171,7 +180,11 @@
       "raw_title": "Token API baru Anda",
       "raw_warning": "Salin sekarang — ini satu-satunya waktu token ditampilkan.",
       "raw_copy": "Salin",
-      "raw_copied": "Tersalin"
+      "raw_copied": "Tersalin",
+      "count": ":count token",
+      "no_results": "Tidak ada token dengan status ini.",
+      "status_any": "Semua status",
+      "status_expired": "Kedaluwarsa"
     }
   },
   "api": {

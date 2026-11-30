@@ -431,3 +431,51 @@ func createTeam(user *models.User) error {
 
 	return err
 }
+
+// The team trail filters by member and by action category.
+func (s *TeamFlowTestSuite) TestActivityFiltersByMemberAndCategory() {
+	owner := s.user("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	other := s.user("Budi", "budi@example.com")
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: other.ID, Role: services.RoleEditor}))
+	for _, entry := range []struct {
+		actor  *models.User
+		action string
+	}{{owner, "project.create"}, {owner, "member.joined"}, {other, "project.update"}} {
+		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &entry.actor.ID, TeamID: &team.ID, Action: entry.action}))
+	}
+	cookie := s.login("ayu@example.com")
+	base := fmt.Sprintf("/teams/%d/activity", team.ID)
+
+	get := func(query string) string {
+		res, err := s.Http(s.T()).WithCookie(cookie).Get(base + query)
+		s.Nil(err)
+		res.AssertOk()
+		return s.content(res)
+	}
+	m := get(fmt.Sprintf("?member=%d", other.ID))
+	s.Contains(m, `data-total="1"`)
+	s.Contains(get("?category=project"), `data-total="2"`)
+	s.Contains(get(fmt.Sprintf("?category=project&member=%d", owner.ID)), `data-total="1"`)
+	// The category select only offers categories the team has.
+	s.Contains(get(""), `<option value="member">`)
+	s.Contains(get("?category=nope"), `data-total="3"`)
+}
+
+// Members: role filter, join date and last sign-in.
+func (s *TeamFlowTestSuite) TestMembersFilterByRole() {
+	owner := s.user("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	editor := s.user("Budi", "budi@example.com")
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: editor.ID, Role: services.RoleEditor}))
+	cookie := s.login("ayu@example.com")
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members?role=editor", team.ID))
+	s.Nil(err)
+	body := s.content(res)
+	s.Contains(body, fmt.Sprintf(`data-member="%d"`, editor.ID))
+	s.NotContains(body, fmt.Sprintf(`data-member="%d"`, owner.ID))
+	s.Contains(body, "Never") // Budi never signed in
+}

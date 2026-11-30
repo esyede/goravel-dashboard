@@ -148,7 +148,10 @@
     "next": "Next page",
     "search": "Search",
     "filter": "Filter",
-    "actions": "Actions"
+    "actions": "Actions",
+    "per_page": "Rows per page",
+    "per_page_option": ":count / page",
+    "reset": "Reset"
   },
   "daterange": {
     "label": "Date range",
@@ -166,6 +169,15 @@
     "next_month": "Next month",
     "next_year": "Next year",
     "cancel": "Cancel",
-    "apply": "Apply"
+    "apply": "Apply",
+    "filter_note": ":field: :range",
+    "fields": {
+      "joined": "Joined",
+      "created": "Created",
+      "activity": "Activity date",
+      "log": "Log date",
+      "received": "Received",
+      "updated": "Updated"
+    }
   }
 }

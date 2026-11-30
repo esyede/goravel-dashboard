@@ -90,6 +90,17 @@ type MembersData struct {
 	UserID      uint
 	CanInvite   bool
 	IsAdmin     bool
+	RoleFilter  string // "" = every role
+	Total       int    // members before the role filter
+}
+
+func (d MembersData) roleFilterOptions(p *Page) []Option {
+	options := []Option{{"", p.T("team.members.role_any")}, {"owner", p.T("ui.roles.owner")}}
+	for _, role := range d.Roles {
+		options = append(options, Option{role, p.T("ui.roles." + role)})
+	}
+
+	return options
 }
 
 // canManage: the owner manages everyone but themselves; admins manage
@@ -118,12 +129,20 @@ templ TeamMembers(p *Page, d MembersData) {
 	@Shell(p) {
 		@ContentHeader(p, membersActions(p, d))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("team.members.title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), NoPadding: true}) {
-				<table class="table">
+			@Box(BoxProps{Title: p.T("team.members.title"), Subtitle: p.Count("team.dashboard.members_desc", d.Total), NoPadding: true}) {
+				@FilterBar(p, p.TeamURL("/settings/members"), d.RoleFilter != "") {
+					@FilterSelect("role", p.T("team.members.role"), d.roleFilterOptions(p), d.RoleFilter)
+				}
+				if len(d.Members) == 0 {
+					@EmptyState("users", p.T("team.members.no_results"), "", nil)
+				}
+				<table class="table" hidden?={ len(d.Members) == 0 }>
 					<thead>
 						<tr>
 							<th>{ p.T("team.members.member") }</th>
 							<th>{ p.T("team.members.role") }</th>
+							<th class="hidden-xs">{ p.T("team.members.joined") }</th>
+							<th class="hidden-xs">{ p.T("team.members.last_login") }</th>
 							<th class="text-right"><span class="sr-only">{ p.T("team.members.actions") }</span></th>
 						</tr>
 					</thead>
@@ -153,6 +172,8 @@ templ TeamMembers(p *Page, d MembersData) {
 										<span class={ "label", templ.KV("label-primary", member.IsOwner), templ.KV("label-default", !member.IsOwner) }>{ p.T("ui.roles." + member.Role) }</span>
 									}
 								</td>
+								<td class="hidden-xs text-muted text-mono">{ orDash(member.Joined) }</td>
+								<td class="hidden-xs text-muted text-mono">{ orDefault(member.LastLogin, p.T("team.members.never")) }</td>
 								<td class="text-right">
 									if member.ID == d.UserID && !member.IsOwner {
 										@rowMenu(p, member.Display()) {
@@ -322,9 +343,29 @@ type TokenRow struct {
 	LastUsed string
 	Expires  string
 	Revoked  bool
+	Expired  bool
 }
 
-templ TeamAPI(p *Page, tokens []TokenRow) {
+// Status is active, expired or revoked.
+func (t TokenRow) Status() string {
+	switch {
+	case t.Revoked:
+		return "revoked"
+	case t.Expired:
+		return "expired"
+	}
+
+	return "active"
+}
+
+// TokensData is the token list after the status filter; Total counts all.
+type TokensData struct {
+	Rows   []TokenRow
+	Status string // "" | active | expired | revoked
+	Total  int
+}
+
+templ TeamAPI(p *Page, d TokensData) {
 	@Shell(p) {
 		@ContentHeader(p, apiActions(p))
 		<section class="content">
@@ -344,9 +385,21 @@ templ TeamAPI(p *Page, tokens []TokenRow) {
 					</div>
 				</div>
 			}
-			@Box(BoxProps{Title: p.T("team.settings.api.title"), NoPadding: true}) {
-				if len(tokens) == 0 {
+			@Box(BoxProps{Title: p.T("team.settings.api.title"), Subtitle: p.Count("team.settings.api.count", d.Total), NoPadding: true}) {
+				if d.Total > 0 {
+					@FilterBar(p, p.TeamURL("/settings/api"), d.Status != "") {
+						@FilterSelect("status", p.T("team.settings.api.status"), []Option{
+							{"", p.T("team.settings.api.status_any")},
+							{"active", p.T("team.settings.api.status_active")},
+							{"expired", p.T("team.settings.api.status_expired")},
+							{"revoked", p.T("team.settings.api.status_revoked")},
+						}, d.Status)
+					}
+				}
+				if d.Total == 0 {
 					@EmptyState("key", p.T("team.settings.api.empty"), "", nil)
+				} else if len(d.Rows) == 0 {
+					@EmptyState("search", p.T("team.settings.api.no_results"), "", nil)
 				} else {
 					<div class="table-responsive">
 						<table class="table">
@@ -361,7 +414,7 @@ templ TeamAPI(p *Page, tokens []TokenRow) {
 								</tr>
 							</thead>
 							<tbody>
-								for _, token := range tokens {
+								for _, token := range d.Rows {
 									<tr data-token={ fmt.Sprint(token.ID) }>
 										<td><strong>{ token.Name }</strong></td>
 										<td class="hidden-xs text-muted text-mono">{ orDefault(token.Created, p.T("team.settings.api.none")) }</td>
@@ -370,6 +423,8 @@ templ TeamAPI(p *Page, tokens []TokenRow) {
 										<td>
 											if token.Revoked {
 												<span class="label dot label-danger">{ p.T("team.settings.api.status_revoked") }</span>
+											} else if token.Expired {
+												<span class="label dot label-warning">{ p.T("team.settings.api.status_expired") }</span>
 											} else {
 												<span class="label dot label-success">{ p.T("team.settings.api.status_active") }</span>
 											}
@@ -437,21 +492,48 @@ templ tokenModal(p *Page) {
 
 // ---- Team activity ----------------------------------------------------
 
-templ TeamActivity(p *Page, entries []ActivityEntry, days support.DayRange, pager Pager) {
+// TeamActivityData is one page of the team audit trail plus its filters.
+type TeamActivityData struct {
+	Entries    []ActivityEntry
+	Pager      Pager
+	Days       support.DayRange
+	Member     string // user id, "" = everyone
+	Category   string
+	Members    []Option
+	Categories []string
+}
+
+templ TeamActivity(p *Page, d TeamActivityData) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
-				<div class="col-md-8">
-					@Box(BoxProps{Tools: dateRangeForm(p, pager.Base, days), PlainFooter: true, Footer: Pagination(p, pager)}) {
-						if len(entries) == 0 {
-							@EmptyState("file-text-o", p.T("team.activity.empty"), "", nil)
-						} else {
-							@Timeline(entries, false)
+				<div class="col-md-10">
+					@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
+						@FilterBar(p, d.Pager.Base, d.Days != (support.DayRange{}) || d.Member != "" || d.Category != "") {
+							@DateRange(p, "activity", d.Days.From, d.Days.To)
+							@FilterSelect("member", p.T("team.activity.filter_member"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member)
+							@FilterSelect("category", p.T("team.activity.filter_category"), p.activityCategoryOptions(d.Categories), d.Category)
 						}
+						<div class="box-body">
+							if len(d.Entries) == 0 {
+								@EmptyState("file-text-o", p.T("team.activity.empty"), "", nil)
+							} else {
+								@Timeline(d.Entries, false)
+							}
+						</div>
 					}
 				</div>
 			</div>
 		</section>
 	}
+}
+
+func (p *Page) activityCategoryOptions(categories []string) []Option {
+	options := []Option{{"", p.T("team.activity.category_any")}}
+	for _, category := range categories {
+		options = append(options, Option{category, p.categoryLabel(category)})
+	}
+
+	return options
 }

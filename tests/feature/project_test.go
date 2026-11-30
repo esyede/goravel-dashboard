@@ -267,3 +267,40 @@ func (s *ProjectFlowTestSuite) content(res testinghttp.Response) string {
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
 }
+
+// The list searches, filters by created/updated date, orders and pages.
+func (s *ProjectFlowTestSuite) TestIndexSearchFilterSortAndPaginate() {
+	owner := s.user("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	for i := 1; i <= 27; i++ {
+		_, err := s.projects.Create(owner, team, fmt.Sprintf("Project %02d", i), "")
+		s.Nil(err)
+	}
+	old, err := s.projects.Create(owner, team, "Archive", "legacy site")
+	s.Nil(err)
+	_, err = facades.Orm().Query().Model(&models.Project{}).Where("id", old.ID).
+		Update(map[string]any{"created_at": carbon.NewDateTime(carbon.Parse("2020-05-10 12:00:00")), "updated_at": carbon.NewDateTime(carbon.Parse("2020-05-11 12:00:00"))})
+	s.Nil(err)
+	cookie := s.login("ayu@example.com")
+	base := fmt.Sprintf("/teams/%d/projects", team.ID)
+
+	first := s.content(s.get(cookie, base))
+	s.Contains(first, `data-total="28"`)
+	s.Equal(25, strings.Count(first, "data-project="))
+	s.Contains(first, "?page=2")
+
+	found := s.content(s.get(cookie, base+"?q=LEGACY"))
+	s.Contains(found, `data-total="1"`)
+	s.Contains(found, "<strong>Archive</strong>")
+
+	s.Contains(s.content(s.get(cookie, base+"?from=2020-05-10&to=2020-05-10")), `data-total="1"`)
+	s.Contains(s.content(s.get(cookie, base+"?date=updated&from=2020-05-10&to=2020-05-10")), `data-total="0"`)
+	s.Contains(s.content(s.get(cookie, base+"?date=updated&from=2020-05-11&to=2020-05-11")), `data-total="1"`)
+
+	byName := s.content(s.get(cookie, base+"?sort=name"))
+	s.Less(strings.Index(byName, "<strong>Archive</strong>"), strings.Index(byName, "<strong>Project 01</strong>"))
+
+	none := s.content(s.get(cookie, base+"?q=nothing-like-this"))
+	s.Contains(none, `data-total="0"`)
+}

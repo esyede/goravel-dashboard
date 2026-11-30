@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/goravel/framework/support/carbon"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -210,4 +211,33 @@ func (s *AdminActivityLogsTestSuite) content(res testinghttp.Response) string {
 
 	// Inertia escapes forward slashes in its JSON payload.
 	return strings.ReplaceAll(body, `\/`, "/")
+}
+
+// The trail filters by team and by one member; IP and subject are columns.
+func (s *AdminActivityLogsTestSuite) TestFiltersByTeamAndMember() {
+	s.admin("Root", "admin@saas.test")
+	cookie := s.login("admin@saas.test")
+
+	ayu := &models.User{Name: "Ayu", Email: "ayu@example.com", Locale: "en"}
+	s.Nil(facades.Orm().Query().Create(ayu))
+	team := &models.Team{Name: "Acme", OwnerID: ayu.ID}
+	s.Nil(facades.Orm().Query().Create(team))
+	other := &models.Team{Name: "Other", OwnerID: ayu.ID}
+	s.Nil(facades.Orm().Query().Create(other))
+
+	s.log("user", &ayu.ID, "project.create", "project", &team.ID, &team.ID, nil)
+	s.log("user", &ayu.ID, "project.create", "project", &other.ID, &other.ID, nil)
+	s.log("system", nil, "bulk.event", "", nil, &team.ID, nil)
+	_, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "bulk.event").Update("ip", "203.0.113.9")
+	s.Nil(err)
+
+	byTeam := s.content(s.get(cookie, "/admin/activity-logs?team="+strconv.FormatUint(uint64(team.ID), 10)))
+	s.Contains(byTeam, `data-total="2"`)
+	s.Contains(byTeam, "203.0.113.9")
+	s.Contains(byTeam, "project #")
+
+	byUser := s.content(s.get(cookie, "/admin/activity-logs?user="+strconv.FormatUint(uint64(ayu.ID), 10)))
+	s.Contains(byUser, `data-total="2"`)
+	s.Contains(byUser, "data-user-chip")
+	s.Regexp(`data-user-chip[^>]*>\s*<i class="fa fa-user"></i> Ayu`, byUser)
 }

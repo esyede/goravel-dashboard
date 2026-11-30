@@ -60,7 +60,12 @@
     "confirm_revoke_title": "Revoke invitation?",
     "confirm_revoke_body": "The invitation link for :name stops working.",
     "cancel": "Cancel",
-    "you": "you"
+    "you": "you",
+    "joined": "Joined",
+    "last_login": "Last login",
+    "never": "Never",
+    "no_results": "No member has this role.",
+    "role_any": "All roles"
   },
   "create": {
     "subtitle": "Your team is your shared workspace. Each account belongs to one team — if someone invited you, open the link from their email instead.",
@@ -126,7 +131,11 @@
     "view_all": "View all",
     "prev": "Previous",
     "next": "Next",
-    "page": "Page :page of :pages"
+    "page": "Page :page of :pages",
+    "category_any": "All categories",
+    "filter_category": "Category",
+    "filter_member": "Member",
+    "member_any": "All members"
   },
   "settings": {
     "general": {
@@ -171,7 +180,11 @@
       "raw_title": "Your new API token",
       "raw_warning": "Copy it now — this is the only time it will be shown.",
       "raw_copy": "Copy",
-      "raw_copied": "Copied"
+      "raw_copied": "Copied",
+      "count": "{0} No tokens|{1} 1 token|[2,*] :count tokens",
+      "no_results": "No token has this status.",
+      "status_any": "All statuses",
+      "status_expired": "Expired"
     }
   },
   "api": {

@@ -200,3 +200,28 @@ func (s *NotificationsTestSuite) TestInboxFiltersByDateRange() {
 	s.NotContains(filtered, `data-notification="`+nid(rows[1].ID)+`"`)
 	s.Contains(filtered, `name="from" value="2020-05-01"`)
 }
+
+// The inbox filters on read state and on the notification's type.
+func (s *NotificationsTestSuite) TestInboxFiltersByStateAndType() {
+	budi := s.user("Budi", "budi@example.com")
+	s.Nil(s.notifications.Notify(budi, "member.joined", "Joined", "B", nil))
+	s.Nil(s.notifications.Notify(budi, "security.email_changed", "Email", "B", nil))
+	rows := s.rowsFor(budi)
+	_, err := s.notifications.MarkRead(budi, rows[0].ID)
+	s.Nil(err)
+
+	cookie := s.login("budi@example.com")
+	unread := s.content(s.get(cookie, "/notifications?state=unread"))
+	s.Contains(unread, `data-total="1"`)
+	s.Contains(unread, `data-notification="`+nid(rows[1].ID)+`"`)
+
+	read := s.content(s.get(cookie, "/notifications?state=read"))
+	s.Contains(read, `data-notification="`+nid(rows[0].ID)+`"`)
+
+	security := s.content(s.get(cookie, "/notifications?type=security"))
+	s.Contains(security, `data-total="1"`)
+	s.Contains(security, `data-category="security"`)
+
+	// Unknown types are ignored.
+	s.Contains(s.content(s.get(cookie, "/notifications?type=x%25")), `data-total="2"`)
+}

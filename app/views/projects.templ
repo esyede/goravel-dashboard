@@ -1,6 +1,11 @@
 package views
 
-import "strconv"
+import (
+	"net/url"
+	"strconv"
+
+	"goravel/app/support"
+)
 
 type ProjectRow struct {
 	ID          uint
@@ -37,38 +42,89 @@ func minute(datetime string) string {
 	return orDash(datetime)
 }
 
-templ ProjectsIndex(p *Page, projects []ProjectRow) {
+// ProjectFilters are the project list's search, date range and order.
+type ProjectFilters struct {
+	Query     string
+	Days      support.DayRange
+	DateField string // created | updated: what Days applies to
+	Sort      string // updated | created | oldest | name
+}
+
+func (f ProjectFilters) Values() url.Values {
+	values := url.Values{}
+	for key, value := range map[string]string{"q": f.Query, "from": f.Days.From, "to": f.Days.To} {
+		if value != "" {
+			values.Set(key, value)
+		}
+	}
+	if f.DateField == "updated" {
+		values.Set("date", "updated")
+	}
+	if f.Sort != "" && f.Sort != "updated" {
+		values.Set("sort", f.Sort)
+	}
+
+	return values
+}
+
+func (f ProjectFilters) active() bool {
+	return f.Query != "" || f.Days != (support.DayRange{}) || f.DateField == "updated" || (f.Sort != "" && f.Sort != "updated")
+}
+
+// ProjectsIndex lists the team's projects; all is the unfiltered count (an
+// empty team gets the onboarding empty state, an empty filter result not).
+templ ProjectsIndex(p *Page, projects []ProjectRow, f ProjectFilters, pager Pager, all int64) {
 	@Shell(p) {
 		@ContentHeader(p, newProjectButton(p))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("project.title"), Subtitle: p.Count("project.count", len(projects)), NoPadding: true}) {
-				if len(projects) == 0 {
+			@Box(BoxProps{Title: p.T("project.title"), Subtitle: p.Count("project.count", int(all)), NoPadding: true, PlainFooter: true, Footer: Pagination(p, pager.Dated(f.DateField))}) {
+				if all == 0 {
 					@EmptyState("folder", p.T("project.empty_title"), p.T("project.empty"), newProjectButton(p))
 				} else {
-					<div class="table-responsive">
-						<table class="table table-hover">
-							<thead>
-								<tr>
-									<th>{ p.T("project.name") }</th>
-									<th class="hidden-xs">{ p.T("project.description") }</th>
-									<th class="text-right">{ p.T("project.column_updated") }</th>
-									<th style="width:40px"><span class="sr-only">{ p.T("project.actions.label") }</span></th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, project := range projects {
+					@FilterBar(p, p.TeamURL("/projects"), f.active()) {
+						@FilterSearch("q", f.Query, p.T("project.search_placeholder"))
+						@FilterSelect("date", p.T("project.filter_date"), []Option{
+							{"created", p.T("project.filter_date_created")},
+							{"updated", p.T("project.filter_date_updated")},
+						}, f.DateField)
+						@DateRange(p, f.DateField, f.Days.From, f.Days.To)
+						@FilterSelect("sort", p.T("project.sort"), []Option{
+							{"updated", p.T("project.sort_updated")},
+							{"created", p.T("project.sort_created")},
+							{"oldest", p.T("project.sort_oldest")},
+							{"name", p.T("project.sort_name")},
+						}, f.Sort)
+					}
+					if len(projects) == 0 {
+						@EmptyState("search", p.T("project.no_results"), "", nil)
+					} else {
+						<div class="table-responsive">
+							<table class="table table-hover">
+								<thead>
 									<tr>
-										<td><a href={ templ.SafeURL(p.TeamURL(project.path())) }><strong>{ project.Name }</strong></a></td>
-										<td class="hidden-xs text-muted">{ orDash(project.Description) }</td>
-										<td class="text-right text-muted text-mono">{ minute(project.UpdatedAt) }</td>
-										<td class="text-right">
-											@projectRowMenu(p, project)
-										</td>
+										<th>{ p.T("project.name") }</th>
+										<th class="hidden-xs">{ p.T("project.description") }</th>
+										<th class="hidden-xs text-right">{ p.T("project.column_created") }</th>
+										<th class="text-right">{ p.T("project.column_updated") }</th>
+										<th style="width:40px"><span class="sr-only">{ p.T("project.actions.label") }</span></th>
 									</tr>
-								}
-							</tbody>
-						</table>
-					</div>
+								</thead>
+								<tbody>
+									for _, project := range projects {
+										<tr data-project={ strconv.FormatUint(uint64(project.ID), 10) }>
+											<td><a href={ templ.SafeURL(p.TeamURL(project.path())) }><strong>{ project.Name }</strong></a></td>
+											<td class="hidden-xs text-muted">{ orDash(project.Description) }</td>
+											<td class="hidden-xs text-right text-muted text-mono">{ minute(project.CreatedAt) }</td>
+											<td class="text-right text-muted text-mono">{ minute(project.UpdatedAt) }</td>
+											<td class="text-right">
+												@projectRowMenu(p, project)
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
 				}
 			}
 		</section>

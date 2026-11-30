@@ -29,6 +29,47 @@ type LogFile struct {
 	Name     string `json:"name"`
 	Size     int64  `json:"size"`
 	Modified string `json:"modified"`
+	// First and Last are the days (YYYY-MM-DD) of the first and last entry
+	// header in the file, "" when none is found near its start or end.
+	First string `json:"first"`
+	Last  string `json:"last"`
+}
+
+// logSpanBytes is how much of each end of a file span() reads.
+const logSpanBytes = 64 * 1024
+
+// span finds the first entry day near the start of the file and the last
+// near its end, reading at most logSpanBytes from each end.
+func logSpan(path string, size int64) (string, string) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", ""
+	}
+	defer file.Close()
+
+	read := func(offset, length int64) []string {
+		buf := make([]byte, length)
+		n, _ := file.ReadAt(buf, offset)
+		return strings.Split(string(buf[:n]), "\n")
+	}
+	length := min(size, logSpanBytes)
+
+	first, last := "", ""
+	for _, line := range read(0, length) {
+		if day := logDay(strings.TrimRight(line, "\r")); day != "" {
+			first = day
+			break
+		}
+	}
+	lines := read(size-length, length)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if day := logDay(strings.TrimRight(lines[i], "\r")); day != "" {
+			last = day
+			break
+		}
+	}
+
+	return first, last
 }
 
 type LogFileService struct {
@@ -59,10 +100,13 @@ func (r *LogFileService) List() ([]LogFile, error) {
 		if err != nil {
 			continue
 		}
+		first, last := logSpan(filepath.Join(LogDir, entry.Name()), info.Size())
 		files = append(files, LogFile{
 			Name:     entry.Name(),
 			Size:     info.Size(),
 			Modified: carbon.New(info.ModTime()).ToDateTimeString(),
+			First:    first,
+			Last:     last,
 		})
 	}
 
@@ -169,7 +213,7 @@ type LogMatchPage struct {
 // and returns the requested page of them. from/to (YYYY-MM-DD, either may be
 // "") keep lines of entries logged on those days; continuation lines belong
 // to the entry above them.
-func (r *LogFileService) SearchAll(query, from, to string, limit, page, perPage int) (LogMatchPage, error) {
+func (r *LogFileService) SearchAll(query string, window LogWindow, limit, page, perPage int) (LogMatchPage, error) {
 	if perPage < 1 {
 		perPage = 25
 	}
@@ -193,12 +237,12 @@ func (r *LogFileService) SearchAll(query, from, to string, limit, page, perPage 
 		if err != nil {
 			continue
 		}
-		day := ""
+		stamp := ""
 		for i, line := range strings.Split(content, "\n") {
-			if lineDay := logDay(line); lineDay != "" {
-				day = lineDay
+			if lineStamp := logStamp(line); lineStamp != "" {
+				stamp = lineStamp
 			}
-			if !strings.Contains(line, query) || !inDays(day, from, to) {
+			if !strings.Contains(line, query) || !window.Contains(stamp) {
 				continue
 			}
 			matches = append(matches, LogMatch{File: file.Name, Line: i + 1, Text: line})

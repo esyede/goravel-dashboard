@@ -148,7 +148,10 @@
     "next": "Halaman berikutnya",
     "search": "Cari",
     "filter": "Saring",
-    "actions": "Aksi"
+    "actions": "Aksi",
+    "per_page": "Baris per halaman",
+    "per_page_option": ":count / halaman",
+    "reset": "Reset"
   },
   "daterange": {
     "label": "Rentang tanggal",
@@ -166,6 +169,15 @@
     "next_month": "Bulan berikutnya",
     "next_year": "Tahun berikutnya",
     "cancel": "Batal",
-    "apply": "Terapkan"
+    "apply": "Terapkan",
+    "filter_note": ":field: :range",
+    "fields": {
+      "joined": "Tanggal daftar",
+      "created": "Tanggal dibuat",
+      "activity": "Tanggal aktivitas",
+      "log": "Tanggal log",
+      "received": "Tanggal diterima",
+      "updated": "Tanggal diubah"
+    }
   }
 }
