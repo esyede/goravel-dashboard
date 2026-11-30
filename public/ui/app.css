@@ -26,3 +26,9 @@
 /* Chart data table toggle under each chart. */
 .chart-data { margin-top: 8px; }
 .chart-data summary { cursor: pointer; }
+
+/* Stat card rows: every card in a row gets the same height. */
+.row-equal { display: flex; flex-wrap: wrap; }
+.row-equal > [class*="col-"] { display: flex; }
+.row-equal .small-box { flex: 1; display: flex; flex-direction: column; }
+.row-equal .small-box > .inner { flex: 1; }

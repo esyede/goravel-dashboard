@@ -89,7 +89,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 	@Shell(p) {
 		@ContentHeader(p, teamDashboardActions(p, d))
 		<section class="content">
-			<div class="row">
+			<div class="row row-equal">
 				<div class="col-lg-4 col-sm-6">
 					@KPI(KPIProps{
 						Key: "activity", Title: p.T("team.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),

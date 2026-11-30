@@ -92,7 +92,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 	@AdminShell(p) {
 		@ContentHeader(p, adminDashboardActions(p))
 		<section class="content">
-			<div class="row">
+			<div class="row row-equal">
 				<div class="col-lg-3 col-sm-6">
 					@KPI(KPIProps{
 						Key: "total_users", Title: p.T("admin.dashboard.total_users"), Value: itoa(d.TotalUsers),
