@@ -28,7 +28,7 @@ func init() {
 				// prefork mode, see https://docs.gofiber.io/api/fiber/#config
 				"prefork": false,
 				// Optional, default is 4096 KB
-				"body_limit":   4096,
+				"body_limit":   12288, // KB: room for the two KYC photos (5 MB each)
 				"header_limit": 4096,
 				// Behind a reverse proxy: read the client IP (rate limits, audit
 				// log) from this header, but only for requests coming from

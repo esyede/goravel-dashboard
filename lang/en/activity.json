@@ -48,5 +48,10 @@
     "email_change_requested": "requested an email change",
     "exported": "exported account data",
     "onboarding_completed": "completed onboarding"
+  },
+  "kyc": {
+    "submitted": "submitted identity verification",
+    "approved": "approved an identity verification",
+    "rejected": "rejected an identity verification"
   }
 }

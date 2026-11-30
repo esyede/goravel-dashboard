@@ -20,6 +20,7 @@ func Admin() {
 	logController := admin.NewLogController()
 	settingsController := admin.NewSettingsController()
 	featureController := admin.NewFeatureController()
+	kycController := admin.NewKYCController()
 
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
@@ -55,6 +56,12 @@ func Admin() {
 	logs.Get("/admin/logs/{file}/download", logController.Download)
 	logs.Get("/admin/logs/{file}", logController.Show)
 	logs.Delete("/admin/logs/{file}", logController.Destroy)
+	kyc := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureKYC))
+	kyc.Get("/admin/kyc", kycController.Index)
+	kyc.Get("/admin/kyc/{kyc}", kycController.Show)
+	kyc.Get("/admin/kyc/{kyc}/files/{kind}", kycController.File)
+	kyc.Post("/admin/kyc/{kyc}/approve", kycController.Approve)
+	kyc.Post("/admin/kyc/{kyc}/reject", kycController.Reject)
 	panel.Get("/admin/features", featureController.Index)
 	panel.Patch("/admin/features/{feature}", featureController.Update)
 	panel.Get("/admin/settings", settingsController.Index)

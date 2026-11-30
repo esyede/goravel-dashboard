@@ -73,7 +73,7 @@ func (s *ComplianceTestSuite) TestExportBundleScope() {
 	s.Nil(json.Unmarshal([]byte(body), &bundle))
 
 	s.ElementsMatch(
-		[]string{"profile", "consents", "memberships", "invitations", "notifications", "api_tokens", "activity_logs"},
+		[]string{"profile", "consents", "memberships", "invitations", "notifications", "api_tokens", "activity_logs", "kyc"},
 		s.keys(bundle),
 	)
 

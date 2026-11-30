@@ -52,5 +52,15 @@
       "title": "API token created",
       "body": "A new API token ':name' was created for :team."
     }
+  },
+  "kyc": {
+    "approved": {
+      "title": "Identity verified",
+      "body": "Your identity verification was approved."
+    },
+    "rejected": {
+      "title": "Identity verification rejected",
+      "body": "Reason: :reason"
+    }
   }
 }

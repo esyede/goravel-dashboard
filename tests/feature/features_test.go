@@ -73,6 +73,7 @@ func (s *FeaturesTestSuite) TestEachFeatureClosesOnlyItsRoutes() {
 		services.FeatureNotifications: {closed: []string{"/notifications"}, stillOK: teamURL + "/projects"},
 		services.FeatureDataExport:    {closed: []string{"/settings/export"}, stillOK: "/settings/profile"},
 		services.FeatureLogViewer:     {admin: []string{"/admin/logs"}, stillOK: teamURL + "/projects"},
+		services.FeatureKYC:           {closed: []string{"/settings/kyc"}, admin: []string{"/admin/kyc"}, stillOK: "/settings/profile"},
 	}
 
 	for key, c := range cases {

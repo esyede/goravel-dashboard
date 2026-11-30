@@ -1,0 +1,38 @@
+{
+  "title": "Identity verification",
+  "subtitle": "Verify your identity (KYC).",
+  "status_title": "Verification status",
+  "status": {
+    "none": "Not verified",
+    "pending": "Under review",
+    "approved": "Verified",
+    "rejected": "Rejected"
+  },
+  "status_help": {
+    "none": "You have not uploaded your KTP yet. Use the form below to get verified.",
+    "pending": "Thanks — your documents are being reviewed. You will get a notification when it is done.",
+    "approved": "Your identity is verified.",
+    "rejected": "Your last submission was rejected. Fix what is described below and submit again."
+  },
+  "rejection_reason": "Reason",
+  "submitted_at": "Submitted",
+  "reviewed_at": "Reviewed",
+  "form_title": "Upload your KTP",
+  "form_help": "Two photos: your KTP, and a selfie holding the same KTP.",
+  "document": "KTP photo",
+  "document_help": "JPG, PNG or WebP, max 5 MB. All corners visible, text readable.",
+  "selfie": "Selfie holding your KTP",
+  "selfie_help": "JPG, PNG or WebP, max 5 MB. Your face and the KTP must be clearly visible.",
+  "submit": "Submit for review",
+  "submitted": "Your identity was submitted for review.",
+  "info_title": "How it works",
+  "info_files": "Upload a photo of your KTP and a selfie holding it.",
+  "info_encrypted": "Your files are stored encrypted and only reviewers can see them.",
+  "info_review": "An admin checks the photos by hand; you are notified of the result.",
+  "errors": {
+    "file_required": "Choose a file.",
+    "file_too_large": "The file is larger than 5 MB.",
+    "already_active": "You already have a submission under review or approved.",
+    "file_type": "Use a JPG, PNG or WebP image."
+  }
+}

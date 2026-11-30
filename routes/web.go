@@ -32,6 +32,7 @@ func Web() {
 	projectController := controllers.NewProjectController()
 	settingsController := controllers.NewSettingsController()
 	notificationController := controllers.NewNotificationController()
+	kycController := controllers.NewKYCController()
 
 	facades.Route().Get("/", func(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
@@ -97,6 +98,10 @@ func Web() {
 	member.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	member.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	member.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
+
+	kyc := memberFeature(services.FeatureKYC)
+	kyc.Get("/settings/kyc", kycController.Show)
+	kyc.Post("/settings/kyc", kycController.Store)
 
 	notifications := memberFeature(services.FeatureNotifications)
 	notifications.Get("/notifications", notificationController.Index)

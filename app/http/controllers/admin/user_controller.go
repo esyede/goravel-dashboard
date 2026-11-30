@@ -41,7 +41,11 @@ type userFilters struct {
 	Verified  string           // "" | yes | no (email)
 	Inactive  string           // "" | 30 | 90 (days without sign-in, never counts) | never
 	TeamID    uint             // member of this team
+	KYC       string           // "" | none | pending | approved | rejected (latest submission)
 }
+
+// kycStatusSQL is a user's KYC status: their newest submission's, or none.
+const kycStatusSQL = "COALESCE((SELECT k.status FROM kyc_submissions k WHERE k.user_id = u.id ORDER BY k.id DESC LIMIT 1), 'none')"
 
 // Values is the filter query string (pager links, CSV export).
 func (r userFilters) Values() url.Values {
@@ -58,6 +62,7 @@ func (r userFilters) Values() url.Values {
 	set("two_factor", r.TwoFactor)
 	set("verified", r.Verified)
 	set("inactive", r.Inactive)
+	set("kyc", r.KYC)
 	if r.TeamID > 0 {
 		values.Set("team", strconv.FormatUint(uint64(r.TeamID), 10))
 	}
@@ -77,6 +82,7 @@ type userRow struct {
 	CreatedAt string           `json:"createdAt"`
 	TwoFactor bool             `json:"twoFactor"`
 	Verified  bool             `json:"verified"`
+	KYC       string           `json:"kyc"`
 }
 
 type userPagination struct {
@@ -123,13 +129,14 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		TwoFactor: filters.TwoFactor,
 		Verified:  filters.Verified,
 		Inactive:  filters.Inactive,
+		KYC:       filters.KYC,
 		Team:      views.IDValue(filters.TeamID),
 		Teams:     teamOptions(),
 		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values()},
 	}
 	for _, row := range rows {
 		item := views.UserListRow{ID: row.ID, Name: row.Name, Email: row.Email, Suspended: row.Status == "suspended", LastLogin: row.LastLogin, Joined: row.CreatedAt,
-			TwoFactor: row.TwoFactor, Verified: row.Verified}
+			TwoFactor: row.TwoFactor, Verified: row.Verified, KYC: row.KYC}
 		for _, team := range row.TeamList {
 			item.Teams = append(item.Teams, views.TeamRef{ID: team["id"].(uint), Name: team["name"].(string)})
 		}
@@ -204,7 +211,8 @@ func (r *UserController) ExportData(ctx http.Context) http.Response {
 func (r *UserController) rows(where string, args []any, limit, offset int) []userRow {
 	query := facades.Orm().Query().Table("users u").
 		Select("u.id", "u.name", "u.email", "u.suspended_at", "u.last_login_at", "u.created_at", "u.totp_confirmed_at", "u.email_verified_at",
-			"(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams").
+			"(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams",
+			kycStatusSQL+" AS kyc").
 		Where(where, args...).OrderBy("u.id")
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
@@ -220,13 +228,14 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 		TotpConfirmedAt *carbon.DateTime
 		EmailVerifiedAt *carbon.DateTime
 		Teams           int64
+		KYC             string
 	}
 	_ = query.Get(&found)
 
 	rows := make([]userRow, 0, len(found))
 	for _, user := range found {
 		row := userRow{ID: user.ID, Name: user.Name, Email: user.Email, Teams: user.Teams, Status: "active",
-			TwoFactor: user.TotpConfirmedAt != nil, Verified: user.EmailVerifiedAt != nil}
+			TwoFactor: user.TotpConfirmedAt != nil, Verified: user.EmailVerifiedAt != nil, KYC: user.KYC}
 		if user.SuspendedAt != nil {
 			row.Status = "suspended"
 		}
@@ -439,6 +448,10 @@ func (r *UserController) detail(user *models.User) views.UserDetail {
 	if user.LastLoginAt != nil {
 		detail.LastLogin = user.LastLoginAt.ToDateTimeString()
 	}
+	detail.KYC = "none"
+	if latest := services.NewKYCService().Latest(user); latest != nil {
+		detail.KYC, detail.KYCID = latest.Status, latest.ID
+	}
 
 	return detail
 }
@@ -560,6 +573,7 @@ func (r *UserController) filters(ctx http.Context) userFilters {
 		TwoFactor: pick("two_factor", "on", "off"),
 		Verified:  pick("verified", "yes", "no"),
 		Inactive:  pick("inactive", "30", "90", "never"),
+		KYC:       pick("kyc", "none", "pending", "approved", "rejected"),
 		TeamID:    uint(team),
 	}
 }
@@ -614,6 +628,10 @@ func (r userFilters) where() (string, []any) {
 		days, _ := strconv.Atoi(r.Inactive)
 		clauses = append(clauses, "(u.last_login_at IS NULL OR u.last_login_at < ?)")
 		args = append(args, carbon.NewDateTime(carbon.Now().SubDays(days)))
+	}
+	if r.KYC != "" {
+		clauses = append(clauses, kycStatusSQL+" = ?")
+		args = append(args, r.KYC)
 	}
 	if r.TeamID > 0 {
 		clauses = append(clauses, "EXISTS (SELECT 1 FROM team_user tu WHERE tu.user_id = u.id AND tu.team_id = ?)")

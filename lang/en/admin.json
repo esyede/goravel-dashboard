@@ -201,7 +201,8 @@
     "filter_verified_no": "Email not verified",
     "filter_verified_yes": "Email verified",
     "no_two_factor": "No 2FA",
-    "unverified_short": "Unverified"
+    "unverified_short": "Unverified",
+    "filter_kyc_any": "KYC: any"
   },
   "teams": {
     "title": "Teams",
@@ -278,7 +279,8 @@
       "api_token": "API tokens",
       "admin": "Admin panel",
       "impersonation": "Impersonation",
-      "user": "Accounts"
+      "user": "Accounts",
+      "kyc": "KYC"
     },
     "filter_by_team": "Show only this team",
     "filter_by_user": "Show only this member's activity",
@@ -342,5 +344,39 @@
     "hour_from_any": "From any hour",
     "hour_to": "To hour",
     "hour_to_any": "To any hour"
+  },
+  "kyc": {
+    "title": "KYC review",
+    "subtitle": "Identity verification requests from members",
+    "list_title": "Submissions",
+    "search_placeholder": "Search name or email…",
+    "status_all": "All statuses",
+    "empty": "No submission matches these filters.",
+    "column_person": "Person",
+    "column_status": "Status",
+    "column_submitted": "Submitted",
+    "column_reviewed": "Reviewed",
+    "show_title": "KYC: :name",
+    "account_title": "Submission",
+    "account": "User",
+    "previous": "Earlier submissions",
+    "open_full": "Open in a new tab",
+    "approve": "Approve",
+    "approve_title": "Approve this identity?",
+    "approve_body": ":name will be marked as verified and notified.",
+    "reject": "Reject",
+    "reject_title": "Reject this submission",
+    "reason": "Reason",
+    "reason_help": "The member sees this and can submit again.",
+    "reason_required": "Give a reason (max 1000 characters).",
+    "approved": "The identity was approved.",
+    "rejected": "The submission was rejected.",
+    "not_pending": "This submission was already reviewed.",
+    "review": "Review",
+    "view": "View",
+    "checklist": "Check that the KTP is readable, the selfie shows the same person holding the same KTP, and the name matches the account.",
+    "pending_title": "KYC waiting for review",
+    "pending_body": "{1} 1 member is waiting for identity approval.|[2,*] :count members are waiting for identity approval.",
+    "review_now": "Review now"
   }
 }

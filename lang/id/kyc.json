@@ -1,0 +1,38 @@
+{
+  "title": "Verifikasi identitas",
+  "subtitle": "Verifikasi identitas Anda (KYC).",
+  "status_title": "Status verifikasi",
+  "status": {
+    "none": "Belum terverifikasi",
+    "pending": "Sedang ditinjau",
+    "approved": "Terverifikasi",
+    "rejected": "Ditolak"
+  },
+  "status_help": {
+    "none": "Anda belum mengunggah KTP. Gunakan formulir di bawah untuk verifikasi.",
+    "pending": "Terima kasih — dokumen Anda sedang ditinjau. Anda akan mendapat notifikasi setelah selesai.",
+    "approved": "Identitas Anda sudah terverifikasi.",
+    "rejected": "Pengajuan terakhir Anda ditolak. Perbaiki sesuai alasan di bawah lalu kirim ulang."
+  },
+  "rejection_reason": "Alasan",
+  "submitted_at": "Dikirim",
+  "reviewed_at": "Ditinjau",
+  "form_title": "Unggah KTP Anda",
+  "form_help": "Dua foto: KTP Anda, dan selfie sambil memegang KTP yang sama.",
+  "document": "Foto KTP",
+  "document_help": "JPG, PNG, atau WebP, maks. 5 MB. Semua sudut terlihat, tulisan terbaca.",
+  "selfie": "Selfie memegang KTP",
+  "selfie_help": "JPG, PNG, atau WebP, maks. 5 MB. Wajah dan KTP harus terlihat jelas.",
+  "submit": "Kirim untuk ditinjau",
+  "submitted": "Data identitas Anda sudah dikirim untuk ditinjau.",
+  "info_title": "Cara kerjanya",
+  "info_files": "Unggah foto KTP dan selfie sambil memegangnya.",
+  "info_encrypted": "File Anda disimpan terenkripsi dan hanya bisa dilihat peninjau.",
+  "info_review": "Admin memeriksa foto secara manual; Anda akan diberi tahu hasilnya.",
+  "errors": {
+    "file_required": "Pilih file.",
+    "file_too_large": "Ukuran file lebih dari 5 MB.",
+    "already_active": "Anda sudah punya pengajuan yang sedang ditinjau atau sudah disetujui.",
+    "file_type": "Gunakan gambar JPG, PNG, atau WebP."
+  }
+}

@@ -17,6 +17,7 @@ type UserListRow struct {
 	Joined    string
 	TwoFactor bool
 	Verified  bool
+	KYC       string
 }
 
 func (u UserListRow) Display() string {
@@ -37,6 +38,7 @@ type UsersIndexData struct {
 	TwoFactor string
 	Verified  string
 	Inactive  string
+	KYC       string
 	Team      string
 	Teams     []Option
 }
@@ -109,6 +111,9 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 											if !user.Verified {
 												<span class="label label-warning" title={ p.T("admin.users.filter_verified_no") }>{ p.T("admin.users.unverified_short") }</span>
 											}
+											if p.Feature("kyc") && user.KYC != "none" {
+												<span class={ "label", KYCTone(user.KYC) } title={ p.T("ui.admin.kyc") } data-user-kyc={ user.KYC }>KYC: { p.T("kyc.status." + user.KYC) }</span>
+											}
 										</td>
 										<td class="hidden-xs text-muted text-mono">{ user.Joined }</td>
 										<td class="hidden-xs text-muted text-mono">{ orDefault(user.LastLogin, p.T("admin.users.never")) }</td>
@@ -176,6 +181,15 @@ templ usersFilters(p *Page, d UsersIndexData) {
 			{Value: "90", Label: p.T("admin.users.filter_inactive_90")},
 			{Value: "never", Label: p.T("admin.users.filter_inactive_never")},
 		}, d.Inactive)
+		if p.Feature("kyc") {
+			@FilterSelect("kyc", p.T("ui.admin.kyc"), []Option{
+				{Value: "", Label: p.T("admin.users.filter_kyc_any")},
+				{Value: "approved", Label: "KYC: " + p.T("kyc.status.approved")},
+				{Value: "pending", Label: "KYC: " + p.T("kyc.status.pending")},
+				{Value: "rejected", Label: "KYC: " + p.T("kyc.status.rejected")},
+				{Value: "none", Label: "KYC: " + p.T("kyc.status.none")},
+			}, d.KYC)
+		}
 		@FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
 	}
 }
@@ -219,6 +233,8 @@ type UserDetail struct {
 	Suspended  bool
 	VerifiedAt string
 	LastLogin  string
+	KYC        string // none | pending | approved | rejected
+	KYCID      uint   // latest submission
 }
 
 type MembershipRow struct {
@@ -303,6 +319,18 @@ templ AdminUserShow(p *Page, d UserShowData) {
 								</span>
 							</li>
 							<li class="list-group-item">{ p.T("admin.users.column_last_login") } <span class="pull-right text-mono">{ orDefault(d.User.LastLogin, p.T("admin.users.never")) }</span></li>
+							if p.Feature("kyc") {
+								<li class="list-group-item">
+									{ p.T("ui.admin.kyc") }
+									<span class="pull-right">
+										if d.User.KYCID > 0 {
+											<a href={ templ.SafeURL(kycURL(d.User.KYCID, "")) }>@KYCStatusLabel(p, d.User.KYC)</a>
+										} else {
+											@KYCStatusLabel(p, d.User.KYC)
+										}
+									</span>
+								</li>
+							}
 						</ul>
 					}
 					@Box(BoxProps{Title: p.T("admin.users.activity_title")}) {

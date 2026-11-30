@@ -4,5 +4,6 @@
 .env.*
 !.env.example
 storage/framework
+storage/app
 bin/
 tests/*/storage

@@ -52,5 +52,15 @@
       "title": "Token API dibuat",
       "body": "Token API baru ':name' dibuat untuk :team."
     }
+  },
+  "kyc": {
+    "approved": {
+      "title": "Identitas terverifikasi",
+      "body": "Verifikasi identitas Anda disetujui."
+    },
+    "rejected": {
+      "title": "Verifikasi identitas ditolak",
+      "body": "Alasan: :reason"
+    }
   }
 }

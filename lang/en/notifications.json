@@ -16,6 +16,7 @@
     "member": "Members",
     "permissions": "Permissions",
     "team": "Team",
-    "security": "Security"
+    "security": "Security",
+    "kyc": "KYC"
   }
 }

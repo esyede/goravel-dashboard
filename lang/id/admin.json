@@ -201,7 +201,8 @@
     "filter_verified_no": "Email belum diverifikasi",
     "filter_verified_yes": "Email terverifikasi",
     "no_two_factor": "Tanpa 2FA",
-    "unverified_short": "Belum verifikasi"
+    "unverified_short": "Belum verifikasi",
+    "filter_kyc_any": "KYC: semua"
   },
   "teams": {
     "title": "Tim",
@@ -278,7 +279,8 @@
       "api_token": "Token API",
       "admin": "Panel admin",
       "impersonation": "Penyamaran",
-      "user": "Akun"
+      "user": "Akun",
+      "kyc": "KYC"
     },
     "filter_by_team": "Tampilkan tim ini saja",
     "filter_by_user": "Tampilkan aktivitas anggota ini saja",
@@ -342,5 +344,39 @@
     "hour_from_any": "Dari jam berapa pun",
     "hour_to": "Sampai jam",
     "hour_to_any": "Sampai jam berapa pun"
+  },
+  "kyc": {
+    "title": "Tinjauan KYC",
+    "subtitle": "Pengajuan verifikasi identitas dari member",
+    "list_title": "Pengajuan",
+    "search_placeholder": "Cari nama atau email…",
+    "status_all": "Semua status",
+    "empty": "Tidak ada pengajuan yang cocok dengan filter ini.",
+    "column_person": "Orang",
+    "column_status": "Status",
+    "column_submitted": "Dikirim",
+    "column_reviewed": "Ditinjau",
+    "show_title": "KYC: :name",
+    "account_title": "Pengajuan",
+    "account": "Pengguna",
+    "previous": "Pengajuan sebelumnya",
+    "open_full": "Buka di tab baru",
+    "approve": "Setujui",
+    "approve_title": "Setujui identitas ini?",
+    "approve_body": ":name akan ditandai terverifikasi dan diberi tahu.",
+    "reject": "Tolak",
+    "reject_title": "Tolak pengajuan ini",
+    "reason": "Alasan",
+    "reason_help": "Member akan melihat alasan ini dan bisa mengirim ulang.",
+    "reason_required": "Isi alasan (maks. 1000 karakter).",
+    "approved": "Identitas disetujui.",
+    "rejected": "Pengajuan ditolak.",
+    "not_pending": "Pengajuan ini sudah ditinjau.",
+    "review": "Tinjau",
+    "view": "Lihat",
+    "checklist": "Pastikan KTP terbaca, selfie menunjukkan orang yang sama memegang KTP yang sama, dan nama sesuai dengan akun.",
+    "pending_title": "KYC menunggu ditinjau",
+    "pending_body": ":count member menunggu persetujuan identitas.",
+    "review_now": "Tinjau sekarang"
   }
 }

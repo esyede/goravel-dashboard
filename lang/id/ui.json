@@ -20,7 +20,8 @@
     "profile": "Profil",
     "security": "Keamanan",
     "logout": "Keluar",
-    "notifications": "Notifikasi"
+    "notifications": "Notifikasi",
+    "kyc": "Identitas (KYC)"
   },
   "theme": {
     "toggle": "Ganti tema"
@@ -75,7 +76,8 @@
     "logs": "Log server",
     "settings": "Pengaturan",
     "settings_system": "Sistem",
-    "features": "Fitur"
+    "features": "Fitur",
+    "kyc": "KYC"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -128,6 +130,10 @@
       "log_viewer": {
         "name": "Penampil log server",
         "description": "Lihat, unduh, dan hapus file log server di panel admin."
+      },
+      "kyc": {
+        "name": "Verifikasi identitas (KYC)",
+        "description": "Member mengunggah foto KTP dan selfie memegang KTP; admin menyetujui atau menolak secara manual."
       }
     }
   },
@@ -177,7 +183,8 @@
       "activity": "Tanggal aktivitas",
       "log": "Tanggal log",
       "received": "Tanggal diterima",
-      "updated": "Tanggal diubah"
+      "updated": "Tanggal diubah",
+      "submitted": "Tanggal dikirim"
     },
     "any": ":field: semua"
   }

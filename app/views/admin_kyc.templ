@@ -1,0 +1,193 @@
+package views
+
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
+
+// KYCListRow is one submission in the admin review queue.
+type KYCListRow struct {
+	ID          uint
+	UserID      uint
+	Name        string
+	Email       string
+	Status      string
+	SubmittedAt string
+	ReviewedAt  string
+}
+
+type KYCIndexData struct {
+	Rows   []KYCListRow
+	Pager  Pager
+	Status string // all | pending | approved | rejected
+	Query  string
+	Days   support.DayRange
+}
+
+// KYCDetail is one submission for review: who sent it and its two photos.
+type KYCDetail struct {
+	ID          uint
+	UserID      uint
+	UserName    string
+	Email       string
+	Status      string
+	SubmittedAt string
+	ReviewedAt  string
+	ReviewedBy  string
+	Reason      string
+	Previous    int64 // earlier submissions by the same user
+}
+
+// Display is the member's name, or their email when they have none.
+func (d KYCDetail) Display() string {
+	return orDefault(d.UserName, d.Email)
+}
+
+func kycURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/kyc/%d%s", id, suffix)
+}
+
+templ AdminKYCIndex(p *Page, d KYCIndexData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{Title: p.T("admin.kyc.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("submitted"))}) {
+				@FilterBar(p, "/admin/kyc", d.Status != "pending" || d.Query != "" || d.Days != (support.DayRange{})) {
+					@FilterSearch("q", d.Query, p.T("admin.kyc.search_placeholder"))
+					@DateRange(p, "submitted", d.Days.From, d.Days.To)
+					@FilterSelect("status", p.T("admin.kyc.column_status"), []Option{
+						{"pending", p.T("kyc.status.pending")},
+						{"approved", p.T("kyc.status.approved")},
+						{"rejected", p.T("kyc.status.rejected")},
+						{"all", p.T("admin.kyc.status_all")},
+					}, d.Status)
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("id-card", p.T("admin.kyc.empty"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("admin.kyc.column_person") }</th>
+									<th>{ p.T("admin.kyc.column_status") }</th>
+									<th class="hidden-xs">{ p.T("admin.kyc.column_submitted") }</th>
+									<th class="hidden-xs">{ p.T("admin.kyc.column_reviewed") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-kyc={ fmt.Sprint(row.ID) }>
+										<td>
+											<a href={ templ.SafeURL(kycURL(row.ID, "")) }><strong>{ orDefault(row.Name, row.Email) }</strong></a>
+											<br/><small class="text-muted">{ row.Email }</small>
+										</td>
+										<td>@KYCStatusLabel(p, row.Status)</td>
+										<td class="hidden-xs text-muted text-mono">{ row.SubmittedAt }</td>
+										<td class="hidden-xs text-muted text-mono">{ orDash(row.ReviewedAt) }</td>
+										<td class="text-right" style="white-space:nowrap">
+											<a href={ templ.SafeURL(kycURL(row.ID, "")) } class="btn btn-default btn-xs">
+												if row.Status == "pending" {
+													{ p.T("admin.kyc.review") }
+												} else {
+													{ p.T("admin.kyc.view") }
+												}
+											</a>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+	}
+}
+
+templ AdminKYCShow(p *Page, d KYCDetail) {
+	@AdminShell(p) {
+		@ContentHeader(p, kycShowActions(p, d))
+		<section class="content">
+			<div class="row">
+				<div class="col-md-4">
+					@Box(BoxProps{Title: p.T("admin.kyc.account_title"), NoPadding: true}) {
+						<ul class="list-group no-margin">
+							<li class="list-group-item">{ p.T("admin.kyc.column_status") } <span class="pull-right">@KYCStatusLabel(p, d.Status)</span></li>
+							<li class="list-group-item">
+								{ p.T("admin.kyc.account") }
+								<a class="pull-right" href={ templ.SafeURL(userURL(d.UserID, "")) }>{ d.Display() }</a>
+							</li>
+							<li class="list-group-item">{ p.T("admin.users.column_email") } <span class="pull-right">{ d.Email }</span></li>
+							<li class="list-group-item">{ p.T("admin.kyc.column_submitted") } <span class="pull-right text-mono">{ d.SubmittedAt }</span></li>
+							if d.ReviewedAt != "" {
+								<li class="list-group-item">{ p.T("admin.kyc.column_reviewed") } <span class="pull-right text-mono">{ d.ReviewedAt } · { orDash(d.ReviewedBy) }</span></li>
+							}
+							<li class="list-group-item">{ p.T("admin.kyc.previous") } <span class="pull-right">{ itoa(d.Previous) }</span></li>
+						</ul>
+					}
+					if d.Status == "rejected" && d.Reason != "" {
+						<div class="callout callout-danger">
+							<h4>{ p.T("kyc.rejection_reason") }</h4>
+							<p>{ d.Reason }</p>
+						</div>
+					}
+					if d.Status == "pending" {
+						<div class="callout callout-info">
+							<p>{ p.T("admin.kyc.checklist") }</p>
+						</div>
+					}
+				</div>
+				<div class="col-md-8">
+					<div class="row">
+						<div class="col-sm-6">
+							@Box(BoxProps{Title: p.T("kyc.document"), Tools: kycOpenLink(p, kycURL(d.ID, "/files/document"))}) {
+								<img src={ kycURL(d.ID, "/files/document") } alt={ p.T("kyc.document") } class="kyc-image" loading="lazy"/>
+							}
+						</div>
+						<div class="col-sm-6">
+							@Box(BoxProps{Title: p.T("kyc.selfie"), Tools: kycOpenLink(p, kycURL(d.ID, "/files/selfie"))}) {
+								<img src={ kycURL(d.ID, "/files/selfie") } alt={ p.T("kyc.selfie") } class="kyc-image" loading="lazy"/>
+							}
+						</div>
+					</div>
+				</div>
+			</div>
+			if d.Status == "pending" {
+				@Modal(ModalProps{ID: "approve-kyc-modal", Title: p.T("admin.kyc.approve_title"), Icon: "check", Size: "sm", Footer: confirmFooter(p, "btn-success", "check", p.T("admin.kyc.approve"), templ.Attributes{"hx-post": kycURL(d.ID, "/approve")})}) {
+					<p>{ p.Tf("admin.kyc.approve_body", map[string]string{"name": d.Display()}) }</p>
+				}
+				@Modal(ModalProps{ID: "reject-kyc-modal", Title: p.T("admin.kyc.reject_title"), Icon: "times", Tone: "danger"}) {
+					<form id="reject-kyc-form" hx-post={ kycURL(d.ID, "/reject") } hx-disabled-elt="find button[type=submit]" novalidate>
+						@FormGroup("reason", p.T("admin.kyc.reason"), p.Errors["reason"], p.T("admin.kyc.reason_help")) {
+							@Textarea("reason", "", 4, 1000, false, p.Errors["reason"])
+						}
+						<div class="text-right">
+							<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("admin.users.cancel") }</button>
+							<button type="submit" class="btn btn-danger"><i class="fa fa-times"></i> { p.T("admin.kyc.reject") }</button>
+						</div>
+					</form>
+				}
+			}
+		</section>
+	}
+}
+
+templ kycOpenLink(p *Page, href string) {
+	<a href={ templ.SafeURL(href) } class="btn btn-box-tool" target="_blank" rel="noopener" hx-boost="false" title={ p.T("admin.kyc.open_full") } aria-label={ p.T("admin.kyc.open_full") }>
+		<i class="fa fa-external-link"></i>
+	</a>
+}
+
+templ kycShowActions(p *Page, d KYCDetail) {
+	if d.Status == "pending" {
+		<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#reject-kyc-modal">
+			<i class="fa fa-times"></i> { p.T("admin.kyc.reject") }
+		</button>
+		<button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#approve-kyc-modal">
+			<i class="fa fa-check"></i> { p.T("admin.kyc.approve") }
+		</button>
+	}
+}

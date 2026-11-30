@@ -18,6 +18,7 @@ const (
 	FeatureAccountDeletion = "account_deletion"
 	FeatureImpersonation   = "impersonation"
 	FeatureLogViewer       = "log_viewer"
+	FeatureKYC             = "kyc"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -38,6 +39,7 @@ var Features = []FeatureSpec{
 	{Key: FeatureEmailChange, Group: "account"},
 	{Key: FeatureDataExport, Group: "account", Compliance: true},
 	{Key: FeatureAccountDeletion, Group: "account", Compliance: true},
+	{Key: FeatureKYC, Group: "account"},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
 }

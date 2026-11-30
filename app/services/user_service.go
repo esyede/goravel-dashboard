@@ -87,6 +87,11 @@ func (r *UserService) Delete(user *models.User) error {
 		return err
 	}
 
+	// KYC documents are identity data; the files outlive the rows otherwise.
+	if err := NewKYCService().DeleteForUser(user); err != nil {
+		return err
+	}
+
 	// Invitations carry the email address — personal data that must not survive (I17).
 	if _, err := facades.Orm().Query().Where("email", user.Email).Delete(&models.TeamInvitation{}); err != nil {
 		return fmt.Errorf("delete invitations: %w", err)
@@ -209,6 +214,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"updated_at":        user.UpdatedAt,
 		},
 		"consents":      map[string]any{"terms_accepted_at": user.TermsAcceptedAt},
+		"kyc":           NewKYCService().ExportRows(user),
 		"memberships":   memberRows,
 		"invitations":   inviteRows,
 		"notifications": notificationRows,

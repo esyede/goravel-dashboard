@@ -92,6 +92,13 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 	@AdminShell(p) {
 		@ContentHeader(p, adminDashboardActions(p))
 		<section class="content">
+			if p.Feature("kyc") && p.KYCPending > 0 {
+				<div class="callout callout-warning" data-kyc-pending={ itoa(p.KYCPending) }>
+					<a href="/admin/kyc" class="btn btn-warning btn-sm pull-right"><i class="fa fa-id-card"></i> { p.T("admin.kyc.review_now") }</a>
+					<h4>{ p.T("admin.kyc.pending_title") }</h4>
+					<p>{ p.Count("admin.kyc.pending_body", int(p.KYCPending)) }</p>
+				</div>
+			}
 			<div class="row row-equal">
 				<div class="col-lg-3 col-sm-6">
 					@KPI(KPIProps{

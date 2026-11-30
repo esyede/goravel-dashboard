@@ -65,6 +65,9 @@ func (p *Page) accountItems() []navItem {
 	if p.Feature("two_factor") {
 		items = append(items, p.item("/settings/two-factor", "ui.account.security", "shield"))
 	}
+	if p.Feature("kyc") {
+		items = append(items, p.item("/settings/kyc", "ui.account.kyc", "id-card"))
+	}
 	if p.Feature("notifications") {
 		notifications := p.item("/notifications", "ui.account.notifications", "bell")
 		notifications.Badge = p.Unread
@@ -75,6 +78,16 @@ func (p *Page) accountItems() []navItem {
 }
 
 func (p *Page) adminNav() []navGroup {
+	manage := []navItem{
+		p.item("/admin/users", "ui.admin.users", "users"),
+		p.item("/admin/teams", "ui.admin.teams", "briefcase"),
+	}
+	if p.Feature("kyc") {
+		kyc := p.item("/admin/kyc", "ui.admin.kyc", "id-card")
+		kyc.Badge = p.KYCPending
+		manage = append(manage, kyc)
+	}
+
 	system := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "file-text-o")}
 	if p.Feature("log_viewer") {
 		system = append(system, p.item("/admin/logs", "ui.admin.logs", "terminal"))
@@ -86,10 +99,7 @@ func (p *Page) adminNav() []navGroup {
 
 	return []navGroup{
 		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
-		{Label: p.T("ui.admin.manage"), Items: []navItem{
-			p.item("/admin/users", "ui.admin.users", "users"),
-			p.item("/admin/teams", "ui.admin.teams", "briefcase"),
-		}},
+		{Label: p.T("ui.admin.manage"), Items: manage},
 		{Label: p.T("ui.admin.system"), Items: system},
 	}
 }

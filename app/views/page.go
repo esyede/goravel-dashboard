@@ -77,6 +77,7 @@ type Page struct {
 	UserEmail     string
 	Team          *Team
 	Unread        int64
+	KYCPending    int64 // admin: submissions waiting for review (sidebar badge)
 	Notifications []NotificationItem
 
 	// Impersonator is the admin's name while an admin views as this user.
@@ -214,6 +215,9 @@ func NewAdminPage(ctx http.Context) *Page {
 	}
 	if admin != nil {
 		p.AdminName, p.AdminEmail = admin.Name, admin.Email
+	}
+	if p.Feature(services.FeatureKYC) {
+		p.KYCPending, _ = facades.Orm().Query().Model(&models.KycSubmission{}).Where("status", models.KYCPending).Count()
 	}
 
 	return p

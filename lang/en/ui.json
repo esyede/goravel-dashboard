@@ -20,7 +20,8 @@
     "profile": "Profile",
     "security": "Security",
     "logout": "Sign out",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "kyc": "Identity (KYC)"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -75,7 +76,8 @@
     "logs": "Server logs",
     "settings": "Settings",
     "settings_system": "System",
-    "features": "Features"
+    "features": "Features",
+    "kyc": "KYC"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
@@ -128,6 +130,10 @@
       "log_viewer": {
         "name": "Server log viewer",
         "description": "Browse, download and delete server log files in the admin panel."
+      },
+      "kyc": {
+        "name": "Identity verification (KYC)",
+        "description": "Members upload a KTP photo and a selfie holding it; admins approve or reject by hand."
       }
     }
   },
@@ -177,7 +183,8 @@
       "activity": "Activity date",
       "log": "Log date",
       "received": "Received",
-      "updated": "Updated"
+      "updated": "Updated",
+      "submitted": "Submitted"
     },
     "any": ":field: any date"
   }

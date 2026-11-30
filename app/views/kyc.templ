@@ -1,0 +1,118 @@
+package views
+
+// KYCState is the member's current verification state (their latest
+// submission); Status is none | pending | approved | rejected.
+type KYCState struct {
+	Status      string
+	SubmittedAt string
+	ReviewedAt  string
+	Reason      string // rejection reason
+}
+
+// CanSubmit: no submission yet, or the last one was rejected.
+func (s KYCState) CanSubmit() bool {
+	return s.Status == "none" || s.Status == "rejected"
+}
+
+// KYCTone is the label color of a KYC status.
+func KYCTone(status string) string {
+	switch status {
+	case "approved":
+		return "label-success"
+	case "pending":
+		return "label-warning"
+	case "rejected":
+		return "label-danger"
+	}
+
+	return "label-default"
+}
+
+// KYCStatusLabel is a status badge (shared with the admin pages).
+templ KYCStatusLabel(p *Page, status string) {
+	<span class={ "label dot", KYCTone(status) } data-kyc-status={ status }>{ p.T("kyc.status." + status) }</span>
+}
+
+templ KYCPage(p *Page, state KYCState, errs map[string]string) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-md-8">
+					@kycStatusBox(p, state)
+					if state.CanSubmit() {
+						@KYCFormFragment(p, errs)
+					}
+				</div>
+				<div class="col-md-4">
+					@Box(BoxProps{Title: p.T("kyc.info_title")}) {
+						<ul class="checklist plain-list">
+							<li><i class="fa fa-check text-success"></i> { p.T("kyc.info_files") }</li>
+							<li><i class="fa fa-shield text-success"></i> { p.T("kyc.info_encrypted") }</li>
+							<li><i class="fa fa-user text-success"></i> { p.T("kyc.info_review") }</li>
+						</ul>
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ kycStatusBox(p *Page, state KYCState) {
+	@Box(BoxProps{Title: p.T("kyc.status_title")}) {
+		<p>
+			@KYCStatusLabel(p, state.Status)
+		</p>
+		<p class="text-muted">{ p.T("kyc.status_help." + state.Status) }</p>
+		if state.Status == "rejected" && state.Reason != "" {
+			<div class="callout callout-danger" data-kyc-reason>
+				<h4>{ p.T("kyc.rejection_reason") }</h4>
+				<p>{ state.Reason }</p>
+			</div>
+		}
+		if state.Status != "none" {
+			<dl class="dl-horizontal no-margin">
+				<dt>{ p.T("kyc.submitted_at") }</dt>
+				<dd class="text-mono">{ state.SubmittedAt }</dd>
+				if state.ReviewedAt != "" {
+					<dt>{ p.T("kyc.reviewed_at") }</dt>
+					<dd class="text-mono">{ state.ReviewedAt }</dd>
+				}
+			</dl>
+		}
+	}
+}
+
+// KYCFormFragment is the upload form; a 422 re-renders just this element
+// (files must be chosen again — browsers never re-fill file inputs).
+templ KYCFormFragment(p *Page, errs map[string]string) {
+	<form
+		id="kyc-form"
+		method="post"
+		action="/settings/kyc"
+		enctype="multipart/form-data"
+		hx-post="/settings/kyc"
+		hx-encoding="multipart/form-data"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		hx-disinherit="*"
+		novalidate
+	>
+		@CSRFField(p)
+		@Box(BoxProps{Title: p.T("kyc.form_title"), Subtitle: p.T("kyc.form_help"), Footer: submitButton(p.T("kyc.submit"), "paper-plane")}) {
+			<div class="row">
+				<div class="col-sm-6">
+					@FormGroup("document", p.T("kyc.document"), errs["document"], p.T("kyc.document_help")) {
+						<input type="file" id="document" name="document" class="form-control" accept="image/jpeg,image/png,image/webp" required/>
+					}
+				</div>
+				<div class="col-sm-6">
+					@FormGroup("selfie", p.T("kyc.selfie"), errs["selfie"], p.T("kyc.selfie_help")) {
+						<input type="file" id="selfie" name="selfie" class="form-control" accept="image/jpeg,image/png,image/webp" capture="user" required/>
+					}
+				</div>
+			</div>
+		}
+	</form>
+}
