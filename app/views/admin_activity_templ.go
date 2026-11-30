@@ -1151,7 +1151,7 @@ func activityToolbar(p *Page, d ActivityIndexData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = FilterSelect("team", p.T("admin.activity.column_team"), append([]Option{{Value: "0", Label: p.T("admin.activity.filter_team_any")}}, d.Teams...), fmt.Sprint(d.Filters.Team)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = FilterSelect("team", p.T("admin.activity.column_team"), append([]Option{{Value: "", Label: p.T("admin.activity.filter_team_any")}}, d.Teams...), IDValue(d.Filters.Team)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

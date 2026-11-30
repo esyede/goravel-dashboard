@@ -1,6 +1,9 @@
 package views
 
-import "net/url"
+import (
+	"net/url"
+	"strconv"
+)
 
 // FilterBar is a list's filter row: a boosted GET form at the top of the
 // list's box (search, date range, selects). Selects submit on change; the
@@ -28,7 +31,7 @@ templ FilterSearch(name, value, placeholder string) {
 // FilterSelect is one auto-submitting select of a FilterBar; label names it
 // for screen readers and on hover, the options carry their own wording.
 templ FilterSelect(name, label string, options []Option, selected string) {
-	@Select(name, options, selected, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": label, "title": label})
+	@Select(name, options, selected, templ.Attributes{"class": "input-sm", "data-autosubmit": true, "aria-label": label, "title": label})
 }
 
 // FilterHidden keeps a parameter the bar does not show (e.g. a facet chosen
@@ -49,4 +52,13 @@ func containsString(list []string, value string) bool {
 	}
 
 	return false
+}
+
+// IDValue is an id as a select value; 0 (no filter) is "", the "any" option.
+func IDValue(id uint) string {
+	if id == 0 {
+		return ""
+	}
+
+	return strconv.FormatUint(uint64(id), 10)
 }

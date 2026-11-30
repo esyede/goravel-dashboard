@@ -178,6 +178,7 @@
       "log": "Log date",
       "received": "Received",
       "updated": "Updated"
-    }
+    },
+    "any": ":field: any date"
   }
 }

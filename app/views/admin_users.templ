@@ -176,7 +176,7 @@ templ usersFilters(p *Page, d UsersIndexData) {
 			{Value: "90", Label: p.T("admin.users.filter_inactive_90")},
 			{Value: "never", Label: p.T("admin.users.filter_inactive_never")},
 		}, d.Inactive)
-		@FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "0", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
+		@FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team)
 	}
 }
 

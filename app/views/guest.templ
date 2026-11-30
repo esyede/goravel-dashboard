@@ -129,7 +129,7 @@ templ Onboarding(p *Page, locale string) {
 				@Input(InputProps{ID: "name", MaxLength: 255, Required: true, Autofocus: true, Err: p.Errors["name"]})
 			}
 			@FormGroup("locale", p.T("app.locale.label"), "", "") {
-				@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, locale, templ.Attributes{"data-native": true})
+				@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, locale, nil)
 			}
 			<div class={ "form-group", templ.KV("has-error", p.Errors["terms"] != "") }>
 				<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">

@@ -123,7 +123,7 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		TwoFactor: filters.TwoFactor,
 		Verified:  filters.Verified,
 		Inactive:  filters.Inactive,
-		Team:      strconv.FormatUint(uint64(filters.TeamID), 10),
+		Team:      views.IDValue(filters.TeamID),
 		Teams:     teamOptions(),
 		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values()},
 	}

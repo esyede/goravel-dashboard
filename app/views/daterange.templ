@@ -52,7 +52,7 @@ templ DateRange(p *Page, field, from, to string) {
 				type="text"
 				readonly
 				class="form-control input-sm daterange-input"
-				placeholder={ label }
+				placeholder={ p.Tf("ui.daterange.any", map[string]string{"field": label}) }
 				value={ dateRangeTrigger(label, from, to) }
 				x-bind:value="label()"
 				x-on:click="toggle()"

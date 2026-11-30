@@ -106,6 +106,20 @@
     if (el && el.hasAttribute && el.hasAttribute('data-autosubmit') && el.form) el.form.requestSubmit();
   });
 
+  // Filter bars submit only the filters that are set: empty fields are
+  // disabled for the moment htmx (or the browser) reads the form, so URLs
+  // stay short (?status=active, not ?q=&status=active&team=…). Capture phase
+  // runs before htmx's own submit handler on the form.
+  d.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.classList || !form.classList.contains('filter-bar')) return;
+    var off = [];
+    Array.prototype.forEach.call(form.elements, function (el) {
+      if (el.name && !el.disabled && el.value === '') { el.disabled = true; off.push(el); }
+    });
+    setTimeout(function () { off.forEach(function (el) { el.disabled = false; }); }, 0);
+  }, true);
+
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot);
   else boot();
 })(window, document);

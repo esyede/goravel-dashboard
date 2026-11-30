@@ -178,6 +178,7 @@
       "log": "Tanggal log",
       "received": "Tanggal diterima",
       "updated": "Tanggal diubah"
-    }
+    },
+    "any": ":field: semua"
   }
 }

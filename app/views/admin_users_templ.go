@@ -745,7 +745,7 @@ func usersFilters(p *Page, d UsersIndexData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "0", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = FilterSelect("team", p.T("admin.users.column_teams"), append([]Option{{Value: "", Label: p.T("admin.users.filter_team_any")}}, d.Teams...), d.Team).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

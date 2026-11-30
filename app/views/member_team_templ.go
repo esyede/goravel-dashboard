@@ -682,7 +682,7 @@ func TeamMembers(p *Page, d MembersData) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = Select("role", roleOptions(p, d.Roles), member.Role, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("team.members.role")}).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = Select("role", roleOptions(p, d.Roles), member.Role, templ.Attributes{"class": "input-sm", "data-autosubmit": true, "aria-label": p.T("team.members.role")}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -1370,7 +1370,7 @@ func inviteModal(p *Page, d MembersData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = Select("role", roleOptions(p, d.invitableRoles(p)), "editor", templ.Attributes{"id": "invite-role", "data-native": true, "x-model": "role"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Select("role", roleOptions(p, d.invitableRoles(p)), "editor", templ.Attributes{"id": "invite-role", "x-model": "role"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -166,7 +166,7 @@ templ TeamMembers(p *Page, d MembersData) {
 								<td>
 									if p.Team.IsOwner && !member.IsOwner {
 										<form hx-patch={ p.TeamURL(fmt.Sprintf("/members/%d", member.ID)) } style="max-width:160px">
-											@Select("role", roleOptions(p, d.Roles), member.Role, templ.Attributes{"class": "input-sm", "data-native": true, "data-autosubmit": true, "aria-label": p.T("team.members.role")})
+											@Select("role", roleOptions(p, d.Roles), member.Role, templ.Attributes{"class": "input-sm", "data-autosubmit": true, "aria-label": p.T("team.members.role")})
 										</form>
 									} else {
 										<span class={ "label", templ.KV("label-primary", member.IsOwner), templ.KV("label-default", !member.IsOwner) }>{ p.T("ui.roles." + member.Role) }</span>
@@ -294,7 +294,7 @@ templ inviteModal(p *Page, d MembersData) {
 						<input type="email" id="invite-email" name="email" class="form-control" required autofocus placeholder="name@company.com"/>
 					}
 					@FormGroup("invite-role", p.T("team.members.invite_role"), p.Errors["role"], "") {
-						@Select("role", roleOptions(p, d.invitableRoles(p)), "editor", templ.Attributes{"id": "invite-role", "data-native": true, "x-model": "role"})
+						@Select("role", roleOptions(p, d.invitableRoles(p)), "editor", templ.Attributes{"id": "invite-role", "x-model": "role"})
 					}
 					for _, role := range d.invitableRoles(p) {
 						<p class="help-block" x-show={ "role === '" + role + "'" } x-cloak?={ role != "editor" }>{ p.T("team.role_help." + role) }</p>
