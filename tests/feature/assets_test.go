@@ -1,8 +1,10 @@
 package feature
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/goravel/framework/support"
@@ -32,4 +34,29 @@ func (s *AssetsTestSuite) TestBuildDirectoryIsServed() {
 	res, err := s.Http(s.T()).Get("/build/manifest.json")
 	s.Nil(err)
 	res.AssertOk()
+}
+
+// Every built file name carries a content hash, is cached as immutable and
+// is served without a session cookie.
+func (s *AssetsTestSuite) TestHashedAssetsAreImmutable() {
+	raw, err := os.ReadFile(filepath.Join(support.RelativePath, "public", "build", "manifest.json"))
+	if err != nil {
+		s.T().Skip("public/build missing: run npm run build first")
+	}
+
+	var manifest map[string]struct {
+		File string `json:"file"`
+	}
+	s.Nil(json.Unmarshal(raw, &manifest))
+
+	hashed := regexp.MustCompile(`^assets/[A-Za-z0-9_.]+-[A-Za-z0-9_-]{8}\.(js|css)$`)
+	entry := manifest["resources/js/app.js"].File
+	s.Regexp(hashed, entry)
+	s.Regexp(hashed, manifest["resources/css/app.css"].File)
+
+	res, err := s.Http(s.T()).Get("/build/" + entry)
+	s.Nil(err)
+	res.AssertOk()
+	s.Equal("public, max-age=31536000, immutable", res.Headers().Get("Cache-Control"))
+	s.Empty(res.Headers().Get("Set-Cookie"))
 }

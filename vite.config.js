@@ -27,10 +27,13 @@ export default defineConfig({
         emptyOutDir: true,
         rolldownOptions: {
             input: ["resources/js/app.js", "resources/css/app.css"],
+            // Content hashes in every file name: a new build gets new URLs, so
+            // browsers never run a stale bundle and /build/assets can be
+            // cached as immutable (see middleware.StaticCache).
             output: {
-                entryFileNames: "assets/[name].js",
-                chunkFileNames: "assets/[name].js",
-                assetFileNames: "assets/[name].[ext]",
+                entryFileNames: "assets/[name]-[hash].js",
+                chunkFileNames: "assets/[name]-[hash].js",
+                assetFileNames: "assets/[name]-[hash].[ext]",
             },
         },
     },
