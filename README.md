@@ -18,8 +18,9 @@ source of truth.
 
 ## Requirements
 
-Go 1.26+ · PostgreSQL (or MySQL / SQLite via `DB_CONNECTION`) · an SMTP catcher for
-development (e.g. Mailpit) · optional: [air](https://github.com/air-verse/air) for hot reload.
+Go 1.26+ · PostgreSQL (or MySQL / SQLite via `DB_CONNECTION`) · Docker for the dev mail
+catcher (`docker compose up -d mailpit` → SMTP `127.0.0.1:1026`, inbox <http://localhost:8035>)
+· optional: [air](https://github.com/air-verse/air) for hot reload.
 
 ## Run locally
 
