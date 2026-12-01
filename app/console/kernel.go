@@ -15,6 +15,9 @@ func (kernel Kernel) Schedule() []schedule.Event {
 	return []schedule.Event{
 		// Housekeeping; idempotent, so overlapping instances are harmless.
 		facades.Schedule().Command("app:prune").Cron(facades.Config().GetString("prune.schedule", "0 3 * * *")).SkipIfStillRunning(),
+		// Announce news whose publication time has come (D23); each article
+		// is claimed atomically, so several instances never notify twice.
+		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning(),
 	}
 }
 
@@ -23,5 +26,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.MailPreview{},
 		&commands.AdminCreate{},
 		&commands.Prune{},
+		&commands.NewsNotify{},
 	}
 }

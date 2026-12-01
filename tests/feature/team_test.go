@@ -2,15 +2,12 @@ package feature
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -19,8 +16,7 @@ import (
 )
 
 type TeamFlowTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth  *services.AuthService
 	teams *services.TeamService
 }
@@ -35,36 +31,10 @@ func (s *TeamFlowTestSuite) SetupTest() {
 	s.teams = services.NewTeamService()
 }
 
-func (s *TeamFlowTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *TeamFlowTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
 func (s *TeamFlowTestSuite) TestDashboardRedirectsToTeamDashboard() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	s.Nil(createTeam(owner))
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/dashboard")
 	s.Nil(err)
@@ -73,27 +43,27 @@ func (s *TeamFlowTestSuite) TestDashboardRedirectsToTeamDashboard() {
 }
 
 func (s *TeamFlowTestSuite) TestTeamDashboardSharesCurrentTeam() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	body := s.content(res)
+	body := s.Content(res)
 	s.Contains(body, "<b>Acme</b>")                                         // current team in the header
 	s.Contains(body, "ayu@example.com · Owner")                             // role in the user menu
 	s.Contains(body, fmt.Sprintf(`href="/teams/%d/settings/api"`, team.ID)) // manage_settings → API tokens nav
 }
 
 func (s *TeamFlowTestSuite) TestNonMemberGets403() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
@@ -101,8 +71,8 @@ func (s *TeamFlowTestSuite) TestNonMemberGets403() {
 }
 
 func (s *TeamFlowTestSuite) TestUnknownTeamGets403() {
-	s.user("Ayu", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	s.User("Ayu", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/teams/99999/dashboard")
 	s.Nil(err)
@@ -110,10 +80,10 @@ func (s *TeamFlowTestSuite) TestUnknownTeamGets403() {
 }
 
 func (s *TeamFlowTestSuite) TestSharedAuthTeamsListed() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	_, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/notifications")
 	s.Nil(err)
@@ -124,10 +94,10 @@ func (s *TeamFlowTestSuite) TestSharedAuthTeamsListed() {
 
 // D3: a user holds one team — the create page redirects once they have one.
 func (s *TeamFlowTestSuite) TestCreatePageOnlyWithoutTeam() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	_, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/teams/create")
 	s.Nil(err)
@@ -146,8 +116,8 @@ func (s *TeamFlowTestSuite) TestCreatePageOnlyWithoutTeam() {
 }
 
 func (s *TeamFlowTestSuite) TestCreateRenameDeleteFlow() {
-	s.user("Ayu", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	s.User("Ayu", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	form := url.Values{"name": {"Acme"}}.Encode()
 	created, err := s.Http(s.T()).WithCookie(cookie).
@@ -182,12 +152,12 @@ func (s *TeamFlowTestSuite) TestCreateRenameDeleteFlow() {
 }
 
 func (s *TeamFlowTestSuite) TestRenameRequiresManageSettings() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
@@ -209,12 +179,12 @@ func (s *TeamFlowTestSuite) TestRenameRequiresManageSettings() {
 }
 
 func (s *TeamFlowTestSuite) TestDeleteOwnerOnly() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	var budi models.User
 	s.Nil(facades.Orm().Query().Where("email", "budi@example.com").FirstOrFail(&budi))
@@ -234,12 +204,12 @@ func (s *TeamFlowTestSuite) TestDeleteOwnerOnly() {
 }
 
 func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	budi := s.user("Budi", "budi@example.com")
-	citra := s.user("Citra", "citra@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	citra := s.User("Citra", "citra@example.com")
 	for _, member := range []*models.User{budi, citra} {
 		s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 			TeamID: team.ID,
@@ -248,7 +218,7 @@ func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
 		}))
 	}
 
-	budiCookie := s.login("budi@example.com")
+	budiCookie := s.MemberLogin("budi@example.com")
 	res, err := s.Http(s.T()).WithCookie(budiCookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID),
@@ -260,7 +230,7 @@ func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
 	s.Nil(facades.Orm().Query().Where("team_id", team.ID).Where("user_id", citra.ID).FirstOrFail(&membership))
 	s.Equal(services.RoleEditor, membership.Role)
 
-	ownerCookie := s.login("ayu@example.com")
+	ownerCookie := s.MemberLogin("ayu@example.com")
 	res, err = s.Http(s.T()).WithCookie(ownerCookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID),
@@ -274,11 +244,11 @@ func (s *TeamFlowTestSuite) TestUpdateMemberRoleOwnerOnly() {
 }
 
 func (s *TeamFlowTestSuite) TestOwnerRowLocked() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 	res, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Patch(fmt.Sprintf("/teams/%d/members/%d", team.ID, owner.ID),
@@ -292,12 +262,12 @@ func (s *TeamFlowTestSuite) TestOwnerRowLocked() {
 }
 
 func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	budi := s.user("Budi", "budi@example.com")
-	citra := s.user("Citra", "citra@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	citra := s.User("Citra", "citra@example.com")
 	for _, member := range []*models.User{budi, citra} {
 		s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 			TeamID: team.ID,
@@ -306,7 +276,7 @@ func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
 		}))
 	}
 
-	budiCookie := s.login("budi@example.com")
+	budiCookie := s.MemberLogin("budi@example.com")
 	res, err := s.Http(s.T()).WithCookie(budiCookie).Delete(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID), nil)
 	s.Nil(err)
 	res.AssertFound()
@@ -315,7 +285,7 @@ func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
 	s.Nil(err)
 	s.Equal(int64(1), total)
 
-	citraCookie := s.login("citra@example.com")
+	citraCookie := s.MemberLogin("citra@example.com")
 	res, err = s.Http(s.T()).WithCookie(citraCookie).Delete(fmt.Sprintf("/teams/%d/members/%d", team.ID, citra.ID), nil)
 	s.Nil(err)
 	res.AssertFound()
@@ -325,7 +295,7 @@ func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
 	s.Nil(err)
 	s.Equal(int64(0), total)
 
-	ownerCookie := s.login("ayu@example.com")
+	ownerCookie := s.MemberLogin("ayu@example.com")
 	res, err = s.Http(s.T()).WithCookie(ownerCookie).Delete(fmt.Sprintf("/teams/%d/members/%d", team.ID, owner.ID), nil)
 	s.Nil(err)
 	res.AssertFound()
@@ -336,11 +306,11 @@ func (s *TeamFlowTestSuite) TestRemoveMemberAndLeave() {
 }
 
 func (s *TeamFlowTestSuite) TestMembersPageRenders() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", team.ID))
 	s.Nil(err)
 	res.AssertOk()
@@ -350,19 +320,19 @@ func (s *TeamFlowTestSuite) TestMembersPageRenders() {
 }
 
 func (s *TeamFlowTestSuite) TestDashboardContent() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
 	_, err = services.NewInvitationService().Invite(owner, team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
 	res.AssertOk()
 
-	body := s.content(res)
+	body := s.Content(res)
 	s.Contains(body, `data-members="1"`)
 	s.Contains(body, `data-stat="members">1<`) // the owner
 	s.NotContains(body, `data-stat="projects"`)
@@ -380,15 +350,15 @@ func (s *TeamFlowTestSuite) TestDashboardContent() {
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/dashboard", team.ID))
 	s.Nil(err)
 	// All steps done: the checklist box disappears.
-	s.NotContains(s.content(follow), `data-step="rename"`)
+	s.NotContains(s.Content(follow), `data-step="rename"`)
 }
 
 // M8-4: the full audit trail is browsable and paginated (§6).
 func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	for i := 0; i < 30; i++ {
 		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{
@@ -401,27 +371,19 @@ func (s *TeamFlowTestSuite) TestActivityPageListsAndPaginates() {
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
 	s.Nil(err)
 	res.AssertOk()
-	s.Contains(s.content(res), `data-total="30"`)
-	s.Contains(s.content(res), `?page=2"`)
+	s.Contains(s.Content(res), `data-total="30"`)
+	s.Contains(s.Content(res), `?page=2"`)
 
 	tail, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/activity?page=2", team.ID))
 	s.Nil(err)
 	tail.AssertOk()
-	s.Contains(s.content(tail), `aria-current="page">2<`)
+	s.Contains(s.Content(tail), `aria-current="page">2<`)
 
 	// Non-members stay out (TeamAccess).
-	s.user("Budi", "budi@example.com")
-	outsider, err := s.Http(s.T()).WithCookie(s.login("budi@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
+	s.User("Budi", "budi@example.com")
+	outsider, err := s.Http(s.T()).WithCookie(s.MemberLogin("budi@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
 	s.Nil(err)
 	outsider.AssertStatus(403)
-}
-
-func (s *TeamFlowTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }
 
 // createTeam gives the user a team of their own (auto-registration creates none, D3).
@@ -433,10 +395,10 @@ func createTeam(user *models.User) error {
 
 // The team trail filters by member and by action category.
 func (s *TeamFlowTestSuite) TestActivityFiltersByMemberAndCategory() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	other := s.user("Budi", "budi@example.com")
+	other := s.User("Budi", "budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: other.ID, Role: services.RoleEditor}))
 	for _, entry := range []struct {
 		actor  *models.User
@@ -444,14 +406,14 @@ func (s *TeamFlowTestSuite) TestActivityFiltersByMemberAndCategory() {
 	}{{owner, "project.create"}, {owner, "member.joined"}, {other, "project.update"}} {
 		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &entry.actor.ID, TeamID: &team.ID, Action: entry.action}))
 	}
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 	base := fmt.Sprintf("/teams/%d/activity", team.ID)
 
 	get := func(query string) string {
 		res, err := s.Http(s.T()).WithCookie(cookie).Get(base + query)
 		s.Nil(err)
 		res.AssertOk()
-		return s.content(res)
+		return s.Content(res)
 	}
 	m := get(fmt.Sprintf("?member=%d", other.ID))
 	s.Contains(m, `data-total="1"`)
@@ -464,16 +426,16 @@ func (s *TeamFlowTestSuite) TestActivityFiltersByMemberAndCategory() {
 
 // Members: role filter, join date and last sign-in.
 func (s *TeamFlowTestSuite) TestMembersFilterByRole() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	editor := s.user("Budi", "budi@example.com")
+	editor := s.User("Budi", "budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: editor.ID, Role: services.RoleEditor}))
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members?role=editor", team.ID))
 	s.Nil(err)
-	body := s.content(res)
+	body := s.Content(res)
 	s.Contains(body, fmt.Sprintf(`data-member="%d"`, editor.ID))
 	s.NotContains(body, fmt.Sprintf(`data-member="%d"`, owner.ID))
 	s.Contains(body, "Never") // Budi never signed in
@@ -482,7 +444,7 @@ func (s *TeamFlowTestSuite) TestMembersFilterByRole() {
 // Admin entries (support work such as impersonation) name the admin and say
 // so; system entries say "System"; nobody is an anonymous "Someone".
 func (s *TeamFlowTestSuite) TestActivityNamesAdminAndSystemActors() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 	admin := &models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}
@@ -490,9 +452,9 @@ func (s *TeamFlowTestSuite) TestActivityNamesAdminAndSystemActors() {
 	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "admin", ActorID: &admin.ID, TeamID: &team.ID, Action: "api_token.created"}))
 	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "system", TeamID: &team.ID, Action: "team.update"}))
 
-	res, err := s.Http(s.T()).WithCookie(s.login("ayu@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
+	res, err := s.Http(s.T()).WithCookie(s.MemberLogin("ayu@example.com")).Get(fmt.Sprintf("/teams/%d/activity", team.ID))
 	s.Nil(err)
-	body := s.content(res)
+	body := s.Content(res)
 	s.Contains(body, "Root (admin)")
 	s.Contains(body, "System")
 	s.NotContains(body, "Someone")

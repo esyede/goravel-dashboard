@@ -136,22 +136,13 @@ func (r *BannerController) Image(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	return ServeBannerImage(ctx, r.banners, row)
-}
-
-// ServeBannerImage streams the image; the URL carries the file name, which
-// changes with the image, so it may be cached for long.
-func ServeBannerImage(ctx http.Context, banners *services.BannerService, row *models.Banner) http.Response {
-	data, mime, err := banners.Image(row)
+	data, mime, err := r.banners.Image(row)
 	if err != nil {
 		facades.Log().Error("banner image: " + err.Error())
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	return ctx.Response().
-		Header("Cache-Control", "private, max-age=31536000, immutable").
-		Header("X-Content-Type-Options", "nosniff").
-		Data(http.StatusOK, mime, data)
+	return views.ImmutableImage(ctx, data, mime)
 }
 
 // AdminBannerImageURL is the panel URL of a banner's current image.

@@ -66,5 +66,11 @@
       "title": "Verifikasi identitas ditolak",
       "body": "Alasan: :reason"
     }
+  },
+  "news": {
+    "published": {
+      "title": "Berita: :title",
+      "body": ":body"
+    }
   }
 }

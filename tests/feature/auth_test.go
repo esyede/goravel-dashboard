@@ -1,7 +1,6 @@
 package feature
 
 import (
-	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,8 +15,7 @@ import (
 )
 
 type AuthFlowTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AuthService
 }
 
@@ -43,7 +41,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkValidationErrors() {
 	s.Nil(err)
 	res.AssertFound()
 
-	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
+	follow, err := s.Http(s.T()).WithCookie(s.SessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
 	follow.AssertSee([]string{`id="email-error"`}, false)
 }
@@ -56,7 +54,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
 	s.Nil(err)
 	res.AssertFound()
 
-	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
+	follow, err := s.Http(s.T()).WithCookie(s.SessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
 	follow.AssertSee([]string{`data-login-sent`}, false)
 
@@ -67,7 +65,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
 	s.Nil(err)
 	res.AssertFound()
 
-	loggedIn, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
+	loggedIn, err := s.Http(s.T()).WithCookie(s.SessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
 	loggedIn.AssertFound()
 
@@ -81,7 +79,7 @@ func (s *AuthFlowTestSuite) TestBadLinkFlashesError() {
 	s.Nil(err)
 	res.AssertFound()
 
-	follow, err := s.Http(s.T()).WithCookie(s.sessionCookie(res.Cookies())).Get("/login")
+	follow, err := s.Http(s.T()).WithCookie(s.SessionCookie(res.Cookies())).Get("/login")
 	s.Nil(err)
 	body, err := follow.Content()
 	s.Nil(err)
@@ -107,7 +105,7 @@ func (s *AuthFlowTestSuite) TestLoginAndLogout() {
 	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
 	s.Nil(err)
 	res.AssertFound()
-	cookie := s.sessionCookie(res.Cookies())
+	cookie := s.SessionCookie(res.Cookies())
 
 	dashboard, err := s.Http(s.T()).WithCookie(cookie).Get("/dashboard")
 	s.Nil(err)
@@ -118,7 +116,7 @@ func (s *AuthFlowTestSuite) TestLoginAndLogout() {
 	out, err := s.Http(s.T()).WithCookie(cookie).Post("/logout", nil)
 	s.Nil(err)
 	out.AssertFound()
-	cookie = s.sessionCookie(out.Cookies())
+	cookie = s.SessionCookie(out.Cookies())
 
 	guest, err := s.Http(s.T()).WithCookie(cookie).Get("/dashboard")
 	s.Nil(err)
@@ -132,7 +130,7 @@ func (s *AuthFlowTestSuite) TestOnboardingFlow() {
 	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
 	s.Nil(err)
 	res.AssertFound()
-	cookie := s.sessionCookie(res.Cookies())
+	cookie := s.SessionCookie(res.Cookies())
 
 	blocked, err := s.Http(s.T()).WithCookie(cookie).Get("/dashboard")
 	s.Nil(err)
@@ -158,17 +156,4 @@ func (s *AuthFlowTestSuite) TestOnboardingFlow() {
 	s.Nil(facades.Orm().Query().Where("email", "baru@example.com").FirstOrFail(&user))
 	s.Equal("Ayu", user.Name)
 	s.Equal("id", user.Locale)
-}
-
-func (s *AuthFlowTestSuite) sessionCookie(cookies []*http.Cookie) *http.Cookie {
-	name := facades.Config().GetString("session.cookie")
-	for _, cookie := range cookies {
-		if cookie.Name == name {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
 }

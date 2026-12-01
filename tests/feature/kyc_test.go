@@ -15,7 +15,6 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -24,8 +23,7 @@ import (
 )
 
 type KYCTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth      *services.AuthService
 	adminAuth *services.AdminAuthService
 	kyc       *services.KYCService
@@ -47,10 +45,10 @@ func (s *KYCTestSuite) SetupTest() {
 // A member uploads the ID document and the selfie; the files are stored encrypted,
 // the submission is pending and logged, and they cannot submit again.
 func (s *KYCTestSuite) TestMemberSubmitsIDAndSelfie() {
-	budi := s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
-	page := s.content(s.get(cookie, "/settings/kyc"))
+	page := s.Content(s.Get(cookie, "/settings/kyc"))
 	s.Contains(page, `data-kyc-status="none"`)
 	s.Contains(page, `name="document"`)
 	s.Contains(page, `name="selfie"`)
@@ -70,7 +68,7 @@ func (s *KYCTestSuite) TestMemberSubmitsIDAndSelfie() {
 	s.Nil(err)
 	s.Equal(int64(1), logged)
 
-	after := s.content(s.get(cookie, "/settings/kyc"))
+	after := s.Content(s.Get(cookie, "/settings/kyc"))
 	s.Contains(after, `data-kyc-status="pending"`)
 	s.NotContains(after, `name="document"`)
 
@@ -83,16 +81,16 @@ func (s *KYCTestSuite) TestMemberSubmitsIDAndSelfie() {
 
 // Missing files and non-images are rejected with a 422 and nothing stored.
 func (s *KYCTestSuite) TestUploadsAreValidated() {
-	budi := s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	missing := s.submit(cookie, map[string][]byte{"document": pngBytes()})
 	missing.AssertStatus(http.StatusUnprocessableEntity)
-	s.Contains(s.content(missing), "Choose a file.")
+	s.Contains(s.Content(missing), "Choose a file.")
 
 	text := s.submit(cookie, map[string][]byte{"document": []byte("not an image"), "selfie": pngBytes()})
 	text.AssertStatus(http.StatusUnprocessableEntity)
-	s.Contains(s.content(text), "Use a JPG, PNG or WebP image.")
+	s.Contains(s.Content(text), "Use a JPG, PNG or WebP image.")
 
 	s.Nil(s.kyc.Latest(budi))
 }
@@ -101,22 +99,22 @@ func (s *KYCTestSuite) TestUploadsAreValidated() {
 // submissions, the photos are served decrypted to admins only, and the
 // member is notified.
 func (s *KYCTestSuite) TestAdminApprovesByHand() {
-	budi := s.user("Budi", "budi@example.com")
-	member := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	member := s.MemberLogin("budi@example.com")
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
 	row := s.kyc.Latest(budi)
 
-	s.admin("Root", "admin@saas.test")
-	admin := s.adminLogin("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
 
-	dashboard := s.content(s.get(admin, "/admin/dashboard"))
+	dashboard := s.Content(s.Get(admin, "/admin/dashboard"))
 	s.Contains(dashboard, `data-kyc-pending="1"`)
 
-	queue := s.content(s.get(admin, "/admin/kyc"))
+	queue := s.Content(s.Get(admin, "/admin/kyc"))
 	s.Contains(queue, fmt.Sprintf(`data-kyc="%d"`, row.ID))
 	s.Contains(queue, "budi@example.com")
 
-	file := s.get(admin, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID))
+	file := s.Get(admin, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID))
 	file.AssertOk()
 	body, err := file.Content()
 	s.Nil(err)
@@ -124,43 +122,43 @@ func (s *KYCTestSuite) TestAdminApprovesByHand() {
 	s.Equal("no-store", file.Headers().Get("Cache-Control"))
 
 	// Members never reach the files.
-	s.get(member, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID)).AssertFound()
+	s.Get(member, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID)).AssertFound()
 
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/approve", row.ID), "").AssertFound()
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/approve", row.ID), "").AssertFound()
 	s.Equal(models.KYCApproved, s.kyc.Latest(budi).Status)
 
 	notified, err := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", budi.ID).Where("type", "kyc.approved").Count()
 	s.Nil(err)
 	s.Equal(int64(1), notified)
-	s.Contains(s.content(s.get(member, "/settings/kyc")), `data-kyc-status="approved"`)
+	s.Contains(s.Content(s.Get(member, "/settings/kyc")), `data-kyc-status="approved"`)
 
 	// Reviewed once: a second decision is refused.
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=late").AssertFound()
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=late").AssertFound()
 	s.Equal(models.KYCApproved, s.kyc.Latest(budi).Status)
 
 	// The users list shows and filters the status.
-	users := s.content(s.get(admin, "/admin/users?kyc=approved"))
+	users := s.Content(s.Get(admin, "/admin/users?kyc=approved"))
 	s.Contains(users, `data-total="1"`)
 	s.Contains(users, `data-user-kyc="approved"`)
 }
 
 // A rejection needs a reason, which the member sees; they can then submit again.
 func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
-	budi := s.user("Budi", "budi@example.com")
-	member := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	member := s.MemberLogin("budi@example.com")
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
 	row := s.kyc.Latest(budi)
 
-	s.admin("Root", "admin@saas.test")
-	admin := s.adminLogin("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
 
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=").AssertFound()
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=").AssertFound()
 	s.Equal(models.KYCPending, s.kyc.Latest(budi).Status)
 
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=ID+is+blurry").AssertFound()
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=ID+is+blurry").AssertFound()
 	s.Equal(models.KYCRejected, s.kyc.Latest(budi).Status)
 
-	page := s.content(s.get(member, "/settings/kyc"))
+	page := s.Content(s.Get(member, "/settings/kyc"))
 	s.Contains(page, `data-kyc-status="rejected"`)
 	s.Contains(page, "ID is blurry")
 	s.Contains(page, `name="document"`)
@@ -171,8 +169,8 @@ func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
 
 // Deleting the account removes the encrypted files too.
 func (s *KYCTestSuite) TestAccountDeletionRemovesFiles() {
-	budi := s.user("Budi", "budi@example.com")
-	member := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	member := s.MemberLogin("budi@example.com")
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
 	row := s.kyc.Latest(budi)
 
@@ -211,94 +209,27 @@ func (s *KYCTestSuite) submit(cookie *http.Cookie, files map[string][]byte) test
 	return res
 }
 
-func (s *KYCTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *KYCTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *KYCTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.cookie(res)
-}
-
-func (s *KYCTestSuite) adminLogin(email string) *http.Cookie {
-	raw, err := s.adminAuth.RequestMagicLink(email)
-	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.cookie(res)
-}
-
-func (s *KYCTestSuite) cookie(res testinghttp.Response) *http.Cookie {
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *KYCTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *KYCTestSuite) post(cookie *http.Cookie, uri, form string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Post(uri, strings.NewReader(form))
-	s.Nil(err)
-
-	return res
-}
-
-func (s *KYCTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return body
-}
-
 // While KYC is on, member pages remind an unverified member to verify (and a
 // rejected one to resubmit); it disappears once something is under review,
 // and never shows while the feature is off.
 func (s *KYCTestSuite) TestMemberPagesRemindToVerify() {
-	budi := s.user("Budi", "budi@example.com")
-	member := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	member := s.MemberLogin("budi@example.com")
 
-	profile := s.content(s.get(member, "/settings/profile"))
+	profile := s.Content(s.Get(member, "/settings/profile"))
 	s.Contains(profile, `data-kyc-banner="none"`)
 	s.Contains(profile, `href="/settings/kyc"`)
-	s.NotContains(s.content(s.get(member, "/settings/kyc")), "data-kyc-banner")
+	s.NotContains(s.Content(s.Get(member, "/settings/kyc")), "data-kyc-banner")
 
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "false"}))
-	s.NotContains(s.content(s.get(member, "/settings/profile")), "data-kyc-banner")
+	s.NotContains(s.Content(s.Get(member, "/settings/profile")), "data-kyc-banner")
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "true"}))
 
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
-	s.NotContains(s.content(s.get(member, "/settings/profile")), "data-kyc-banner")
+	s.NotContains(s.Content(s.Get(member, "/settings/profile")), "data-kyc-banner")
 
-	s.admin("Root", "admin@saas.test")
-	admin := s.adminLogin("admin@saas.test")
-	s.post(admin, fmt.Sprintf("/admin/kyc/%d/reject", s.kyc.Latest(budi).ID), "reason=blurry").AssertFound()
-	s.Contains(s.content(s.get(member, "/settings/profile")), `data-kyc-banner="rejected"`)
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", s.kyc.Latest(budi).ID), "reason=blurry").AssertFound()
+	s.Contains(s.Content(s.Get(member, "/settings/profile")), `data-kyc-banner="rejected"`)
 }

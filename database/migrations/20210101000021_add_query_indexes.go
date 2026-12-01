@@ -56,7 +56,10 @@ func (r *M20210101000021AddQueryIndexes) Down() error {
 		{"team_invitations", func(t schema.Blueprint) { t.DropIndex("team_id"); t.DropIndex("email") }},
 		{"users", func(t schema.Blueprint) { t.DropIndex("created_at"); t.DropIndex("last_login_at") }},
 		{"teams", func(t schema.Blueprint) { t.DropIndex("owner_id"); t.DropIndex("created_at") }},
-		{"activity_logs", func(t schema.Blueprint) { t.DropIndex("subject_type", "subject_id"); t.DropIndex("action", "created_at") }},
+		{"activity_logs", func(t schema.Blueprint) {
+			t.DropIndex("subject_type", "subject_id")
+			t.DropIndex("action", "created_at")
+		}},
 		{"kyc_submissions", func(t schema.Blueprint) { t.DropIndex("user_id", "id"); t.Index("user_id") }},
 		{"notifications", func(t schema.Blueprint) { t.DropIndex("user_id", "id") }},
 	}

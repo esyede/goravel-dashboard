@@ -24,8 +24,7 @@ import (
 // Banners (D22) and news (D23): admin management, the member dashboard row,
 // the news pages, reader counting and the feature switches.
 type ContentTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth      *services.AuthService
 	adminAuth *services.AdminAuthService
 	banners   *services.BannerService
@@ -47,32 +46,32 @@ func (s *ContentTestSuite) SetupTest() {
 	s.news = services.NewNewsService()
 	services.BannerDir = s.T().TempDir() // never mix test files with storage/app/banners
 
-	owner := s.user("Budi", "budi@example.com")
+	owner := s.User("Budi", "budi@example.com")
 	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
 	s.Require().Nil(err)
 	s.team = team
-	s.member = s.login("budi@example.com")
+	s.member = s.MemberLogin("budi@example.com")
 
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
-	s.admin = s.adminLogin("admin@saas.test")
+	s.admin = s.AdminLogin("admin@saas.test")
 }
 
 // The admin adds, edits and deletes banners; images are checked, stored on
 // disk, replaced and removed, and every change is logged.
 func (s *ContentTestSuite) TestAdminManagesBanners() {
-	s.Contains(s.content(s.get(s.admin, "/admin/banners")), "No banners yet.")
+	s.Contains(s.Content(s.Get(s.admin, "/admin/banners")), "No banners yet.")
 
 	missing := s.multipart(s.admin, "POST", "/admin/banners", map[string]string{"title": "Promo"}, nil)
 	missing.AssertStatus(http.StatusUnprocessableEntity)
-	s.Contains(s.content(missing), "Choose an image.")
+	s.Contains(s.Content(missing), "Choose an image.")
 
 	badLink := s.multipart(s.admin, "POST", "/admin/banners", map[string]string{"title": "Promo", "link_url": "javascript:alert(1)"}, pngBytes())
 	badLink.AssertStatus(http.StatusUnprocessableEntity)
-	s.Contains(s.content(badLink), "Use a full http(s) address")
+	s.Contains(s.Content(badLink), "Use a full http(s) address")
 
 	notImage := s.multipart(s.admin, "POST", "/admin/banners", map[string]string{"title": "Promo"}, []byte("plain text"))
 	notImage.AssertStatus(http.StatusUnprocessableEntity)
-	s.Contains(s.content(notImage), "Use a JPG, PNG or WebP image.")
+	s.Contains(s.Content(notImage), "Use a JPG, PNG or WebP image.")
 	s.Empty(s.banners.All())
 
 	s.multipart(s.admin, "POST", "/admin/banners", map[string]string{
@@ -87,11 +86,11 @@ func (s *ContentTestSuite) TestAdminManagesBanners() {
 	s.Equal("image/png", banner.ImageMime)
 	s.FileExists(filepath.Join(services.BannerDir, banner.ImageFile))
 
-	list := s.content(s.get(s.admin, "/admin/banners"))
+	list := s.Content(s.Get(s.admin, "/admin/banners"))
 	s.Contains(list, fmt.Sprintf(`data-banner="%d"`, banner.ID))
 	s.Contains(list, "https://example.com/promo")
-	s.get(s.admin, fmt.Sprintf("/admin/banners/%d/image", banner.ID)).AssertOk()
-	s.Contains(s.content(s.get(s.admin, fmt.Sprintf("/admin/banners/%d/edit", banner.ID))), `value="Promo"`)
+	s.Get(s.admin, fmt.Sprintf("/admin/banners/%d/image", banner.ID)).AssertOk()
+	s.Contains(s.Content(s.Get(s.admin, fmt.Sprintf("/admin/banners/%d/edit", banner.ID))), `value="Promo"`)
 
 	// Saving without a new image keeps the file; unchecking hides the banner.
 	s.multipart(s.admin, "PATCH", fmt.Sprintf("/admin/banners/%d", banner.ID), map[string]string{"title": "Promo 2", "sort_order": "0"}, nil).AssertFound()
@@ -120,14 +119,14 @@ func (s *ContentTestSuite) TestAdminManagesBanners() {
 	}
 
 	// Members never reach the panel.
-	s.get(s.member, "/admin/banners").AssertFound()
+	s.Get(s.member, "/admin/banners").AssertFound()
 }
 
 // The admin writes drafts, publishes now or schedules; the status follows.
 func (s *ContentTestSuite) TestAdminWritesNews() {
 	invalid := s.post(s.admin, "/admin/news", "title=&body=&status=published&published_at=nope")
 	invalid.AssertStatus(http.StatusUnprocessableEntity)
-	body := s.content(invalid)
+	body := s.Content(invalid)
 	s.Contains(body, "Enter a title.")
 	s.Contains(body, "Write the article.")
 	s.Contains(body, "Enter a valid date and time.")
@@ -145,7 +144,7 @@ func (s *ContentTestSuite) TestAdminWritesNews() {
 	}
 	s.Equal(map[string]string{"Draft one": "draft", "Live": "published", "Later": "scheduled"}, statuses)
 
-	list := s.content(s.get(s.admin, "/admin/news?status=scheduled"))
+	list := s.Content(s.Get(s.admin, "/admin/news?status=scheduled"))
 	s.Contains(list, "Later")
 	s.NotContains(list, "Draft one")
 
@@ -169,7 +168,7 @@ func (s *ContentTestSuite) TestMemberSeesPublishedContent() {
 	draft := s.article("Secret draft", "Not yet", "draft")
 	later := s.article("Coming soon", "Later", carbon.Now().AddDays(2).StdTime().Format("2006-01-02T15:04"))
 
-	dashboard := s.content(s.get(s.member, fmt.Sprintf("/teams/%d/dashboard", s.team.ID)))
+	dashboard := s.Content(s.Get(s.member, fmt.Sprintf("/teams/%d/dashboard", s.team.ID)))
 	s.Contains(dashboard, `data-banners="1"`)
 	s.Contains(dashboard, fmt.Sprintf(`data-banner="%d"`, active.ID))
 	s.NotContains(dashboard, fmt.Sprintf(`data-banner="%d"`, hidden.ID))
@@ -179,24 +178,24 @@ func (s *ContentTestSuite) TestMemberSeesPublishedContent() {
 	s.NotContains(dashboard, "Coming soon")
 	s.Contains(dashboard, `href="/news"`)
 
-	s.get(s.member, fmt.Sprintf("/banners/%d/image", active.ID)).AssertOk()
-	s.get(s.member, fmt.Sprintf("/banners/%d/image", hidden.ID)).AssertNotFound()
+	s.Get(s.member, fmt.Sprintf("/banners/%d/image", active.ID)).AssertOk()
+	s.Get(s.member, fmt.Sprintf("/banners/%d/image", hidden.ID)).AssertNotFound()
 
-	list := s.content(s.get(s.member, "/news"))
+	list := s.Content(s.Get(s.member, "/news"))
 	s.Contains(list, "Holiday notice")
 	s.Contains(list, ">New<")
-	s.get(s.member, fmt.Sprintf("/news/%d", draft.ID)).AssertNotFound()
-	s.get(s.member, fmt.Sprintf("/news/%d", later.ID)).AssertNotFound()
+	s.Get(s.member, fmt.Sprintf("/news/%d", draft.ID)).AssertNotFound()
+	s.Get(s.member, fmt.Sprintf("/news/%d", later.ID)).AssertNotFound()
 
-	page := s.content(s.get(s.member, fmt.Sprintf("/news/%d", live.ID)))
+	page := s.Content(s.Get(s.member, fmt.Sprintf("/news/%d", live.ID)))
 	s.Contains(page, "Offices are closed on Friday.")
 	s.Contains(page, "1 reader")
-	s.get(s.member, fmt.Sprintf("/news/%d", live.ID)).AssertOk()
+	s.Get(s.member, fmt.Sprintf("/news/%d", live.ID)).AssertOk()
 	s.Equal(uint(1), s.find("Holiday notice").Views, "a reader counts once")
-	s.NotContains(s.content(s.get(s.member, "/news")), ">New<")
+	s.NotContains(s.Content(s.Get(s.member, "/news")), ">New<")
 
-	s.user("Citra", "citra@example.com")
-	s.get(s.login("citra@example.com"), fmt.Sprintf("/news/%d", live.ID)).AssertOk()
+	s.User("Citra", "citra@example.com")
+	s.Get(s.MemberLogin("citra@example.com"), fmt.Sprintf("/news/%d", live.ID)).AssertOk()
 	s.Equal(uint(2), s.find("Holiday notice").Views)
 }
 
@@ -208,14 +207,14 @@ func (s *ContentTestSuite) TestArticleLinksNeighbours() {
 	newer := s.article("Third notice", "Three", carbon.Now().SubDays(1).StdTime().Format("2006-01-02T15:04"))
 	s.article("Hidden draft", "Draft", "draft")
 
-	page := s.content(s.get(s.member, fmt.Sprintf("/news/%d", middle.ID)))
+	page := s.Content(s.Get(s.member, fmt.Sprintf("/news/%d", middle.ID)))
 	s.Contains(page, fmt.Sprintf(`href="/news/%d" class="news-pager-link" rel="prev"`, older.ID))
 	s.Contains(page, fmt.Sprintf(`href="/news/%d" class="news-pager-link news-pager-next" rel="next"`, newer.ID))
 	s.Contains(page, "<title>Second notice · ")
 	s.Contains(page, "1 min read")
 	s.NotContains(page, "Hidden draft")
 
-	first := s.content(s.get(s.member, fmt.Sprintf("/news/%d", older.ID)))
+	first := s.Content(s.Get(s.member, fmt.Sprintf("/news/%d", older.ID)))
 	s.NotContains(first, `rel="prev"`)
 	s.Contains(first, `rel="next"`)
 }
@@ -226,20 +225,122 @@ func (s *ContentTestSuite) TestEmojiPassAndBadBytesAreRefused() {
 	title := "🎉 Promo spesial 🇮🇩 👨‍👩‍👧"
 	s.post(s.admin, "/admin/news", url.Values{"title": {title}, "body": {"Halo 👋\n\nSampai jumpa ❤️"}, "status": {"published"}}.Encode()).AssertFound()
 	row := s.find(title)
-	page := s.content(s.get(s.member, fmt.Sprintf("/news/%d", row.ID)))
+	page := s.Content(s.Get(s.member, fmt.Sprintf("/news/%d", row.ID)))
 	s.Contains(page, title)
 	s.Contains(page, "Sampai jumpa ❤️")
 
 	for _, bad := range []string{"a\x00b", "a\xffb", "a\x1bb"} {
 		s.post(s.admin, "/admin/news", url.Values{"title": {bad}, "body": {"x"}, "status": {"draft"}}.Encode()).AssertStatus(http.StatusBadRequest)
 		s.patch(s.member, "/settings/profile", url.Values{"name": {bad}, "locale": {"en"}}.Encode()).AssertStatus(http.StatusBadRequest)
-		s.get(s.admin, "/admin/users?q="+url.QueryEscape(bad)).AssertStatus(http.StatusBadRequest)
+		s.Get(s.admin, "/admin/users?q="+url.QueryEscape(bad)).AssertStatus(http.StatusBadRequest)
 	}
 	_, total := s.news.List(services.NewsFilter{}, 10, 0)
 	s.Equal(int64(1), total)
 
 	// Tabs and line breaks stay allowed (multi-line bodies).
 	s.post(s.admin, "/admin/news", url.Values{"title": {"Tabs"}, "body": {"a\tb\r\nc"}, "status": {"draft"}}.Encode()).AssertFound()
+}
+
+// The dashboard content is cached, yet every admin change shows on the next
+// load, and a scheduled article appears once its time has come even though
+// the cached entry is still fresh.
+func (s *ContentTestSuite) TestDashboardCacheFollowsChanges() {
+	dashboard := fmt.Sprintf("/teams/%d/dashboard", s.team.ID)
+	first, err := s.banners.Create(services.BannerInput{Title: "First", Active: true, Image: pngBytes()})
+	s.Nil(err)
+	s.article("Old news", "Body", "")
+	page := s.Content(s.Get(s.member, dashboard))
+	s.Contains(page, `data-banners="1"`)
+	s.Contains(page, "Old news")
+
+	// A change behind the app's back (no admin write) is not seen: cached.
+	_, err = facades.Orm().Query().Exec("UPDATE news SET title = 'Sneaky edit' WHERE title = 'Old news'")
+	s.Nil(err)
+	s.Contains(s.Content(s.Get(s.member, dashboard)), "Old news")
+
+	// Admin writes through the panel: the next load shows them.
+	s.multipart(s.admin, "POST", "/admin/banners", map[string]string{"title": "Second", "is_active": "true"}, pngBytes()).AssertFound()
+	s.PostForm(s.admin, "/admin/news", "title=Fresh+news&body=Body&status=published").AssertFound()
+	page = s.Content(s.Get(s.member, dashboard))
+	s.Contains(page, `data-banners="2"`)
+	s.Contains(page, "Fresh news")
+
+	s.request(s.admin, "DELETE", fmt.Sprintf("/admin/banners/%d", first.ID)).AssertFound()
+	fresh := s.find("Fresh news")
+	s.patch(s.admin, fmt.Sprintf("/admin/news/%d", fresh.ID), "title=Renamed+news&body=Body&status=published").AssertFound()
+	page = s.Content(s.Get(s.member, dashboard))
+	s.Contains(page, `data-banners="1"`)
+	s.Contains(page, "Renamed news")
+	s.NotContains(page, "Fresh news")
+
+	// A scheduled article: hidden now, shown once the clock passes its time.
+	s.article("Scheduled news", "Body", carbon.Now().AddMinutes(10).StdTime().Format("2006-01-02T15:04"))
+	s.NotContains(s.Content(s.Get(s.member, dashboard)), "Scheduled news")
+	carbon.SetTestNow(carbon.Now().AddMinutes(12))
+	defer carbon.ClearTestNow()
+	s.Contains(s.Content(s.Get(s.member, dashboard)), "Scheduled news")
+}
+
+// Publishing announces the article once to every onboarded, active member,
+// in their locale; scheduled articles wait for their time; nothing is
+// stored while notifications are off.
+func (s *ContentTestSuite) TestPublishingNotifiesMembers() {
+	ayu := s.User("Ayu", "ayu@example.com")
+	ayu.Locale = "id"
+	s.Nil(facades.Orm().Query().Save(ayu))
+	suspended := s.User("Gone", "gone@example.com")
+	_, err := facades.Orm().Query().Model(suspended).Update("suspended_at", carbon.NewDateTime(carbon.Now()))
+	s.Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.User{Name: "New", Email: "new@example.com", Locale: "en"})) // not onboarded
+
+	notifications := func(email string) []models.Notification {
+		var user models.User
+		s.Require().Nil(facades.Orm().Query().Where("email", email).First(&user))
+		var rows []models.Notification
+		s.Nil(facades.Orm().Query().Where("user_id", user.ID).Where("type", "news.published").Get(&rows))
+		return rows
+	}
+
+	live := s.article("Holiday notice", "Offices are closed on Friday.", "")
+	s.article("Draft only", "x", "draft")
+	later := s.article("Coming soon", "x", carbon.Now().AddMinutes(10).StdTime().Format("2006-01-02T15:04"))
+
+	articles, written, err := s.news.NotifyDue()
+	s.Nil(err)
+	s.Equal(1, articles)
+	s.Equal(2, written) // Budi + Ayu
+	budi := notifications("budi@example.com")
+	s.Require().Len(budi, 1)
+	s.Equal("News: Holiday notice", budi[0].Title)
+	s.Contains(string(budi[0].Data), fmt.Sprintf("/news/%d", live.ID))
+	s.Equal("Berita: Holiday notice", notifications("ayu@example.com")[0].Title)
+	s.Empty(notifications("gone@example.com"))
+	s.Empty(notifications("new@example.com"))
+
+	// Run again: nothing new. The scheduled one goes out when its time comes.
+	articles, _, err = s.news.NotifyDue()
+	s.Nil(err)
+	s.Zero(articles)
+	carbon.SetTestNow(carbon.Now().AddMinutes(12))
+	defer carbon.ClearTestNow()
+	articles, _, err = s.news.NotifyDue()
+	s.Nil(err)
+	s.Equal(1, articles)
+	s.Len(notifications("budi@example.com"), 2)
+	s.Contains(s.Content(s.Get(s.member, "/notifications?type=news")), "News: Coming soon")
+	_ = later
+
+	// Notifications off: the article is handled but nothing is stored.
+	s.switchFeature(services.FeatureNotifications, false)
+	s.article("Quiet one", "x", "")
+	articles, written, err = s.news.NotifyDue()
+	s.Nil(err)
+	s.Equal(1, articles)
+	s.Zero(written)
+	s.switchFeature(services.FeatureNotifications, true)
+	articles, _, err = s.news.NotifyDue()
+	s.Nil(err)
+	s.Zero(articles, "a handled article is never announced later")
 }
 
 // Switching a feature off hides its part of the dashboard and its menus.
@@ -250,19 +351,19 @@ func (s *ContentTestSuite) TestFeatureSwitchesHideTheDashboardRow() {
 	dashboard := fmt.Sprintf("/teams/%d/dashboard", s.team.ID)
 
 	s.switchFeature(services.FeatureBanners, false)
-	page := s.content(s.get(s.member, dashboard))
+	page := s.Content(s.Get(s.member, dashboard))
 	s.NotContains(page, "banner-carousel")
 	s.Contains(page, `id="dashboard-news"`)
-	s.NotContains(s.content(s.get(s.admin, "/admin/dashboard")), `href="/admin/banners"`)
+	s.NotContains(s.Content(s.Get(s.admin, "/admin/dashboard")), `href="/admin/banners"`)
 
 	s.switchFeature(services.FeatureNews, false)
-	page = s.content(s.get(s.member, dashboard))
+	page = s.Content(s.Get(s.member, dashboard))
 	s.NotContains(page, `id="dashboard-news"`)
 	s.NotContains(page, `href="/news"`)
 
 	s.switchFeature(services.FeatureBanners, true)
 	s.switchFeature(services.FeatureNews, true)
-	page = s.content(s.get(s.member, dashboard))
+	page = s.Content(s.Get(s.member, dashboard))
 	s.Contains(page, "banner-carousel")
 	s.Contains(page, `id="dashboard-news"`)
 }
@@ -357,56 +458,3 @@ func (s *ContentTestSuite) send(cookie *http.Cookie, method, uri, contentType st
 
 	return res
 }
-
-func (s *ContentTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Require().Nil(err)
-
-	return res
-}
-
-func (s *ContentTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return body
-}
-
-func (s *ContentTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *ContentTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.sessionCookie(res)
-}
-
-func (s *ContentTestSuite) adminLogin(email string) *http.Cookie {
-	raw, err := s.adminAuth.RequestMagicLink(email)
-	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.sessionCookie(res)
-}
-
-func (s *ContentTestSuite) sessionCookie(res testinghttp.Response) *http.Cookie {
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-

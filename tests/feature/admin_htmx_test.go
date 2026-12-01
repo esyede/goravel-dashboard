@@ -22,8 +22,7 @@ import (
 // navigations, invalid forms answer 422 fragments, and no page leaks a
 // templ sanitization placeholder or an untranslated key.
 type AdminHtmxTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	cookie *http.Cookie
 	user   *models.User
 }

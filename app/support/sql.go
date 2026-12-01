@@ -31,3 +31,9 @@ func FormatTime(at *carbon.DateTime, layout string) string {
 	// pgx scans timestamptz in the process's local zone: show app.timezone.
 	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).Format(layout)
 }
+
+// EscapeLike neutralizes LIKE wildcards in user input; queries pair it with
+// ESCAPE '!'.
+func EscapeLike(value string) string {
+	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
+}

@@ -6,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -18,8 +16,7 @@ import (
 )
 
 type SettingsFlowTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AuthService
 }
 
@@ -33,13 +30,13 @@ func (s *SettingsFlowTestSuite) SetupTest() {
 }
 
 func (s *SettingsFlowTestSuite) TestProfileUpdate() {
-	s.user("Ayu", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	s.User("Ayu", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get("/settings/profile")
 	s.Nil(err)
 	res.AssertOk()
-	s.Contains(s.content(res), `hx-patch="/settings/profile"`)
+	s.Contains(s.Content(res), `hx-patch="/settings/profile"`)
 
 	form := url.Values{"name": {"Ayu Lestari"}, "locale": {"id"}}.Encode()
 	updated, err := s.Http(s.T()).WithCookie(cookie).
@@ -54,13 +51,13 @@ func (s *SettingsFlowTestSuite) TestProfileUpdate() {
 	s.Equal("Ayu Lestari", user.Name)
 	s.Equal("id", user.Locale)
 
-	follow := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(follow), flashedIn("id", "settings.profile.updated"))
+	follow := s.Get(cookie, "/settings/profile")
+	s.Contains(s.Content(follow), flashedIn("id", "settings.profile.updated"))
 }
 
 func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
-	user := s.user("Ayu", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	user := s.User("Ayu", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	// Request: token for the new address, email untouched (I6).
 	form := url.Values{"email": {"Baru@Example.com"}}.Encode()
@@ -81,15 +78,15 @@ func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
 	s.Equal("ayu@example.com", check.Email)
 
 	// Reject an address owned by someone else.
-	s.user("Citra", "citra@example.com")
+	s.User("Citra", "citra@example.com")
 	taken, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
 		Post("/settings/email", strings.NewReader(url.Values{"email": {"citra@example.com"}}.Encode()))
 	s.Nil(err)
 	taken.AssertFound()
 
-	followTaken := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(followTaken), flashed("auth.email_change.taken"))
+	followTaken := s.Get(cookie, "/settings/profile")
+	s.Contains(s.Content(followTaken), flashed("auth.email_change.taken"))
 
 	// Consume in the same browser: email + email_verified_at land (M5-1).
 	verified, err := s.auth.RequestEmailChange(&check, "target@example.com")
@@ -104,13 +101,13 @@ func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
 	s.Equal("target@example.com", check.Email)
 	s.NotNil(check.EmailVerifiedAt)
 
-	follow := s.get(cookie, "/settings/profile")
-	s.Contains(s.content(follow), flashed("auth.email_change.changed"))
-	s.Contains(s.content(follow), "target@example.com")
+	follow := s.Get(cookie, "/settings/profile")
+	s.Contains(s.Content(follow), flashed("auth.email_change.changed"))
+	s.Contains(s.Content(follow), "target@example.com")
 }
 
 func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
-	user := s.user("Ayu", "ayu@example.com")
+	user := s.User("Ayu", "ayu@example.com")
 
 	raw, err := s.auth.RequestEmailChange(user, "baru@example.com")
 	s.Nil(err)
@@ -128,12 +125,12 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 		}
 	}
 
-	follow := s.get(session, "/login")
-	s.Contains(s.content(follow), alerted("danger", "auth.email_change.wrong_browser"))
+	follow := s.Get(session, "/login")
+	s.Contains(s.Content(follow), alerted("danger", "auth.email_change.wrong_browser"))
 
 	// A different session is refused too, and the token stays unconsumed.
-	s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 	refused, err := s.Http(s.T()).WithCookie(cookie).Get("/login/magic/" + raw)
 	s.Nil(err)
 	refused.AssertFound()
@@ -145,51 +142,4 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 	var token models.AuthToken
 	s.Nil(facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token))
 	s.Nil(token.UsedAt)
-}
-
-func (s *SettingsFlowTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	var res testinghttp.Response
-	var err error
-	if cookie == nil {
-		res, err = s.Http(s.T()).Get(uri)
-	} else {
-		res, err = s.Http(s.T()).WithCookie(cookie).Get(uri)
-	}
-	s.Nil(err)
-
-	return res
-}
-
-func (s *SettingsFlowTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *SettingsFlowTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *SettingsFlowTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

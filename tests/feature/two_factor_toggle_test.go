@@ -9,7 +9,6 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/suite"
 
@@ -19,8 +18,7 @@ import (
 )
 
 type TwoFactorToggleTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth      *services.AuthService
 	admins    *services.AdminAuthService
 	settings  *services.SettingsService
@@ -41,30 +39,30 @@ func (s *TwoFactorToggleTestSuite) SetupTest() {
 
 // Default: the 2FA feature is off — pages 404 and nothing is prompted.
 func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
-	user := s.user("Budi", "budi@example.com")
-	admin := s.admin("Root", "admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
+	admin := s.Admin("Root", "admin@saas.test")
 	s.arm(user)
 	s.arm(admin)
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 	for _, path := range []string{
 		"/settings/two-factor",
 	} {
 		s.get(cookie, path).AssertNotFound()
 	}
-	s.post(cookie, "/settings/two-factor/enable", "").AssertNotFound()
-	s.post(cookie, "/settings/two-factor/disable", "code=000000").AssertNotFound()
-	s.post(cookie, "/settings/two-factor/recovery-codes", "").AssertNotFound()
+	s.PostForm(cookie, "/settings/two-factor/enable", "").AssertNotFound()
+	s.PostForm(cookie, "/settings/two-factor/disable", "code=000000").AssertNotFound()
+	s.PostForm(cookie, "/settings/two-factor/recovery-codes", "").AssertNotFound()
 
 	// The profile page hides the entry point (the button is gated on the prop).
-	s.NotContains(s.content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
+	s.NotContains(s.Content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
 
 	// An armed account is not challenged while the feature is off.
 	s.assertNotChallenged(false, "budi@example.com", "/dashboard")
 
-	adminCookie := s.adminLogin("admin@saas.test")
+	adminCookie := s.AdminLogin("admin@saas.test")
 	s.get(adminCookie, "/admin/settings/two-factor").AssertNotFound()
-	s.post(adminCookie, "/admin/settings/two-factor/enable", "").AssertNotFound()
+	s.PostForm(adminCookie, "/admin/settings/two-factor/enable", "").AssertNotFound()
 	s.assertNotChallenged(true, "admin@saas.test", "/admin/dashboard")
 
 	// The shared challenge page bounces to the login.
@@ -79,17 +77,17 @@ func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
 
 // Flipping the switch on unlocks both sides.
 func (s *TwoFactorToggleTestSuite) TestSwitchUnlocksTwoFactor() {
-	s.user("Budi", "budi@example.com")
-	s.admin("Root", "admin@saas.test")
+	s.User("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
 
 	s.enableFeature()
 	s.Equal("true", s.settings.String(nil, "security.two_factor_enabled"))
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 	s.get(cookie, "/settings/two-factor").AssertOk()
-	s.Contains(s.content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
+	s.Contains(s.Content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
 
-	adminCookie := s.adminLogin("admin@saas.test")
+	adminCookie := s.AdminLogin("admin@saas.test")
 	s.get(adminCookie, "/admin/settings/two-factor").AssertOk()
 
 	// Switching it back off hides everything again.
@@ -100,8 +98,8 @@ func (s *TwoFactorToggleTestSuite) TestSwitchUnlocksTwoFactor() {
 
 // The admin settings form owns the switch (§6).
 func (s *TwoFactorToggleTestSuite) TestSwitchSavedFromAdminForm() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.adminLogin("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	form := url.Values{
 		"name":               {"SaaS Starter"},
@@ -112,7 +110,7 @@ func (s *TwoFactorToggleTestSuite) TestSwitchSavedFromAdminForm() {
 		"two_factor_enabled": {"true"},
 		"require_admin_2fa":  {"false"},
 	}.Encode()
-	res := s.patch(cookie, "/admin/settings", form)
+	res := s.PatchForm(cookie, "/admin/settings", form)
 	res.AssertFound()
 
 	var row models.Setting
@@ -126,8 +124,8 @@ func (s *TwoFactorToggleTestSuite) enableFeature() {
 
 // Coherence: require_admin_2fa never persists while the feature is off.
 func (s *TwoFactorToggleTestSuite) TestRequireAdminTwoFANeverStoredWhileFeatureOff() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.adminLogin("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	form := url.Values{
 		"name":               {"SaaS Starter"},
@@ -138,7 +136,7 @@ func (s *TwoFactorToggleTestSuite) TestRequireAdminTwoFANeverStoredWhileFeatureO
 		"two_factor_enabled": {"false"},
 		"require_admin_2fa":  {"true"},
 	}.Encode()
-	s.patch(cookie, "/admin/settings", form).AssertFound()
+	s.PatchForm(cookie, "/admin/settings", form).AssertFound()
 
 	s.Equal("false", s.settings.String(nil, "security.require_admin_2fa"))
 }
@@ -174,52 +172,6 @@ func (s *TwoFactorToggleTestSuite) arm(account services.TwoFactorAccount) {
 	s.Len(codes, 8)
 }
 
-func (s *TwoFactorToggleTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *TwoFactorToggleTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *TwoFactorToggleTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res := s.mustGet(nil, "/login/magic/"+raw)
-	res.AssertFound()
-
-	return s.session(res)
-}
-
-func (s *TwoFactorToggleTestSuite) adminLogin(email string) *http.Cookie {
-	raw, err := s.admins.RequestMagicLink(email)
-	s.Nil(err)
-
-	res := s.mustGet(nil, "/admin/login/magic/"+raw)
-	res.AssertFound()
-
-	return s.session(res)
-}
-
-func (s *TwoFactorToggleTestSuite) session(res testinghttp.Response) *http.Cookie {
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
 func (s *TwoFactorToggleTestSuite) mustGet(cookie *http.Cookie, uri string) testinghttp.Response {
 	if cookie == nil {
 		res, err := s.Http(s.T()).Get(uri)
@@ -236,30 +188,4 @@ func (s *TwoFactorToggleTestSuite) mustGet(cookie *http.Cookie, uri string) test
 
 func (s *TwoFactorToggleTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
 	return s.mustGet(cookie, uri)
-}
-
-func (s *TwoFactorToggleTestSuite) post(cookie *http.Cookie, uri, form string) testinghttp.Response {
-	request := s.Http(s.T()).WithCookie(cookie)
-	res, err := request.
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Post(uri, strings.NewReader(form))
-	s.Nil(err)
-
-	return res
-}
-
-func (s *TwoFactorToggleTestSuite) patch(cookie *http.Cookie, uri, form string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Patch(uri, strings.NewReader(form))
-	s.Nil(err)
-
-	return res
-}
-
-func (s *TwoFactorToggleTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return strings.ReplaceAll(body, `\/`, "/")
 }

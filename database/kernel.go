@@ -34,6 +34,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000021AddQueryIndexes{},
 		&migrations.M20210101000022CreateBannersTable{},
 		&migrations.M20210101000023CreateNewsTable{},
+		&migrations.M20210101000024AddNewsNotifiedAt{},
 	}
 }
 

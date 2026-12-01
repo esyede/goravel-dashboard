@@ -38,6 +38,12 @@ if [ "$before" != "$(templ_sum)" ]; then
 fi
 
 # 3) static checks
+unformatted=$(gofmt -l app bootstrap config database routes tests ./*.go)
+if [ -n "$unformatted" ]; then
+	echo "gofmt needed on:" >&2
+	echo "$unformatted" >&2
+	exit 1
+fi
 go vet ./...
 
 # 4) tests (migrations run fresh in the test bootstrap)

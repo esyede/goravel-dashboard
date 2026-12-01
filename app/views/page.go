@@ -50,9 +50,9 @@ type NotificationItem struct {
 // Page is everything a layout needs: who is looking, where, in which locale,
 // which features are on, and the one-shot flash message.
 type Page struct {
-	ctx          http.Context
-	Title        string
-	Subtitle     string
+	ctx      http.Context
+	Title    string
+	Subtitle string
 	// DocTitle overrides Title in the browser tab (the header shows Title).
 	DocTitle     string
 	Path         string
@@ -330,6 +330,15 @@ func AssetURL(path string) string {
 	assetVersions.Store(path, version)
 
 	return path + "?v=" + version
+}
+
+// ImmutableImage answers an image whose URL changes with its content (a
+// versioned file name), so browsers may keep it for a year.
+func ImmutableImage(ctx http.Context, data []byte, mime string) http.Response {
+	return ctx.Response().
+		Header("Cache-Control", "private, max-age=31536000, immutable").
+		Header("X-Content-Type-Options", "nosniff").
+		Data(http.StatusOK, mime, data)
 }
 
 // MemberErrorPage renders a 403/404 inside the member shell.

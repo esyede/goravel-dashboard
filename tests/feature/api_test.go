@@ -16,8 +16,7 @@ import (
 )
 
 type ApiTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	tokens *services.ApiTokenService
 	teams  *services.TeamService
 	owner  *models.User

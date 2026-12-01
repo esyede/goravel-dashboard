@@ -18,8 +18,7 @@ import (
 // Every server-rendered member page renders without templ sanitization
 // placeholders or raw lang keys, and keeps the team context in the shell.
 type MemberPagesTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 }
 
 func TestMemberPagesTestSuite(t *testing.T) {

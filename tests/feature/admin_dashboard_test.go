@@ -2,11 +2,9 @@ package feature
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
@@ -17,8 +15,7 @@ import (
 )
 
 type AdminDashboardTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AdminAuthService
 }
 
@@ -32,8 +29,8 @@ func (s *AdminDashboardTestSuite) SetupTest() {
 }
 
 func (s *AdminDashboardTestSuite) TestStatsMatchData() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	// Controlled signups: one in the previous 30 days, two in the current window.
 	old := s.userAt("Lama", "lama@example.com", -40)
@@ -56,10 +53,10 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 	s.loggedInAt(owner, -5)
 	s.loggedInAt(other, -40)
 
-	res := s.get(cookie, "/admin/dashboard")
+	res := s.Get(cookie, "/admin/dashboard")
 	res.AssertOk()
 
-	body := s.content(res)
+	body := s.Content(res)
 	s.Contains(body, `data-stat="total_users">4<`)
 	s.Contains(body, `data-new-users="3"`)
 	s.Contains(body, `data-new-users-delta="200"`)
@@ -73,25 +70,25 @@ func (s *AdminDashboardTestSuite) TestStatsMatchData() {
 }
 
 func (s *AdminDashboardTestSuite) TestDeltaNewWhenPreviousEmpty() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	s.userAt("Baru", "baru@example.com", -5)
 
-	body := s.content(s.get(cookie, "/admin/dashboard"))
+	body := s.Content(s.Get(cookie, "/admin/dashboard"))
 	s.Contains(body, `data-new-users="1"`)
 	s.Contains(body, `data-new-users-delta="null"`)
 }
 
 func (s *AdminDashboardTestSuite) TestSignupChartBuckets() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	s.userAt("Kemarin1", "k1@example.com", -1)
 	s.userAt("Kemarin2", "k2@example.com", -1)
 	s.userAt("HariIni", "hi@example.com", 0)
 
-	body := s.content(s.get(cookie, "/admin/dashboard"))
+	body := s.Content(s.Get(cookie, "/admin/dashboard"))
 	// The chart's data table has one row per day of the 30-day window.
 	chart := body[strings.Index(body, `id="signups-chart"`):]
 	s.Equal(30, strings.Count(chart[:strings.Index(chart, "</table>")], `<td class="text-mono">`))
@@ -119,45 +116,4 @@ func (s *AdminDashboardTestSuite) userAt(name, email string, daysAgo int) *model
 	}
 
 	return user
-}
-
-func (s *AdminDashboardTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *AdminDashboardTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *AdminDashboardTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *AdminDashboardTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

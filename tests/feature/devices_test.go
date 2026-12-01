@@ -8,7 +8,6 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -24,8 +23,7 @@ const (
 )
 
 type DevicesTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth      *services.AuthService
 	adminAuth *services.AdminAuthService
 	settings  *services.SettingsService
@@ -56,7 +54,7 @@ func (s *DevicesTestSuite) TestUserAgentParsing() {
 // Sign-ins become devices; only a new kind of device on an account that
 // already had one alerts (email + notification), never the first sign-in.
 func (s *DevicesTestSuite) TestSignInsAreRecordedAndNewKindsAlert() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 
 	s.login("budi@example.com", uaMacChrome)
 	s.login("budi@example.com", uaMacChrome)
@@ -79,11 +77,11 @@ func (s *DevicesTestSuite) TestSignInsAreRecordedAndNewKindsAlert() {
 // The devices page lists this device first; signing another one out ends
 // that session on its next request.
 func (s *DevicesTestSuite) TestRevokeEndsTheOtherSession() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	laptop := s.login("budi@example.com", uaMacChrome)
 	phone := s.login("budi@example.com", uaIPhone)
 
-	page := s.content(s.get(laptop, uaMacChrome, "/settings/devices"))
+	page := s.Content(s.get(laptop, uaMacChrome, "/settings/devices"))
 	s.Contains(page, "Chrome · macOS")
 	s.Contains(page, "Safari · iPhone")
 	s.Regexp(`data-current="true"[\s\S]*Chrome · macOS`, page)
@@ -105,7 +103,7 @@ func (s *DevicesTestSuite) TestRevokeEndsTheOtherSession() {
 }
 
 func (s *DevicesTestSuite) TestSignOutOthersAndLogout() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	laptop := s.login("budi@example.com", uaMacChrome)
 	phone := s.login("budi@example.com", uaIPhone)
 	other := s.login("budi@example.com", uaWinFirefox)
@@ -122,7 +120,7 @@ func (s *DevicesTestSuite) TestSignOutOthersAndLogout() {
 // The email link shows a confirmation on GET (scanners) and signs the
 // device out on POST, once.
 func (s *DevicesTestSuite) TestEmailLinkSignsTheDeviceOut() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	s.login("budi@example.com", uaMacChrome)
 	intruder := s.login("budi@example.com", uaWinFirefox)
 	var row models.UserDevice
@@ -131,7 +129,7 @@ func (s *DevicesTestSuite) TestEmailLinkSignsTheDeviceOut() {
 	s.Nil(err)
 	path := "/devices/revoke/" + raw
 
-	confirm := s.content(s.get(nil, uaMacChrome, path))
+	confirm := s.Content(s.get(nil, uaMacChrome, path))
 	s.Contains(confirm, "Firefox · Windows")
 	s.get(intruder, uaWinFirefox, "/settings/profile").AssertOk()
 
@@ -139,17 +137,17 @@ func (s *DevicesTestSuite) TestEmailLinkSignsTheDeviceOut() {
 	s.get(intruder, uaWinFirefox, "/settings/profile").AssertFound()
 	s.Equal(int64(1), s.activeDevices(budi))
 
-	s.Contains(s.content(s.get(nil, uaMacChrome, path)), "already used")
+	s.Contains(s.Content(s.get(nil, uaMacChrome, path)), "already used")
 }
 
 // Admins see a user's devices and can sign them out everywhere.
 func (s *DevicesTestSuite) TestAdminSignsUserOutEverywhere() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	phone := s.login("budi@example.com", uaIPhone)
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
 	admin := s.adminLogin("admin@saas.test")
 
-	detail := s.content(s.get(admin, uaMacChrome, fmt.Sprintf("/admin/users/%d", budi.ID)))
+	detail := s.Content(s.get(admin, uaMacChrome, fmt.Sprintf("/admin/users/%d", budi.ID)))
 	s.Contains(detail, "Safari · iPhone")
 
 	s.post(admin, uaMacChrome, fmt.Sprintf("/admin/users/%d/devices/sign-out", budi.ID)).AssertFound()
@@ -159,7 +157,7 @@ func (s *DevicesTestSuite) TestAdminSignsUserOutEverywhere() {
 
 // Over the admin limit, the least recently used device is signed out.
 func (s *DevicesTestSuite) TestDeviceLimit() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	s.Empty(s.settings.Update(map[string]string{"limits.devices": "2"}))
 
 	first := s.login("budi@example.com", uaMacChrome)
@@ -173,7 +171,7 @@ func (s *DevicesTestSuite) TestDeviceLimit() {
 
 // Switched off: no devices page, no checks, nothing recorded.
 func (s *DevicesTestSuite) TestFeatureOff() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	s.Empty(s.settings.Update(map[string]string{services.FeatureSettingKey(services.FeatureDevices): "false"}))
 
 	cookie := s.login("budi@example.com", uaMacChrome)
@@ -184,7 +182,7 @@ func (s *DevicesTestSuite) TestFeatureOff() {
 
 // Impersonation is the admin's session, not one of the member's devices.
 func (s *DevicesTestSuite) TestImpersonationIsNotADevice() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
 	admin := s.adminLogin("admin@saas.test")
 
@@ -212,13 +210,6 @@ func (s *DevicesTestSuite) activeDevices(user *models.User) int64 {
 	s.Nil(err)
 
 	return count
-}
-
-func (s *DevicesTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
 }
 
 func (s *DevicesTestSuite) login(email, ua string) *http.Cookie {
@@ -281,11 +272,4 @@ func (s *DevicesTestSuite) del(cookie *http.Cookie, ua, uri string) testinghttp.
 	s.Nil(err)
 
 	return res
-}
-
-func (s *DevicesTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return body
 }

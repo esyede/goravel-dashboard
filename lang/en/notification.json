@@ -66,5 +66,11 @@
       "title": "Identity verification rejected",
       "body": "Reason: :reason"
     }
+  },
+  "news": {
+    "published": {
+      "title": "News: :title",
+      "body": ":body"
+    }
   }
 }

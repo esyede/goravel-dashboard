@@ -19,8 +19,7 @@ import (
 )
 
 type TwoFactorAdminTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth      *services.AdminAuthService
 	twoFactor *services.TwoFactorService
 	settings  *services.SettingsService
@@ -41,8 +40,8 @@ func (s *TwoFactorAdminTestSuite) SetupTest() {
 // Acceptance M12-3: with the setting on, a fresh admin must set up 2FA before
 // any panel page.
 func (s *TwoFactorAdminTestSuite) TestRequireAdminTwoFactorEnforcement() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	// Setting off: the panel works without 2FA.
 	s.get(cookie, "/admin/dashboard").AssertOk()
@@ -68,7 +67,7 @@ func (s *TwoFactorAdminTestSuite) TestRequireAdminTwoFactorEnforcement() {
 
 // Acceptance M12-3: the shared challenge serves admins and lands in the panel.
 func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
-	admin := s.admin("Root", "admin@saas.test")
+	admin := s.Admin("Root", "admin@saas.test")
 	secret := s.enable(admin)
 
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
@@ -90,7 +89,7 @@ func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
 
 // I13: maintenance must not lock 2FA admins out of the challenge step.
 func (s *TwoFactorAdminTestSuite) TestMaintenanceAllowsAdminChallenge() {
-	admin := s.admin("Root", "admin@saas.test")
+	admin := s.Admin("Root", "admin@saas.test")
 	secret := s.enable(admin)
 	s.Empty(s.settings.Update(map[string]string{"app.maintenance": "true"}))
 
@@ -108,11 +107,11 @@ func (s *TwoFactorAdminTestSuite) TestMaintenanceAllowsAdminChallenge() {
 
 // M12-3: enable/disable log for admins too; admins get no notifications (D12).
 func (s *TwoFactorAdminTestSuite) TestAdminEnableDisableLogs() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
 
 	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()
-	secret := s.extractSecret(s.content(s.get(cookie, "/admin/settings/two-factor")))
+	secret := s.extractSecret(s.Content(s.get(cookie, "/admin/settings/two-factor")))
 	s.post(cookie, "/admin/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
 
 	var enabled models.ActivityLog
@@ -161,23 +160,6 @@ func (s *TwoFactorAdminTestSuite) adminByID(email string) *models.Admin {
 	s.Nil(facades.Orm().Query().Where("email", email).FirstOrFail(&admin))
 
 	return &admin
-}
-
-func (s *TwoFactorAdminTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *TwoFactorAdminTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res := s.mustGet(nil, "/admin/login/magic/"+raw)
-	res.AssertFound()
-
-	return s.session(res)
 }
 
 func (s *TwoFactorAdminTestSuite) loginWithCode(email, secret string) *http.Cookie {
@@ -241,12 +223,4 @@ func (s *TwoFactorAdminTestSuite) postWith(cookie *http.Cookie, uri, form string
 	s.Nil(err)
 
 	return res
-}
-
-func (s *TwoFactorAdminTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

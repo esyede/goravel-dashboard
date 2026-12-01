@@ -17,8 +17,7 @@ import (
 )
 
 type AdminAuthFlowTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AdminAuthService
 }
 
@@ -32,7 +31,7 @@ func (s *AdminAuthFlowTestSuite) SetupTest() {
 }
 
 func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
-	admin := s.admin("Root", "admin@saas.test")
+	admin := s.Admin("Root", "admin@saas.test")
 
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
@@ -44,9 +43,9 @@ func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
 
 	cookie := s.session(res)
 
-	dashboard := s.get(cookie, "/admin/dashboard")
+	dashboard := s.Get(cookie, "/admin/dashboard")
 	dashboard.AssertOk()
-	s.Contains(s.content(dashboard), `data-stat="total_users"`)
+	s.Contains(s.Content(dashboard), `data-stat="total_users"`)
 
 	panel, err := s.Http(s.T()).WithCookie(cookie).Get("/admin")
 	s.Nil(err)
@@ -62,13 +61,13 @@ func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
 	s.Equal("/admin/login", logout.Headers().Get("Location"))
 
 	// The panel is gone for the logged-out session.
-	after := s.get(cookie, "/admin/dashboard")
+	after := s.Get(cookie, "/admin/dashboard")
 	after.AssertFound()
 	s.Equal("/admin/login", after.Headers().Get("Location"))
 }
 
 func (s *AdminAuthFlowTestSuite) TestMagicLinkPOSTCreatesToken() {
-	admin := s.admin("Root", "admin@saas.test")
+	admin := s.Admin("Root", "admin@saas.test")
 
 	form := url.Values{"email": {"Admin@Saas.Test"}}.Encode()
 	res, err := s.Http(s.T()).WithHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -83,8 +82,8 @@ func (s *AdminAuthFlowTestSuite) TestMagicLinkPOSTCreatesToken() {
 	s.Equal(admin.ID, *token.AdminID)
 	s.Nil(token.UsedAt)
 
-	follow := s.get(s.session(res), "/admin/login")
-	s.Contains(s.content(follow), alerted("success", "admin.magic_link_sent"))
+	follow := s.Get(s.session(res), "/admin/login")
+	s.Contains(s.Content(follow), alerted("success", "admin.magic_link_sent"))
 }
 
 func (s *AdminAuthFlowTestSuite) TestGuestsAndMembersBlocked() {
@@ -117,7 +116,7 @@ func (s *AdminAuthFlowTestSuite) TestGuestsAndMembersBlocked() {
 }
 
 func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
-	admin := s.admin("Root", "admin@saas.test")
+	admin := s.Admin("Root", "admin@saas.test")
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
@@ -129,12 +128,12 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	admin.SuspendedAt = carbon.NewDateTime(carbon.Now())
 	s.Nil(facades.Orm().Query().Save(admin))
 
-	blocked := s.get(cookie, "/admin/dashboard")
+	blocked := s.Get(cookie, "/admin/dashboard")
 	blocked.AssertFound()
 	s.Equal("/admin/login", blocked.Headers().Get("Location"))
 	// Invalidate rotates the session id: the browser carries the new cookie.
-	follow := s.get(s.session(blocked), "/admin/login")
-	s.Contains(s.content(follow), alerted("danger", "admin.suspended"))
+	follow := s.Get(s.session(blocked), "/admin/login")
+	s.Contains(s.Content(follow), alerted("danger", "admin.suspended"))
 
 	// And a suspended admin cannot consume a magic link either (I9).
 	second, err := s.auth.RequestMagicLink("admin@saas.test")
@@ -143,7 +142,7 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/admin/login", consumed.Headers().Get("Location"))
-	s.Contains(s.content(s.get(s.session(consumed), "/admin/login")), alerted("danger", "admin.suspended"))
+	s.Contains(s.Content(s.Get(s.session(consumed), "/admin/login")), alerted("danger", "admin.suspended"))
 }
 
 func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
@@ -155,19 +154,12 @@ func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
 	res.AssertFound()
 	s.Equal("/admin/login", res.Headers().Get("Location"))
 
-	follow := s.get(s.session(res), "/admin/login")
-	s.Contains(s.content(follow), alerted("danger", "admin.invalid_link"))
+	follow := s.Get(s.session(res), "/admin/login")
+	s.Contains(s.Content(follow), alerted("danger", "admin.invalid_link"))
 
 	count, err := facades.Orm().Query().Model(&models.Admin{}).Count()
 	s.Nil(err)
 	s.Equal(int64(0), count)
-}
-
-func (s *AdminAuthFlowTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
 }
 
 func (s *AdminAuthFlowTestSuite) session(res testinghttp.Response) *http.Cookie {
@@ -180,19 +172,4 @@ func (s *AdminAuthFlowTestSuite) session(res testinghttp.Response) *http.Cookie 
 	s.FailNow("session cookie missing")
 
 	return nil
-}
-
-func (s *AdminAuthFlowTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *AdminAuthFlowTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

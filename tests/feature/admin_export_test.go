@@ -9,7 +9,6 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -18,8 +17,7 @@ import (
 )
 
 type AdminExportTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	users  *services.AuthService
 	admins *services.AdminAuthService
 }
@@ -36,9 +34,9 @@ func (s *AdminExportTestSuite) SetupTest() {
 
 // Acceptance M13-3: admin export matches the self export schema.
 func (s *AdminExportTestSuite) TestAdminExportMatchesSelfSchema() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 
-	self := s.get(s.loginUser("budi@example.com"), "/settings/export")
+	self := s.Get(s.loginUser("budi@example.com"), "/settings/export")
 	self.AssertOk()
 	s.Contains(self.Headers().Get("Content-Disposition"), "attachment")
 
@@ -48,8 +46,8 @@ func (s *AdminExportTestSuite) TestAdminExportMatchesSelfSchema() {
 	s.Contains(export.Headers().Get("Content-Disposition"), "attachment")
 
 	var selfBundle, adminBundle map[string]any
-	s.Nil(json.Unmarshal([]byte(s.content(self)), &selfBundle))
-	s.Nil(json.Unmarshal([]byte(s.content(export)), &adminBundle))
+	s.Nil(json.Unmarshal([]byte(s.Content(self)), &selfBundle))
+	s.Nil(json.Unmarshal([]byte(s.Content(export)), &adminBundle))
 
 	s.ElementsMatch(s.keys(selfBundle), s.keys(adminBundle))
 	s.Equal(selfBundle["profile"].(map[string]any)["email"], adminBundle["profile"].(map[string]any)["email"])
@@ -61,17 +59,17 @@ func (s *AdminExportTestSuite) TestAdminExportMatchesSelfSchema() {
 
 // CSV injection: user-controlled cells never start with a live formula.
 func (s *AdminExportTestSuite) TestCSVExportNeutralisesFormulas() {
-	s.user(`=HYPERLINK("http://evil")`, "evil@example.com")
+	s.User(`=HYPERLINK("http://evil")`, "evil@example.com")
 	admin := s.loginAdmin("admin@saas.test")
 
-	body := s.content(s.get(admin, "/admin/users/export"))
+	body := s.Content(s.Get(admin, "/admin/users/export"))
 	s.Contains(body, `"'=HYPERLINK(""http://evil"")"`)
 }
 
 // I17 + M14-1: tokens record their last use and the export lists their
 // metadata, never the hash.
 func (s *AdminExportTestSuite) TestTokenUseTrackedAndExported() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	team, err := services.NewTeamService().CreateTeam(budi, "Acme")
 	s.Nil(err)
 	raw, token, err := services.NewApiTokenService().Create(budi, team, "CI", nil)
@@ -85,7 +83,7 @@ func (s *AdminExportTestSuite) TestTokenUseTrackedAndExported() {
 	s.Nil(facades.Orm().Query().Where("id", token.ID).FirstOrFail(&fresh))
 	s.NotNil(fresh.LastUsedAt)
 
-	export := s.content(s.get(s.loginUser("budi@example.com"), "/settings/export"))
+	export := s.Content(s.Get(s.loginUser("budi@example.com"), "/settings/export"))
 	var bundle map[string]any
 	s.Nil(json.Unmarshal([]byte(export), &bundle))
 	tokens := bundle["api_tokens"].([]any)
@@ -96,7 +94,7 @@ func (s *AdminExportTestSuite) TestTokenUseTrackedAndExported() {
 
 // Acceptance M13-3: the admin delete path logs user.deleted.
 func (s *AdminExportTestSuite) TestAdminDeleteLogsUserDeleted() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	admin := s.loginAdmin("admin@saas.test")
 
 	s.Http(s.T()).WithCookie(admin).
@@ -119,13 +117,6 @@ func (s *AdminExportTestSuite) keys(bundle map[string]any) []string {
 	}
 
 	return keys
-}
-
-func (s *AdminExportTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
 }
 
 func (s *AdminExportTestSuite) loginUser(email string) *http.Cookie {
@@ -164,13 +155,6 @@ func (s *AdminExportTestSuite) session(res testinghttp.Response) *http.Cookie {
 	return nil
 }
 
-func (s *AdminExportTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
 func (s *AdminExportTestSuite) post(cookie *http.Cookie, uri string) testinghttp.Response {
 	res, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -178,12 +162,4 @@ func (s *AdminExportTestSuite) post(cookie *http.Cookie, uri string) testinghttp
 	s.Nil(err)
 
 	return res
-}
-
-func (s *AdminExportTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

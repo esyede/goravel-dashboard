@@ -16,8 +16,7 @@ import (
 
 // CSRF is off for the other suites (APP_ENV=testing); this one turns it on.
 type CsrfTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 }
 
 func TestCsrfTestSuite(t *testing.T) {

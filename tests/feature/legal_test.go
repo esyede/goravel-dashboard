@@ -19,8 +19,7 @@ import (
 )
 
 type LegalTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AuthService
 }
 
@@ -35,15 +34,15 @@ func (s *LegalTestSuite) SetupTest() {
 
 // Acceptance M13-1: pages render EN/ID and footer links work logged-out.
 func (s *LegalTestSuite) TestLegalPagesPublicAndLocalized() {
-	terms := s.content(s.get(nil, "/terms"))
-	s.get(nil, "/terms").AssertOk()
+	terms := s.Content(s.Get(nil, "/terms"))
+	s.Get(nil, "/terms").AssertOk()
 	s.Contains(terms, "Terms of Service")
 
-	privacy := s.content(s.get(nil, "/privacy"))
-	s.get(nil, "/privacy").AssertOk()
+	privacy := s.Content(s.Get(nil, "/privacy"))
+	s.Get(nil, "/privacy").AssertOk()
 	s.Contains(privacy, "Privacy Policy")
 
-	s.get(nil, "/login").AssertOk()
+	s.Get(nil, "/login").AssertOk()
 
 	// The footer links render client-side (CSR): they must ship in the built
 	// client bundle (M13-1), while the routes they point to are probed above.
@@ -66,8 +65,8 @@ func (s *LegalTestSuite) TestLegalPagesPublicAndLocalized() {
 	s.Nil(err)
 	cookie := s.session(res)
 
-	s.Contains(s.content(s.get(cookie, "/terms")), "Ketentuan Layanan")
-	s.Contains(s.content(s.get(cookie, "/privacy")), "Kebijakan Privasi")
+	s.Contains(s.Content(s.Get(cookie, "/terms")), "Ketentuan Layanan")
+	s.Contains(s.Content(s.Get(cookie, "/privacy")), "Kebijakan Privasi")
 }
 
 // Acceptance M13-1: a fresh account cannot skip consent.
@@ -82,22 +81,22 @@ func (s *LegalTestSuite) TestOnboardingRequiresConsent() {
 
 	// Without the checkbox the account stays unfinished.
 	form := url.Values{"name": {"Ayu"}, "locale": {"id"}}.Encode()
-	done := s.post(cookie, "/onboarding", form)
+	done := s.PostForm(cookie, "/onboarding", form)
 	done.AssertFound()
 	s.Equal("/onboarding", done.Headers().Get("Location"))
 
 	s.assertConsent("baru@example.com", false)
 
-	blocked := s.get(cookie, "/dashboard")
+	blocked := s.Get(cookie, "/dashboard")
 	blocked.AssertFound()
 	s.Equal("/onboarding", blocked.Headers().Get("Location"))
 
 	// Legal pages stay reachable while gated (§4.3).
-	s.get(cookie, "/terms").AssertOk()
-	s.get(cookie, "/privacy").AssertOk()
+	s.Get(cookie, "/terms").AssertOk()
+	s.Get(cookie, "/privacy").AssertOk()
 
 	form = url.Values{"name": {"Ayu"}, "locale": {"id"}, "terms": {"1"}}.Encode()
-	done = s.post(cookie, "/onboarding", form)
+	done = s.PostForm(cookie, "/onboarding", form)
 	done.AssertFound()
 	s.Equal("/dashboard", done.Headers().Get("Location"))
 
@@ -109,21 +108,21 @@ func (s *LegalTestSuite) TestNamedUserWithoutConsentIsGated() {
 	user := &models.User{Name: "Budi", Email: "budi@example.com", Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(user))
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	for _, path := range []string{"/dashboard", "/settings/profile", "/notifications"} {
-		res := s.get(cookie, path)
+		res := s.Get(cookie, path)
 		res.AssertFound()
 		s.Equal("/onboarding", res.Headers().Get("Location"))
 	}
 
-	s.get(cookie, "/terms").AssertOk()
+	s.Get(cookie, "/terms").AssertOk()
 
 	// Granting consent opens the app.
 	form := url.Values{"name": {"Budi"}, "locale": {"en"}, "terms": {"1"}}.Encode()
-	s.post(cookie, "/onboarding", form).AssertFound()
+	s.PostForm(cookie, "/onboarding", form).AssertFound()
 
-	res := s.get(cookie, "/settings/profile")
+	res := s.Get(cookie, "/settings/profile")
 	res.AssertOk()
 	s.assertConsent("budi@example.com", true)
 }
@@ -139,17 +138,6 @@ func (s *LegalTestSuite) assertConsent(email string, accepted bool) {
 	}
 }
 
-func (s *LegalTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.session(res)
-}
-
 func (s *LegalTestSuite) session(res testinghttp.Response) *http.Cookie {
 	for _, cookie := range res.Cookies() {
 		if cookie.Name == facades.Config().GetString("session.cookie") {
@@ -160,40 +148,4 @@ func (s *LegalTestSuite) session(res testinghttp.Response) *http.Cookie {
 	s.FailNow("session cookie missing")
 
 	return nil
-}
-
-func (s *LegalTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	if cookie == nil {
-		res, err := s.Http(s.T()).Get(uri)
-		s.Nil(err)
-
-		return res
-	}
-
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *LegalTestSuite) post(cookie *http.Cookie, uri, form string) testinghttp.Response {
-	request := s.Http(s.T())
-	if cookie != nil {
-		request = request.WithCookie(cookie)
-	}
-
-	res, err := request.
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Post(uri, strings.NewReader(form))
-	s.Nil(err)
-
-	return res
-}
-
-func (s *LegalTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

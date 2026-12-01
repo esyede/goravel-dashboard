@@ -5,11 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	nethttp "net/http"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -34,8 +31,6 @@ var (
 // KYC file limits and accepted formats (sniffed from the bytes, not trusted
 // from the client).
 const KYCMaxFileBytes = 5 << 20
-
-var kycImageTypes = []string{"image/jpeg", "image/png", "image/webp"}
 
 // KYCDir is where the encrypted files live.
 var KYCDir = path.Storage("app/kyc")
@@ -87,21 +82,18 @@ func (r *KYCService) Find(id uint) (*models.KycSubmission, error) {
 // and real content type (JPG, PNG or WebP). It returns the content type or
 // a lang key.
 func SniffKYCFile(kind string, data []byte) (string, string) {
-	if len(data) == 0 {
-		return "", "kyc.errors.file_required"
-	}
-	if len(data) > KYCMaxFileBytes {
-		return "", "kyc.errors.file_too_large"
-	}
-	mime := nethttp.DetectContentType(data)
-	if i := strings.Index(mime, ";"); i >= 0 {
-		mime = mime[:i]
-	}
-	if !slices.Contains(kycImageTypes, mime) {
-		return "", "kyc.errors.file_type"
+	mime, problem := support.SniffImage(data, KYCMaxFileBytes)
+	if problem != "" {
+		return "", kycImageProblems[problem]
 	}
 
 	return mime, ""
+}
+
+var kycImageProblems = map[string]string{
+	support.ImageMissing:  "kyc.errors.file_required",
+	support.ImageTooLarge: "kyc.errors.file_too_large",
+	support.ImageBadType:  "kyc.errors.file_type",
 }
 
 // Submit stores a new pending submission. A user with a pending or approved

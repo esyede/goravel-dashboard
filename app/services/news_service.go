@@ -1,15 +1,20 @@
 package services
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	translationcontract "github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // News: announcements admins publish for every member (D23). An article is
@@ -110,7 +115,7 @@ func (r *NewsService) List(filter NewsFilter, limit, offset int) ([]models.News,
 		query = query.Where("published_at <= ?", now)
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
-		query = query.Where("LOWER(title) LIKE LOWER(?) ESCAPE '!'", "%"+escapeNewsLike(q)+"%")
+		query = query.Where("LOWER(title) LIKE LOWER(?) ESCAPE '!'", "%"+support.EscapeLike(q)+"%")
 	}
 
 	total, _ := query.Count()
@@ -127,6 +132,38 @@ func (r *NewsService) Published(limit, offset int) []models.News {
 		OrderByDesc("published_at").OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows)
 
 	return rows
+}
+
+// Latest is the dashboard's newest published articles (cached; see
+// content_cache.go). The entry also carries when the next scheduled article
+// goes live and is dropped from then on, so it shows up on time.
+func (r *NewsService) Latest(limit int) []models.News {
+	type entry struct {
+		Rows  []models.News
+		Until time.Time // next scheduled publication (zero = none)
+	}
+	load := func() (any, error) {
+		value := entry{Rows: r.Published(limit, 0)}
+		var next models.News
+		if err := facades.Orm().Query().Where("published_at > ?", carbon.NewDateTime(carbon.Now())).OrderBy("published_at").First(&next); err == nil && next.ID != 0 && next.PublishedAt != nil {
+			value.Until = next.PublishedAt.StdTime()
+		}
+
+		return value, nil
+	}
+
+	var cached entry
+	err := rememberJSON(newsCacheKey, newsCacheTTL, load, &cached)
+	if err == nil && !cached.Until.IsZero() && !carbon.Now().StdTime().Before(cached.Until) {
+		facades.Cache().Forget(newsCacheKey)
+		cached = entry{}
+		err = rememberJSON(newsCacheKey, newsCacheTTL, load, &cached)
+	}
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("latest news: %v", err))
+	}
+
+	return cached.Rows
 }
 
 // PublishedCount counts the articles members can see.
@@ -168,6 +205,7 @@ func (r *NewsService) Create(admin *models.Admin, input NewsInput) (*models.News
 	if err := facades.Orm().Query().Create(&row); err != nil {
 		return nil, fmt.Errorf("create news: %w", err)
 	}
+	ForgetContentCache()
 
 	return &row, nil
 }
@@ -178,6 +216,7 @@ func (r *NewsService) Update(row *models.News, input NewsInput) error {
 	if err := facades.Orm().Query().Save(row); err != nil {
 		return fmt.Errorf("update news: %w", err)
 	}
+	ForgetContentCache()
 
 	return nil
 }
@@ -190,6 +229,7 @@ func (r *NewsService) Delete(row *models.News) error {
 	if _, err := facades.Orm().Query().Where("id", row.ID).Delete(&models.News{}); err != nil {
 		return fmt.Errorf("delete news: %w", err)
 	}
+	ForgetContentCache()
 
 	return nil
 }
@@ -249,6 +289,94 @@ func (r *NewsService) Neighbors(row *models.News) (older, newer *models.News) {
 	}
 
 	return older, newer
+}
+
+// newsNotifyBatch is how many notifications one insert writes.
+const newsNotifyBatch = 500
+
+// NotifyDue announces every article whose publication time has come and
+// that members were not told about yet: one in-app notification per
+// onboarded, active member, in their locale. Each article is claimed with
+// an atomic UPDATE first, so concurrent runs (several instances) never
+// notify twice. Nothing is stored while the news or notifications feature
+// is off; the article still counts as handled. Returns how many articles
+// were announced and how many notifications were written.
+func (r *NewsService) NotifyDue() (int, int, error) {
+	now := carbon.NewDateTime(carbon.Now())
+	var due []models.News
+	if err := facades.Orm().Query().Where("published_at <= ?", now).WhereNull("notified_at").OrderBy("published_at").Limit(20).Get(&due); err != nil {
+		return 0, 0, fmt.Errorf("due news: %w", err)
+	}
+
+	articles, written := 0, 0
+	for i := range due {
+		claimed, err := facades.Orm().Query().Model(&models.News{}).Where("id", due[i].ID).WhereNull("notified_at").Update("notified_at", now)
+		if err != nil {
+			return articles, written, fmt.Errorf("claim news %d: %w", due[i].ID, err)
+		}
+		if claimed.RowsAffected == 0 {
+			continue // another instance took it
+		}
+		articles++
+		if !FeatureEnabled(nil, FeatureNews) || !FeatureEnabled(nil, FeatureNotifications) {
+			continue
+		}
+		count, err := r.notifyMembers(&due[i])
+		written += count
+		if err != nil {
+			return articles, written, err
+		}
+	}
+
+	return articles, written, nil
+}
+
+// notifyMembers writes the notification of row to every onboarded, active
+// member, in batches (members walked by id).
+func (r *NewsService) notifyMembers(row *models.News) (int, error) {
+	data, err := json.Marshal(map[string]any{"url": fmt.Sprintf("/news/%d", row.ID)})
+	if err != nil {
+		return 0, err
+	}
+	lang := facades.Lang(context.Background())
+	texts := map[string][2]string{}
+	text := func(locale string) [2]string {
+		if t, ok := texts[locale]; ok {
+			return t
+		}
+		option := translationcontract.Option{Locale: locale, Replace: map[string]string{"title": row.Title}}
+		t := [2]string{lang.Get("notification.news.published.title", option), NewsExcerpt(row.Body, 120)}
+		texts[locale] = t
+		return t
+	}
+
+	written, lastID := 0, uint(0)
+	for {
+		var members []models.User
+		if err := facades.Orm().Query().Select("id", "locale").Where("id > ?", lastID).
+			WhereNull("suspended_at").WhereNotNull("terms_accepted_at").
+			OrderBy("id").Limit(newsNotifyBatch).Get(&members); err != nil {
+			return written, fmt.Errorf("news members: %w", err)
+		}
+		if len(members) == 0 {
+			return written, nil
+		}
+		batch := make([]models.Notification, 0, len(members))
+		for _, member := range members {
+			t := text(member.Locale)
+			batch = append(batch, models.Notification{UserID: member.ID, Type: "news.published", Title: t[0], Body: t[1], Data: models.JSON(data)})
+		}
+		if err := facades.Orm().Query().Create(&batch); err != nil {
+			return written, fmt.Errorf("news notifications: %w", err)
+		}
+		written += len(batch)
+		lastID = members[len(members)-1].ID
+	}
+}
+
+// NewsNotifySummary is the command's log line.
+func NewsNotifySummary(articles, notified int) string {
+	return fmt.Sprintf("announced %d article(s), %d notification(s)", articles, notified)
 }
 
 // NewsReadingMinutes estimates reading time at 200 words a minute (min 1).
@@ -313,10 +441,6 @@ func (r *NewsService) parseTime(value string) *carbon.DateTime {
 	}
 
 	return carbon.NewDateTime(parsed)
-}
-
-func escapeNewsLike(value string) string {
-	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
 }
 
 func toAny(ids []uint) []any {

@@ -52,7 +52,7 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	clauses, args := []string{"1 = 1"}, []any{}
 	if query != "" {
 		// Team name, or the owner's name or email.
-		like := "%" + escapeLike(query) + "%"
+		like := "%" + appsupport.EscapeLike(query) + "%"
 		clauses = append(clauses, "(LOWER(t.name) LIKE LOWER(?) ESCAPE '!' OR EXISTS (SELECT 1 FROM users o WHERE o.id = t.owner_id AND (LOWER(o.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(o.email) LIKE LOWER(?) ESCAPE '!')))")
 		args = append(args, like, like, like)
 	}
@@ -114,7 +114,7 @@ func (r *TeamController) Options(ctx http.Context) http.Response {
 	query := strings.TrimSpace(ctx.Request().Query("q"))
 	builder := facades.Orm().Query().Table("teams").Select("id", "name")
 	if query != "" {
-		builder = builder.Where("LOWER(name) LIKE LOWER(?) ESCAPE '!'", "%"+escapeLike(query)+"%")
+		builder = builder.Where("LOWER(name) LIKE LOWER(?) ESCAPE '!'", "%"+appsupport.EscapeLike(query)+"%")
 	}
 
 	var teams []struct {

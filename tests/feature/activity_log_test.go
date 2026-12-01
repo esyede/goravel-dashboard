@@ -2,15 +2,12 @@ package feature
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -19,8 +16,7 @@ import (
 )
 
 type ActivityLogTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth  *services.AuthService
 	teams *services.TeamService
 }
@@ -38,8 +34,8 @@ func (s *ActivityLogTestSuite) SetupTest() {
 // TestMemberActionsPopulateLog clicks through the member app and checks
 // actor/team/subject columns on every instrumented action (M8-1 acceptance).
 func (s *ActivityLogTestSuite) TestMemberActionsPopulateLog() {
-	owner := s.user("Ayu", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	s.assertRow("auth.login", "user", owner.ID, nil)
 
@@ -70,11 +66,11 @@ func (s *ActivityLogTestSuite) TestMemberActionsPopulateLog() {
 	s.assertRow("invite.create", "user", owner.ID, &team.ID)
 
 	// The one-time copy link carries the raw token (I5).
-	follow := s.content(s.get(cookie, fmt.Sprintf("/teams/%d/settings/members", team.ID)))
+	follow := s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/settings/members", team.ID)))
 	raw := rawToken(follow)
 
-	s.user("Budi", "budi@example.com")
-	budiCookie := s.login("budi@example.com")
+	s.User("Budi", "budi@example.com")
+	budiCookie := s.MemberLogin("budi@example.com")
 
 	// Accept as Budi (actor becomes Budi).
 	_, err = s.Http(s.T()).WithCookie(budiCookie).
@@ -121,10 +117,10 @@ func (s *ActivityLogTestSuite) TestMemberActionsPopulateLog() {
 }
 
 func (s *ActivityLogTestSuite) TestTeamDeleteLogsBeforeRowIsGone() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Temp")
 	s.Nil(err)
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	_, err = s.Http(s.T()).WithCookie(cookie).Delete(fmt.Sprintf("/teams/%d", team.ID), nil)
 	s.Nil(err)
@@ -136,8 +132,8 @@ func (s *ActivityLogTestSuite) TestTeamDeleteLogsBeforeRowIsGone() {
 }
 
 func (s *ActivityLogTestSuite) TestOnboardingAndEmailChangeLogged() {
-	owner := s.user("", "ayu@example.com")
-	cookie := s.login("ayu@example.com")
+	owner := s.User("", "ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	form := url.Values{"name": {"Ayu"}, "locale": {"id"}, "terms": {"1"}}.Encode()
 	_, err := s.Http(s.T()).WithCookie(cookie).
@@ -155,7 +151,7 @@ func (s *ActivityLogTestSuite) TestOnboardingAndEmailChangeLogged() {
 }
 
 func (s *ActivityLogTestSuite) TestAdminLoginLogged() {
-	s.admin("Root", "admin@saas.test")
+	s.Admin("Root", "admin@saas.test")
 	raw, err := services.NewAdminAuthService().RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
@@ -172,16 +168,16 @@ func (s *ActivityLogTestSuite) TestAdminLoginLogged() {
 }
 
 func (s *ActivityLogTestSuite) TestMemberLeftLogsAsLeavingMember() {
-	owner := s.user("Ayu", "ayu@example.com")
+	owner := s.User("Ayu", "ayu@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
-	s.user("Budi", "budi@example.com")
+	s.User("Budi", "budi@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: team.ID, UserID: s.findByEmail("budi@example.com").ID, Role: services.RoleViewer,
 	}))
 
-	budiCookie := s.login("budi@example.com")
+	budiCookie := s.MemberLogin("budi@example.com")
 	_, err = s.Http(s.T()).WithCookie(budiCookie).
 		Delete(fmt.Sprintf("/teams/%d/members/%d", team.ID, s.findByEmail("budi@example.com").ID), nil)
 	s.Nil(err)
@@ -228,52 +224,4 @@ func rawToken(body string) string {
 	}
 
 	return match[1] + match[2]
-}
-
-func (s *ActivityLogTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *ActivityLogTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
-}
-
-func (s *ActivityLogTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *ActivityLogTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *ActivityLogTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
 }

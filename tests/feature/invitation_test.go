@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
@@ -20,8 +19,7 @@ import (
 )
 
 type InvitationFlowTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth        *services.AuthService
 	teams       *services.TeamService
 	invitations *services.InvitationService
@@ -49,7 +47,7 @@ func (s *InvitationFlowTestSuite) SetupTest() {
 
 func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
@@ -57,10 +55,10 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
-	s.Contains(s.content(landing), `action="/invitations/`)
-	s.Contains(s.content(landing), "budi@example.com")
-	s.Contains(s.content(landing), "Acme")
-	guest := s.sessionCookie(landing.Cookies())
+	s.Contains(s.Content(landing), `action="/invitations/`)
+	s.Contains(s.Content(landing), "budi@example.com")
+	s.Contains(s.Content(landing), "Acme")
+	guest := s.SessionCookie(landing.Cookies())
 
 	// Login returns to the invitation route (route intent preserved).
 	magic, err := s.auth.RequestMagicLink("budi@example.com")
@@ -70,7 +68,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))
-	member := s.sessionCookie(consumed.Cookies())
+	member := s.SessionCookie(consumed.Cookies())
 
 	// Right after login the invitation is accepted automatically.
 	accepted, err := s.Http(s.T()).WithCookie(member).Get("/invitations/" + raw)
@@ -98,14 +96,14 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 }
 
 func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "baru@example.com", services.RoleAdmin)
 
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
-	guest := s.sessionCookie(landing.Cookies())
+	guest := s.SessionCookie(landing.Cookies())
 
 	magic, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
@@ -114,7 +112,7 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))
-	member := s.sessionCookie(consumed.Cookies())
+	member := s.SessionCookie(consumed.Cookies())
 
 	accepted, err := s.Http(s.T()).WithCookie(member).Get("/invitations/" + raw)
 	s.Nil(err)
@@ -134,18 +132,18 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 }
 
 func (s *InvitationFlowTestSuite) TestMismatchLandingAndForcedAcceptRejected() {
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Citra", Email: "citra@example.com", Locale: "en"}))
-	citra := s.login("citra@example.com")
+	citra := s.MemberLogin("citra@example.com")
 
 	landing, err := s.Http(s.T()).WithCookie(citra).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
-	s.Contains(s.content(landing), `data-alert="danger"`)
-	s.Contains(s.content(landing), "citra@example.com")
+	s.Contains(s.Content(landing), `data-alert="danger"`)
+	s.Contains(s.Content(landing), "citra@example.com")
 
 	forced, err := s.Http(s.T()).WithCookie(citra).Post("/invitations/"+raw+"/accept", nil)
 	s.Nil(err)
@@ -168,11 +166,11 @@ func (s *InvitationFlowTestSuite) TestMismatchLandingAndForcedAcceptRejected() {
 // D3: declining hands the logged-in invitee a head account of their own.
 func (s *InvitationFlowTestSuite) TestDeclineHandsInviteeTheirOwnTeam() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
-	budi := s.login("budi@example.com")
+	budi := s.MemberLogin("budi@example.com")
 	declined, err := s.Http(s.T()).WithCookie(budi).Post("/invitations/"+raw+"/decline", nil)
 	s.Nil(err)
 	declined.AssertFound()
@@ -185,7 +183,7 @@ func (s *InvitationFlowTestSuite) TestDeclineHandsInviteeTheirOwnTeam() {
 
 // D3: a guest can decline too — the raw link is the credential (I5).
 func (s *InvitationFlowTestSuite) TestGuestDeclineCancelsInvite() {
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
@@ -199,7 +197,7 @@ func (s *InvitationFlowTestSuite) TestGuestDeclineCancelsInvite() {
 
 func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 	s.Nil(facades.Orm().Query().Create(&models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}))
-	cookie := s.login("ayu@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
 
@@ -214,13 +212,13 @@ func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), flashed("invitation.resent"))
+	s.Contains(s.Content(follow), flashed("invitation.resent"))
 
 	// The rotated token kills the first link (I5).
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&invitation))
 	s.NotEqual(support.HashToken(raw), invitation.TokenHash)
 
-	budi := s.login("budi@example.com")
+	budi := s.MemberLogin("budi@example.com")
 	dead, err := s.Http(s.T()).WithCookie(budi).Post("/invitations/"+raw+"/accept", nil)
 	s.Nil(err)
 	dead.AssertFound()
@@ -246,7 +244,7 @@ func (s *InvitationFlowTestSuite) TestResendRotatesAndRevokeRemoves() {
 
 	follow, err = s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), flashed("invitation.revoked"))
+	s.Contains(s.Content(follow), flashed("invitation.revoked"))
 
 	total, err = facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", s.team.ID).Count()
@@ -264,7 +262,7 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 		Role:   services.RoleEditor,
 	}))
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	form := url.Values{"email": {"citra@example.com"}, "role": {"editor"}}.Encode()
 	res, err := s.Http(s.T()).WithCookie(cookie).
@@ -275,7 +273,7 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 
 	follow, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
-	s.Contains(s.content(follow), flashed("team.forbidden"))
+	s.Contains(s.Content(follow), flashed("team.forbidden"))
 
 	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", s.team.ID).Count()
@@ -300,42 +298,10 @@ func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email strin
 	membersPage, err := s.Http(s.T()).WithCookie(cookie).Get(fmt.Sprintf("/teams/%d/settings/members", s.team.ID))
 	s.Nil(err)
 	membersPage.AssertOk()
-	s.Contains(s.content(membersPage), flashed("invitation.sent"))
+	s.Contains(s.Content(membersPage), flashed("invitation.sent"))
 
-	matches := regexp.MustCompile(`invitations\\?/([0-9a-f]{64})`).FindStringSubmatch(s.content(membersPage))
+	matches := regexp.MustCompile(`invitations\\?/([0-9a-f]{64})`).FindStringSubmatch(s.Content(membersPage))
 	s.NotNil(matches, "one-time invite link missing from members page")
 
 	return matches[1]
-}
-
-func (s *InvitationFlowTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.sessionCookie(res.Cookies())
-}
-
-func (s *InvitationFlowTestSuite) sessionCookie(cookies []*http.Cookie) *http.Cookie {
-	name := facades.Config().GetString("session.cookie")
-	for _, cookie := range cookies {
-		if cookie.Name == name {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *InvitationFlowTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

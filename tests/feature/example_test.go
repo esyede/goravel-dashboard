@@ -9,8 +9,7 @@ import (
 )
 
 type ExampleTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 }
 
 func TestExampleTestSuite(t *testing.T) {

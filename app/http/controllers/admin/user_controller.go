@@ -610,7 +610,7 @@ func (r userFilters) where() (string, []any) {
 	args := []any{}
 
 	if r.Query != "" {
-		pattern := "%" + escapeLike(r.Query) + "%"
+		pattern := "%" + support.EscapeLike(r.Query) + "%"
 		clauses = append(clauses, `(LOWER(u.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(u.email) LIKE LOWER(?) ESCAPE '!')`)
 		args = append(args, pattern, pattern)
 	}
@@ -662,11 +662,6 @@ func (r userFilters) where() (string, []any) {
 	}
 
 	return strings.Join(clauses, " AND "), args
-}
-
-// escapeLike neutralizes LIKE wildcards typed by the admin (M7-1).
-func escapeLike(value string) string {
-	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
 }
 
 // csvSafe neutralises spreadsheet formulas in user-controlled cells (CSV injection).

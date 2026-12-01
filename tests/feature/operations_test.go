@@ -18,8 +18,7 @@ import (
 
 // Production plumbing: health probe, housekeeping and queued mail.
 type OperationsTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 }
 
 func TestOperationsTestSuite(t *testing.T) {

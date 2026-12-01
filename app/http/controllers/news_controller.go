@@ -123,11 +123,7 @@ func (r *NewsController) BannerImage(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	// The URL names the file, which changes with the image: cache for long.
-	return ctx.Response().
-		Header("Cache-Control", "private, max-age=31536000, immutable").
-		Header("X-Content-Type-Options", "nosniff").
-		Data(http.StatusOK, mime, data)
+	return views.ImmutableImage(ctx, data, mime)
 }
 
 // NewsCards turns articles into list items with excerpts of excerpt runes,

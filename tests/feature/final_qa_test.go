@@ -20,8 +20,7 @@ import (
 )
 
 type FinalQATestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth   *services.AuthService
 	admins *services.AdminAuthService
 	teams  *services.TeamService
@@ -44,8 +43,8 @@ func (s *FinalQATestSuite) SetupTest() {
 // admin QA gate for the member app).
 func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	s.enableTwoFactorFeature()
-	owner := s.user("Budi", "budi@example.com")
-	member := s.user("Citra", "citra@example.com")
+	owner := s.User("Budi", "budi@example.com")
+	member := s.User("Citra", "citra@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
@@ -61,33 +60,33 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	base := fmt.Sprintf("/teams/%d", team.ID)
 
 	// Guest surface.
-	s.get(nil, "/").AssertFound()
-	s.get(nil, "/login").AssertOk()
+	s.Get(nil, "/").AssertFound()
+	s.Get(nil, "/login").AssertOk()
 	s.post(nil, "/login/magic-link", "email=budi%40example.com").AssertFound()
-	s.get(nil, "/terms").AssertOk()
-	s.get(nil, "/privacy").AssertOk()
-	unknown := s.get(nil, "/invitations/unknown-token")
+	s.Get(nil, "/terms").AssertOk()
+	s.Get(nil, "/privacy").AssertOk()
+	unknown := s.Get(nil, "/invitations/unknown-token")
 	unknown.AssertFound()
 	s.Equal("/", unknown.Headers().Get("Location"))
-	s.get(nil, "/login/2fa").AssertFound()
+	s.Get(nil, "/login/2fa").AssertFound()
 
 	res, err := s.Http(s.T()).Get("/locale/id")
 	s.Nil(err)
 	res.AssertFound()
 
 	// Member surface, in dependency order.
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
-	s.get(cookie, "/dashboard").AssertFound()
+	s.Get(cookie, "/dashboard").AssertFound()
 	// One team per user (D3): the create page and a second team bounce back.
-	s.Equal("/dashboard", s.get(cookie, "/teams/create").Headers().Get("Location"))
+	s.Equal("/dashboard", s.Get(cookie, "/teams/create").Headers().Get("Location"))
 	s.Equal("/dashboard", s.post(cookie, "/teams", "name=Side").Headers().Get("Location"))
-	s.get(cookie, base+"/dashboard").AssertOk()
-	s.get(cookie, base+"/settings/general").AssertOk()
-	s.get(cookie, base+"/settings/api").AssertOk()
+	s.Get(cookie, base+"/dashboard").AssertOk()
+	s.Get(cookie, base+"/settings/general").AssertOk()
+	s.Get(cookie, base+"/settings/api").AssertOk()
 	s.post(cookie, base+"/settings/api", "name=Smoke&expires_at=").AssertFound()
 	s.del(cookie, fmt.Sprintf("%s/settings/api/%d", base, token.ID)).AssertFound()
-	s.get(cookie, base+"/settings/members").AssertOk()
+	s.Get(cookie, base+"/settings/members").AssertOk()
 	s.patch(cookie, base, "name=Acme Inc").AssertFound()
 	s.patch(cookie, fmt.Sprintf("%s/members/%d", base, member.ID), "role=admin").AssertFound()
 	s.post(cookie, base+"/invitations", "email=duo%40example.com&role=editor").AssertFound()
@@ -96,19 +95,19 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	s.del(cookie, fmt.Sprintf("%s/members/%d", base, member.ID)).AssertFound()
 
 	// The retired projects module left no routes behind.
-	s.get(cookie, base+"/projects").AssertNotFound()
-	s.get(cookie, base+"/projects/create").AssertNotFound()
+	s.Get(cookie, base+"/projects").AssertNotFound()
+	s.Get(cookie, base+"/projects/create").AssertNotFound()
 
-	s.get(cookie, "/settings/profile").AssertOk()
+	s.Get(cookie, "/settings/profile").AssertOk()
 	s.patch(cookie, "/settings/profile", "name=Budi&locale=en").AssertFound()
 	s.post(cookie, "/settings/email", "email=baru%40example.com").AssertFound()
-	s.get(cookie, "/settings/export").AssertOk()
-	s.get(cookie, "/settings/two-factor").AssertOk()
+	s.Get(cookie, "/settings/export").AssertOk()
+	s.Get(cookie, "/settings/two-factor").AssertOk()
 	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
 	s.post(cookie, "/settings/two-factor/disable", "code=000000").AssertFound()
 	s.post(cookie, "/settings/two-factor/recovery-codes", "").AssertFound()
 
-	s.get(cookie, "/notifications").AssertOk()
+	s.Get(cookie, "/notifications").AssertOk()
 	s.post(cookie, fmt.Sprintf("/notifications/%d/read", notification.ID), "").AssertFound()
 	s.post(cookie, "/notifications/read-all", "").AssertFound()
 	s.post(cookie, "/impersonation/exit", "").AssertFound()
@@ -122,7 +121,7 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 
 // M15-1: every §6 API route answers through a real token.
 func (s *FinalQATestSuite) TestEveryAPIRouteClicksThrough() {
-	owner := s.user("Budi", "budi@example.com")
+	owner := s.User("Budi", "budi@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 
@@ -138,16 +137,16 @@ func (s *FinalQATestSuite) TestEveryAPIRouteClicksThrough() {
 
 // M15-1 security spot-checks.
 func (s *FinalQATestSuite) TestSecuritySpotChecks() {
-	owner := s.user("Budi", "budi@example.com")
+	owner := s.User("Budi", "budi@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 	raw, _, err := s.tokens.Create(owner, team, "CI", nil)
 	s.Nil(err)
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	// Secrets never reach the log files (M15 spot-check).
-	s.get(cookie, fmt.Sprintf("/teams/%d/settings/api", team.ID)).AssertOk()
+	s.Get(cookie, fmt.Sprintf("/teams/%d/settings/api", team.ID)).AssertOk()
 	s.api("Bearer "+raw, "GET", "/api/v1/me", "").AssertOk()
 	for _, path := range s.logFiles() {
 		raw, err := os.ReadFile(path)
@@ -158,13 +157,13 @@ func (s *FinalQATestSuite) TestSecuritySpotChecks() {
 	// Path traversal is rejected in the log viewer (I11).
 	admin := s.admin()
 	adminCookie := s.adminLogin()
-	s.get(adminCookie, "/admin/logs/..%2F..%2Fgo.mod").AssertNotFound()
-	s.get(adminCookie, "/admin/logs/%2Fetc%2Fpasswd").AssertNotFound()
+	s.Get(adminCookie, "/admin/logs/..%2F..%2Fgo.mod").AssertNotFound()
+	s.Get(adminCookie, "/admin/logs/%2Fetc%2Fpasswd").AssertNotFound()
 
 	// A suspended user is rejected everywhere (I9).
 	s.Nil(services.NewUserService().Suspend(owner))
 
-	res := s.get(cookie, "/dashboard")
+	res := s.Get(cookie, "/dashboard")
 	res.AssertFound()
 	s.Equal("/login", res.Headers().Get("Location"))
 
@@ -174,21 +173,21 @@ func (s *FinalQATestSuite) TestSecuritySpotChecks() {
 	s.Nil(err)
 	consumed := s.mustGet(nil, "/login/magic/"+magic)
 	consumed.AssertFound()
-	s.Contains(s.content(s.get(s.session(consumed), "/login")), alerted("danger", "auth.suspended"))
+	s.Contains(s.Content(s.Get(s.session(consumed), "/login")), alerted("danger", "auth.suspended"))
 
 	// Suspended admins lose the panel too.
 	_, err = facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).
 		Update("suspended_at", carbon.NewDateTime(carbon.Now()))
 	s.Nil(err)
-	panel := s.get(adminCookie, "/admin/dashboard")
+	panel := s.Get(adminCookie, "/admin/dashboard")
 	panel.AssertFound()
 	s.Equal("/admin/login", panel.Headers().Get("Location"))
 }
 
 // M15-1: permission flags are enforced server-side on every write route.
 func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
-	owner := s.user("Budi", "budi@example.com")
-	member := s.user("Citra", "citra@example.com")
+	owner := s.User("Budi", "budi@example.com")
+	member := s.User("Citra", "citra@example.com")
 	team, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
@@ -196,7 +195,7 @@ func (s *FinalQATestSuite) TestPermissionFlagsEnforcedOnWrites() {
 		Role: services.RoleViewer,
 	}))
 
-	cookie := s.login("citra@example.com")
+	cookie := s.MemberLogin("citra@example.com")
 	base := fmt.Sprintf("/teams/%d", team.ID)
 
 	for _, write := range []struct{ method, uri, body string }{
@@ -235,13 +234,6 @@ func (s *FinalQATestSuite) admin() *models.Admin {
 	return admin
 }
 
-func (s *FinalQATestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
 func (s *FinalQATestSuite) invitation(team *models.Team, by *models.User, email string) models.TeamInvitation {
 	row := models.TeamInvitation{
 		TeamID: team.ID, Email: email, InvitedBy: by.ID,
@@ -258,17 +250,6 @@ func (s *FinalQATestSuite) notification(user *models.User) models.Notification {
 	s.Nil(facades.Orm().Query().Create(&row))
 
 	return row
-}
-
-func (s *FinalQATestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.session(res)
 }
 
 func (s *FinalQATestSuite) adminLogin() *http.Cookie {
@@ -303,18 +284,6 @@ func (s *FinalQATestSuite) mustGet(cookie *http.Cookie, uri string) testinghttp.
 	}
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *FinalQATestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	request := s.Http(s.T())
-	if cookie != nil {
-		request = request.WithCookie(cookie)
-	}
-
-	res, err := request.Get(uri)
 	s.Nil(err)
 
 	return res
@@ -388,23 +357,16 @@ func (s *FinalQATestSuite) api(bearer, method, uri, body string) testinghttp.Res
 	return res
 }
 
-func (s *FinalQATestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return strings.ReplaceAll(body, `\/`, "/")
-}
-
 // M15-1: the admin routes added after the M9 QA gate click through as well.
 func (s *FinalQATestSuite) TestEveryAdminRouteClicksThrough() {
 	s.enableTwoFactorFeature()
-	user := s.user("Budi", "budi@example.com")
+	user := s.User("Budi", "budi@example.com")
 	s.teamsMustCreate(user, "Acme")
 	s.admin()
 	cookie := s.adminLogin()
 
 	// Admin 2FA settings (M12).
-	s.get(cookie, "/admin/settings/two-factor").AssertOk()
+	s.Get(cookie, "/admin/settings/two-factor").AssertOk()
 	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()
 	s.post(cookie, "/admin/settings/two-factor/disable", "code=000000").AssertFound()
 	s.post(cookie, "/admin/settings/two-factor/recovery-codes", "").AssertFound()

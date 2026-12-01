@@ -17,8 +17,7 @@ import (
 )
 
 type ImpersonationTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AdminAuthService
 }
 
@@ -32,9 +31,9 @@ func (s *ImpersonationTestSuite) SetupTest() {
 }
 
 func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
-	user := s.user("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Post(fmt.Sprintf("/admin/users/%d/impersonate", user.ID), nil)
 	s.Nil(err)
@@ -43,14 +42,14 @@ func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
 	cookie = s.session(res)
 
 	// Now acting as the user: shared props show the user and the banner block (§4.4).
-	body := s.content(s.get(cookie, "/settings/profile"))
+	body := s.Content(s.Get(cookie, "/settings/profile"))
 	s.Contains(body, "budi@example.com")
 	s.Contains(body, `data-impersonation`)
 	s.Contains(body, "(via Root)")
 	s.NotContains(body, `"admin":{`)
 
 	// The panel is unreachable while impersonating (I10).
-	panel := s.get(cookie, "/admin/dashboard")
+	panel := s.Get(cookie, "/admin/dashboard")
 	panel.AssertFound()
 	s.Equal("/admin/login", panel.Headers().Get("Location"))
 
@@ -61,7 +60,7 @@ func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
 	s.Equal("/admin/dashboard", exit.Headers().Get("Location"))
 	cookie = s.session(exit)
 
-	restored := s.content(s.get(cookie, "/admin/dashboard"))
+	restored := s.Content(s.Get(cookie, "/admin/dashboard"))
 	s.Contains(restored, "admin@saas.test")
 
 	s.assertActivity("impersonation.start", user.ID)
@@ -69,9 +68,9 @@ func (s *ImpersonationTestSuite) TestImpersonateSwapsSessionAndExitRestores() {
 }
 
 func (s *ImpersonationTestSuite) TestWritesDuringImpersonationLoggedAsAdmin() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
-	user := s.user("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
 
 	res, err := s.Http(s.T()).WithCookie(cookie).Post(fmt.Sprintf("/admin/users/%d/impersonate", user.ID), nil)
 	s.Nil(err)
@@ -91,9 +90,9 @@ func (s *ImpersonationTestSuite) TestWritesDuringImpersonationLoggedAsAdmin() {
 }
 
 func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
-	s.admin("Root", "admin@saas.test")
-	cookie := s.login("admin@saas.test")
-	user := s.user("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
 	user.SuspendedAt = carbon.NewDateTime(carbon.Now())
 	s.Nil(facades.Orm().Query().Save(user))
 
@@ -103,7 +102,7 @@ func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
 	s.Equal(fmt.Sprintf("/admin/users/%d", user.ID), res.Headers().Get("Location"))
 
 	// Session unchanged: still the admin.
-	body := s.content(s.get(s.session(res), "/admin/dashboard"))
+	body := s.Content(s.Get(s.session(res), "/admin/dashboard"))
 	s.Contains(body, "admin@saas.test")
 	s.Contains(body, `data-message="Suspended users cannot be impersonated."`)
 
@@ -113,7 +112,7 @@ func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
 }
 
 func (s *ImpersonationTestSuite) TestExitWithoutImpersonationIsANoop() {
-	user := s.user("Budi", "budi@example.com")
+	user := s.User("Budi", "budi@example.com")
 	raw, err := services.NewAuthService().RequestMagicLink("budi@example.com")
 	s.Nil(err)
 	login, err := s.Http(s.T()).Get("/login/magic/" + raw)
@@ -127,7 +126,7 @@ func (s *ImpersonationTestSuite) TestExitWithoutImpersonationIsANoop() {
 
 	// Still the member.
 	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&user))
-	body := s.content(s.get(s.session(res), "/settings/profile"))
+	body := s.Content(s.Get(s.session(res), "/settings/profile"))
 	s.Contains(body, "budi@example.com")
 }
 
@@ -136,31 +135,6 @@ func (s *ImpersonationTestSuite) assertActivity(action string, userID uint) {
 	s.Nil(facades.Orm().Query().Where("action", action).Where("subject_id", userID).FirstOrFail(&row))
 	s.Equal("admin", row.ActorType)
 	s.NotZero(row.ActorID)
-}
-
-func (s *ImpersonationTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
-func (s *ImpersonationTestSuite) admin(name, email string) *models.Admin {
-	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
-}
-
-func (s *ImpersonationTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.session(res)
 }
 
 func (s *ImpersonationTestSuite) session(res testinghttp.Response) *http.Cookie {
@@ -173,19 +147,4 @@ func (s *ImpersonationTestSuite) session(res testinghttp.Response) *http.Cookie 
 	s.FailNow("session cookie missing")
 
 	return nil
-}
-
-func (s *ImpersonationTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *ImpersonationTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

@@ -18,8 +18,7 @@ import (
 )
 
 type ComplianceTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AuthService
 }
 
@@ -34,8 +33,8 @@ func (s *ComplianceTestSuite) SetupTest() {
 
 // Acceptance M13-2: export JSON contains exactly the I17 scope.
 func (s *ComplianceTestSuite) TestExportBundleScope() {
-	budi := s.user("Budi", "budi@example.com")
-	other := s.user("Citra", "citra@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	other := s.User("Citra", "citra@example.com")
 	team := s.team(other, "Acme Inc")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Role: services.RoleEditor}))
 
@@ -61,13 +60,13 @@ func (s *ComplianceTestSuite) TestExportBundleScope() {
 	s.activity("user", other.ID, "project.create")
 	s.activity("admin", other.ID, "admin.login")
 
-	cookie := s.login("budi@example.com")
-	res := s.get(cookie, "/settings/export")
+	cookie := s.MemberLogin("budi@example.com")
+	res := s.Get(cookie, "/settings/export")
 	res.AssertOk()
 	s.Contains(res.Headers().Get("Content-Disposition"), "attachment")
 	s.Contains(res.Headers().Get("Content-Type"), "application/json")
 
-	body := s.content(res)
+	body := s.Content(res)
 
 	var bundle map[string]any
 	s.Nil(json.Unmarshal([]byte(body), &bundle))
@@ -110,8 +109,8 @@ func (s *ComplianceTestSuite) TestExportBundleScope() {
 
 // Acceptance M13-2: delete leaves anonymized activity rows and no personal data.
 func (s *ComplianceTestSuite) TestDeleteLeavesAnonymizedRows() {
-	budi := s.user("Budi", "budi@example.com")
-	other := s.user("Citra", "citra@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	other := s.User("Citra", "citra@example.com")
 	team := s.team(other, "Acme Inc")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: budi.ID, Role: services.RoleViewer}))
 	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
@@ -124,7 +123,7 @@ func (s *ComplianceTestSuite) TestDeleteLeavesAnonymizedRows() {
 	s.activity("user", budi.ID, "team.create")
 	s.activity("user", other.ID, "project.create")
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
 	// Typed confirmation is enforced server side too.
 	s.del(cookie, "wrong").AssertFound()
@@ -168,28 +167,28 @@ func (s *ComplianceTestSuite) TestDeleteLeavesAnonymizedRows() {
 	s.Nil(facades.Orm().Query().Where("action", "user.deleted").Where("subject_id", budi.ID).FirstOrFail(&deleted))
 
 	// The session is gone.
-	s.get(cookie, "/settings/profile").AssertFound()
+	s.Get(cookie, "/settings/profile").AssertFound()
 }
 
 // M13-2: the owner-block (I9) protects self-delete too.
 func (s *ComplianceTestSuite) TestDeleteBlockedWhileOwningTeams() {
-	budi := s.user("Budi", "budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
 	s.team(budi, "Acme Inc")
 
-	cookie := s.login("budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 	s.del(cookie, "DELETE").AssertFound()
 
-	follow := s.content(s.get(cookie, "/settings/profile"))
+	follow := s.Content(s.Get(cookie, "/settings/profile"))
 	s.Contains(follow, flashed("settings.profile.delete_owns_teams"))
 	s.assertUser("budi@example.com", true)
 }
 
 // M13-2: export writes user.exported to the activity log.
 func (s *ComplianceTestSuite) TestExportIsLogged() {
-	budi := s.user("Budi", "budi@example.com")
-	cookie := s.login("budi@example.com")
+	budi := s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
 
-	s.get(cookie, "/settings/export").AssertOk()
+	s.Get(cookie, "/settings/export").AssertOk()
 
 	var row models.ActivityLog
 	s.Nil(facades.Orm().Query().Where("action", "user.exported").Where("subject_id", budi.ID).FirstOrFail(&row))
@@ -221,48 +220,11 @@ func (s *ComplianceTestSuite) activity(actorType string, actorID uint, action st
 	s.Nil(facades.Orm().Query().Create(&row))
 }
 
-func (s *ComplianceTestSuite) user(name, email string) *models.User {
-	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(user))
-
-	return user
-}
-
 func (s *ComplianceTestSuite) team(owner *models.User, name string) *models.Team {
 	team := &models.Team{Name: name, OwnerID: owner.ID}
 	s.Nil(facades.Orm().Query().Create(team))
 
 	return team
-}
-
-func (s *ComplianceTestSuite) login(email string) *http.Cookie {
-	raw, err := s.auth.RequestMagicLink(email)
-	s.Nil(err)
-
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
-	s.Nil(err)
-	res.AssertFound()
-
-	return s.session(res)
-}
-
-func (s *ComplianceTestSuite) session(res testinghttp.Response) *http.Cookie {
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == facades.Config().GetString("session.cookie") {
-			return cookie
-		}
-	}
-
-	s.FailNow("session cookie missing")
-
-	return nil
-}
-
-func (s *ComplianceTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
 }
 
 func (s *ComplianceTestSuite) del(cookie *http.Cookie, confirm string) testinghttp.Response {
@@ -273,12 +235,4 @@ func (s *ComplianceTestSuite) del(cookie *http.Cookie, confirm string) testinght
 	s.Nil(err)
 
 	return res
-}
-
-func (s *ComplianceTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
 }

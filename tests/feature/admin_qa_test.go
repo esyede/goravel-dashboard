@@ -22,8 +22,7 @@ import (
 // AdminQATestSuite is the M9-4 gate: every implemented /admin/* route from the
 // §6 map answers as expected against seeded data.
 type AdminQATestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AdminAuthService
 }
 
@@ -49,7 +48,7 @@ func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 	}))
 
 	// Guest pages + entry redirect.
-	s.get(nil, "/admin/login").AssertOk()
+	s.Get(nil, "/admin/login").AssertOk()
 	s.expectFound("/admin", "/admin/login")
 
 	cookie := s.login()
@@ -69,13 +68,13 @@ func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 		"/admin/logs",
 		"/admin/settings",
 	} {
-		s.get(cookie, path).AssertOk()
+		s.Get(cookie, path).AssertOk()
 	}
 
 	// Log viewer detail + download need a real file (M8-3).
 	s.Nil(os.WriteFile(filepath.Join(services.LogDir, "qa.log"), []byte("hello\n"), 0o644))
-	s.get(cookie, "/admin/logs/qa.log").AssertOk()
-	s.get(cookie, "/admin/logs/qa.log/download").AssertOk()
+	s.Get(cookie, "/admin/logs/qa.log").AssertOk()
+	s.Get(cookie, "/admin/logs/qa.log/download").AssertOk()
 	s.delete(cookie, "/admin/logs/qa.log").AssertFound()
 
 	// Write routes from the §6 map.
@@ -127,20 +126,6 @@ func (s *AdminQATestSuite) session(res testinghttp.Response) *http.Cookie {
 	s.FailNow("session cookie missing")
 
 	return nil
-}
-
-func (s *AdminQATestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	if cookie == nil {
-		res, err := s.Http(s.T()).Get(uri)
-		s.Nil(err)
-
-		return res
-	}
-
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
 }
 
 func (s *AdminQATestSuite) postForm(cookie *http.Cookie, uri, form string) testinghttp.Response {

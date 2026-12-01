@@ -12,6 +12,7 @@ type News struct {
 	Body        string
 	PublishedAt *carbon.DateTime
 	Views       uint
+	NotifiedAt  *carbon.DateTime // members were notified (nil = not yet)
 	CreatedBy   *uint
 	CreatedAt   *carbon.DateTime `gorm:"autoCreateTime"`
 	UpdatedAt   *carbon.DateTime `gorm:"autoUpdateTime"`

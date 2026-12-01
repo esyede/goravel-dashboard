@@ -77,6 +77,7 @@ filters `team_id` and checks a capability from `team_permission.go` → controll
 | `artisan admin:create {email} {name}` | create an admin (admins never self-register) |
 | `artisan mail:preview {email}` | send a sample mail through the template pipeline |
 | `artisan app:prune` | delete expired tokens, old notifications and failed jobs (runs daily) |
+| `artisan news:notify` | notify members of news whose publication time has come (runs every minute) |
 
 (prefix with `go run .` in development, `./bin/server-linux-<arch>` in production)
 

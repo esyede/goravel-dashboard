@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/stretchr/testify/suite"
 
@@ -16,8 +15,7 @@ import (
 )
 
 type AdminSettingsTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	auth *services.AdminAuthService
 }
 
@@ -33,7 +31,7 @@ func (s *AdminSettingsTestSuite) SetupTest() {
 func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	cookie := s.login()
 
-	body := s.content(s.get(cookie, "/admin/settings"))
+	body := s.Content(s.Get(cookie, "/admin/settings"))
 	s.Contains(body, `id="settings-form"`)
 	s.Contains(body, `name="support_email"`)
 
@@ -59,7 +57,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 
 	// require_admin_2fa is now enforced (I16): the panel bounces to the setup
 	// route, which is where the flash lands.
-	follow := s.content(s.get(cookie, "/admin/settings/two-factor"))
+	follow := s.Content(s.Get(cookie, "/admin/settings/two-factor"))
 	s.Contains(follow, flashed("admin.settings.updated"))
 
 	var row models.ActivityLog
@@ -81,7 +79,7 @@ func (s *AdminSettingsTestSuite) TestInvalidValuesFlashedAsFieldErrors() {
 		Patch("/admin/settings", strings.NewReader(form))
 	s.Nil(err)
 
-	body := s.content(s.get(cookie, "/admin/settings"))
+	body := s.Content(s.Get(cookie, "/admin/settings"))
 	s.Contains(body, fieldError("name", "admin.settings.errors.name_required"))
 	s.Contains(body, fieldError("support_email", "admin.settings.errors.support_email_invalid"))
 	s.Contains(body, fieldError("default_locale", "admin.settings.errors.default_locale_invalid"))
@@ -116,26 +114,11 @@ func (s *AdminSettingsTestSuite) login() *http.Cookie {
 	return nil
 }
 
-func (s *AdminSettingsTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
-func (s *AdminSettingsTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	// Inertia escapes forward slashes in its JSON payload.
-	return strings.ReplaceAll(body, `\/`, "/")
-}
-
 // M9-2: the status strip reflects M9-1 toggles on the dashboard.
 func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 	cookie := s.login()
 
-	body := s.content(s.get(cookie, "/admin/dashboard"))
+	body := s.Content(s.Get(cookie, "/admin/dashboard"))
 	s.Regexp(`data-stat="maintenance">\s*Off`, body)
 	s.Regexp(`data-stat="signup">\s*Open`, body)
 
@@ -153,7 +136,7 @@ func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 		Patch("/admin/settings", strings.NewReader(form))
 	s.Nil(err)
 
-	after := s.content(s.get(cookie, "/admin/dashboard"))
+	after := s.Content(s.Get(cookie, "/admin/dashboard"))
 	s.Regexp(`data-stat="maintenance">\s*On`, after)
 	s.Regexp(`data-stat="signup">\s*Closed`, after)
 	s.Contains(after, "Version")

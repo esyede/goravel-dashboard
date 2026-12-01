@@ -319,12 +319,12 @@ func (r activityFilters) where() (string, []any) {
 		// The category is the <category>.<event> prefix; matching it here avoids
 		// a per-driver string split function in SQL.
 		clauses = append(clauses, "(al.action = ? OR al.action LIKE ? ESCAPE '!')")
-		args = append(args, r.Category, escapeLike(r.Category)+".%")
+		args = append(args, r.Category, support.EscapeLike(r.Category)+".%")
 	}
 
 	if r.Query != "" {
 		// Case-insensitive literal match: escape LIKE wildcards in the user's text.
-		like := "%" + escapeLike(r.Query) + "%"
+		like := "%" + support.EscapeLike(r.Query) + "%"
 		clauses = append(clauses, "(LOWER(al.action) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(au.name, uu.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(t.name, '')) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE("+support.AsText("al.properties")+", '')) LIKE LOWER(?) ESCAPE '!')")
 		args = append(args, like, like, like, like)
 	}

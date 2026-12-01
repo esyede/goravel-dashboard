@@ -5,11 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	nethttp "net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -17,6 +15,7 @@ import (
 	"github.com/goravel/framework/support/path"
 
 	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // Banners: admin-managed slides of the member dashboard carousel (D22).
@@ -34,8 +33,6 @@ const (
 
 // BannerDir is where the images live.
 var BannerDir = path.Storage("app/banners")
-
-var bannerImageTypes = []string{"image/jpeg", "image/png", "image/webp"}
 
 // BannerInput is the admin form. Image nil keeps the current image (edit).
 type BannerInput struct {
@@ -60,10 +57,19 @@ func (r *BannerService) All() []models.Banner {
 	return rows
 }
 
-// Active lists the banners members see, in display order.
+// Active lists the banners members see, in display order (cached; see
+// content_cache.go).
 func (r *BannerService) Active() []models.Banner {
 	var rows []models.Banner
-	_ = facades.Orm().Query().Where("is_active", true).OrderBy("sort_order").OrderBy("id").Get(&rows)
+	err := rememberJSON(bannersCacheKey, bannersCacheTTL, func() (any, error) {
+		var fresh []models.Banner
+		err := facades.Orm().Query().Where("is_active", true).OrderBy("sort_order").OrderBy("id").Get(&fresh)
+
+		return fresh, err
+	}, &rows)
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("active banners: %v", err))
+	}
 
 	return rows
 }
@@ -123,21 +129,18 @@ func ValidBannerLink(link string) bool {
 // SniffBannerImage checks size and the real content type (JPG, PNG or WebP).
 // It returns the content type or a lang key.
 func SniffBannerImage(data []byte) (string, string) {
-	if len(data) == 0 {
-		return "", "banners.errors.image_required"
-	}
-	if len(data) > BannerMaxImageBytes {
-		return "", "banners.errors.image_too_large"
-	}
-	mime := nethttp.DetectContentType(data)
-	if i := strings.Index(mime, ";"); i >= 0 {
-		mime = mime[:i]
-	}
-	if !slices.Contains(bannerImageTypes, mime) {
-		return "", "banners.errors.image_type"
+	mime, problem := support.SniffImage(data, BannerMaxImageBytes)
+	if problem != "" {
+		return "", bannerImageProblems[problem]
 	}
 
 	return mime, ""
+}
+
+var bannerImageProblems = map[string]string{
+	support.ImageMissing:  "banners.errors.image_required",
+	support.ImageTooLarge: "banners.errors.image_too_large",
+	support.ImageBadType:  "banners.errors.image_type",
 }
 
 // Create stores a new banner. The input must have passed Validate.
@@ -157,6 +160,7 @@ func (r *BannerService) Create(input BannerInput) (*models.Banner, error) {
 		r.removeImage(name)
 		return nil, fmt.Errorf("create banner: %w", err)
 	}
+	ForgetContentCache()
 
 	return &row, nil
 }
@@ -183,6 +187,7 @@ func (r *BannerService) Update(row *models.Banner, input BannerInput) error {
 		}
 		return fmt.Errorf("update banner: %w", err)
 	}
+	ForgetContentCache()
 	r.removeImage(oldImage)
 
 	return nil
@@ -193,6 +198,7 @@ func (r *BannerService) Delete(row *models.Banner) error {
 	if _, err := facades.Orm().Query().Where("id", row.ID).Delete(&models.Banner{}); err != nil {
 		return fmt.Errorf("delete banner: %w", err)
 	}
+	ForgetContentCache()
 	r.removeImage(row.ImageFile)
 
 	return nil

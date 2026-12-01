@@ -19,8 +19,7 @@ import (
 // Admin feature switches: a switched-off feature closes its routes (web 404,
 // API 404 envelope) without touching the others, and keeps its data.
 type FeaturesTestSuite struct {
-	suite.Suite
-	tests.TestCase
+	tests.FeatureSuite
 	owner  *models.User
 	team   *models.Team
 	member *http.Cookie
@@ -82,7 +81,7 @@ func (s *FeaturesTestSuite) TestEachFeatureClosesOnlyItsRoutes() {
 		s.switchFeature(key, false)
 
 		for _, uri := range c.closed {
-			s.get(s.member, uri).AssertNotFound()
+			s.Get(s.member, uri).AssertNotFound()
 		}
 		for _, uri := range c.api {
 			res := s.api(uri)
@@ -92,13 +91,13 @@ func (s *FeaturesTestSuite) TestEachFeatureClosesOnlyItsRoutes() {
 			s.Contains(body, `"code":"not_found"`, key)
 		}
 		for _, uri := range c.admin {
-			s.get(s.admin, uri).AssertNotFound()
+			s.Get(s.admin, uri).AssertNotFound()
 		}
-		s.get(s.member, c.stillOK).AssertOk()
+		s.Get(s.member, c.stillOK).AssertOk()
 
 		s.switchFeature(key, true)
 		for _, uri := range c.closed {
-			s.True(s.get(s.member, uri).IsSuccessful(), key+" "+uri)
+			s.True(s.Get(s.member, uri).IsSuccessful(), key+" "+uri)
 		}
 	}
 }
@@ -142,20 +141,20 @@ func (s *FeaturesTestSuite) TestDataIsKeptAndNavFollows() {
 
 	// API off: the token page closes and leaves the nav; the token survives.
 	s.switchFeature(services.FeatureAPI, false)
-	s.get(s.member, tokens).AssertNotFound()
-	s.NotContains(s.content(s.get(s.member, dashboard)), `fa fa-key`) // the nav item
-	body := s.content(s.get(s.admin, "/admin/features"))
+	s.Get(s.member, tokens).AssertNotFound()
+	s.NotContains(s.Content(s.Get(s.member, dashboard)), `fa fa-key`) // the nav item
+	body := s.Content(s.Get(s.admin, "/admin/features"))
 	s.Contains(body, `id="feature-api"`)
 	s.NotContains(body, `id="feature-projects"`)
 
 	s.switchFeature(services.FeatureAPI, true)
-	body = s.content(s.get(s.member, tokens))
+	body = s.Content(s.Get(s.member, tokens))
 	s.Contains(body, "<strong>ci</strong>")
 	s.Contains(body, `fa fa-key`)
 
 	// Notifications off: the bell and nav item disappear, nothing is stored.
 	s.switchFeature(services.FeatureNotifications, false)
-	body = s.content(s.get(s.member, dashboard))
+	body = s.Content(s.Get(s.member, dashboard))
 	s.NotContains(body, "notifications-menu")
 	s.NotContains(body, `href="/notifications"`)
 	before, err := facades.Orm().Query().Model(&models.Notification{}).Count()
@@ -171,9 +170,9 @@ func (s *FeaturesTestSuite) TestDataIsKeptAndNavFollows() {
 
 // The admin page toggles over htmx, logs the change and returns the row.
 func (s *FeaturesTestSuite) TestAdminTogglesOverHtmx() {
-	page := s.get(s.admin, "/admin/features")
+	page := s.Get(s.admin, "/admin/features")
 	page.AssertOk()
-	body := s.content(page)
+	body := s.Content(page)
 	for _, feature := range services.Features {
 		s.Contains(body, `id="feature-`+feature.Key+`"`)
 	}
@@ -184,7 +183,7 @@ func (s *FeaturesTestSuite) TestAdminTogglesOverHtmx() {
 	s.Nil(err)
 	res.AssertOk()
 	s.Contains(res.Headers().Get("HX-Trigger"), "Feature switched off.")
-	row := s.content(res)
+	row := s.Content(res)
 	s.True(strings.HasPrefix(strings.TrimSpace(row), `<li id="feature-api"`))
 	s.False(services.FeatureEnabled(nil, services.FeatureAPI))
 
@@ -198,18 +197,11 @@ func (s *FeaturesTestSuite) TestAdminTogglesOverHtmx() {
 	res.AssertNotFound()
 
 	// Members never reach the admin page.
-	s.get(s.member, "/admin/features").AssertFound()
+	s.Get(s.member, "/admin/features").AssertFound()
 }
 
 func (s *FeaturesTestSuite) switchFeature(key string, enabled bool) {
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(key): fmt.Sprint(enabled)}))
-}
-
-func (s *FeaturesTestSuite) get(cookie *http.Cookie, uri string) testinghttp.Response {
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
 }
 
 func (s *FeaturesTestSuite) api(uri string) testinghttp.Response {
@@ -217,13 +209,6 @@ func (s *FeaturesTestSuite) api(uri string) testinghttp.Response {
 	s.Nil(err)
 
 	return res
-}
-
-func (s *FeaturesTestSuite) content(res testinghttp.Response) string {
-	body, err := res.Content()
-	s.Nil(err)
-
-	return body
 }
 
 func (s *FeaturesTestSuite) sessionFrom(res testinghttp.Response, err error) *http.Cookie {

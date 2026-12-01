@@ -43,7 +43,7 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 		args = append(args, status)
 	}
 	if query != "" {
-		like := "%" + escapeLike(query) + "%"
+		like := "%" + support.EscapeLike(query) + "%"
 		clauses = append(clauses, "(LOWER(u.email) LIKE LOWER(?) ESCAPE '!' OR LOWER(u.name) LIKE LOWER(?) ESCAPE '!')")
 		args = append(args, like, like)
 	}
