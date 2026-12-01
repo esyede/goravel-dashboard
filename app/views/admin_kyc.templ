@@ -144,12 +144,12 @@ templ AdminKYCShow(p *Page, d KYCDetail) {
 					<div class="row">
 						<div class="col-sm-6">
 							@Box(BoxProps{Title: p.T("kyc.document"), Tools: kycOpenLink(p, kycURL(d.ID, "/files/document"))}) {
-								<img src={ kycURL(d.ID, "/files/document") } alt={ p.T("kyc.document") } class="kyc-image" loading="lazy"/>
+								<img src={ kycURL(d.ID, "/files/document") } alt={ p.T("kyc.document") } class="kyc-image" loading="lazy" data-skeleton/>
 							}
 						</div>
 						<div class="col-sm-6">
 							@Box(BoxProps{Title: p.T("kyc.selfie"), Tools: kycOpenLink(p, kycURL(d.ID, "/files/selfie"))}) {
-								<img src={ kycURL(d.ID, "/files/selfie") } alt={ p.T("kyc.selfie") } class="kyc-image" loading="lazy"/>
+								<img src={ kycURL(d.ID, "/files/selfie") } alt={ p.T("kyc.selfie") } class="kyc-image" loading="lazy" data-skeleton/>
 							}
 						</div>
 					</div>

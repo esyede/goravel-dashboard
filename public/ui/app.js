@@ -8,6 +8,12 @@
  *   navigation (body swap) open modals are closed first and the toast
  *   container survives the swap.
  * - Errors: failed requests show a toast instead of failing silently.
+ * - Busy buttons: a write (POST/PATCH/DELETE, htmx or a plain form) shows
+ *   AdminLTE's .is-loading spinner on its button and cannot be sent twice.
+ * - Skeletons (AdminLTE Lite .skeleton): a page navigation that takes more
+ *   than a moment shows a placeholder layout in the content area; images
+ *   marked data-skeleton shimmer until they arrive; charts shimmer until
+ *   drawn (CSS .chart:empty).
  */
 (function (w, d) {
   'use strict';
@@ -51,6 +57,133 @@
     kept = [];
   });
 
+  // Writes are sent once. htmx: the triggering button (or the form's
+  // submitter) spins and is disabled until the answer; a second request
+  // from the same element is cancelled. Plain forms (hx-boost="false"): a
+  // second submit is blocked; the page normally navigates away, and a form
+  // that does not (a file download) is released after a few seconds.
+  function busyButtons(elt, evt) {
+    if (elt.tagName === 'BUTTON' || elt.tagName === 'A') return [elt];
+    if (elt.tagName !== 'FORM') return [];
+    var submitter = evt && evt.submitter;
+    if (submitter) return [submitter];
+    return Array.prototype.slice.call(elt.querySelectorAll('button[type="submit"], button:not([type])'));
+  }
+  function markBusy(buttons) {
+    buttons.forEach(function (b) {
+      b.classList.add('is-loading');
+      b.setAttribute('aria-busy', 'true');
+      if (b.tagName === 'BUTTON') b.disabled = true;
+    });
+  }
+  function clearBusy(buttons) {
+    buttons.forEach(function (b) {
+      b.classList.remove('is-loading');
+      b.removeAttribute('aria-busy');
+      if (b.tagName === 'BUTTON') b.disabled = false;
+    });
+  }
+  // htmx would queue a second write from the same element and send it once
+  // the first is done; htmx:confirm runs before that queueing, so drop it here.
+  d.addEventListener('htmx:confirm', function (e) {
+    if (e.detail.verb !== 'get' && e.detail.elt && e.detail.elt._busy) e.preventDefault();
+  });
+  d.addEventListener('htmx:beforeRequest', function (e) {
+    var cfg = e.detail.requestConfig;
+    if (!cfg || cfg.verb === 'get') return;
+    var elt = e.detail.elt;
+    if (elt._busy) { e.preventDefault(); return; }
+    elt._busy = busyButtons(elt, cfg.triggeringEvent);
+    markBusy(elt._busy);
+  });
+  d.addEventListener('htmx:afterRequest', function (e) {
+    var elt = e.detail.elt;
+    if (!elt || !elt._busy) return;
+    // Success that navigates on: stay busy until the next page replaces it.
+    var xhr = e.detail.xhr;
+    // (htmx leaves detail.successful unset on these answers: read the status.)
+    if (xhr && xhr.status >= 200 && xhr.status < 300 && (xhr.getResponseHeader('HX-Location') || xhr.getResponseHeader('HX-Redirect'))) return;
+    clearBusy(elt._busy);
+    elt._busy = null;
+  });
+  d.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || (form.method || '').toLowerCase() !== 'post') return; // htmx handles its own
+    if (form._submitting) { e.preventDefault(); return; }
+    var buttons = busyButtons(form, e);
+    form._submitting = true;
+    // After the browser has read the form (a disabled submitter would drop its value).
+    setTimeout(function () { markBusy(buttons); }, 0);
+    setTimeout(function () { form._submitting = false; clearBusy(buttons); }, 8000);
+  });
+  // Back/forward cache: a page left mid-submit comes back usable.
+  w.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    Array.prototype.forEach.call(d.querySelectorAll('form'), function (f) { f._submitting = false; });
+    clearBusy(Array.prototype.slice.call(d.querySelectorAll('.is-loading[aria-busy]')));
+  });
+
+  // Page navigation (boosted link, filter form, HX-Location): after 250 ms
+  // the content area is covered by a skeleton; a failed request restores
+  // the page, a successful one replaces the whole body anyway.
+  var navTimer = null;
+  function skeletonLines(n) {
+    var out = '';
+    for (var i = 0; i < n; i++) out += '<span class="skeleton' + (i === n - 1 ? ' skeleton-short' : '') + '"></span>';
+    return out;
+  }
+  function skeletonBox(lines) {
+    return '<div class="box"><div class="box-header with-border"><span class="skeleton skeleton-title"></span></div>' +
+      '<div class="box-body">' + skeletonLines(lines) + '</div></div>';
+  }
+  function showNavSkeleton() {
+    var main = d.getElementById('main');
+    if (!main || main.querySelector(':scope > .nav-skeleton')) return;
+    var el = d.createElement('div');
+    el.className = 'nav-skeleton';
+    el.setAttribute('aria-busy', 'true');
+    el.setAttribute('aria-label', message('loading'));
+    el.innerHTML =
+      '<section class="content-header"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-short"></span></section>' +
+      '<section class="content"><div class="row">' +
+      [1, 2, 3].map(function () { return '<div class="col-md-4">' + skeletonBox(3) + '</div>'; }).join('') +
+      '</div>' + skeletonBox(6) + '</section>';
+    main.classList.add('is-navigating');
+    main.appendChild(el);
+  }
+  function hideNavSkeleton() {
+    clearTimeout(navTimer);
+    navTimer = null;
+    var main = d.getElementById('main');
+    if (!main) return;
+    main.classList.remove('is-navigating');
+    var el = main.querySelector(':scope > .nav-skeleton');
+    if (el) el.remove();
+  }
+  d.addEventListener('htmx:beforeRequest', function (e) {
+    var cfg = e.detail.requestConfig;
+    if (e.detail.target !== d.body || !cfg || cfg.verb !== 'get') return;
+    clearTimeout(navTimer);
+    navTimer = setTimeout(showNavSkeleton, 250);
+  });
+  d.addEventListener('htmx:afterRequest', function (e) {
+    if (e.detail.target === d.body) hideNavSkeleton();
+  });
+  d.addEventListener('htmx:historyRestore', hideNavSkeleton);
+
+  // <img data-skeleton>: shimmer until the image has loaded (or failed).
+  function initImages(ctx) {
+    Array.prototype.forEach.call((ctx || d).querySelectorAll('img[data-skeleton]'), function (img) {
+      if (img._skeleton) return;
+      img._skeleton = true;
+      if (img.complete && img.naturalWidth > 0) return;
+      img.classList.add('img-loading');
+      var done = function () { img.classList.remove('img-loading'); };
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    });
+  }
+
   // <div data-line-chart='{"labels":[…],"series":[…]}'> → AdminLTE.lineChart
   function initCharts(ctx) {
     Array.prototype.forEach.call((ctx || d).querySelectorAll('[data-line-chart]'), function (el) {
@@ -62,6 +195,7 @@
   d.addEventListener('htmx:afterSettle', function (e) {
     var el = e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : d.body;
     initCharts(el);
+    initImages(el);
     w.AdminLTE.initForms(el);
     w.AdminLTE.initA11y(el);
     Array.prototype.forEach.call(el.querySelectorAll('[data-widget="datatable"]'), function (t) {
@@ -98,7 +232,7 @@
     }
   }, true);
 
-  function boot() { showFlashes(); initCharts(); }
+  function boot() { showFlashes(); initImages(); initCharts(); }
   // <select data-autosubmit> submits its (boosted GET) form on change —
   // templ refuses inline on* handlers, and this keeps the CSP clean.
   d.addEventListener('change', function (e) {

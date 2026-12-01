@@ -177,6 +177,7 @@ templ document(p *Page, bodyClass string) {
 			data-msg-expired={ p.T("ui.errors.expired") }
 			data-msg-forbidden={ p.T("ui.errors.forbidden") }
 			data-msg-offline={ p.T("ui.errors.offline") }
+			data-msg-loading={ p.T("ui.loading") }
 		>
 			<a class="skip-link" href="#main">{ p.T("ui.skip") }</a>
 			{ children... }

@@ -61,7 +61,7 @@ templ AdminBannersIndex(p *Page, rows []BannerRow) {
 							<tbody>
 								for _, row := range rows {
 									<tr data-banner={ fmt.Sprint(row.ID) }>
-										<td><img class="banner-thumb" src={ row.Image } alt="" loading="lazy"/></td>
+										<td><img class="banner-thumb" src={ row.Image } alt="" loading="lazy" data-skeleton/></td>
 										<td>
 											<a href={ templ.SafeURL(bannerURL(row.ID, "/edit")) }><strong>{ row.Title }</strong></a>
 											if row.Link != "" {

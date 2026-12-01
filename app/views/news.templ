@@ -146,6 +146,7 @@ templ BannerCarousel(p *Page, banners []BannerSlide) {
 							<img
 								src={ banner.Image }
 								alt={ banner.Title }
+								data-skeleton
 								if index > 0 {
 									loading="lazy"
 								}
@@ -155,6 +156,7 @@ templ BannerCarousel(p *Page, banners []BannerSlide) {
 						<img
 							src={ banner.Image }
 							alt={ banner.Title }
+							data-skeleton
 							if index > 0 {
 								loading="lazy"
 							}

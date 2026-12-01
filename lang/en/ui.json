@@ -200,5 +200,6 @@
       "submitted": "Submitted"
     },
     "any": ":field: any date"
-  }
+  },
+  "loading": "Loading…"
 }

@@ -234,3 +234,20 @@
 .banner-drop .banner-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 12 / 5; object-fit: cover; border-radius: var(--radius-sm); }
 .banner-drop .kyc-pick { pointer-events: none; }
 .switch-line { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+
+/* Loading skeletons (AdminLTE Lite .skeleton shimmer). */
+.img-loading, .chart:empty {
+	background: linear-gradient(90deg, var(--hover) 25%, var(--surface-2) 40%, var(--hover) 60%);
+	background-size: 400% 100%;
+	animation: alte-shimmer 1.4s ease infinite;
+	border-radius: var(--radius-sm);
+}
+img.img-loading { color: transparent; }
+.kyc-image.img-loading { width: 100%; min-height: 260px; }
+.banner-slide img.img-loading { border-radius: 0; }
+/* Page navigation: the skeleton stands in for the content until the new page arrives. */
+#main.is-navigating > :not(.nav-skeleton) { display: none; }
+.nav-skeleton .content-header { display: block; }
+.nav-skeleton .content-header .skeleton-title { width: 220px; height: 22px; }
+.nav-skeleton .content-header .skeleton-short { width: 320px; }
+.nav-skeleton .box-header .skeleton-title { width: 35%; margin: 4px 0; }
