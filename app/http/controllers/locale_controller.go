@@ -1,7 +1,7 @@
 package controllers
 
 import (
-	"strings"
+	"net/url"
 
 	"github.com/goravel/framework/contracts/http"
 
@@ -27,10 +27,10 @@ func (r *LocaleController) Switch(ctx http.Context) http.Response {
 }
 
 func backURL(ctx http.Context) string {
-	referer := ctx.Request().Header("Referer")
-	host := ctx.Request().Host()
-	if referer != "" && (strings.HasPrefix(referer, "http://"+host) || strings.HasPrefix(referer, "https://"+host)) {
-		return referer
+	// Only back to this host: a prefix check would let "app.test.evil.example" through.
+	referer, err := url.Parse(ctx.Request().Header("Referer"))
+	if err == nil && (referer.Scheme == "http" || referer.Scheme == "https") && referer.Host == ctx.Request().Host() {
+		return referer.String()
 	}
 
 	return "/"

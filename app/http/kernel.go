@@ -5,6 +5,8 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	sessionmiddleware "github.com/goravel/framework/session/middleware"
+
+	"goravel/app/http/middleware"
 )
 
 type Kernel struct {
@@ -14,6 +16,7 @@ type Kernel struct {
 // These middleware are run during every request to your application.
 func (kernel Kernel) Middleware() []http.Middleware {
 	return []http.Middleware{
+		middleware.ValidInput(),
 		&webSession{inner: sessionmiddleware.StartSession()},
 	}
 }
