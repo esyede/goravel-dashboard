@@ -87,7 +87,8 @@
     "billing_plans": "Paket",
     "billing_subscriptions": "Langganan",
     "billing_invoices": "Tagihan",
-    "billing_channels": "Channel pembayaran"
+    "billing_channels": "Channel pembayaran",
+    "logs_group": "Log"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",

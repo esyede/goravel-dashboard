@@ -70,19 +70,16 @@ Mail (SMTP) and retention (prune) have no feature switch: they go to
 rules (SMTP password is a secret; `.env` wins when set; "Send test email"
 button; the mailer is rebuilt on save so no restart is needed).
 
-## Sidebar: Logs under Settings (done 2026-12-01)
-
-The separate **Logs** group goes away; its pages move into **Settings**:
+## Sidebar: Logs below Settings (done 2026-12-01)
 
 ```
 Settings
-├─ System            (/admin/settings)
-├─ Features          (/admin/features)
-├─ Activity log      (/admin/activity-logs)
-└─ Application logs  (/admin/logs, only when the log viewer is on)
+├─ System
+└─ Features
+Logs
+├─ Activity log
+└─ Server logs   (only when the log viewer is on)
 ```
-
-URLs stay the same; breadcrumbs become Dashboard › Settings › … .
 
 ## Steps
 
@@ -94,8 +91,7 @@ URLs stay the same; breadcrumbs become Dashboard › Settings › … .
 4. Tests: validation (min/max, select), secrets stored encrypted and never
    rendered back, `.env` wins, cache cleared on save.
 5. Settings › System: Mail (SMTP) and Retention cards.
-6. ~~Sidebar: move Activity log and Application logs under Settings; fix
-   breadcrumbs.~~ Done 2026-12-01.
+6. ~~Sidebar: Logs group below Settings.~~ Done 2026-12-01.
 7. PRD log, full QA.
 
 Estimate: ±3 hours.

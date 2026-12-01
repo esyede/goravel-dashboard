@@ -87,7 +87,8 @@
     "billing_plans": "Plans",
     "billing_subscriptions": "Subscriptions",
     "billing_invoices": "Invoices",
-    "billing_channels": "Payment channels"
+    "billing_channels": "Payment channels",
+    "logs_group": "Logs"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
