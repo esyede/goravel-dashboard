@@ -211,5 +211,41 @@
     },
     "any": ":field: semua"
   },
-  "loading": "Memuat…"
+  "loading": "Memuat…",
+  "editor": {
+    "toolbar": "Format",
+    "content": "Isi berita",
+    "undo": "Urungkan",
+    "redo": "Ulangi",
+    "heading": "Judul",
+    "bold": "Tebal",
+    "italic": "Miring",
+    "underline": "Garis bawah",
+    "strikethrough": "Coret",
+    "list-ul": "Daftar berpoin",
+    "list-ol": "Daftar bernomor",
+    "align-left": "Rata kiri",
+    "align-center": "Rata tengah",
+    "indent": "Tambah indentasi",
+    "outdent": "Kurangi indentasi",
+    "minus": "Garis pemisah",
+    "link": "Tautan",
+    "image": "Sisipkan gambar",
+    "image_failed": "Gambar gagal diunggah.",
+    "link_address": "Alamat tautan",
+    "link_invalid": "Isi alamat web (https://…) atau mailto:…",
+    "link_apply": "Terapkan",
+    "link_remove": "Hapus tautan",
+    "link_cancel": "Batal"
+  },
+  "datepicker": {
+    "choose": "Pilih tanggal",
+    "today": "Hari ini",
+    "clear": "Hapus",
+    "done": "Selesai",
+    "hour": "Jam",
+    "minute": "Menit",
+    "month": "Bulan",
+    "year": "Tahun"
+  }
 }

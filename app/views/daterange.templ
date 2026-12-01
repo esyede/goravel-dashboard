@@ -93,7 +93,7 @@ templ DateRange(p *Page, field, from, to string) {
 					</div>
 					<div class="daterange-months">
 						<template x-for="month in months()" x-bind:key="month.key">
-							<table class="daterange-month">
+							<table class="daterange-month" x-on:keydown="key($event)">
 								<thead>
 									<tr>
 										<template x-for="(name, i) in weekdays" x-bind:key="i">
@@ -106,7 +106,7 @@ templ DateRange(p *Page, field, from, to string) {
 										<tr>
 											<template x-for="day in week" x-bind:key="day.iso">
 												<td x-bind:class="dayClass(day)">
-													<button type="button" x-text="day.n" x-on:click="pick(day.iso)" x-on:mouseenter="hover = day.iso" x-bind:aria-pressed="day.iso === draftFrom || day.iso === draftTo"></button>
+													<button type="button" x-text="day.n" x-on:click="focusOn = day.iso; pick(day.iso)" x-on:mouseenter="hover = day.iso" x-bind:aria-pressed="day.iso === draftFrom || day.iso === draftTo" x-bind:data-day="day.iso" x-bind:tabindex="!day.out && day.iso === focusOn ? 0 : -1"></button>
 												</td>
 											</template>
 										</tr>
@@ -122,8 +122,8 @@ templ DateRange(p *Page, field, from, to string) {
 					<strong>{ label }</strong>
 					<span x-text="draftLabel()"></span>
 				</span>
-				<button type="button" class="btn btn-default btn-sm" x-on:click="cancel()">{ p.T("ui.daterange.cancel") }</button>
-				<button type="button" class="btn btn-primary btn-sm" x-on:click="apply()" x-bind:disabled="!draftFrom">{ p.T("ui.daterange.apply") }</button>
+				<button type="button" class="btn btn-default btn-xs" x-on:click="cancel()">{ p.T("ui.daterange.cancel") }</button>
+				<button type="button" class="btn btn-primary btn-xs" x-on:click="apply()" x-bind:disabled="!draftFrom">{ p.T("ui.daterange.apply") }</button>
 			</div>
 		</div>
 	</div>

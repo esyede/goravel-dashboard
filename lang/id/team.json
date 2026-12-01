@@ -177,7 +177,9 @@
       "count": ":count token",
       "no_results": "Tidak ada token dengan status ini.",
       "status_any": "Semua status",
-      "status_expired": "Kedaluwarsa"
+      "status_expired": "Kedaluwarsa",
+      "expires_invalid": "Isi tanggal yang valid.",
+      "expires_past": "Pilih tanggal di masa depan."
     }
   },
   "api": {

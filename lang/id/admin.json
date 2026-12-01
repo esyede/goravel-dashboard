@@ -216,7 +216,8 @@
     "devices_revoke": "Keluarkan semua",
     "devices_revoke_title": "Keluarkan user ini dari semua perangkat?",
     "devices_revoke_body": "Semua perangkat harus login lagi dengan tautan login. Gunakan saat akun terlihat dibobol.",
-    "devices_revoked": "User sudah dikeluarkan dari semua perangkat."
+    "devices_revoked": "User sudah dikeluarkan dari semua perangkat.",
+    "edit_action": "Ubah"
   },
   "teams": {
     "title": "Tim",

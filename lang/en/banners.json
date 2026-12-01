@@ -17,8 +17,6 @@
     "subtitle": "Slides on the member dashboard.",
     "create": "Add banner",
     "edit_title": "Edit banner",
-    "list_title": "All banners",
-    "list_subtitle": "Members see the active ones, lowest order first.",
     "empty": "No banners yet.",
     "empty_body": "Add one to show a slide on every member's dashboard.",
     "column_image": "Image",
@@ -49,6 +47,8 @@
     "save": "Save",
     "created": "Banner added.",
     "updated": "Banner saved.",
-    "deleted": "Banner deleted."
+    "deleted": "Banner deleted.",
+    "search_placeholder": "Search titles…",
+    "status_all": "All statuses"
   }
 }

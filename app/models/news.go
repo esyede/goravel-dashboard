@@ -10,6 +10,7 @@ type News struct {
 	ID          uint `gorm:"primaryKey"`
 	Title       string
 	Body        string
+	Format      string // text | html (see services/news_html.go)
 	PublishedAt *carbon.DateTime
 	Views       uint
 	NotifiedAt  *carbon.DateTime // members were notified (nil = not yet)

@@ -118,6 +118,9 @@ func Web() {
 	news := memberFeature(services.FeatureNews)
 	news.Get("/news", newsController.Index)
 	news.Get("/news/{news}", newsController.Show)
+	// Editor images: signed-in members and admins both read them (articles
+	// and the admin form), so only the feature gates them; names are random.
+	facades.Route().Middleware(middleware.Feature(services.FeatureNews)).Get(services.NewsImagePath+"{file}", newsController.NewsImage)
 	memberFeature(services.FeatureBanners).Get("/banners/{banner}/image", newsController.BannerImage)
 
 	notifications := memberFeature(services.FeatureNotifications)

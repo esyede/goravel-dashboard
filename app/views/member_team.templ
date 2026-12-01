@@ -92,6 +92,7 @@ type MembersData struct {
 	IsAdmin     bool
 	RoleFilter  string // "" = every role
 	Total       int    // members before the role filter
+	Pager       Pager
 }
 
 func (d MembersData) roleFilterOptions(p *Page) []Option {
@@ -129,7 +130,7 @@ templ TeamMembers(p *Page, d MembersData) {
 	@Shell(p) {
 		@ContentHeader(p, membersActions(p, d))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("team.members.title"), Subtitle: p.Count("team.dashboard.members_desc", d.Total), NoPadding: true}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, p.TeamURL("/settings/members"), d.RoleFilter != "") {
 					@FilterSelect("role", p.T("team.members.role"), d.roleFilterOptions(p), d.RoleFilter)
 				}
@@ -363,6 +364,7 @@ type TokensData struct {
 	Rows   []TokenRow
 	Status string // "" | active | expired | revoked
 	Total  int
+	Pager  Pager
 }
 
 templ TeamAPI(p *Page, d TokensData) {
@@ -385,7 +387,7 @@ templ TeamAPI(p *Page, d TokensData) {
 					</div>
 				</div>
 			}
-			@Box(BoxProps{Title: p.T("team.settings.api.title"), Subtitle: p.Count("team.settings.api.count", d.Total), NoPadding: true}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				if d.Total > 0 {
 					@FilterBar(p, p.TeamURL("/settings/api"), d.Status != "") {
 						@FilterSelect("status", p.T("team.settings.api.status"), []Option{
@@ -478,7 +480,7 @@ templ tokenModal(p *Page) {
 						<input type="text" id="token-name" name="name" class="form-control" maxlength="100" required autofocus placeholder={ p.T("team.settings.api.name_placeholder") }/>
 					}
 					@FormGroup("token-expires", p.T("team.settings.api.expires_label"), p.Errors["expires_at"], p.T("team.settings.api.expires_hint")) {
-						<input type="date" id="token-expires" name="expires_at" class="form-control"/>
+						@DatePicker(p, "token-expires", "expires_at", "", false, tomorrow(), "", "")
 					}
 				</div>
 				<div class="modal-footer">

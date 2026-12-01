@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/path"
 
@@ -55,6 +56,34 @@ func (r *BannerService) All() []models.Banner {
 	_ = facades.Orm().Query().OrderBy("sort_order").OrderBy("id").Get(&rows)
 
 	return rows
+}
+
+// BannerFilter narrows the admin list.
+type BannerFilter struct {
+	Status string // "" | active | hidden
+	Query  string
+}
+
+// List is one admin page of banners in display order, and the total.
+func (r *BannerService) List(filter BannerFilter, limit, offset int) ([]models.Banner, int64) {
+	query := func() orm.Query {
+		q := facades.Orm().Query().Model(&models.Banner{})
+		switch filter.Status {
+		case "active":
+			q = q.Where("is_active", true)
+		case "hidden":
+			q = q.Where("is_active", false)
+		}
+		if text := strings.TrimSpace(filter.Query); text != "" {
+			q = q.Where("LOWER(title) LIKE LOWER(?) ESCAPE '!'", "%"+support.EscapeLike(text)+"%")
+		}
+		return q
+	}
+	total, _ := query().Count()
+	var rows []models.Banner
+	_ = query().OrderBy("sort_order").OrderBy("id").Limit(limit).Offset(offset).Get(&rows)
+
+	return rows, total
 }
 
 // Active lists the banners members see, in display order (cached; see

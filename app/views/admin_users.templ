@@ -61,7 +61,7 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 	@AdminShell(p) {
 		@ContentHeader(p, usersIndexActions(p, d))
 		<section class="content" x-data="{ impersonate: '' }">
-			@Box(BoxProps{Title: p.T("admin.users.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("joined"))}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("joined"))}) {
 				@usersFilters(p, d)
 				if len(d.Rows) == 0 {
 					@EmptyState("users", p.T("admin.users.empty"), "", nil)
@@ -121,21 +121,22 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 										<td class="hidden-xs text-muted text-mono">{ user.Joined }</td>
 										<td class="hidden-xs text-muted text-mono">{ orDefault(user.LastLogin, p.T("admin.users.never")) }</td>
 										<td class="text-right">
-											<div class="dropdown">
-												<button type="button" class="btn btn-box-tool dropdown-toggle" data-toggle="dropdown" aria-label={ p.T("ui.list.actions") + ": " + user.Display() }>
-													<i class="fa fa-ellipsis-h"></i>
-												</button>
-												<ul class="dropdown-menu dropdown-menu-right">
-													<li><a href={ templ.SafeURL(userURL(user.ID, "")) }><i class="fa fa-eye"></i> { p.T("admin.users.view") }</a></li>
-													if p.Feature("impersonation") && !user.Suspended {
-														<li>
-															<a href="#" data-toggle="modal" data-target="#impersonate-modal" x-on:click={ fmt.Sprintf("impersonate = '%s'", userURL(user.ID, "/impersonate")) }>
-																<i class="fa fa-sign-in"></i> { p.T("admin.users.impersonate_action") }
-															</a>
-														</li>
-													}
-												</ul>
-											</div>
+											@RowActions() {
+												@RowEdit(userURL(user.ID, ""), p.T("admin.users.edit_action"), nil)
+												if p.Feature("impersonation") && !user.Suspended {
+													<button
+														type="button"
+														class="btn-icon"
+														title={ p.T("admin.users.impersonate_action") }
+														aria-label={ p.T("admin.users.impersonate_action") + ": " + user.Display() }
+														data-toggle="modal"
+														data-target="#impersonate-modal"
+														x-on:click={ fmt.Sprintf("impersonate = '%s'", userURL(user.ID, "/impersonate")) }
+													>
+														<i class="fa fa-sign-in"></i>
+													</button>
+												}
+											}
 										</td>
 									</tr>
 								}
@@ -307,13 +308,15 @@ templ AdminUserShow(p *Page, d UserShowData) {
 							</table>
 						}
 					}
-				</div>
-				<div class="col-md-4">
-					if p.Feature("devices") {
-						@Box(BoxProps{Title: p.T("admin.users.devices_title"), Subtitle: p.Count("devices.count", len(d.Devices)), Tools: userDevicesTools(p, d), NoPadding: true}) {
-							@DeviceList(p, d.Devices, "")
+					@Box(BoxProps{Title: p.T("admin.users.activity_title")}) {
+						if len(d.Activity) == 0 {
+							<p class="text-muted">{ p.T("admin.users.activity_empty") }</p>
+						} else {
+							@Timeline(d.Activity, true)
 						}
 					}
+				</div>
+				<div class="col-md-4">
 					@Box(BoxProps{Title: p.T("ui.account.label"), NoPadding: true}) {
 						<ul class="list-group no-margin">
 							<li class="list-group-item">{ p.T("admin.users.column_status") } <span class="pull-right">@userStatus(p, d.User.Suspended)</span></li>
@@ -342,11 +345,9 @@ templ AdminUserShow(p *Page, d UserShowData) {
 							}
 						</ul>
 					}
-					@Box(BoxProps{Title: p.T("admin.users.activity_title")}) {
-						if len(d.Activity) == 0 {
-							<p class="text-muted">{ p.T("admin.users.activity_empty") }</p>
-						} else {
-							@Timeline(d.Activity, true)
+					if p.Feature("devices") {
+						@Box(BoxProps{Title: p.T("admin.users.devices_title"), Subtitle: p.Count("devices.count", len(d.Devices)), Tools: userDevicesTools(p, d), NoPadding: true}) {
+							@DeviceList(p, d.Devices, "")
 						}
 					}
 					@Box(BoxProps{Title: p.T("admin.users.danger_title"), Subtitle: p.T("admin.users.danger_subtitle"), Tone: "danger"}) {

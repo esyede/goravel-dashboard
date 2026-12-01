@@ -11,7 +11,9 @@ import (
 // Reset (shown while any filter is set) links to the bare list.
 templ FilterBar(p *Page, action string, active bool) {
 	<form method="get" action={ templ.SafeURL(action) } class="filter-bar" role="search">
-		{ children... }
+		<div class="filter-fields">
+			{ children... }
+		</div>
 		if active {
 			<a href={ templ.SafeURL(action) } class="btn btn-default btn-sm filter-reset" title={ p.T("ui.list.reset") }>
 				<i class="fa fa-times"></i> { p.T("ui.list.reset") }

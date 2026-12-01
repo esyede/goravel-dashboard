@@ -30,6 +30,7 @@ func (f ChannelFilterView) active() bool {
 
 type ChannelsData struct {
 	Rows       []ChannelRow
+	Pager      Pager
 	Filter     ChannelFilterView
 	Groups     []string
 	Providers  []Option
@@ -79,7 +80,7 @@ templ AdminChannels(p *Page, d ChannelsData) {
 	@AdminShell(p) {
 		@ContentHeader(p, channelActions(p, d))
 		<section class="content">
-			@Box(BoxProps{NoPadding: true}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, "/admin/billing/channels", d.Filter.active()) {
 					@FilterSelect("provider", p.T("billing.admin.provider"), append([]Option{{"", p.T("billing.admin.provider_all")}}, d.Providers...), d.Filter.Provider)
 					@FilterSelect("status", p.T("billing.invoice.status"), []Option{
@@ -170,13 +171,14 @@ templ ChannelRowItem(p *Page, row ChannelRow) {
 				})
 			</label>
 		</td>
-		<td style="white-space:nowrap">
-			<button type="button" class="btn btn-default btn-xs" hx-get={ channelURL(row.ID, "/edit") } hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')">
-				<i class="fa fa-edit"></i> { p.T("billing.admin.edit") }
-			</button>
-			<button type="button" class="btn btn-danger btn-xs" x-data x-on:click.prevent={ confirmAction("DELETE", channelURL(row.ID, ""), p.T("billing.admin.channel_delete_title"), p.Tf("billing.admin.channel_delete_body", map[string]string{"code": row.Code}), p.T("billing.admin.delete")) }>
-				<i class="fa fa-trash"></i> { p.T("billing.admin.delete") }
-			</button>
+		<td class="text-right">
+			@RowActions() {
+				@RowEdit("", p.T("billing.admin.edit"), templ.Attributes{
+					"hx-get": channelURL(row.ID, "/edit"), "hx-target": "#channel-modal-content", "hx-swap": "innerHTML",
+					"x-data": true, "x-on:click": "AdminLTE.openModal('#channel-modal')", "data-edit": row.Code,
+				})
+				@RowDelete(p.T("billing.admin.delete"), confirmAction("DELETE", channelURL(row.ID, ""), p.T("billing.admin.channel_delete_title"), p.Tf("billing.admin.channel_delete_body", map[string]string{"code": row.Code}), p.T("billing.admin.delete")))
+			}
 		</td>
 	</tr>
 }
@@ -240,12 +242,12 @@ templ AdminChannelForm(p *Page, form ChannelForm) {
 						@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 40, Disabled: form.ID != 0, Placeholder: "BRIVA", Err: form.Errors["code"]})
 					}
 				</div>
-				<div class="col-sm-5">
+				<div class="col-sm-6">
 					@FormGroup("name", p.T("billing.admin.channel_name"), form.Errors["name"], "") {
 						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Placeholder: "BRI Virtual Account", Err: form.Errors["name"]})
 					}
 				</div>
-				<div class="col-sm-4">
+				<div class="col-sm-3">
 					@FormGroup("group", p.T("billing.admin.group"), form.Errors["group"], "") {
 						<input type="text" id="group" name="group" value={ form.Group } maxlength="60" list="channel-groups" class="form-control" placeholder="Virtual Account"/>
 						<datalist id="channel-groups">
@@ -257,19 +259,24 @@ templ AdminChannelForm(p *Page, form ChannelForm) {
 				</div>
 			</div>
 			<div class="row">
-				<div class="col-sm-4">
+				<div class="col-sm-3 col-xs-6">
 					@FormGroup("gateway", p.T("billing.admin.provider"), form.Errors["gateway"], "") {
 						@Select("gateway", form.Providers, form.Gateway, nil)
 					}
 				</div>
-				<div class="col-sm-4">
+				<div class="col-sm-3 col-xs-6">
 					@FormGroup("gateway_code", p.T("billing.admin.provider_code"), form.Errors["gateway_code"], "") {
 						@Input(InputProps{ID: "gateway_code", Value: form.GatewayCode, MaxLength: 60, Placeholder: "BRIVA", Err: form.Errors["gateway_code"]})
 					}
 				</div>
-				<div class="col-sm-4">
+				<div class="col-sm-3 col-xs-6">
 					@FormGroup("status", p.T("billing.invoice.status"), "", "") {
 						@Select("status", []Option{{"active", p.T("billing.admin.channel_active")}, {"inactive", p.T("billing.admin.channel_inactive")}}, map[bool]string{true: "active", false: "inactive"}[form.Active], nil)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
+						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
 					}
 				</div>
 			</div>
@@ -324,7 +331,7 @@ templ AdminChannelForm(p *Page, form ChannelForm) {
 				</div>
 			</div>
 			<div class="row">
-				<div class="col-sm-9">
+				<div class="col-sm-12">
 					<div class={ "form-group", templ.KV("has-error", form.Errors["icon"] != "") }>
 						<label class="control-label" for="icon">{ p.T("billing.admin.icon") }</label>
 						<div class="channel-icon-field">
@@ -335,11 +342,6 @@ templ AdminChannelForm(p *Page, form ChannelForm) {
 						</div>
 						<p class="help-block">{ orDefault(form.Errors["icon"], p.T("billing.admin.icon_help")) }</p>
 					</div>
-				</div>
-				<div class="col-sm-3">
-					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
-						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
-					}
 				</div>
 			</div>
 			<p class="help-block no-margin">{ p.T("billing.admin.channel_form_note") }</p>

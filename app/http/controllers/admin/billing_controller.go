@@ -34,7 +34,15 @@ func NewBillingController() *BillingController {
 
 // Plans lists the plans, the billing rules and the TriPay setup.
 func (r *BillingController) Plans(ctx http.Context) http.Response {
-	data := views.AdminPlansData{Rules: r.rules(ctx)}
+	filter := services.PlanFilter{Status: ctx.Request().Query("status"), Query: strings.TrimSpace(ctx.Request().Query("q"))}
+	if filter.Status != "active" && filter.Status != "archived" {
+		filter.Status = ""
+	}
+	_, total := r.plans.List(filter, 1, 0)
+	page, lastPage := pageOf(ctx, total)
+	plans, _ := r.plans.List(filter, billingPerPage, (page-1)*billingPerPage)
+	data := views.AdminPlansData{Rules: r.rules(ctx), Status: filter.Status, Query: filter.Query,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/plans", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
 	for _, gateway := range services.PaymentGateways() {
 		data.Gateways = append(data.Gateways, views.GatewayRow{
 			Name: gateway.Name(), Label: gateway.Label(), Configured: gateway.Configured(),
@@ -42,7 +50,7 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 		})
 		data.AnyGateway = data.AnyGateway || gateway.Configured()
 	}
-	for _, plan := range r.plans.All() {
+	for _, plan := range plans {
 		data.Plans = append(data.Plans, views.AdminPlanRow{
 			ID: plan.ID, Code: plan.Code, Name: plan.Name, Active: plan.IsActive, Default: plan.IsDefault,
 			Monthly: priceOrDash(plan.PriceMonthly), Yearly: priceOrDash(plan.PriceYearly), Subscribers: r.plans.Subscribers(&plan),
@@ -408,10 +416,9 @@ func (r *BillingController) log(ctx http.Context, action, subject string, id *ui
 }
 
 func pageOf(ctx http.Context, total int64) (int, int) {
-	lastPage := max(1, int((total+billingPerPage-1)/billingPerPage))
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	page, lastPage, _ := appsupport.PageOf(ctx, total, billingPerPage)
 
-	return min(max(page, 1), lastPage), lastPage
+	return page, lastPage
 }
 
 func priceOrDash(price uint64) string {

@@ -263,6 +263,23 @@ func (r *BillingService) Invoices(team *models.Team, limit int) []models.Invoice
 	return rows
 }
 
+// InvoicePage is one page of the team's invoices, newest first, optionally
+// by status, and the total of that filter.
+func (r *BillingService) InvoicePage(team *models.Team, status string, limit, offset int) ([]models.Invoice, int64) {
+	query := func() orm.Query {
+		q := facades.Orm().Query().Model(&models.Invoice{}).Where("team_id", team.ID)
+		if status != "" {
+			q = q.Where("status", status)
+		}
+		return q
+	}
+	total, _ := query().Count()
+	var rows []models.Invoice
+	_ = query().OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows)
+
+	return rows, total
+}
+
 // Invoice loads one of the team's invoices.
 func (r *BillingService) Invoice(team *models.Team, id uint) (*models.Invoice, error) {
 	var row models.Invoice

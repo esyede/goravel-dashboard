@@ -70,8 +70,8 @@ func (r *NewsController) Show(ctx http.Context) http.Response {
 
 	user := support.User(ctx)
 	article := views.NewsArticle{
-		ID: row.ID, Title: row.Title, Body: row.Body, Views: row.Views,
-		Date: support.FormatTime(row.PublishedAt, newsDateLayout), Minutes: services.NewsReadingMinutes(row.Body),
+		ID: row.ID, Title: row.Title, Body: services.NewsRowHTML(row), Views: row.Views,
+		Date: support.FormatTime(row.PublishedAt, newsDateLayout), Minutes: services.NewsReadingMinutes(services.NewsRowPlain(row)),
 	}
 	older, newer := r.news.Neighbors(row)
 	for _, card := range NewsCards(user, neighbors(older, newer), 0) {
@@ -107,6 +107,17 @@ func neighbors(rows ...*models.News) []models.News {
 	return out
 }
 
+// NewsImage serves an image uploaded from the news editor (random names;
+// served to anyone who has the link, like any article image).
+func (r *NewsController) NewsImage(ctx http.Context) http.Response {
+	data, mime, err := services.NewsImage(ctx.Request().Route("file"))
+	if err != nil {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	return views.ImmutableImage(ctx, data, mime)
+}
+
 // BannerImage serves an active banner's image to members.
 func (r *NewsController) BannerImage(ctx http.Context) http.Response {
 	id, err := strconv.ParseUint(ctx.Request().Route("banner"), 10, 64)
@@ -138,7 +149,7 @@ func NewsCards(user *models.User, rows []models.News, excerpt int) []views.NewsC
 	cards := make([]views.NewsCard, 0, len(rows))
 	for _, row := range rows {
 		cards = append(cards, views.NewsCard{
-			ID: row.ID, Title: row.Title, Excerpt: services.NewsExcerpt(row.Body, excerpt),
+			ID: row.ID, Title: row.Title, Excerpt: services.NewsExcerpt(services.NewsRowPlain(&row), excerpt),
 			Date: support.FormatTime(row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
 		})
 	}

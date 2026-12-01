@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -70,8 +71,22 @@ func NewChannelService() *ChannelService {
 	return &ChannelService{}
 }
 
-// List is the admin list, in display order.
-func (r *ChannelService) List(filter ChannelFilter) []models.PaymentChannel {
+// List is one admin page of channels in display order, and the total
+// (limit 0 = every channel).
+func (r *ChannelService) List(filter ChannelFilter, limit, offset int) ([]models.PaymentChannel, int64) {
+	query := r.filtered(filter)
+	total, _ := query.Count()
+	var rows []models.PaymentChannel
+	page := r.filtered(filter).OrderBy("sort_order").OrderBy("code")
+	if limit > 0 {
+		page = page.Limit(limit).Offset(offset)
+	}
+	_ = page.Get(&rows)
+
+	return rows, total
+}
+
+func (r *ChannelService) filtered(filter ChannelFilter) orm.Query {
 	query := facades.Orm().Query().Model(&models.PaymentChannel{})
 	if filter.Gateway != "" {
 		query = query.Where("gateway", filter.Gateway)
@@ -91,10 +106,8 @@ func (r *ChannelService) List(filter ChannelFilter) []models.PaymentChannel {
 	if name := strings.TrimSpace(filter.Name); name != "" {
 		query = query.Where("LOWER(name) LIKE LOWER(?) ESCAPE '!'", "%"+support.EscapeLike(name)+"%")
 	}
-	var rows []models.PaymentChannel
-	_ = query.OrderBy("sort_order").OrderBy("code").Get(&rows)
 
-	return rows
+	return query
 }
 
 // Groups are the distinct groups (filter options).

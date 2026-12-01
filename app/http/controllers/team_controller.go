@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
+	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -342,6 +343,9 @@ func (r *TeamController) Destroy(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 }
 
+// membersPerPage is the page size of the team lists (members, tokens).
+const membersPerPage = 25
+
 // Members renders the member & permissions table plus pending invitations (§6, M3-3).
 func (r *TeamController) Members(ctx http.Context) http.Response {
 	team := support.Team(ctx)
@@ -357,12 +361,14 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		IsAdmin:     role == services.RoleAdmin,
 		RoleFilter:  ctx.Request().Query("role"),
 	}
-	for _, row := range r.memberRows(team) {
+	_, all := r.memberPage(team, "", 1, 0)
+	data.Total = int(all)
+	_, filtered := r.memberPage(team, data.RoleFilter, 1, 0)
+	page, lastPage, offset := support.PageOf(ctx, filtered, membersPerPage)
+	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}}
+	rows, _ := r.memberPage(team, data.RoleFilter, membersPerPage, offset)
+	for _, row := range rows {
 		member := row.(map[string]any)
-		data.Total++
-		if data.RoleFilter != "" && member["role"].(string) != data.RoleFilter {
-			continue
-		}
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
@@ -483,7 +489,26 @@ func (r *TeamController) routeMember(ctx http.Context, team *models.Team) *model
 
 // memberRows lists team members with their flags for the members table.
 func (r *TeamController) memberRows(team *models.Team) []any {
-	// One query (was one per member): members join their user rows.
+	rows, _ := r.memberPage(team, "", 0, 0)
+
+	return rows
+}
+
+// memberPage is one page of the team's members (limit 0 = all), optionally
+// one role ("owner" is the team's owner), and the total of that filter. One
+// query: members join their user rows.
+func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int) ([]any, int64) {
+	query := func() contractsorm.Query {
+		q := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").Where("tu.team_id = ?", team.ID)
+		switch {
+		case role == services.RoleOwner:
+			q = q.Where("u.id = ?", team.OwnerID)
+		case role != "":
+			q = q.Where("tu.role = ? AND u.id <> ?", role, team.OwnerID)
+		}
+		return q
+	}
+	total, _ := query().Count()
 	var members []struct {
 		ID          uint
 		Name        string
@@ -492,10 +517,12 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 		JoinedAt    *carbon.DateTime
 		LastLoginAt *carbon.DateTime
 	}
-	if err := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
-		Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at", "u.last_login_at").
-		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&members); err != nil {
-		return []any{}
+	page := query().Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at", "u.last_login_at").OrderBy("tu.id")
+	if limit > 0 {
+		page = page.Limit(limit).Offset(offset)
+	}
+	if err := page.Get(&members); err != nil {
+		return []any{}, 0
 	}
 
 	rows := make([]any, 0, len(members))
@@ -515,7 +542,7 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 		})
 	}
 
-	return rows
+	return rows, total
 }
 
 // SettingsApi renders the team's API token page (§6, I15, M14-3) — owner or
@@ -529,16 +556,17 @@ func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 	if status != "active" && status != "expired" && status != "revoked" {
 		status = ""
 	}
-	tokens := r.apiTokens.List(support.Team(ctx))
+	team := support.Team(ctx)
+	_, filtered := r.apiTokens.Page(team, status, 1, 0)
+	page, lastPage, offset := support.PageOf(ctx, filtered, membersPerPage)
+	tokens, _ := r.apiTokens.Page(team, status, membersPerPage, offset)
 	rows := make([]views.TokenRow, 0, len(tokens))
 	for index := range tokens {
-		row := apiTokenRow(&tokens[index])
-		if status == "" || row.Status() == status {
-			rows = append(rows, row)
-		}
+		rows = append(rows, apiTokenRow(&tokens[index]))
 	}
+	pager := views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: fmt.Sprintf("/teams/%d/settings/api", team.ID), Query: url.Values{"status": {status}}}
 
-	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{Rows: rows, Status: status, Total: len(tokens)}))
+	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{Rows: rows, Status: status, Total: int(r.apiTokens.Count(team)), Pager: pager}))
 }
 
 // StoreApiToken mints a token; the raw value flashes exactly once (I15, M14-3).
@@ -564,7 +592,11 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 	if value := strings.TrimSpace(ctx.Request().Input("expires_at")); value != "" {
 		parsed := carbon.Parse(value)
 		if parsed.IsZero() {
-			support.FlashErrors(ctx, map[string]string{"expires_at": "The expires at field must be a valid date."})
+			support.FlashErrors(ctx, map[string]string{"expires_at": "team.settings.api.expires_invalid"})
+			return ctx.Response().Redirect(http.StatusFound, page)
+		}
+		if !parsed.Gt(carbon.Now()) {
+			support.FlashErrors(ctx, map[string]string{"expires_at": "team.settings.api.expires_past"})
 			return ctx.Response().Redirect(http.StatusFound, page)
 		}
 

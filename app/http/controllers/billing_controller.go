@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
@@ -15,6 +16,9 @@ import (
 	"goravel/app/support"
 	"goravel/app/views"
 )
+
+// invoicesPerPage is the page size of a team's invoice list.
+const invoicesPerPage = 10
 
 // BillingController is a team's billing (D25, feature "billing"): the plan,
 // plans to buy, invoices and paying them through TriPay. Owner only.
@@ -43,7 +47,19 @@ func (r *BillingController) Show(ctx http.Context) http.Response {
 	for _, plan := range r.plans.ForSale() {
 		data.Plans = append(data.Plans, r.planCard(&plan, status, period))
 	}
-	for _, invoice := range r.billing.Invoices(team, 12) {
+	data.InvoiceStatus = ctx.Request().Query("invoice_status")
+	switch data.InvoiceStatus {
+	case models.InvoiceUnpaid, models.InvoicePaid, models.InvoiceExpired, models.InvoiceCanceled:
+	default:
+		data.InvoiceStatus = ""
+	}
+	_, total := r.billing.InvoicePage(team, data.InvoiceStatus, 1, 0)
+	page, lastPage, offset := support.PageOf(ctx, total, invoicesPerPage)
+	invoices, _ := r.billing.InvoicePage(team, data.InvoiceStatus, invoicesPerPage, offset)
+	data.InvoicePager = views.Pager{Page: page, LastPage: lastPage, Total: total, Base: billingPath(team), Query: url.Values{
+		"invoice_status": {data.InvoiceStatus}, "period": {map[bool]string{true: "yearly", false: ""}[period == models.PeriodYearly]},
+	}}
+	for _, invoice := range invoices {
 		data.Invoices = append(data.Invoices, invoiceRow(team, &invoice))
 	}
 

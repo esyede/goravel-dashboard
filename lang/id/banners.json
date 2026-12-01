@@ -17,8 +17,6 @@
     "subtitle": "Slide di dasbor member.",
     "create": "Tambah banner",
     "edit_title": "Ubah banner",
-    "list_title": "Semua banner",
-    "list_subtitle": "Member melihat yang aktif, urutan terkecil lebih dulu.",
     "empty": "Belum ada banner.",
     "empty_body": "Tambahkan banner untuk menampilkan slide di dasbor setiap member.",
     "column_image": "Gambar",
@@ -49,6 +47,8 @@
     "save": "Simpan",
     "created": "Banner ditambahkan.",
     "updated": "Banner disimpan.",
-    "deleted": "Banner dihapus."
+    "deleted": "Banner dihapus.",
+    "search_placeholder": "Cari judul…",
+    "status_all": "Semua status"
   }
 }

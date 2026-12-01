@@ -2,6 +2,7 @@ package feature
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -341,6 +342,52 @@ func (s *ContentTestSuite) TestPublishingNotifiesMembers() {
 	articles, _, err = s.news.NotifyDue()
 	s.Nil(err)
 	s.Zero(articles, "a handled article is never announced later")
+}
+
+// The editor's HTML is sanitized against an allowlist: formatting and our
+// own uploaded images stay; scripts, handlers, javascript: links, foreign
+// images and styles other than text-align go. Lists show text only.
+func (s *ContentTestSuite) TestRichTextIsSanitized() {
+	services.NewsImageDir = s.T().TempDir()
+	upload := func(data []byte) testinghttp.Response {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("image", "photo.png")
+		s.Nil(err)
+		_, _ = part.Write(data)
+		s.Nil(writer.Close())
+		res, err := s.Http(s.T()).WithCookie(s.admin).WithHeader("Content-Type", writer.FormDataContentType()).Post("/admin/news/images", &body)
+		s.Require().Nil(err)
+		return res
+	}
+	upload([]byte("not an image")).AssertStatus(http.StatusUnprocessableEntity)
+	ok := upload(pngBytes())
+	ok.AssertOk()
+	var answer map[string]string
+	s.Nil(json.Unmarshal([]byte(s.Content(ok)), &answer))
+	s.Regexp(`^/media/news/[a-f0-9]{32}\.png$`, answer["url"])
+	s.Get(s.member, answer["url"]).AssertOk()
+
+	html := `<h3>Libur nasional</h3><p style="text-align: center; color: red" onclick="steal()">Dear <strong>Partner</strong> 💰</p>` +
+		`<ul><li>satu</li><li>dua</li></ul><script>alert(1)</script>` +
+		`<p><a href="javascript:alert(1)">bad</a> <a href="https://example.com">good</a></p>` +
+		`<img src="` + answer["url"] + `" alt="ok"><img src="https://evil.example/x.png">`
+	s.PostForm(s.admin, "/admin/news", url.Values{"title": {"Rich"}, "body": {html}, "status": {"published"}}.Encode()).AssertFound()
+	row := s.find("Rich")
+	s.Equal(services.NewsFormatHTML, row.Format)
+	for _, gone := range []string{"<script", "onclick", "javascript:", "evil.example", "color: red"} {
+		s.NotContains(row.Body, gone)
+	}
+	for _, kept := range []string{"<h3>Libur nasional</h3>", "<strong>Partner</strong>", `style="text-align: center"`, "<li>dua</li>", answer["url"], `href="https://example.com"`} {
+		s.Contains(row.Body, kept)
+	}
+
+	page := s.Content(s.Get(s.member, fmt.Sprintf("/news/%d", row.ID)))
+	s.Contains(page, "<strong>Partner</strong>")
+	s.NotContains(page, "alert(1)")
+	list := s.Content(s.Get(s.member, "/news"))
+	s.Contains(list, "Libur nasional Dear Partner 💰")
+	s.NotContains(list, "&lt;strong")
 }
 
 // Switching a feature off hides its part of the dashboard and its menus.

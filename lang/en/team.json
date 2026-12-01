@@ -177,7 +177,9 @@
       "count": "{0} No tokens|{1} 1 token|[2,*] :count tokens",
       "no_results": "No token has this status.",
       "status_any": "All statuses",
-      "status_expired": "Expired"
+      "status_expired": "Expired",
+      "expires_invalid": "Enter a valid date.",
+      "expires_past": "Pick a date in the future."
     }
   },
   "api": {

@@ -62,10 +62,12 @@ type InvoiceRow struct {
 }
 
 type BillingData struct {
-	Period   string
-	Status   BillingStatus
-	Plans    []PlanCard
-	Invoices []InvoiceRow
+	Period        string
+	Status        BillingStatus
+	Plans         []PlanCard
+	Invoices      []InvoiceRow
+	InvoiceStatus string // invoice filter: "" | unpaid | paid | expired | canceled
+	InvoicePager  Pager
 }
 
 // ChannelOption is a TriPay channel the invoice can be paid with.
@@ -171,7 +173,20 @@ templ BillingPage(p *Page, d BillingData) {
 					</div>
 				}
 			}
-			@Box(BoxProps{Title: p.T("billing.invoices_title"), NoPadding: true}) {
+			<div id="invoices"></div>
+			@Box(BoxProps{Title: p.T("billing.invoices_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.InvoicePager)}) {
+				@FilterBar(p, p.TeamURL("/billing"), d.InvoiceStatus != "") {
+					if d.Period == "yearly" {
+						<input type="hidden" name="period" value="yearly"/>
+					}
+					@FilterSelect("invoice_status", p.T("billing.invoice.status"), []Option{
+						{"", p.T("billing.admin.status_all")},
+						{"unpaid", p.T("billing.invoice.statuses.unpaid")},
+						{"paid", p.T("billing.invoice.statuses.paid")},
+						{"expired", p.T("billing.invoice.statuses.expired")},
+						{"canceled", p.T("billing.invoice.statuses.canceled")},
+					}, d.InvoiceStatus)
+				}
 				if len(d.Invoices) == 0 {
 					@EmptyState("file-text-o", p.T("billing.no_invoices"), "", nil)
 				} else {

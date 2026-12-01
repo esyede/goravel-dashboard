@@ -128,6 +128,13 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 						})
 						@LineChart(p, "team-activity-chart", p.T("team.dashboard.activity_chart_title"), d.ActivitySeries, 240)
 					}
+					@Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.TeamURL("/activity"), p.T("team.activity.view_all"))}) {
+						if len(d.Activity) == 0 {
+							<p class="text-muted">{ p.T("team.dashboard.activity_empty") }</p>
+						} else {
+							@Timeline(d.Activity, false)
+						}
+					}
 				</div>
 				<div class="col-lg-4">
 					@teamChecklist(p, d)
@@ -146,13 +153,6 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 								</li>
 							}
 						</ul>
-					}
-					@Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.TeamURL("/activity"), p.T("team.activity.view_all"))}) {
-						if len(d.Activity) == 0 {
-							<p class="text-muted">{ p.T("team.dashboard.activity_empty") }</p>
-						} else {
-							@Timeline(d.Activity, false)
-						}
 					}
 				</div>
 			</div>

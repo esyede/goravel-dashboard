@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -161,6 +162,36 @@ func (r *ApiTokenService) revoke(token *models.ApiToken) error {
 }
 
 // List returns the team's tokens newest first (M14-3).
+// Page is one page of the team's tokens, newest first, optionally by status
+// (active | expired | revoked), and the total of that filter.
+func (r *ApiTokenService) Page(team *models.Team, status string, limit, offset int) ([]models.ApiToken, int64) {
+	now := carbon.NewDateTime(carbon.Now())
+	query := func() orm.Query {
+		q := facades.Orm().Query().Model(&models.ApiToken{}).Where("team_id", team.ID)
+		switch status {
+		case "revoked":
+			q = q.WhereNotNull("revoked_at")
+		case "expired":
+			q = q.WhereNull("revoked_at").Where("expires_at IS NOT NULL AND expires_at <= ?", now)
+		case "active":
+			q = q.WhereNull("revoked_at").Where("(expires_at IS NULL OR expires_at > ?)", now)
+		}
+		return q
+	}
+	total, _ := query().Count()
+	var tokens []models.ApiToken
+	_ = query().OrderByDesc("id").Limit(limit).Offset(offset).Get(&tokens)
+
+	return tokens, total
+}
+
+// Count is how many tokens the team has (any status).
+func (r *ApiTokenService) Count(team *models.Team) int64 {
+	count, _ := facades.Orm().Query().Model(&models.ApiToken{}).Where("team_id", team.ID).Count()
+
+	return count
+}
+
 func (r *ApiTokenService) List(team *models.Team) []models.ApiToken {
 	var tokens []models.ApiToken
 	if err := facades.Orm().Query().Where("team_id", team.ID).OrderByDesc("id").Get(&tokens); err != nil {

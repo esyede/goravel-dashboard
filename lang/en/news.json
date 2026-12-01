@@ -2,7 +2,6 @@
   "title": "News",
   "subtitle": "Announcements from the team behind :app",
   "latest": "Latest news",
-  "all": "All news",
   "view_all": "View all",
   "page": "Page :n",
   "new": "New",
@@ -21,7 +20,10 @@
     "title_too_long": "Use at most 200 characters.",
     "body_required": "Write the article.",
     "body_too_long": "Use at most 20,000 characters.",
-    "published_at": "Enter a valid date and time."
+    "published_at": "Enter a valid date and time.",
+    "image_missing": "Choose an image.",
+    "image_too_large": "The image must be 2 MB or smaller.",
+    "image_type": "Use a JPG, PNG or WebP image."
   },
   "admin": {
     "title": "News",
@@ -40,16 +42,20 @@
     "delete_title": "Delete article",
     "delete_body": "Delete \":title\"? Members can no longer read it. This cannot be undone.",
     "form_title": "Article",
-    "form_subtitle": "Plain text: a blank line starts a new paragraph.",
+    "form_subtitle": "Use the toolbar for headings, emphasis, lists, links and images.",
     "field_title": "Title",
     "field_body": "Article",
-    "field_body_help": "The first lines are the excerpt in lists.",
     "publish": "Published",
     "field_published_at": "Publish at",
     "field_published_at_help": "Empty = now. A future time schedules the article. Time zone: :tz.",
     "created": "Article saved.",
     "updated": "Article saved.",
-    "deleted": "Article deleted."
+    "deleted": "Article deleted.",
+    "preview": "Preview",
+    "preview_desc": "How members will see the article.",
+    "preview_untitled": "Untitled article",
+    "preview_date": "Publish date",
+    "preview_minutes": ":count min read"
   },
   "announcement": "Announcement",
   "reading_time": "{1} 1 min read|[2,*] :count min read",

@@ -211,5 +211,41 @@
     },
     "any": ":field: any date"
   },
-  "loading": "Loading…"
+  "loading": "Loading…",
+  "editor": {
+    "toolbar": "Formatting",
+    "content": "Article",
+    "undo": "Undo",
+    "redo": "Redo",
+    "heading": "Heading",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "strikethrough": "Strikethrough",
+    "list-ul": "Bulleted list",
+    "list-ol": "Numbered list",
+    "align-left": "Align left",
+    "align-center": "Center",
+    "indent": "Indent",
+    "outdent": "Outdent",
+    "minus": "Horizontal line",
+    "link": "Link",
+    "image": "Insert image",
+    "image_failed": "The image could not be uploaded.",
+    "link_address": "Link address",
+    "link_invalid": "Enter a web address (https://…) or mailto:…",
+    "link_apply": "Apply",
+    "link_remove": "Remove link",
+    "link_cancel": "Cancel"
+  },
+  "datepicker": {
+    "choose": "Pick a date",
+    "today": "Today",
+    "clear": "Clear",
+    "done": "Done",
+    "hour": "Hour",
+    "minute": "Minute",
+    "month": "Month",
+    "year": "Year"
+  }
 }

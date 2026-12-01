@@ -326,7 +326,7 @@ func DateRange(p *Page, field, from, to string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "\"><i class=\"fa fa-angle-double-right\"></i></button></span></div><div class=\"daterange-months\"><template x-for=\"month in months()\" x-bind:key=\"month.key\"><table class=\"daterange-month\"><thead><tr><template x-for=\"(name, i) in weekdays\" x-bind:key=\"i\"><th x-text=\"name\"></th></template></tr></thead> <tbody><template x-for=\"week in month.weeks\" x-bind:key=\"week[0].iso\"><tr><template x-for=\"day in week\" x-bind:key=\"day.iso\"><td x-bind:class=\"dayClass(day)\"><button type=\"button\" x-text=\"day.n\" x-on:click=\"pick(day.iso)\" x-on:mouseenter=\"hover = day.iso\" x-bind:aria-pressed=\"day.iso === draftFrom || day.iso === draftTo\"></button></td></template></tr></template></tbody></table></template></div></div></div><div class=\"daterange-footer\"><span class=\"daterange-summary\"><strong>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "\"><i class=\"fa fa-angle-double-right\"></i></button></span></div><div class=\"daterange-months\"><template x-for=\"month in months()\" x-bind:key=\"month.key\"><table class=\"daterange-month\" x-on:keydown=\"key($event)\"><thead><tr><template x-for=\"(name, i) in weekdays\" x-bind:key=\"i\"><th x-text=\"name\"></th></template></tr></thead> <tbody><template x-for=\"week in month.weeks\" x-bind:key=\"week[0].iso\"><tr><template x-for=\"day in week\" x-bind:key=\"day.iso\"><td x-bind:class=\"dayClass(day)\"><button type=\"button\" x-text=\"day.n\" x-on:click=\"focusOn = day.iso; pick(day.iso)\" x-on:mouseenter=\"hover = day.iso\" x-bind:aria-pressed=\"day.iso === draftFrom || day.iso === draftTo\" x-bind:data-day=\"day.iso\" x-bind:tabindex=\"!day.out && day.iso === focusOn ? 0 : -1\"></button></td></template></tr></template></tbody></table></template></div></div></div><div class=\"daterange-footer\"><span class=\"daterange-summary\"><strong>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -339,7 +339,7 @@ func DateRange(p *Page, field, from, to string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</strong> <span x-text=\"draftLabel()\"></span></span> <button type=\"button\" class=\"btn btn-default btn-sm\" x-on:click=\"cancel()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</strong> <span x-text=\"draftLabel()\"></span></span> <button type=\"button\" class=\"btn btn-default btn-xs\" x-on:click=\"cancel()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -352,7 +352,7 @@ func DateRange(p *Page, field, from, to string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</button> <button type=\"button\" class=\"btn btn-primary btn-sm\" x-on:click=\"apply()\" x-bind:disabled=\"!draftFrom\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</button> <button type=\"button\" class=\"btn btn-primary btn-xs\" x-on:click=\"apply()\" x-bind:disabled=\"!draftFrom\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

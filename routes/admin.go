@@ -81,6 +81,7 @@ func Admin() {
 	news.Get("/admin/news", newsController.Index)
 	news.Get("/admin/news/create", newsController.Create)
 	news.Post("/admin/news", newsController.Store)
+	news.Post("/admin/news/images", newsController.UploadImage)
 	news.Get("/admin/news/{news}/edit", newsController.Edit)
 	news.Patch("/admin/news/{news}", newsController.Update)
 	news.Delete("/admin/news/{news}", newsController.Destroy)

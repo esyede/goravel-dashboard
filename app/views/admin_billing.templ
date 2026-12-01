@@ -33,6 +33,9 @@ type GatewayRow struct {
 
 type AdminPlansData struct {
 	Plans      []AdminPlanRow
+	Pager      Pager
+	Status     string // "" | active | archived
+	Query      string
 	Rules      BillingRules
 	Gateways   []GatewayRow
 	AnyGateway bool // at least one gateway can take payments
@@ -76,7 +79,15 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 			}
 			<div class="row">
 				<div class="col-lg-8">
-					@Box(BoxProps{Title: p.T("billing.admin.plans_list"), Subtitle: p.T("billing.admin.plans_list_desc"), NoPadding: true}) {
+					@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+						@FilterBar(p, "/admin/billing/plans", d.Status != "" || d.Query != "") {
+							@FilterSearch("q", d.Query, p.T("billing.admin.search_plan"))
+							@FilterSelect("status", p.T("billing.invoice.status"), []Option{
+								{"", p.T("billing.admin.status_all")},
+								{"active", p.T("billing.admin.plan_active")},
+								{"archived", p.T("billing.admin.archived")},
+							}, d.Status)
+						}
 						if len(d.Plans) == 0 {
 							@EmptyState("credit-card", p.T("billing.admin.no_plans"), "", LinkButton("/admin/billing/plans/create", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
 						} else {
@@ -107,7 +118,11 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 												<td class="text-right text-mono">{ row.Monthly }</td>
 												<td class="text-right text-mono">{ row.Yearly }</td>
 												<td class="hidden-xs text-right">{ fmt.Sprint(row.Subscribers) }</td>
-												<td>@LinkButton(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID), "btn-default btn-xs", "edit", p.T("billing.admin.edit"))</td>
+												<td class="text-right">
+													@RowActions() {
+														@RowEdit(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID), p.T("billing.admin.edit"), nil)
+													}
+												</td>
 											</tr>
 										}
 									</tbody>
@@ -285,7 +300,7 @@ templ AdminSubscriptions(p *Page, d AdminSubscriptionsData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			@Box(BoxProps{Title: p.T("billing.admin.subscriptions_list"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, "/admin/billing/subscriptions", d.Query != "") {
 					@FilterSearch("q", d.Query, p.T("billing.admin.search_team"))
 				}
@@ -368,7 +383,7 @@ templ AdminInvoices(p *Page, d AdminInvoicesData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			@Box(BoxProps{Title: p.T("billing.admin.invoices_list"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, "/admin/billing/invoices", d.Status != "" || d.Query != "") {
 					@FilterSearch("q", d.Query, p.T("billing.admin.search_invoice"))
 					@FilterSelect("status", p.T("billing.invoice.status"), []Option{

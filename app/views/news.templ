@@ -63,19 +63,6 @@ func newsPages(items []NewsCard) [][]NewsCard {
 	return pages
 }
 
-// newsParagraphs splits a plain-text body on blank lines; single line
-// breaks stay (white-space: pre-line).
-func newsParagraphs(body string) []string {
-	var out []string
-	for _, part := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n\n") {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, part)
-		}
-	}
-
-	return out
-}
-
 // carouselState is the Alpine state of a carousel with n slides: autoplay
 // every interval ms (paused on hover/focus, off for reduced motion).
 func carouselState(n, interval int) string {
@@ -244,7 +231,7 @@ templ NewsIndex(p *Page, d NewsIndexData) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			@Box(BoxProps{Title: p.T("news.all"), PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				if len(d.Items) == 0 {
 					@EmptyState("megaphone", p.T("news.empty"), "", nil)
 				} else {
@@ -277,9 +264,8 @@ templ NewsShow(p *Page, a NewsArticle) {
 								<span title={ p.T("news.views") }><i class="fa fa-eye"></i> { p.Count("news.readers", int(a.Views)) }</span>
 							</p>
 							<div class="news-body">
-								for index, paragraph := range newsParagraphs(a.Body) {
-									<p class={ templ.KV("news-lead", index == 0) }>{ paragraph }</p>
-								}
+								// a.Body is sanitized HTML (services.NewsBodyHTML).
+								@templ.Raw(a.Body)
 							</div>
 						</div>
 						if a.Older != nil || a.Newer != nil {

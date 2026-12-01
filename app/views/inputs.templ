@@ -1,0 +1,210 @@
+package views
+
+import (
+	"fmt"
+	"time"
+)
+
+// RichEditor is the news editor (public/ui/editor.js): a toolbar and a
+// contenteditable area whose HTML lands in a hidden textarea named name.
+// value must already be sanitized HTML (the server sanitizes again on save).
+templ RichEditor(p *Page, name, value, upload, err string) {
+	<div
+		class={ "rich-editor", templ.KV("has-error", err != "") }
+		x-data="richEditor()"
+		data-upload={ upload }
+		data-msg-image={ p.T("ui.editor.image_failed") }
+	>
+		<div class="rich-toolbar" role="toolbar" aria-label={ p.T("ui.editor.toolbar") }>
+			@editorButton(p, "undo", "cmd('undo')", "")
+			@editorButton(p, "redo", "cmd('redo')", "")
+			<span class="rich-sep"></span>
+			@editorButton(p, "heading", "heading()", "heading")
+			<span class="rich-sep"></span>
+			@editorButton(p, "bold", "cmd('bold')", "bold")
+			@editorButton(p, "italic", "cmd('italic')", "italic")
+			@editorButton(p, "underline", "cmd('underline')", "underline")
+			@editorButton(p, "strikethrough", "cmd('strikeThrough')", "strikeThrough")
+			<span class="rich-sep"></span>
+			@editorButton(p, "list-ul", "cmd('insertUnorderedList')", "insertUnorderedList")
+			@editorButton(p, "list-ol", "cmd('insertOrderedList')", "insertOrderedList")
+			<span class="rich-sep"></span>
+			@editorButton(p, "align-left", "cmd('justifyLeft')", "justifyLeft")
+			@editorButton(p, "align-center", "cmd('justifyCenter')", "justifyCenter")
+			@editorButton(p, "indent", "cmd('indent')", "")
+			@editorButton(p, "outdent", "cmd('outdent')", "")
+			<span class="rich-sep"></span>
+			@editorButton(p, "minus", "cmd('insertHorizontalRule')", "")
+			@editorButton(p, "link", "link()", "")
+			if upload != "" {
+				@editorButton(p, "image", "pickImage()", "")
+			}
+		</div>
+		<div class="rich-link" x-show="linkOpen" x-cloak x-on:keydown.escape.stop="closeLink()">
+			<i class="fa fa-link"></i>
+			<div class="rich-link-field">
+				<input
+					type="text"
+					class="form-control input-sm"
+					x-ref="linkInput"
+					x-model="linkUrl"
+					x-bind:class="linkError && 'is-invalid'"
+					x-on:input="linkError = false"
+					x-on:keydown.enter.prevent="applyLink()"
+					placeholder="https://example.com"
+					aria-label={ p.T("ui.editor.link_address") }
+				/>
+				<small class="text-danger" x-show="linkError" x-cloak>{ p.T("ui.editor.link_invalid") }</small>
+			</div>
+			<button type="button" class="btn btn-primary btn-xs" x-on:click="applyLink()">{ p.T("ui.editor.link_apply") }</button>
+			<button type="button" class="btn btn-default btn-xs" x-show="linkAnchor" x-on:click="removeLink()">{ p.T("ui.editor.link_remove") }</button>
+			<button type="button" class="btn btn-link btn-xs" x-on:click="closeLink()">{ p.T("ui.editor.link_cancel") }</button>
+		</div>
+		<div
+			class="rich-area"
+			contenteditable="true"
+			role="textbox"
+			aria-multiline="true"
+			aria-label={ p.T("ui.editor.content") }
+			x-ref="area"
+			x-on:input="sync()"
+			x-on:paste="paste($event)"
+		>
+			@templ.Raw(value)
+		</div>
+		<textarea name={ name } x-ref="field" hidden>{ value }</textarea>
+		<input type="file" accept="image/png,image/jpeg,image/webp" x-ref="file" hidden x-on:change="upload($event)"/>
+		if err != "" {
+			<p class="help-block" id={ name + "-error" }>{ err }</p>
+		}
+	</div>
+}
+
+templ editorButton(p *Page, icon, action, state string) {
+	<button
+		type="button"
+		class="rich-btn"
+		x-on:mousedown.prevent
+		x-on:click={ action }
+		if state != "" {
+			x-bind:class={ fmt.Sprintf("{ active: state.%s }", state) }
+		}
+		title={ p.T("ui.editor." + icon) }
+		aria-label={ p.T("ui.editor." + icon) }
+	>
+		<i class={ "fa fa-" + icon }></i>
+	</button>
+}
+
+// DatePicker is a date (or date + time) field on AdminLTE's dropdown
+// surface (daterange.js "datePicker"). The hidden input posts the native
+// formats: YYYY-MM-DD, or YYYY-MM-DDTHH:MM with withTime.
+// min / max (YYYY-MM-DD, "" = none) bound the pickable days; the server
+// must check the same bounds.
+templ DatePicker(p *Page, id, name, value string, withTime bool, min, max, err string) {
+	<div
+		class="datepicker"
+		x-data={ fmt.Sprintf("datePicker(%q, %t)", value, withTime) }
+		x-on:keydown.escape="close()"
+		x-on:click.outside="close()"
+		data-locale={ p.Locale }
+		data-min={ min }
+		data-max={ max }
+	>
+		<input type="hidden" name={ name } value={ value } x-bind:value="value"/>
+		<div class="input-icon input-icon-right">
+			<input
+				type="text"
+				readonly
+				id={ id }
+				class="form-control datepicker-input"
+				value={ value }
+				x-bind:value="label()"
+				placeholder={ p.T("ui.datepicker.choose") }
+				x-on:click="toggle()"
+				x-on:keydown.enter.prevent="toggle()"
+				x-on:keydown.space.prevent="toggle()"
+				aria-haspopup="dialog"
+				x-bind:aria-expanded="open"
+				if err != "" {
+					aria-invalid="true"
+					aria-describedby={ id + "-error" }
+				}
+			/>
+			<i class="fa fa-calendar" x-show="!value"></i>
+			<button type="button" class="daterange-clear" x-show="value" x-cloak x-on:click="clear()" aria-label={ p.T("ui.datepicker.clear") }><i class="fa fa-times"></i></button>
+		</div>
+		<div class="daterange-panel datepicker-panel" x-bind:class="up && 'is-up'" x-show="open" x-cloak role="dialog" aria-label={ p.T("ui.datepicker.choose") }>
+			<div class="daterange-body">
+				<div class="daterange-nav datepicker-nav">
+					<span>
+						<button type="button" class="btn btn-box-tool" x-on:click="shift(-12)" aria-label={ p.T("ui.daterange.prev_year") }><i class="fa fa-angle-double-left"></i></button>
+						<button type="button" class="btn btn-box-tool" x-on:click="shift(-1)" aria-label={ p.T("ui.daterange.prev_month") }><i class="fa fa-angle-left"></i></button>
+					</span>
+					<span class="datepicker-jump">
+						<select aria-label={ p.T("ui.datepicker.month") } x-on:change="setMonth($event.target.value)">
+							<template x-for="month in monthNames()" x-bind:key="month.value">
+								<option x-bind:value="month.value" x-text="month.label" x-bind:selected="month.value === view.getMonth()"></option>
+							</template>
+						</select>
+						<select aria-label={ p.T("ui.datepicker.year") } x-on:change="setYear($event.target.value)">
+							<template x-for="year in years()" x-bind:key="year">
+								<option x-bind:value="year" x-text="year" x-bind:selected="year === view.getFullYear()"></option>
+							</template>
+						</select>
+					</span>
+					<span>
+						<button type="button" class="btn btn-box-tool" x-on:click="shift(1)" aria-label={ p.T("ui.daterange.next_month") }><i class="fa fa-angle-right"></i></button>
+						<button type="button" class="btn btn-box-tool" x-on:click="shift(12)" aria-label={ p.T("ui.daterange.next_year") }><i class="fa fa-angle-double-right"></i></button>
+					</span>
+				</div>
+				<table class="daterange-month" x-on:keydown="key($event)" role="grid">
+					<thead>
+						<tr>
+							<template x-for="(name, i) in weekdays" x-bind:key="i">
+								<th x-text="name"></th>
+							</template>
+						</tr>
+					</thead>
+					<tbody>
+						<template x-for="week in weeks()" x-bind:key="week[0].iso">
+							<tr>
+								<template x-for="day in week" x-bind:key="day.iso">
+									<td x-bind:class="dayClass(day)">
+										<button type="button" x-text="day.n" x-on:click="pick(day.iso)" x-bind:disabled="disabled(day.iso)" x-bind:data-day="day.iso" x-bind:tabindex="!day.out && day.iso === focusOn ? 0 : -1" x-bind:aria-selected="day.iso === parts().date"></button>
+									</td>
+								</template>
+							</tr>
+						</template>
+					</tbody>
+				</table>
+				if withTime {
+					<div class="datepicker-time">
+						<i class="fa fa-clock-o"></i>
+						<select class="datepicker-select" x-model="hour" x-on:change="setTime()" aria-label={ p.T("ui.datepicker.hour") }>
+							for h := 0; h < 24; h++ {
+								<option value={ fmt.Sprintf("%02d", h) }>{ fmt.Sprintf("%02d", h) }</option>
+							}
+						</select>
+						<span>:</span>
+						<select class="datepicker-select" x-model="minute" x-on:change="setTime()" aria-label={ p.T("ui.datepicker.minute") }>
+							for m := 0; m < 60; m += 5 {
+								<option value={ fmt.Sprintf("%02d", m) }>{ fmt.Sprintf("%02d", m) }</option>
+							}
+						</select>
+					</div>
+				}
+			</div>
+			<div class="daterange-footer">
+				<button type="button" class="btn btn-link btn-xs datepicker-today" x-on:click="today()">{ p.T("ui.datepicker.today") }</button>
+				<button type="button" class="btn btn-default btn-xs" x-on:click="clear()">{ p.T("ui.datepicker.clear") }</button>
+				<button type="button" class="btn btn-primary btn-xs" x-on:click="close()">{ p.T("ui.datepicker.done") }</button>
+			</div>
+		</div>
+	</div>
+}
+
+// tomorrow is the first day a future-only date may take (YYYY-MM-DD).
+func tomorrow() string {
+	return time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+}

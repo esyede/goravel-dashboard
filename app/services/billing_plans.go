@@ -12,6 +12,7 @@ import (
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // Plans (D25) are managed in the admin panel. A plan's entitlements answer
@@ -57,6 +58,35 @@ func (r *PlanService) All() []models.Plan {
 	_ = facades.Orm().Query().OrderBy("sort_order").OrderBy("id").Get(&rows)
 
 	return rows
+}
+
+// PlanFilter narrows the admin list.
+type PlanFilter struct {
+	Status string // "" | active | archived
+	Query  string
+}
+
+// List is one admin page of plans in display order, and the total.
+func (r *PlanService) List(filter PlanFilter, limit, offset int) ([]models.Plan, int64) {
+	query := func() orm.Query {
+		q := facades.Orm().Query().Model(&models.Plan{})
+		switch filter.Status {
+		case "active":
+			q = q.Where("is_active", true)
+		case "archived":
+			q = q.Where("is_active", false)
+		}
+		if text := strings.TrimSpace(filter.Query); text != "" {
+			like := "%" + support.EscapeLike(text) + "%"
+			q = q.Where("(LOWER(name) LIKE LOWER(?) ESCAPE '!' OR LOWER(code) LIKE LOWER(?) ESCAPE '!')", like, like)
+		}
+		return q
+	}
+	total, _ := query().Count()
+	var rows []models.Plan
+	_ = query().OrderBy("sort_order").OrderBy("id").Limit(limit).Offset(offset).Get(&rows)
+
+	return rows, total
 }
 
 // ForSale lists the plans a team can buy: active, not the default, sold

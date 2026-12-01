@@ -125,8 +125,6 @@
   "admin": {
     "plans_title": "Paket",
     "plans_subtitle": "Apa yang bisa dibeli tim dan isi tiap paket.",
-    "plans_list": "Semua paket",
-    "plans_list_desc": "Paket yang diarsipkan tetap berlaku bagi pelanggan lama tetapi tidak dijual.",
     "no_plans": "Belum ada paket.",
     "plan": "Paket",
     "subscribers": "Tim",
@@ -193,7 +191,7 @@
     "invoices_list": "Semua tagihan",
     "search_invoice": "Cari nomor atau tim…",
     "status_all": "Semua status",
-    "gateway_desc": "Semua gateway yang terkonfigurasi bisa menerima pembayaran; member melihat channel dari semuanya.",
+    "gateway_desc": "Gateway yang terkonfigurasi memproses channel pembayaran yang diarahkan kepadanya (Tagihan → Channel pembayaran).",
     "channels_title": "Channel pembayaran",
     "channels_subtitle": "Cara member membayar, dan provider yang memproses tiap channel.",
     "channel_create": "Tambah channel",
@@ -235,6 +233,8 @@
     "fee_flat": "Biaya (Rp)",
     "minutes": "menit",
     "expiry_default": "default",
-    "channel_form_note": "Kode tidak bisa diubah setelah dibuat. Biaya ditampilkan ke member (yang ditagih biaya riil provider); expired kosong = default provider."
+    "channel_form_note": "Kode tidak bisa diubah setelah dibuat. Biaya ditampilkan ke member (yang ditagih biaya riil provider); expired kosong = default provider.",
+    "search_plan": "Cari nama atau kode…",
+    "plan_active": "Dijual"
   }
 }

@@ -41,6 +41,7 @@ const (
 type NewsInput struct {
 	Title       string
 	Body        string
+	Format      string // text (default) | html (rich-text editor)
 	Publish     bool
 	PublishedAt string
 }
@@ -88,11 +89,15 @@ func (r *NewsService) Validate(input NewsInput) map[string]string {
 	case utf8.RuneCountInString(title) > NewsTitleMax:
 		errs["title"] = "news.errors.title_too_long"
 	}
-	body := strings.TrimSpace(input.Body)
+	format := NewsFormatText
+	if input.Format == NewsFormatHTML {
+		format = NewsFormatHTML
+	}
+	plain := strings.TrimSpace(NewsPlainText(input.Body, format))
 	switch {
-	case body == "":
+	case plain == "" && !hasImage.MatchString(input.Body):
 		errs["body"] = "news.errors.body_required"
-	case utf8.RuneCountInString(body) > NewsBodyMax:
+	case utf8.RuneCountInString(plain) > NewsBodyMax || len(input.Body) > 5*NewsBodyMax:
 		errs["body"] = "news.errors.body_too_long"
 	}
 	if input.Publish && strings.TrimSpace(input.PublishedAt) != "" && r.parseTime(input.PublishedAt) == nil {
@@ -345,7 +350,7 @@ func (r *NewsService) notifyMembers(row *models.News) (int, error) {
 			return t
 		}
 		option := translationcontract.Option{Locale: locale, Replace: map[string]string{"title": row.Title}}
-		t := [2]string{lang.Get("notification.news.published.title", option), NewsExcerpt(row.Body, 120)}
+		t := [2]string{lang.Get("notification.news.published.title", option), NewsExcerpt(NewsRowPlain(row), 120)}
 		texts[locale] = t
 		return t
 	}
@@ -416,7 +421,11 @@ func emojiPart(c rune) bool {
 
 func (r *NewsService) fill(row *models.News, input NewsInput) {
 	row.Title = strings.TrimSpace(input.Title)
-	row.Body = strings.TrimSpace(strings.ReplaceAll(input.Body, "\r\n", "\n"))
+	if input.Format == NewsFormatHTML {
+		row.Body, row.Format = SanitizeNewsHTML(input.Body), NewsFormatHTML
+	} else {
+		row.Body, row.Format = strings.TrimSpace(strings.ReplaceAll(input.Body, "\r\n", "\n")), NewsFormatText
+	}
 	if !input.Publish {
 		row.PublishedAt = nil
 		return

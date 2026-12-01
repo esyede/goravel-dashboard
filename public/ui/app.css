@@ -64,18 +64,19 @@
   animation: alte-pop .14s var(--ease);
 }
 .daterange-main { display: flex; }
-.daterange-presets { list-style: none; margin: 0; padding: 6px; min-width: 150px; border-right: 1px solid var(--border); }
-.daterange-presets button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font-size: 13px; text-align: left; cursor: pointer; }
+.daterange-presets { list-style: none; margin: 0; padding: 4px; min-width: 118px; border-right: 1px solid var(--border); }
+.daterange-presets button { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font-size: 12px; text-align: left; cursor: pointer; }
 .daterange-presets button:hover { background: var(--hover); color: var(--text); }
 .daterange-presets button.active { background: var(--primary-soft); color: var(--link); font-weight: 500; }
-.daterange-body { padding: 10px 12px 6px; }
-.daterange-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13.5px; }
+.daterange-body { padding: 8px 8px 4px; }
+.daterange-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 0; font-size: 12.5px; }
+.daterange-nav .btn-box-tool { padding: 2px 6px; }
 .daterange-nav strong { font-weight: 600; }
-.daterange-months { display: flex; gap: 20px; }
-.daterange-month { border-collapse: separate; border-spacing: 0 2px; }
-.daterange-month th { width: 36px; padding: 6px 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--primary); }
+.daterange-months { display: flex; gap: 14px; align-items: flex-start; }
+.daterange-month { border-collapse: separate; border-spacing: 0 1px; }
+.daterange-month th { width: 30px; padding: 3px 0; text-align: center; font-size: 10.5px; font-weight: 600; color: var(--primary); }
 .daterange-month td { padding: 0; text-align: center; }
-.daterange-month td button { width: 36px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.daterange-month td button { width: 30px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .daterange-month td button:hover { background: var(--hover); }
 .daterange-month td.is-out button { color: var(--muted); opacity: .55; }
 .daterange-month td.is-today button { color: var(--link); font-weight: 600; }
@@ -85,8 +86,8 @@
 .daterange-month td.is-end { background: linear-gradient(to left, transparent 50%, var(--primary-soft) 50%); }
 .daterange-month td.is-start.is-end { background: none; }
 .daterange-month td.is-start button, .daterange-month td.is-end button { background: var(--primary-solid); color: #fff; font-weight: 600; }
-.daterange-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
-.daterange-summary { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.daterange-footer { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); font-size: 12px; }
+.daterange-summary { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
 .daterange-summary strong { margin-right: 6px; color: var(--text); font-weight: 600; }
 @media (max-width: 767px) {
   .daterange-main { flex-direction: column; }
@@ -97,14 +98,18 @@
 
 /* List filter bar (views.FilterBar): one wrapping row of filters at the top
    of a list's box; the date range panel opens to the right of its trigger. */
-.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
-.filter-bar .form-control { width: auto; max-width: 100%; }
-.filter-bar .filter-search .form-control { width: 240px; }
-.filter-bar .filter-reset { margin-left: auto; }
+/* Filters: the white top of the list's card (the card has no heading);
+   the controls share the width evenly; Reset sits on its own line below. */
+.filter-bar { padding: 14px 16px; background: var(--surface); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: center; }
+.filter-fields > * { min-width: 0; }
+.filter-bar .form-control, .filter-bar .filter-search, .filter-bar .filter-search .form-control, .filter-bar .daterange, .filter-bar .daterange .daterange-input { width: 100%; max-width: 100%; }
+.filter-bar .filter-reset { display: inline-flex; margin-top: 10px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text-2); }
+.filter-bar .filter-reset:hover { color: var(--text); background: none; }
 .filter-bar .daterange-panel { left: 0; right: auto; }
 @media (max-width: 767px) { .filter-bar .filter-search, .filter-bar .filter-search .form-control, .filter-bar .daterange, .filter-bar .daterange .daterange-input { width: 100%; } }
 /* Styled selects (AdminLTE select-box) in the filter bar size to their text. */
-.filter-bar .select-box { width: max-content; min-width: 120px; }
+.filter-bar .select-box { width: 100%; min-width: 0; }
 .filter-bar .select-box-value { flex: none; overflow: visible; }
 /* input-sm's padding would put the text under the chevron. */
 .select-box-control.input-sm { padding-right: 32px; }
@@ -213,9 +218,8 @@
 .news-article-title { margin: 14px 0 10px; font-size: 26px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
 .news-article .news-meta { gap: 18px; padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .news-body { max-width: 72ch; font-size: 15px; line-height: 1.75; color: var(--text); }
-.news-body p { margin: 0 0 1.1em; white-space: pre-line; }
-.news-body p:last-child { margin-bottom: 0; }
-.news-body .news-lead { font-size: 17px; color: var(--text); }
+.news-body > :last-child { margin-bottom: 0; }
+.news-body > p:first-child { font-size: 17px; }
 .news-pager { display: flex; justify-content: space-between; gap: 16px; padding: 14px 32px; }
 .news-pager-link { display: flex; flex-direction: column; gap: 2px; max-width: 48%; font-weight: 600; }
 .news-pager-link small { font-weight: 400; color: var(--muted); }
@@ -298,10 +302,109 @@ img.img-loading { color: transparent; }
 .modal-footer { padding: 10px 18px 14px; border-top: 1px solid var(--border); }
 .modal .form-group { margin-bottom: 10px; }
 .modal .control-label, .modal label { margin-bottom: 3px; font-size: 12px; }
-.modal .form-control { height: 32px; padding: 5px 9px; }
-.modal textarea.form-control { height: auto; min-height: 52px; }
-.modal .input-group-addon { padding: 5px 9px; font-size: 12px; }
+.modal textarea.form-control { min-height: 52px; }
+.modal .input-group-addon { font-size: 12px; }
 .modal .help-block { margin-top: 2px; font-size: 11.5px; line-height: 1.35; }
 .modal .row { margin-left: -8px; margin-right: -8px; }
 .modal .row > [class*="col-"] { padding-left: 8px; padding-right: 8px; }
-.modal input[type="file"].form-control { height: auto; padding: 3px 4px; }
+
+/* Every control in a row is the same height (inputs, selects, addons,
+   file pickers); no browser-native datalist arrow. */
+input.form-control[list]::-webkit-calendar-picker-indicator { display: none !important; }
+input[type="file"].form-control { height: 34px; padding: 3px 4px; line-height: 26px; }
+input[type="file"].form-control::file-selector-button { height: 26px; margin-right: 10px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.channel-icon-field .form-control { flex: 1; }
+
+/* Help and info text: one step smaller than body text, everywhere. */
+.help-block { font-size: 11.5px; }
+/* Secondary text sits clearly below its heading: headings 13px semibold,
+   their explanations 11.5–12px in the secondary color. */
+.callout h4, .alert h4 { margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+.callout p, .callout li, .alert p, .alert li { font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
+.box-subtitle { font-size: 11.5px; }
+.feature-row strong { font-size: 13px; }
+.feature-row p { font-size: 12px; color: var(--muted); }
+.feature-row .text-warning small { font-size: 11px; }
+.empty-state p { font-size: 12px; }
+
+/* Editor toolbar icons missing from AdminLTE Lite (same stroke masks). */
+.fa-undo{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7v6h6'/%3E%3Cpath d='M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13'/%3E%3C/svg%3E")}
+.fa-redo{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 7v6h-6'/%3E%3Cpath d='M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7'/%3E%3C/svg%3E")}
+.fa-heading{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12h12'/%3E%3Cpath d='M6 20V4'/%3E%3Cpath d='M18 20V4'/%3E%3C/svg%3E")}
+.fa-bold{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 12a4 4 0 0 0 0-8H6v8'/%3E%3Cpath d='M15 20a4 4 0 0 0 0-8H6v8Z'/%3E%3C/svg%3E")}
+.fa-italic{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='19' x2='10' y1='4' y2='4'/%3E%3Cline x1='14' x2='5' y1='20' y2='20'/%3E%3Cline x1='15' x2='9' y1='4' y2='20'/%3E%3C/svg%3E")}
+.fa-underline{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4v6a6 6 0 0 0 12 0V4'/%3E%3Cline x1='4' x2='20' y1='20' y2='20'/%3E%3C/svg%3E")}
+.fa-strikethrough{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 4H9a3 3 0 0 0-2.83 4'/%3E%3Cpath d='M14 12a4 4 0 0 1 0 8H6'/%3E%3Cline x1='4' x2='20' y1='12' y2='12'/%3E%3C/svg%3E")}
+.fa-list-ul{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='8' x2='21' y1='6' y2='6'/%3E%3Cline x1='8' x2='21' y1='12' y2='12'/%3E%3Cline x1='8' x2='21' y1='18' y2='18'/%3E%3Cline x1='3' x2='3.01' y1='6' y2='6'/%3E%3Cline x1='3' x2='3.01' y1='12' y2='12'/%3E%3Cline x1='3' x2='3.01' y1='18' y2='18'/%3E%3C/svg%3E")}
+.fa-list-ol{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='10' x2='21' y1='6' y2='6'/%3E%3Cline x1='10' x2='21' y1='12' y2='12'/%3E%3Cline x1='10' x2='21' y1='18' y2='18'/%3E%3Cpath d='M4 6h1v4'/%3E%3Cpath d='M4 10h2'/%3E%3Cpath d='M6 18H4c0-1 2-2 2-3s-1-1.5-2-1'/%3E%3C/svg%3E")}
+.fa-indent{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 8 7 12 3 16'/%3E%3Cline x1='21' x2='11' y1='12' y2='12'/%3E%3Cline x1='21' x2='11' y1='6' y2='6'/%3E%3Cline x1='21' x2='11' y1='18' y2='18'/%3E%3C/svg%3E")}
+.fa-outdent{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='7 8 3 12 7 16'/%3E%3Cline x1='21' x2='11' y1='12' y2='12'/%3E%3Cline x1='21' x2='11' y1='6' y2='6'/%3E%3Cline x1='21' x2='11' y1='18' y2='18'/%3E%3C/svg%3E")}
+
+/* Rich-text editor (views.RichEditor + editor.js), on the form-control look. */
+.rich-editor { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); }
+.rich-editor:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+.rich-editor.has-error { border-color: var(--danger); }
+.rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.rich-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: pointer; }
+.rich-btn:hover { background: var(--hover); color: var(--text); }
+.rich-btn.active { background: var(--primary-soft); color: var(--link); }
+.rich-btn .fa { width: 16px; height: 16px; opacity: 1; }
+.rich-sep { width: 1px; height: 18px; margin: 0 6px; background: var(--border); }
+.rich-area { min-height: 260px; max-height: 60vh; overflow-y: auto; padding: 12px 14px; color: var(--text); font-size: 14px; line-height: 1.7; outline: 0; }
+.rich-area p, .news-body p { margin: 0 0 .8em; }
+.rich-area h3, .news-body h3 { margin: 1em 0 .5em; font-size: 17px; font-weight: 700; }
+.rich-area ul, .rich-area ol, .news-body ul, .news-body ol { margin: 0 0 .8em; padding-left: 24px; }
+.rich-area blockquote, .news-body blockquote { margin: 0 0 .8em; padding-left: 14px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
+.rich-area hr, .news-body hr { margin: 1em 0; border: 0; border-top: 1px solid var(--border); }
+.rich-area img, .news-body img { max-width: 100%; height: auto; border-radius: var(--radius-sm); }
+.rich-area a, .news-body a { text-decoration: underline; }
+.rich-editor > .help-block { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border); }
+
+/* Date picker (views.DatePicker), on the date range filter's surface. */
+.datepicker { position: relative; }
+.datepicker .datepicker-input[readonly]:not(:disabled) { cursor: pointer; background: var(--surface); color: var(--text); }
+.datepicker-panel { left: 0; right: auto; min-width: 0; }
+.datepicker-panel.is-up { top: auto; bottom: calc(100% + 6px); }
+.datepicker-time { display: flex; align-items: center; gap: 4px; margin: 6px 0 2px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; }
+/* Native selects (not AdminLTE's select-box, which would not follow
+   Alpine's x-model when Today changes the time). */
+.datepicker-select { height: 26px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.datepicker-select:focus { border-color: var(--primary); box-shadow: var(--ring); outline: 0; }
+.datepicker-time .fa { width: 13px; height: 13px; color: var(--muted); }
+.datepicker-panel .datepicker-today { margin-right: auto; padding-left: 0; }
+.modal .datepicker-panel, .box .datepicker-panel { z-index: 30; }
+
+/* Date picker header: month and year jump straight to a value. */
+.datepicker-nav > span { display: inline-flex; }
+.datepicker-jump { gap: 2px; }
+.datepicker-jump select { height: 24px; padding: 0 2px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.datepicker-jump select:hover, .datepicker-jump select:focus { background: var(--hover); outline: 0; }
+
+/* Calendar keyboard focus and out-of-bounds days. */
+.daterange-month td button:focus-visible, .daterange-month td.is-focus button:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+.daterange-month td.is-disabled button, .daterange-month td button:disabled { color: var(--muted); opacity: .35; text-decoration: line-through; cursor: not-allowed; background: none; }
+
+/* Editor link panel (replaces window.prompt). */
+.rich-link { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.rich-link > .fa { width: 14px; height: 14px; margin-top: 7px; color: var(--muted); }
+.rich-link-field { flex: 1; min-width: 0; }
+.rich-link-field .form-control { height: 28px; }
+.rich-link-field .form-control.is-invalid { border-color: var(--danger); }
+.rich-link-field small { display: block; margin-top: 2px; font-size: 11px; }
+.rich-link .btn { margin-top: 2px; }
+
+/* Row actions: icon buttons of one size with a fixed gap; delete is quiet
+   until hovered. */
+.row-actions { display: inline-flex; align-items: center; gap: 4px; }
+.btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
+.btn-icon:hover, .btn-icon:focus-visible { background: var(--hover); color: var(--text); border-color: var(--border-strong); text-decoration: none; }
+.btn-icon .fa { width: 15px; height: 15px; opacity: 1; }
+.btn-icon-danger { color: var(--danger); }
+.btn-icon-danger:hover, .btn-icon-danger:focus-visible { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+
+/* News form: live preview beside the editor. */
+@media (min-width: 1200px) { .news-preview { position: sticky; top: calc(var(--header-h) + 16px); } }
+.news-article-preview .news-article-title { margin-top: 10px; font-size: 22px; }
+.news-article-preview .news-meta { margin-bottom: 14px; padding-bottom: 12px; }
+.news-article-preview .news-body { max-height: 70vh; overflow-y: auto; font-size: 14px; }
+.news-article-preview .news-body > p:first-child { font-size: 15px; }

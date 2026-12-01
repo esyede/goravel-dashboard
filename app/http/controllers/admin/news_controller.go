@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -98,7 +99,7 @@ func (r *NewsController) Edit(ctx http.Context) http.Response {
 	}
 
 	form := views.NewsForm{
-		ID: row.ID, Title: row.Title, Body: row.Body, Publish: row.PublishedAt != nil,
+		ID: row.ID, Title: row.Title, Body: services.NewsRowHTML(row), Publish: row.PublishedAt != nil,
 		PublishedAt: services.FormatNewsTime(row.PublishedAt), Timezone: timezone(), Errors: map[string]string{},
 	}
 
@@ -150,6 +151,7 @@ func (r *NewsController) input(ctx http.Context) services.NewsInput {
 	return services.NewsInput{
 		Title:       ctx.Request().Input("title"),
 		Body:        ctx.Request().Input("body"),
+		Format:      services.NewsFormatHTML, // the form's editor always posts HTML
 		Publish:     ctx.Request().Input("status") == services.NewsPublished,
 		PublishedAt: ctx.Request().Input("published_at"),
 	}
@@ -160,7 +162,7 @@ func (r *NewsController) invalid(ctx http.Context, row *models.News, errs map[st
 	p := r.formPage(ctx, row)
 	input := r.input(ctx)
 	form := views.NewsForm{
-		Title: input.Title, Body: input.Body, Publish: input.Publish, PublishedAt: input.PublishedAt,
+		Title: input.Title, Body: services.SanitizeNewsHTML(input.Body), Publish: input.Publish, PublishedAt: input.PublishedAt,
 		Timezone: timezone(), Errors: map[string]string{},
 	}
 	if row != nil {
@@ -206,6 +208,25 @@ func (r *NewsController) find(ctx http.Context) (*models.News, bool) {
 	row, err := r.news.Find(uint(id))
 
 	return row, err == nil
+}
+
+// UploadImage stores an image dropped into the editor and answers its URL
+// (JSON {"url": …}; 422 {"error": …} for a bad file).
+func (r *NewsController) UploadImage(ctx http.Context) http.Response {
+	file, err := ctx.Request().File("image")
+	if err != nil || file == nil {
+		return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"error": facades.Lang(ctx).Get("news.errors.image_missing")})
+	}
+	data, err := os.ReadFile(file.File())
+	if err != nil {
+		return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"error": facades.Lang(ctx).Get("news.errors.image_missing")})
+	}
+	url, err := services.StoreNewsImage(data)
+	if err != nil {
+		return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"error": facades.Lang(ctx).Get(err.Error())})
+	}
+
+	return ctx.Response().Json(http.StatusOK, map[string]any{"url": url})
 }
 
 func timezone() string {

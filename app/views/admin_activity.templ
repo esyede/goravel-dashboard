@@ -190,7 +190,7 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 					}
 				</div>
 				<div class="col-md-9">
-					@Box(BoxProps{Title: p.T("admin.activity.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
+					@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
 						@activityToolbar(p, d)
 						if len(d.Rows) == 0 {
 							@EmptyState("file-text-o", p.T("admin.activity.empty"), "", nil)

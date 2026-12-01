@@ -39,12 +39,28 @@ func bannerURL(id uint, suffix string) string {
 	return fmt.Sprintf("/admin/banners/%d%s", id, suffix)
 }
 
-templ AdminBannersIndex(p *Page, rows []BannerRow) {
+// BannersData is one page of the admin banner list.
+type BannersData struct {
+	Rows   []BannerRow
+	Pager  Pager
+	Status string // "" | active | hidden
+	Query  string
+}
+
+templ AdminBannersIndex(p *Page, d BannersData) {
 	@AdminShell(p) {
 		@ContentHeader(p, LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("banners.admin.list_title"), Subtitle: p.T("banners.admin.list_subtitle"), NoPadding: true}) {
-				if len(rows) == 0 {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				@FilterBar(p, "/admin/banners", d.Status != "" || d.Query != "") {
+					@FilterSearch("q", d.Query, p.T("banners.admin.search_placeholder"))
+					@FilterSelect("status", p.T("banners.admin.column_status"), []Option{
+						{"", p.T("banners.admin.status_all")},
+						{"active", p.T("banners.admin.active")},
+						{"hidden", p.T("banners.admin.hidden")},
+					}, d.Status)
+				}
+				if len(d.Rows) == 0 {
 					@EmptyState("image", p.T("banners.admin.empty"), p.T("banners.admin.empty_body"), LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
 				} else {
 					<div class="table-responsive">
@@ -59,7 +75,7 @@ templ AdminBannersIndex(p *Page, rows []BannerRow) {
 								</tr>
 							</thead>
 							<tbody>
-								for _, row := range rows {
+								for _, row := range d.Rows {
 									<tr data-banner={ fmt.Sprint(row.ID) }>
 										<td><img class="banner-thumb" src={ row.Image } alt="" loading="lazy" data-skeleton/></td>
 										<td>
@@ -76,17 +92,11 @@ templ AdminBannersIndex(p *Page, rows []BannerRow) {
 												<span class="label label-default">{ p.T("banners.admin.hidden") }</span>
 											}
 										</td>
-										<td class="text-right" style="white-space:nowrap">
-											@LinkButton(bannerURL(row.ID, "/edit"), "btn-default btn-xs", "edit", p.T("banners.admin.edit"))
-											<button
-												type="button"
-												class="btn btn-danger btn-xs"
-												x-data
-												x-on:click.prevent={ confirmAction("DELETE", bannerURL(row.ID, ""), p.T("banners.admin.delete_title"), p.Tf("banners.admin.delete_body", map[string]string{"title": row.Title}), p.T("banners.admin.delete")) }
-												aria-label={ p.T("banners.admin.delete") }
-											>
-												<i class="fa fa-trash"></i>
-											</button>
+										<td class="text-right">
+											@RowActions() {
+												@RowEdit(bannerURL(row.ID, "/edit"), p.T("banners.admin.edit"), nil)
+												@RowDelete(p.T("banners.admin.delete"), confirmAction("DELETE", bannerURL(row.ID, ""), p.T("banners.admin.delete_title"), p.Tf("banners.admin.delete_body", map[string]string{"title": row.Title}), p.T("banners.admin.delete")))
+											}
 										</td>
 									</tr>
 								}
@@ -246,7 +256,7 @@ templ AdminNewsIndex(p *Page, d NewsAdminData) {
 	@AdminShell(p) {
 		@ContentHeader(p, LinkButton("/admin/news/create", "btn-primary btn-sm", "plus", p.T("news.admin.create")))
 		<section class="content">
-			@Box(BoxProps{Title: p.T("news.admin.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, "/admin/news", d.Status != "" || d.Query != "") {
 					@FilterSearch("q", d.Query, p.T("news.admin.search_placeholder"))
 					@FilterSelect("status", p.T("news.admin.column_status"), []Option{
@@ -277,17 +287,11 @@ templ AdminNewsIndex(p *Page, d NewsAdminData) {
 										<td><span class={ "label", newsStatusClass(row.Status) } data-news-status={ row.Status }>{ p.T("news.status." + row.Status) }</span></td>
 										<td class="hidden-xs text-muted text-mono">{ orDash(row.PublishedAt) }</td>
 										<td class="hidden-xs text-mono">{ fmt.Sprint(row.Views) }</td>
-										<td class="text-right" style="white-space:nowrap">
-											@LinkButton(adminNewsURL(row.ID, "/edit"), "btn-default btn-xs", "edit", p.T("news.admin.edit"))
-											<button
-												type="button"
-												class="btn btn-danger btn-xs"
-												x-data
-												x-on:click.prevent={ confirmAction("DELETE", adminNewsURL(row.ID, ""), p.T("news.admin.delete_title"), p.Tf("news.admin.delete_body", map[string]string{"title": row.Title}), p.T("news.admin.delete")) }
-												aria-label={ p.T("news.admin.delete") }
-											>
-												<i class="fa fa-trash"></i>
-											</button>
+										<td class="text-right">
+											@RowActions() {
+												@RowEdit(adminNewsURL(row.ID, "/edit"), p.T("news.admin.edit"), nil)
+												@RowDelete(p.T("news.admin.delete"), confirmAction("DELETE", adminNewsURL(row.ID, ""), p.T("news.admin.delete_title"), p.Tf("news.admin.delete_body", map[string]string{"title": row.Title}), p.T("news.admin.delete")))
+											}
 										</td>
 									</tr>
 								}
@@ -301,17 +305,47 @@ templ AdminNewsIndex(p *Page, d NewsAdminData) {
 	}
 }
 
+// AdminNewsPage: the form on the left, a live preview of the article as
+// members will see it on the right (below on narrow screens).
 templ AdminNewsPage(p *Page, form NewsForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
-				<div class="col-lg-9">
+				<div class="col-lg-7">
 					@AdminNewsForm(p, form)
+				</div>
+				<div class="col-lg-5">
+					@newsPreview(p, form)
 				</div>
 			</div>
 		</section>
 	}
+}
+
+// newsPreview mirrors the article page (views.NewsShow): it listens to the
+// title field and the editor (rich-change events) and renders as you type.
+templ newsPreview(p *Page, form NewsForm) {
+	<div
+		class="news-preview"
+		x-data={ fmt.Sprintf("{ title: %s, body: %s, minutes() { const words = (this.$refs.body.innerText || '').trim().split(/\\s+/).filter(Boolean).length; return Math.max(1, Math.ceil(words / 200)); } }", jsString(form.Title), jsString(form.Body)) }
+		x-on:news-title.window="title = $event.detail"
+		x-on:rich-change.window="body = $event.detail"
+	>
+		@Box(BoxProps{Title: p.T("news.admin.preview"), Subtitle: p.T("news.admin.preview_desc")}) {
+			<article class="news-article news-article-preview">
+				<span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> { p.T("news.announcement") }</span>
+				<h2 class="news-article-title" x-text={ fmt.Sprintf("title || %s", jsString(p.T("news.admin.preview_untitled"))) } x-bind:class="!title && 'text-muted'">{ orDefault(form.Title, p.T("news.admin.preview_untitled")) }</h2>
+				<p class="news-meta">
+					<span><i class="fa fa-calendar"></i> { p.T("news.admin.preview_date") }</span>
+					<span><i class="fa fa-clock-o"></i> <span x-text={ fmt.Sprintf("%s.replace(':count', minutes())", jsString(p.T("news.admin.preview_minutes"))) }></span></span>
+				</p>
+				<div class="news-body" x-ref="body" x-html="body">
+					@templ.Raw(form.Body)
+				</div>
+			</article>
+		}
+	</div>
 }
 
 // AdminNewsForm is swapped in place with the errors on a 422.
@@ -331,12 +365,15 @@ templ AdminNewsForm(p *Page, form NewsForm) {
 		x-data={ fmt.Sprintf("{ publish: %t }", form.Publish) }
 	>
 		@Box(BoxProps{Title: p.T("news.admin.form_title"), Subtitle: p.T("news.admin.form_subtitle"), Footer: contentFormActions(p, "/admin/news")}) {
-			@FormGroup("title", p.T("news.admin.field_title"), form.Errors["title"], "") {
-				@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 200, Required: true, Err: form.Errors["title"]})
-			}
-			@FormGroup("body", p.T("news.admin.field_body"), form.Errors["body"], p.T("news.admin.field_body_help")) {
-				@Textarea("body", form.Body, 14, 20000, false, form.Errors["body"])
-			}
+			<div x-on:input="$event.target.id === 'title' && $dispatch('news-title', $event.target.value)">
+				@FormGroup("title", p.T("news.admin.field_title"), form.Errors["title"], "") {
+					@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 200, Required: true, Err: form.Errors["title"]})
+				}
+			</div>
+			<div class={ "form-group", templ.KV("has-error", form.Errors["body"] != "") }>
+				<label class="control-label">{ p.T("news.admin.field_body") }</label>
+				@RichEditor(p, "body", form.Body, "/admin/news/images", form.Errors["body"])
+			</div>
 			<div class="row">
 				<div class="col-sm-6">
 					@FormGroup("status", p.T("news.admin.column_status"), "", "") {
@@ -348,7 +385,7 @@ templ AdminNewsForm(p *Page, form NewsForm) {
 				</div>
 				<div class="col-sm-6" x-show="publish" x-cloak?={ !form.Publish }>
 					@FormGroup("published_at", p.T("news.admin.field_published_at"), form.Errors["published_at"], p.Tf("news.admin.field_published_at_help", map[string]string{"tz": form.Timezone})) {
-						@Input(InputProps{ID: "published_at", Type: "datetime-local", Value: form.PublishedAt, Err: form.Errors["published_at"]})
+						@DatePicker(p, "published_at", "published_at", form.PublishedAt, true, "", "", form.Errors["published_at"])
 					}
 				</div>
 			</div>

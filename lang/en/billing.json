@@ -125,8 +125,6 @@
   "admin": {
     "plans_title": "Plans",
     "plans_subtitle": "What teams can buy and what each plan includes.",
-    "plans_list": "All plans",
-    "plans_list_desc": "Archived plans are kept for existing subscribers but not sold.",
     "no_plans": "No plans yet.",
     "plan": "Plan",
     "subscribers": "Teams",
@@ -193,7 +191,7 @@
     "invoices_list": "All invoices",
     "search_invoice": "Search number or team…",
     "status_all": "All statuses",
-    "gateway_desc": "Every configured gateway takes payments; members see the channels of all of them.",
+    "gateway_desc": "A configured gateway processes the payment channels routed to it (Billing → Payment channels).",
     "channels_title": "Payment channels",
     "channels_subtitle": "How members can pay, and which provider handles each channel.",
     "channel_create": "Add channel",
@@ -235,6 +233,8 @@
     "fee_flat": "Fee (Rp)",
     "minutes": "min",
     "expiry_default": "default",
-    "channel_form_note": "The code is fixed once created. Fees are shown to members (the provider's real fee is charged); expiry empty = the provider's default."
+    "channel_form_note": "The code is fixed once created. Fees are shown to members (the provider's real fee is charged); expiry empty = the provider's default.",
+    "search_plan": "Search name or code…",
+    "plan_active": "On sale"
   }
 }

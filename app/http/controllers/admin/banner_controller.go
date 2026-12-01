@@ -2,6 +2,7 @@ package admin
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -15,6 +16,9 @@ import (
 	"goravel/app/views"
 )
 
+// listPerPage is the page size of the admin content and billing lists.
+const listPerPage = 25
+
 // BannerController manages the member dashboard carousel (D22, feature
 // "banners").
 type BannerController struct {
@@ -27,8 +31,16 @@ func NewBannerController() *BannerController {
 
 // Index lists every banner in display order.
 func (r *BannerController) Index(ctx http.Context) http.Response {
-	var rows []views.BannerRow
-	for _, banner := range r.banners.All() {
+	filter := services.BannerFilter{Status: ctx.Request().Query("status"), Query: strings.TrimSpace(ctx.Request().Query("q"))}
+	if filter.Status != "active" && filter.Status != "hidden" {
+		filter.Status = ""
+	}
+	_, total := r.banners.List(filter, 1, 0)
+	page, lastPage, offset := support.PageOf(ctx, total, listPerPage)
+	found, _ := r.banners.List(filter, listPerPage, offset)
+	data := views.BannersData{Status: filter.Status, Query: filter.Query,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/banners", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
+	for _, banner := range found {
 		row := views.BannerRow{
 			ID: banner.ID, Title: banner.Title, SortOrder: banner.SortOrder, Active: banner.IsActive,
 			Image: AdminBannerImageURL(&banner),
@@ -36,7 +48,7 @@ func (r *BannerController) Index(ctx http.Context) http.Response {
 		if banner.LinkURL != nil {
 			row.Link = *banner.LinkURL
 		}
-		rows = append(rows, row)
+		data.Rows = append(data.Rows, row)
 	}
 
 	p := views.NewAdminPage(ctx)
@@ -44,7 +56,7 @@ func (r *BannerController) Index(ctx http.Context) http.Response {
 	p.Subtitle = p.T("banners.admin.subtitle")
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.Title}}
 
-	return views.Render(ctx, http.StatusOK, views.AdminBannersIndex(p, rows))
+	return views.Render(ctx, http.StatusOK, views.AdminBannersIndex(p, data))
 }
 
 // Create shows an empty form.

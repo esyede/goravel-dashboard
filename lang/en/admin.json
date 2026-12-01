@@ -216,7 +216,8 @@
     "devices_revoke": "Sign out everywhere",
     "devices_revoke_title": "Sign this user out everywhere?",
     "devices_revoke_body": "Every device must log in again with a login link. Use it when an account looks compromised.",
-    "devices_revoked": "The user was signed out of every device."
+    "devices_revoked": "The user was signed out of every device.",
+    "edit_action": "Edit"
   },
   "teams": {
     "title": "Teams",

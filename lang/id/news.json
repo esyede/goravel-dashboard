@@ -2,7 +2,6 @@
   "title": "Berita",
   "subtitle": "Pengumuman dari tim pengelola :app",
   "latest": "Berita terbaru",
-  "all": "Semua berita",
   "view_all": "Lihat semua",
   "page": "Halaman :n",
   "new": "Baru",
@@ -21,7 +20,10 @@
     "title_too_long": "Maksimal 200 karakter.",
     "body_required": "Tulis isi berita.",
     "body_too_long": "Maksimal 20.000 karakter.",
-    "published_at": "Isi tanggal dan jam yang valid."
+    "published_at": "Isi tanggal dan jam yang valid.",
+    "image_missing": "Pilih gambar.",
+    "image_too_large": "Ukuran gambar maksimal 2 MB.",
+    "image_type": "Gunakan gambar JPG, PNG, atau WebP."
   },
   "admin": {
     "title": "Berita",
@@ -40,16 +42,20 @@
     "delete_title": "Hapus berita",
     "delete_body": "Hapus \":title\"? Member tidak bisa membacanya lagi. Tindakan ini tidak bisa dibatalkan.",
     "form_title": "Berita",
-    "form_subtitle": "Teks biasa: baris kosong memulai paragraf baru.",
+    "form_subtitle": "Pakai toolbar untuk judul, penekanan, daftar, tautan, dan gambar.",
     "field_title": "Judul",
     "field_body": "Isi berita",
-    "field_body_help": "Baris pertama menjadi cuplikan di daftar.",
     "publish": "Terbit",
     "field_published_at": "Terbit pada",
     "field_published_at_help": "Kosong = sekarang. Waktu di masa depan menjadwalkan berita. Zona waktu: :tz.",
     "created": "Berita disimpan.",
     "updated": "Berita disimpan.",
-    "deleted": "Berita dihapus."
+    "deleted": "Berita dihapus.",
+    "preview": "Pratinjau",
+    "preview_desc": "Tampilan berita di sisi member.",
+    "preview_untitled": "Berita tanpa judul",
+    "preview_date": "Tanggal terbit",
+    "preview_minutes": ":count menit baca"
   },
   "announcement": "Pengumuman",
   "reading_time": "[1,*] :count menit baca",

@@ -35,12 +35,13 @@ type FeatureSpec struct {
 	Off bool
 }
 
-// Features is the registry, in display order.
+// Features is the registry, in display order (the admin page groups
+// consecutive entries: keep a group's features together).
 var Features = []FeatureSpec{
 	{Key: FeatureInvitations, Group: "team"},
+	{Key: FeatureBilling, Group: "team", Off: true},
 	{Key: FeatureBanners, Group: "content"},
 	{Key: FeatureNews, Group: "content"},
-	{Key: FeatureBilling, Group: "team", Off: true},
 	{Key: FeatureAPI, Group: "integrations"},
 	{Key: FeatureNotifications, Group: "account"},
 	{Key: FeatureEmailChange, Group: "account"},

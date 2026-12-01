@@ -85,6 +85,29 @@ func (s *ApiTokensUITestSuite) TestCreateTokenShowsRawOnceAndWorks() {
 }
 
 // Acceptance M14-3: revoke confirms, kills the credential and is logged.
+// An expiry must lie in the future (the date picker forbids the past; the
+// server checks again): a token never starts out expired.
+func (s *ApiTokensUITestSuite) TestExpiryMustBeInTheFuture() {
+	cookie := s.MemberLogin("budi@example.com")
+	count := func() int64 {
+		n, err := facades.Orm().Query().Model(&models.ApiToken{}).Count()
+		s.Nil(err)
+		return n
+	}
+
+	yesterday := carbon.Now().SubDay().ToDateString()
+	s.PostForm(cookie, s.page, url.Values{"name": {"Old"}, "expires_at": {yesterday}}.Encode()).AssertFound()
+	s.Contains(s.Content(s.Get(cookie, s.page)), "Pick a date in the future.")
+	s.Equal(int64(0), count())
+
+	s.PostForm(cookie, s.page, url.Values{"name": {"Bad"}, "expires_at": {"not-a-date"}}.Encode()).AssertFound()
+	s.Equal(int64(0), count())
+
+	tomorrow := carbon.Now().AddDays(2).ToDateString()
+	s.PostForm(cookie, s.page, url.Values{"name": {"Good"}, "expires_at": {tomorrow}}.Encode()).AssertFound()
+	s.Equal(int64(1), count())
+}
+
 func (s *ApiTokensUITestSuite) TestRevokeKillsCredential() {
 	cookie := s.MemberLogin("budi@example.com")
 	raw, token, err := s.tokens.Create(s.owner, s.team, "CI", nil)
