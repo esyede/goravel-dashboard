@@ -93,7 +93,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	data := views.TeamDashboardData{
 		Pending:        len(r.pendingRows(team)),
 		SlotsUsed:      int(slotsUsed),
-		InviteLimit:    services.TeamInviteLimit(),
+		InviteLimit:    services.TeamLimit(team, services.LimitTeamInvites),
 		ActivitySeries: views.Series(support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID)),
 		MemberSeries:   views.Series(support.DailyCounts("team_user", "created_at", "team_id = ?", 30, team.ID)),
 		HasInvite:      slotsUsed > 0,
@@ -350,7 +350,7 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 	role, _ := ctx.Value("teamRole").(string)
 	data := views.MembersData{
 		SlotsUsed:   int(r.invitations.SlotsUsed(team)),
-		InviteLimit: services.TeamInviteLimit(),
+		InviteLimit: services.TeamLimit(team, services.LimitTeamInvites),
 		Roles:       services.AssignableRoles,
 		UserID:      support.User(ctx).ID,
 		CanInvite:   p.Team.IsOwner || ctxPermission(ctx, "manage_members"),

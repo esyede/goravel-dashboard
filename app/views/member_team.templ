@@ -190,7 +190,7 @@ templ TeamMembers(p *Page, d MembersData) {
 					</tbody>
 				</table>
 			}
-			if p.Feature("invitations") {
+			if p.TeamAllows("invitations") {
 				@Box(BoxProps{Title: p.T("team.members.pending_title"), NoPadding: true}) {
 					if len(d.Pending) == 0 {
 						@EmptyState("envelope", p.T("team.members.pending_empty"), "", nil)
@@ -262,7 +262,7 @@ func roleOptions(p *Page, roles []string) []Option {
 }
 
 templ membersActions(p *Page, d MembersData) {
-	if d.CanInvite && p.Feature("invitations") {
+	if d.CanInvite && p.TeamAllows("invitations") {
 		<span class="text-muted" style="align-self:center"><small>{ p.Tf("team.members.cap", map[string]string{"used": fmt.Sprint(d.SlotsUsed), "limit": fmt.Sprint(d.InviteLimit)}) }</small></span>
 		<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#invite-modal" disabled?={ d.atCap() }>
 			<i class="fa fa-user-plus"></i> { p.T("team.members.invite") }

@@ -18,6 +18,8 @@ func (kernel Kernel) Schedule() []schedule.Event {
 		// Announce news whose publication time has come (D23); each article
 		// is claimed atomically, so several instances never notify twice.
 		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning(),
+		// Billing heartbeat (D25): renewal invoices, reminders, expiries.
+		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning(),
 	}
 }
 
@@ -27,5 +29,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.AdminCreate{},
 		&commands.Prune{},
 		&commands.NewsNotify{},
+		&commands.BillingRun{},
 	}
 }

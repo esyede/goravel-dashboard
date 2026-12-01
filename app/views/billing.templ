@@ -1,0 +1,466 @@
+package views
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// BillingStatus is the team's current plan as the billing page shows it.
+type BillingStatus struct {
+	State             string // free | trialing | active | grace
+	PlanName          string
+	Period            string
+	EndsAt            string
+	GraceEndsAt       string
+	CancelAtPeriodEnd bool
+	NextPlan          string
+	CanTrial          bool
+	TrialDays         int
+	Open              *InvoiceRow // unpaid invoice, if any
+}
+
+// PlanCard is one plan for sale.
+type PlanCard struct {
+	ID          uint
+	Name        string
+	Description string
+	Price       uint64
+	PriceLabel  string
+	Period      string
+	Current     bool
+	CanTrial    bool
+	Downgrade   bool
+	Limits      map[string]int
+	Allows      map[string]bool
+}
+
+// InvoiceRow is an invoice in a list or on its page.
+type InvoiceRow struct {
+	ID          uint
+	Number      string
+	PlanName    string
+	Period      string
+	Kind        string
+	Status      string
+	Amount      string
+	Total       string
+	Fee         string
+	Created     string
+	Due         string
+	Paid        string
+	URL         string
+	Method      string
+	PayCode     string
+	CheckoutURL string
+	QrURL       string
+	TxStatus    string
+	TxExpires   string
+	Team        string // admin lists
+	TeamURL     string
+}
+
+type BillingData struct {
+	Period   string
+	Status   BillingStatus
+	Plans    []PlanCard
+	Invoices []InvoiceRow
+}
+
+// ChannelOption is a TriPay channel the invoice can be paid with.
+type ChannelOption struct {
+	Code  string
+	Name  string
+	Group string
+	Icon  string
+	Fee   string
+}
+
+// InstructionBlock is one set of payment steps.
+type InstructionBlock struct {
+	Title string
+	Steps []string
+}
+
+type InvoiceData struct {
+	Invoice       InvoiceRow
+	Live          bool // a payable TriPay transaction exists
+	Choosing      bool // show the channel picker
+	Channels      []ChannelOption
+	ChannelsError bool
+	Instructions  []InstructionBlock
+}
+
+func billingStateClass(state string) string {
+	switch state {
+	case "active":
+		return "label-success"
+	case "trialing":
+		return "label-info"
+	case "grace":
+		return "label-warning"
+	}
+
+	return "label-default"
+}
+
+func invoiceStatusClass(status string) string {
+	switch status {
+	case "paid":
+		return "label-success"
+	case "unpaid":
+		return "label-warning"
+	}
+
+	return "label-default"
+}
+
+// channelGroups keeps TriPay's group order.
+func channelGroups(channels []ChannelOption) []string {
+	var groups []string
+	for _, channel := range channels {
+		found := false
+		for _, group := range groups {
+			found = found || group == channel.Group
+		}
+		if !found {
+			groups = append(groups, channel.Group)
+		}
+	}
+
+	return groups
+}
+
+var htmlTag = regexp.MustCompile(`<[^>]*>`)
+
+// plainStep drops the markup TriPay puts in its steps (rendered as text).
+func plainStep(step string) string {
+	return strings.TrimSpace(htmlTag.ReplaceAllString(strings.ReplaceAll(step, "<br>", " "), ""))
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+
+	return keys
+}
+
+func (p *Page) limitLabel(key string, value int) string {
+	return p.Tf("billing.limits."+key, map[string]string{"n": fmt.Sprint(value)})
+}
+
+templ BillingPage(p *Page, d BillingData) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@billingCurrent(p, d.Status)
+			@Box(BoxProps{Title: p.T("billing.plans_title"), Subtitle: p.T("billing.plans_subtitle"), Tools: periodSwitch(p, d.Period)}) {
+				if len(d.Plans) == 0 {
+					@EmptyState("credit-card", p.T("billing.no_plans"), "", nil)
+				} else {
+					<div class="row row-equal plan-cards">
+						for _, plan := range d.Plans {
+							<div class="col-lg-4 col-sm-6">
+								@planCard(p, plan)
+							</div>
+						}
+					</div>
+				}
+			}
+			@Box(BoxProps{Title: p.T("billing.invoices_title"), NoPadding: true}) {
+				if len(d.Invoices) == 0 {
+					@EmptyState("file-text-o", p.T("billing.no_invoices"), "", nil)
+				} else {
+					@invoiceTable(p, d.Invoices, false)
+				}
+			}
+		</section>
+	}
+}
+
+templ billingCurrent(p *Page, s BillingStatus) {
+	<div class="box box-primary" data-billing-state={ s.State }>
+		<div class="box-body billing-current">
+			<div>
+				<span class="text-muted">{ p.T("billing.current_plan") }</span>
+				<h3 class="billing-plan-name">
+					{ orDefault(s.PlanName, p.T("billing.free")) }
+					if s.State != "free" {
+						<span class={ "label", billingStateClass(s.State) }>{ p.T("billing.states." + s.State) }</span>
+					}
+				</h3>
+				<p class="text-muted no-margin">
+					switch s.State {
+						case "trialing":
+							{ p.Tf("billing.trial_until", map[string]string{"date": s.EndsAt}) }
+						case "active":
+							if s.CancelAtPeriodEnd {
+								{ p.Tf("billing.ends_on", map[string]string{"date": s.EndsAt}) }
+							} else {
+								{ p.Tf("billing.renews_on", map[string]string{"date": s.EndsAt, "period": p.T("billing.periods." + s.Period)}) }
+							}
+						case "grace":
+							{ p.Tf("billing.grace_until", map[string]string{"date": s.GraceEndsAt}) }
+						default:
+							{ p.T("billing.free_desc") }
+					}
+				</p>
+				if s.NextPlan != "" {
+					<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> { p.Tf("billing.next_plan", map[string]string{"plan": s.NextPlan, "date": s.EndsAt}) }</p>
+				}
+			</div>
+			<div class="billing-current-actions">
+				if s.Open != nil {
+					@LinkButton(s.Open.URL, "btn-primary", "credit-card", p.Tf("billing.pay_open", map[string]string{"amount": s.Open.Amount}))
+				}
+				if s.State == "active" || s.State == "grace" {
+					if s.CancelAtPeriodEnd {
+						<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/resume")) } class="inline-form">
+							@CSRFField(p)
+							<button type="submit" class="btn btn-default"><i class="fa fa-refresh"></i> { p.T("billing.resume") }</button>
+						</form>
+					} else {
+						<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/cancel")) } class="inline-form" hx-confirm={ p.T("billing.cancel_confirm") } hx-disinherit="*">
+							@CSRFField(p)
+							<button type="submit" class="btn btn-default">{ p.T("billing.cancel") }</button>
+						</form>
+					}
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ periodSwitch(p *Page, period string) {
+	<div class="btn-group btn-group-sm" role="group" aria-label={ p.T("billing.period") }>
+		<a href={ templ.SafeURL(p.TeamURL("/billing")) } class={ "btn btn-default", templ.KV("active", period == "monthly") }>{ p.T("billing.periods.monthly") }</a>
+		<a href={ templ.SafeURL(p.TeamURL("/billing?period=yearly")) } class={ "btn btn-default", templ.KV("active", period == "yearly") }>{ p.T("billing.periods.yearly") }</a>
+	</div>
+}
+
+templ planCard(p *Page, plan PlanCard) {
+	<div class={ "box plan-card", templ.KV("box-primary", plan.Current) } data-plan={ fmt.Sprint(plan.ID) }>
+		<div class="box-body">
+			<h4 class="plan-name">{ plan.Name }</h4>
+			if plan.PriceLabel != "" {
+				<p class="plan-price"><strong>{ plan.PriceLabel }</strong> <span class="text-muted">/ { p.T("billing.per." + plan.Period) }</span></p>
+			} else {
+				<p class="plan-price text-muted">{ p.T("billing.not_sold_period") }</p>
+			}
+			if plan.Description != "" {
+				<p class="text-muted">{ plan.Description }</p>
+			}
+			<ul class="plain-list checklist plan-features">
+				for _, key := range sortedKeys(plan.Limits) {
+					<li><i class="fa fa-check text-success"></i> { p.limitLabel(key, plan.Limits[key]) }</li>
+				}
+				for _, key := range sortedKeys(plan.Allows) {
+					<li>
+						if plan.Allows[key] {
+							<i class="fa fa-check text-success"></i> { p.T("billing.allows." + key) }
+						} else {
+							<span class="text-muted"><i class="fa fa-times"></i> { p.T("billing.allows." + key) }</span>
+						}
+					</li>
+				}
+			</ul>
+		</div>
+		<div class="box-footer plan-actions">
+			if plan.Current {
+				<span class="btn btn-default btn-block disabled">{ p.T("billing.current") }</span>
+			} else if plan.PriceLabel != "" {
+				<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/checkout")) }>
+					@CSRFField(p)
+					<input type="hidden" name="plan" value={ fmt.Sprint(plan.ID) }/>
+					<input type="hidden" name="period" value={ plan.Period }/>
+					<button type="submit" class="btn btn-primary btn-block">
+						if plan.Downgrade {
+							{ p.T("billing.switch_at_renewal") }
+						} else {
+							{ p.T("billing.choose") }
+						}
+					</button>
+				</form>
+			}
+			if plan.CanTrial {
+				<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/trial")) }>
+					@CSRFField(p)
+					<input type="hidden" name="plan" value={ fmt.Sprint(plan.ID) }/>
+					<button type="submit" class="btn btn-link btn-block">{ p.T("billing.try") }</button>
+				</form>
+			}
+		</div>
+	</div>
+}
+
+templ invoiceTable(p *Page, rows []InvoiceRow, admin bool) {
+	<div class="table-responsive">
+		<table class="table table-hover">
+			<thead>
+				<tr>
+					<th>{ p.T("billing.invoice.number") }</th>
+					if admin {
+						<th>{ p.T("billing.invoice.team") }</th>
+					}
+					<th>{ p.T("billing.invoice.plan") }</th>
+					<th class="text-right">{ p.T("billing.invoice.amount") }</th>
+					<th>{ p.T("billing.invoice.status") }</th>
+					<th class="hidden-xs">{ p.T("billing.invoice.created") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, row := range rows {
+					<tr data-invoice={ row.Number }>
+						<td>
+							if row.URL != "" {
+								<a href={ templ.SafeURL(row.URL) } class="text-mono">{ row.Number }</a>
+							} else {
+								<span class="text-mono">{ row.Number }</span>
+							}
+						</td>
+						if admin {
+							<td><a href={ templ.SafeURL(row.TeamURL) }>{ row.Team }</a></td>
+						}
+						<td>{ row.PlanName } <small class="text-muted">· { p.T("billing.periods." + row.Period) }</small></td>
+						<td class="text-right text-mono">{ row.Amount }</td>
+						<td><span class={ "label", invoiceStatusClass(row.Status) }>{ p.T("billing.invoice.statuses." + row.Status) }</span></td>
+						<td class="hidden-xs text-muted text-mono">{ row.Created }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ InvoicePage(p *Page, d InvoiceData) {
+	{{ inv := d.Invoice }}
+	@Shell(p) {
+		@ContentHeader(p, LinkButton(p.TeamURL("/billing"), "btn-default btn-sm", "arrow-left", p.T("billing.back")))
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-4 col-lg-push-8">
+					@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
+						<ul class="list-group no-margin" id="invoice-status">
+							<li class="list-group-item">{ p.T("billing.invoice.status") } <span class={ "label pull-right", invoiceStatusClass(inv.Status) } data-invoice-status={ inv.Status }>{ p.T("billing.invoice.statuses." + inv.Status) }</span></li>
+							<li class="list-group-item">{ p.T("billing.invoice.plan") } <span class="pull-right">{ inv.PlanName } · { p.T("billing.periods." + inv.Period) }</span></li>
+							<li class="list-group-item">{ p.T("billing.invoice.amount") } <strong class="pull-right text-mono">{ inv.Amount }</strong></li>
+							if inv.Total != "" && inv.Fee != "Rp 0" {
+								<li class="list-group-item">{ p.T("billing.invoice.fee") } <span class="pull-right text-mono">{ inv.Fee }</span></li>
+								<li class="list-group-item">{ p.T("billing.invoice.total") } <strong class="pull-right text-mono">{ inv.Total }</strong></li>
+							}
+							<li class="list-group-item">{ p.T("billing.invoice.created") } <span class="pull-right text-mono">{ inv.Created }</span></li>
+							if inv.Status == "paid" {
+								<li class="list-group-item">{ p.T("billing.invoice.paid") } <span class="pull-right text-mono">{ inv.Paid }</span></li>
+								if inv.Method != "" {
+									<li class="list-group-item">{ p.T("billing.invoice.method") } <span class="pull-right">{ inv.Method }</span></li>
+								}
+							} else if inv.Due != "" {
+								<li class="list-group-item">{ p.T("billing.invoice.due") } <span class="pull-right text-mono">{ inv.Due }</span></li>
+							}
+						</ul>
+					}
+					if inv.Status == "unpaid" {
+						<form method="post" action={ templ.SafeURL(inv.URL + "/cancel") } hx-confirm={ p.T("billing.invoice.cancel_confirm") } hx-disinherit="*">
+							@CSRFField(p)
+							<button type="submit" class="btn btn-link text-danger">{ p.T("billing.invoice.cancel") }</button>
+						</form>
+					}
+				</div>
+				<div class="col-lg-8 col-lg-pull-4">
+					switch {
+						case inv.Status == "paid":
+							<div class="callout callout-success"><h4><i class="fa fa-check-circle"></i> { p.T("billing.invoice.paid_title") }</h4><p>{ p.T("billing.invoice.paid_body") }</p></div>
+						case inv.Status != "unpaid":
+							<div class="callout callout-warning"><p>{ p.T("billing.invoice.closed_" + inv.Status) }</p></div>
+						case d.Choosing:
+							@channelPicker(p, d)
+						default:
+							@paymentBox(p, d)
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ channelPicker(p *Page, d InvoiceData) {
+	<form method="post" action={ templ.SafeURL(d.Invoice.URL + "/pay") }>
+		@CSRFField(p)
+		@Box(BoxProps{Title: p.T("billing.invoice.choose_title"), Subtitle: p.T("billing.invoice.choose_subtitle"), Footer: payButton(p, len(d.Channels) > 0)}) {
+			if d.ChannelsError {
+				<div class="callout callout-danger"><p>{ p.T("billing.errors.gateway") }</p></div>
+			} else if len(d.Channels) == 0 {
+				<p class="text-muted">{ p.T("billing.invoice.no_channels") }</p>
+			}
+			for _, group := range channelGroups(d.Channels) {
+				<h5 class="channel-group">{ group }</h5>
+				<div class="channel-grid">
+					for _, channel := range d.Channels {
+						if channel.Group == group {
+							<label class="channel-option" data-channel={ channel.Code }>
+								<input type="radio" name="method" value={ channel.Code } required/>
+								if channel.Icon != "" {
+									<img src={ channel.Icon } alt="" loading="lazy"/>
+								}
+								<span>
+									<strong>{ channel.Name }</strong>
+									if channel.Fee != "" {
+										<small class="text-muted">{ p.Tf("billing.invoice.channel_fee", map[string]string{"fee": channel.Fee}) }</small>
+									}
+								</span>
+							</label>
+						}
+					}
+				</div>
+			}
+		}
+	</form>
+}
+
+templ payButton(p *Page, enabled bool) {
+	<button type="submit" class="btn btn-primary" disabled?={ !enabled }><i class="fa fa-credit-card"></i> { p.T("billing.invoice.pay") }</button>
+}
+
+// paymentBox: how to pay the open transaction; the status list polls so
+// the page shows "paid" as soon as TriPay's callback lands.
+templ paymentBox(p *Page, d InvoiceData) {
+	{{ inv := d.Invoice }}
+	<div hx-get={ inv.URL } hx-trigger="every 10s" hx-select="#invoice-status" hx-target="#invoice-status" hx-swap="outerHTML" hx-disinherit="*" data-invoice-poll></div>
+	@Box(BoxProps{Title: p.Tf("billing.invoice.pay_with", map[string]string{"method": inv.Method}), Subtitle: p.Tf("billing.invoice.pay_before", map[string]string{"date": inv.TxExpires}), Tools: LinkButton(inv.URL+"?change=1", "btn-default btn-xs", "", p.T("billing.invoice.change_method"))}) {
+		<div class="pay-summary">
+			<div>
+				<span class="text-muted">{ p.T("billing.invoice.total") }</span>
+				<p class="pay-amount text-mono">{ orDefault(inv.Total, inv.Amount) }</p>
+			</div>
+			if inv.PayCode != "" {
+				<div>
+					<span class="text-muted">{ p.T("billing.invoice.pay_code") }</span>
+					<p class="pay-code text-mono" x-data>
+						{ inv.PayCode }
+						<button type="button" class="btn btn-default btn-xs" x-on:click={ fmt.Sprintf("navigator.clipboard.writeText(%s)", jsString(inv.PayCode)) } title={ p.T("billing.invoice.copy") } aria-label={ p.T("billing.invoice.copy") }><i class="fa fa-copy"></i></button>
+					</p>
+				</div>
+			}
+		</div>
+		if inv.QrURL != "" {
+			<div class="pay-qr"><img src={ inv.QrURL } alt={ p.T("billing.invoice.qr") } data-skeleton/></div>
+		}
+		if inv.CheckoutURL != "" {
+			<p><a href={ templ.SafeURL(inv.CheckoutURL) } class="btn btn-primary" target="_blank" rel="noopener" hx-boost="false"><i class="fa fa-external-link"></i> { p.T("billing.invoice.open_checkout") }</a></p>
+		}
+		for i, block := range d.Instructions {
+			<details class="pay-steps" open?={ i == 0 }>
+				<summary>{ block.Title }</summary>
+				<ol>
+					for _, step := range block.Steps {
+						<li>{ plainStep(step) }</li>
+					}
+				</ol>
+			</details>
+		}
+	}
+}

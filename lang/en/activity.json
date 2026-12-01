@@ -37,7 +37,19 @@
     "banner_deleted": "deleted a banner",
     "news_created": "wrote a news article",
     "news_updated": "edited a news article",
-    "news_deleted": "deleted a news article"
+    "news_deleted": "deleted a news article",
+    "plan_created": "created a plan",
+    "plan_updated": "edited a plan",
+    "billing_rules_changed": "changed the billing rules",
+    "billing_granted": "gave a team a plan",
+    "billing_ended": "ended a team's subscription",
+    "channel_created": "added a payment channel",
+    "channel_updated": "edited a payment channel",
+    "channel_rerouted": "moved a payment channel to another provider",
+    "channel_enabled": "switched a payment channel on",
+    "channel_disabled": "switched a payment channel off",
+    "channel_deleted": "deleted a payment channel",
+    "channels_imported": "imported payment channels"
   },
   "auth": {
     "login": "signed in",
@@ -65,5 +77,11 @@
     "revoked_others": "signed out all other devices",
     "revoked_by_email": "signed out a device from the new-device email",
     "revoked_by_admin": "signed a user out of every device"
+  },
+  "billing": {
+    "trial_started": "started a free trial",
+    "downgrade_scheduled": "scheduled a plan change",
+    "renewal_canceled": "cancelled the plan renewal",
+    "renewal_resumed": "resumed the plan renewal"
   }
 }

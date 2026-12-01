@@ -5,6 +5,7 @@
     "not_found": "Sumber daya tidak ditemukan.",
     "validation_failed": "Data yang diberikan tidak valid.",
     "rate_limited": "Terlalu banyak permintaan. Perlambat.",
-    "server_error": "Terjadi kesalahan. Silakan coba lagi."
+    "server_error": "Terjadi kesalahan. Silakan coba lagi.",
+    "not_entitled": "Akses API tidak tersedia untuk tim ini."
   }
 }

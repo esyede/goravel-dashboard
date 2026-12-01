@@ -1,6 +1,7 @@
 package support
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/facades"
@@ -36,4 +37,18 @@ func FormatTime(at *carbon.DateTime, layout string) string {
 // ESCAPE '!'.
 func EscapeLike(value string) string {
 	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(value)
+}
+
+// FormatIDR renders an amount in rupiah: "Rp 150.000".
+func FormatIDR(amount uint64) string {
+	digits := strconv.FormatUint(amount, 10)
+	var out strings.Builder
+	for i, c := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			out.WriteByte('.')
+		}
+		out.WriteRune(c)
+	}
+
+	return "Rp " + out.String()
 }

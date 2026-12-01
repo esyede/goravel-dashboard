@@ -37,7 +37,19 @@
     "banner_deleted": "menghapus banner",
     "news_created": "menulis berita",
     "news_updated": "mengubah berita",
-    "news_deleted": "menghapus berita"
+    "news_deleted": "menghapus berita",
+    "plan_created": "membuat paket",
+    "plan_updated": "mengubah paket",
+    "billing_rules_changed": "mengubah aturan tagihan",
+    "billing_granted": "memberi paket ke tim",
+    "billing_ended": "mengakhiri langganan tim",
+    "channel_created": "menambahkan channel pembayaran",
+    "channel_updated": "mengubah channel pembayaran",
+    "channel_rerouted": "memindahkan channel pembayaran ke provider lain",
+    "channel_enabled": "mengaktifkan channel pembayaran",
+    "channel_disabled": "menonaktifkan channel pembayaran",
+    "channel_deleted": "menghapus channel pembayaran",
+    "channels_imported": "mengimpor channel pembayaran"
   },
   "auth": {
     "login": "masuk",
@@ -65,5 +77,11 @@
     "revoked_others": "mengeluarkan semua perangkat lain",
     "revoked_by_email": "mengeluarkan perangkat dari email perangkat baru",
     "revoked_by_admin": "mengeluarkan user dari semua perangkat"
+  },
+  "billing": {
+    "trial_started": "memulai trial gratis",
+    "downgrade_scheduled": "menjadwalkan pergantian paket",
+    "renewal_canceled": "membatalkan perpanjangan paket",
+    "renewal_resumed": "melanjutkan perpanjangan paket"
   }
 }

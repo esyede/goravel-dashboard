@@ -44,12 +44,21 @@ var settingSpecs = map[string]settingSpec{
 	// Signed-in devices per member account; 0 means unlimited (the least
 	// recently used device is signed out when a new one goes over).
 	"limits.devices": {"int", "limits", "0"},
+	// Billing (D25): free trial length (0 = no trial), days a lapsed paid
+	// plan keeps working, and how many days before the end the renewal
+	// invoice is issued.
+	"billing.trial_days":   {"int", "billing", "14"},
+	"billing.grace_days":   {"int", "billing", "3"},
+	"billing.renewal_days": {"int", "billing", "7"},
 }
 
 // settingRanges bounds the "int" settings (inclusive).
 var settingRanges = map[string][2]int{
-	"limits.team_invites": {1, 1000},
-	"limits.devices":      {0, 100},
+	"limits.team_invites":  {1, 1000},
+	"limits.devices":       {0, 100},
+	"billing.trial_days":   {0, 90},
+	"billing.grace_days":   {0, 30},
+	"billing.renewal_days": {1, 30},
 }
 
 type SettingsService struct {
@@ -142,7 +151,10 @@ func (r *SettingsService) Int(ctx http.Context, key string) int {
 	return n
 }
 
-// TeamInviteLimit caps invited seats per team (admin setting, default 5).
+// TeamInviteLimit is the admin's default cap on invited seats per team
+// (setting limits.team_invites, default 5). Code that enforces the cap asks
+// TeamLimit(team, LimitTeamInvites), which an entitlement provider may
+// override per team (D24).
 func TeamInviteLimit() int {
 	return NewSettingsService().Int(nil, "limits.team_invites")
 }

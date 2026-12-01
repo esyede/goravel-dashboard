@@ -1,0 +1,623 @@
+package feature
+
+import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	testinghttp "github.com/goravel/framework/contracts/testing/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+	"github.com/stretchr/testify/suite"
+
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/tests"
+)
+
+const (
+	tripayMerchant = "T0001"
+	tripayKey      = "api-key"
+	tripayPrivate  = "private-key"
+)
+
+// fakeTripay is TriPay's API for the tests: it checks the bearer key and
+// the transaction signature exactly as documented.
+type fakeTripay struct {
+	*httptest.Server
+	mu       sync.Mutex
+	created  []map[string]string
+	refCount int
+}
+
+func newFakeTripay() *fakeTripay {
+	f := &fakeTripay{}
+	f.Server = httptest.NewServer(http.HandlerFunc(f.handle))
+
+	return f
+}
+
+func (f *fakeTripay) handle(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Header.Get("Authorization") != "Bearer "+tripayKey {
+		_, _ = w.Write([]byte(`{"success":false,"message":"Invalid API Key"}`))
+		return
+	}
+	switch r.URL.Path {
+	case "/merchant/payment-channel":
+		_, _ = w.Write([]byte(`{"success":true,"message":"Success","data":[
+			{"group":"Virtual Account","code":"BRIVA","name":"BRI Virtual Account","icon_url":"","active":true,"minimum_amount":10000,"maximum_amount":10000000,"fee_customer":{"flat":0,"percent":0}},
+			{"group":"E-Wallet","code":"QRIS","name":"QRIS","icon_url":"","active":true,"minimum_amount":1000,"maximum_amount":50000,"fee_customer":{"flat":750,"percent":"0.70"}}]}`))
+	case "/transaction/create":
+		_ = r.ParseForm()
+		form := map[string]string{}
+		for key := range r.PostForm {
+			form[key] = r.PostForm.Get(key)
+		}
+		if form["signature"] != sign(tripayMerchant+form["merchant_ref"]+form["amount"]) {
+			_, _ = w.Write([]byte(`{"success":false,"message":"Invalid signature"}`))
+			return
+		}
+		f.mu.Lock()
+		f.created = append(f.created, form)
+		f.refCount++
+		ref := fmt.Sprintf("T0001REF%04d", f.refCount)
+		f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "", "data": map[string]any{
+			"reference": ref, "merchant_ref": form["merchant_ref"], "payment_method": form["method"], "payment_name": "BRI Virtual Account",
+			"amount": json.Number(form["amount"]), "fee_customer": 0, "pay_code": "57585748548596587", "checkout_url": "https://tripay.co.id/checkout/" + ref,
+			"status": "UNPAID", "expired_time": carbon.Now().AddDay().Timestamp(),
+			"instructions": []map[string]any{{"title": "Internet Banking", "steps": []string{"Login", "Pay <b>57585748548596587</b>"}}},
+		}})
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func sign(data string) string {
+	mac := hmac.New(sha256.New, []byte(tripayPrivate))
+	mac.Write([]byte(data))
+
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+type BillingTestSuite struct {
+	tests.FeatureSuite
+	tripay        *fakeTripay
+	billing       *services.BillingService
+	owner, member *models.User
+	team          *models.Team
+	ownerCookie   *http.Cookie
+	memberCookie  *http.Cookie
+	free, pro     *models.Plan
+	lite          *models.Plan
+}
+
+func TestBillingTestSuite(t *testing.T) {
+	suite.Run(t, new(BillingTestSuite))
+}
+
+func (s *BillingTestSuite) SetupSuite() {
+	s.tripay = newFakeTripay()
+	config := facades.Config()
+	config.Add("billing.tripay.base_url", s.tripay.URL)
+	config.Add("billing.tripay.merchant_code", tripayMerchant)
+	config.Add("billing.tripay.api_key", tripayKey)
+	config.Add("billing.tripay.private_key", tripayPrivate)
+}
+
+func (s *BillingTestSuite) TearDownSuite() {
+	s.tripay.Close()
+	facades.Config().Add("billing.tripay.base_url", "")
+	facades.Config().Add("billing.tripay.private_key", "")
+}
+
+func (s *BillingTestSuite) SetupTest() {
+	s.TruncateAllTables()
+	s.tripay.created = nil
+	s.billing = services.NewBillingService()
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): "true"}))
+	services.ForgetBillingCache()
+
+	s.owner = s.User("Budi", "budi@example.com")
+	s.member = s.User("Citra", "citra@example.com")
+	var err error
+	s.team, err = services.NewTeamService().CreateTeam(s.owner, "Acme")
+	s.Require().Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: s.member.ID, Role: services.RoleAdmin}))
+	s.ownerCookie = s.MemberLogin("budi@example.com")
+	s.memberCookie = s.MemberLogin("citra@example.com")
+
+	plans := services.NewPlanService()
+	s.free = s.plan(plans, services.PlanInput{Code: "free", Name: "Free", Active: true, Default: true,
+		Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 2}, Allows: map[string]bool{services.FeatureAPI: false}}})
+	s.pro = s.plan(plans, services.PlanInput{Code: "pro", Name: "Pro", PriceMonthly: 99000, PriceYearly: 990000, SortOrder: 2, Active: true,
+		Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 10}, Allows: map[string]bool{services.FeatureAPI: true}}})
+	s.lite = s.plan(plans, services.PlanInput{Code: "lite", Name: "Lite", PriceMonthly: 49000, SortOrder: 1, Active: true,
+		Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 5}}})
+
+	channels := services.NewChannelService()
+	for _, input := range []services.ChannelInput{
+		{Code: "BRIVA", Name: "BRI Virtual Account", Group: "Virtual Account", Gateway: "tripay", GatewayCode: "BRIVA", FeeFlat: 4250, MinAmount: 10000, MaxAmount: 10000000, ExpiryMax: 1440, Active: true},
+		{Code: "QRIS", Name: "QRIS", Group: "QRIS", Gateway: "tripay", GatewayCode: "QRIS", FeeFlat: 750, FeePercent: "0.70", MaxAmount: 50000, ExpiryMax: 60, SortOrder: 1, Active: true},
+	} {
+		_, err := channels.Create(input)
+		s.Require().Nil(err)
+	}
+}
+
+func (s *BillingTestSuite) TearDownTest() {
+	carbon.ClearTestNow()
+}
+
+// Entitlements follow the plan: admin defaults while billing is off, the
+// default plan without a subscription, the trial plan during the trial
+// (once per team).
+func (s *BillingTestSuite) TestEntitlementsFollowThePlan() {
+	s.switchBilling(false)
+	s.Equal(5, services.TeamLimit(s.team, services.LimitTeamInvites))
+	s.True(services.TeamAllows(nil, s.team, services.FeatureAPI))
+
+	s.switchBilling(true)
+	s.Equal(2, services.TeamLimit(s.team, services.LimitTeamInvites))
+	s.False(services.TeamAllows(nil, s.team, services.FeatureAPI))
+	s.Get(s.ownerCookie, fmt.Sprintf("/teams/%d/settings/api", s.team.ID)).AssertStatus(http.StatusForbidden)
+
+	s.PostForm(s.ownerCookie, s.url("/billing/trial"), fmt.Sprintf("plan=%d", s.pro.ID)).AssertFound()
+	s.Equal(services.BillingTrialing, s.billing.Status(s.team).State)
+	s.Equal(10, services.TeamLimit(s.team, services.LimitTeamInvites))
+	s.True(services.TeamAllows(nil, s.team, services.FeatureAPI))
+	s.Get(s.ownerCookie, fmt.Sprintf("/teams/%d/settings/api", s.team.ID)).AssertOk()
+
+	// The trial ends: back to Free; a second trial is refused.
+	carbon.SetTestNow(carbon.Now().AddDays(15))
+	services.ForgetBillingCache()
+	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
+	s.Equal(2, services.TeamLimit(s.team, services.LimitTeamInvites))
+	s.ErrorIs(s.billing.StartTrial(s.owner, s.team, s.pro.ID), services.ErrBillingTrialUsed)
+}
+
+// Only the owner reaches billing.
+func (s *BillingTestSuite) TestOwnerOnly() {
+	s.Get(s.memberCookie, s.url("/billing")).AssertStatus(http.StatusForbidden)
+	s.NotContains(sidebar(s.Content(s.Get(s.memberCookie, s.url("/dashboard")))), s.url("/billing"))
+	s.Contains(sidebar(s.Content(s.Get(s.ownerCookie, s.url("/dashboard")))), s.url("/billing"))
+	_, err := s.billing.Checkout(s.member, s.team, s.pro.ID, models.PeriodMonthly)
+	s.ErrorIs(err, services.ErrBillingForbidden)
+}
+
+// Checkout → choose a channel → signed TriPay transaction → signed callback
+// → plan active for a month; a repeated callback changes nothing.
+func (s *BillingTestSuite) TestCheckoutPayAndCallback() {
+	page := s.Content(s.Get(s.ownerCookie, s.url("/billing")))
+	s.Contains(page, `data-billing-state="free"`)
+	s.Contains(page, "Rp 99.000")
+
+	s.PostForm(s.ownerCookie, s.url("/billing/checkout"), fmt.Sprintf("plan=%d&period=monthly", s.pro.ID)).AssertFound()
+	invoice := s.lastInvoice()
+	s.Equal(models.InvoiceUnpaid, invoice.Status)
+	s.Equal(uint64(99000), invoice.Amount)
+	s.Equal(models.InvoiceNew, invoice.Kind)
+
+	choose := s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice)))
+	s.Contains(choose, `data-channel="BRIVA"`)
+	s.NotContains(choose, `data-channel="QRIS"`, "QRIS max 50.000 does not take 99.000")
+
+	s.PostForm(s.ownerCookie, s.invoiceURL(invoice)+"/pay", "method=BRIVA").AssertFound()
+	s.Require().Len(s.tripay.created, 1)
+	sent := s.tripay.created[0]
+	s.Equal("BRIVA", sent["method"])
+	s.Equal("99000", sent["amount"])
+	s.Equal(invoice.Number+"-1", sent["merchant_ref"])
+	s.Equal("budi@example.com", sent["customer_email"])
+	s.Equal("1", sent["order_items[0][quantity]"])
+	s.NotEmpty(sent["expired_time"], "the channel's maximum expiry is sent")
+	s.Regexp(`^https?://[^/]+/api/webhooks/tripay$`, sent["callback_url"], "TriPay needs an absolute callback URL")
+	s.Regexp(`^https?://[^/]+/teams/\d+/billing/invoices/\d+$`, sent["return_url"])
+
+	pay := s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice)))
+	s.Contains(pay, "57585748548596587")
+	s.Contains(pay, "data-invoice-poll")
+
+	body := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, "bad-signature").AssertStatus(http.StatusUnauthorized)
+	res := s.callback(body, sign(string(body)))
+	res.AssertOk()
+	s.Contains(s.Content(res), `"success":true`)
+
+	paid := s.lastInvoice()
+	s.Equal(models.InvoicePaid, paid.Status)
+	status := s.billing.Status(s.team)
+	s.Equal(services.BillingActive, status.State)
+	s.Equal(s.pro.ID, status.Plan.ID)
+	ends := status.Subscription.EndsAt.StdTime()
+	s.InDelta(30, ends.Sub(carbon.Now().StdTime()).Hours()/24, 1.5)
+	s.Equal(10, services.TeamLimit(s.team, services.LimitTeamInvites))
+
+	count, _ := facades.Orm().Query().Model(&models.Notification{}).Where("type", "billing.paid").Count()
+	s.Equal(int64(1), count)
+
+	// TriPay retries: applied once.
+	s.callback(body, sign(string(body))).AssertOk()
+	s.Equal(ends, s.billing.Status(s.team).Subscription.EndsAt.StdTime())
+	count, _ = facades.Orm().Query().Model(&models.Notification{}).Where("type", "billing.paid").Count()
+	s.Equal(int64(1), count)
+}
+
+// A paid amount that does not match the invoice is refused.
+func (s *BillingTestSuite) TestCallbackAmountMustMatch() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+
+	body := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 1000)
+	s.callback(body, sign(string(body))).AssertStatus(http.StatusUnprocessableEntity)
+	s.Equal(models.InvoiceUnpaid, s.lastInvoice().Status)
+	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
+}
+
+// Near the end a renewal invoice is issued and reminders go out; unpaid,
+// the plan works through the grace period, then the team is back on Free.
+// Paying in grace continues from the old end.
+func (s *BillingTestSuite) TestRenewalGraceAndEnd() {
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 5))
+
+	result := s.billing.Run()
+	s.Equal(1, result.Renewals)
+	s.Equal(1, result.Reminders)
+	renewal := s.lastInvoice()
+	s.Equal(models.InvoiceRenewal, renewal.Kind)
+	s.Equal(uint64(99000), renewal.Amount)
+	s.Zero(s.billing.Run().Renewals, "issued once")
+
+	end := s.billing.Status(s.team).Subscription.EndsAt.StdTime()
+	carbon.SetTestNow(carbon.FromStdTime(end).AddDay())
+	services.ForgetBillingCache()
+	s.Equal(services.BillingGrace, s.billing.Status(s.team).State)
+	s.Equal(10, services.TeamLimit(s.team, services.LimitTeamInvites), "grace keeps the plan")
+	s.Zero(s.billing.Run().Ended)
+
+	// Paid during grace: the new period starts at the old end.
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, renewal, "BRIVA"))
+	body := s.callbackBody(renewal.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+	status := s.billing.Status(s.team)
+	s.Equal(services.BillingActive, status.State)
+	s.Equal(carbon.FromStdTime(end).AddMonthNoOverflow().StdTime().Unix(), status.Subscription.EndsAt.StdTime().Unix())
+
+	// Next time nobody pays: grace runs out, the plan ends.
+	carbon.SetTestNow(carbon.FromStdTime(status.Subscription.EndsAt.StdTime()).AddDays(4))
+	services.ForgetBillingCache()
+	result = s.billing.Run()
+	s.Equal(1, result.Ended)
+	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
+	s.Equal(2, services.TeamLimit(s.team, services.LimitTeamInvites))
+	count, _ := facades.Orm().Query().Model(&models.Notification{}).Where("type", "billing.ended").Count()
+	s.Equal(int64(1), count)
+}
+
+// A cheaper plan is scheduled for the renewal, which then bills it.
+func (s *BillingTestSuite) TestDowngradeAtRenewal() {
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 20))
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
+	s.Nil(err)
+	s.Nil(invoice, "nothing to pay now")
+	s.Contains(s.Content(s.Get(s.ownerCookie, s.url("/billing"))), "Switches to Lite")
+
+	carbon.SetTestNow(carbon.Now().AddDays(15))
+	s.Equal(1, s.billing.Run().Renewals)
+	renewal := s.lastInvoice()
+	s.Equal(s.lite.ID, renewal.PlanID)
+	s.Equal(uint64(49000), renewal.Amount)
+}
+
+// Admin: plan form validation, grant and end.
+func (s *BillingTestSuite) TestAdminManagesPlansAndSubscriptions() {
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+
+	s.Contains(s.Content(s.Get(admin, "/admin/billing/plans")), `data-plan="pro"`)
+	bad := s.PostForm(admin, "/admin/billing/plans", "code=Bad+Code&name=&price_monthly=1000&is_default=true&is_active=true")
+	bad.AssertStatus(http.StatusUnprocessableEntity)
+	body := s.Content(bad)
+	s.Contains(body, "Use 2–50 lowercase letters")
+	s.Contains(body, "The default plan must be free")
+
+	s.PostForm(admin, "/admin/billing/plans", "code=team&name=Team&price_monthly=150000&is_active=true&limit_team_invites=25&allow_api=yes").AssertFound()
+	var created models.Plan
+	s.Require().Nil(facades.Orm().Query().Where("code", "team").First(&created))
+	s.Equal(uint64(150000), created.PriceMonthly)
+	s.Contains(*created.Entitlements, `"team_invites":25`)
+
+	s.PostForm(admin, fmt.Sprintf("/admin/billing/teams/%d/grant", s.team.ID), fmt.Sprintf("plan=%d&days=30", created.ID)).AssertFound()
+	s.Equal(25, services.TeamLimit(s.team, services.LimitTeamInvites))
+	s.Contains(s.Content(s.Get(admin, "/admin/billing/subscriptions")), fmt.Sprintf(`data-subscription="%d"`, s.team.ID))
+
+	s.PostForm(admin, fmt.Sprintf("/admin/billing/teams/%d/end", s.team.ID), "").AssertFound()
+	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
+	s.Equal(2, services.TeamLimit(s.team, services.LimitTeamInvites))
+}
+
+// manualPay is a second gateway, registered only by this test: billing
+// works with any adapter — channels are merged, the invoice records the
+// gateway, and its callback lands at /api/webhooks/manualpay.
+type manualPay struct{}
+
+func (manualPay) Name() string     { return "manualpay" }
+func (manualPay) Label() string    { return "Manual Pay" }
+func (manualPay) Configured() bool { return true }
+func (manualPay) Mode() string     { return "sandbox" }
+func (manualPay) Channels() ([]services.GatewayChannel, error) {
+	return []services.GatewayChannel{{Gateway: "manualpay", Code: "BANK", Name: "Manual bank transfer", Group: "Bank"}}, nil
+}
+func (manualPay) CreatePayment(request services.PaymentRequest) (*services.Payment, error) {
+	return &services.Payment{Reference: "MP-" + request.MerchantRef, MethodName: "Manual bank transfer", PayCode: "1234567890", Status: services.PaymentPending}, nil
+}
+func (manualPay) ParseCallback(body []byte, header func(string) string) (*services.PaymentEvent, error) {
+	if header("X-Manual-Token") != "secret" {
+		return nil, services.ErrGatewaySignature
+	}
+	var event services.PaymentEvent
+	err := json.Unmarshal(body, &event)
+
+	return &event, err
+}
+
+func (s *BillingTestSuite) TestAnyGatewayPlugsIn() {
+	services.RegisterPaymentGateway(manualPay{})
+	defer services.UnregisterPaymentGateway("manualpay")
+
+	_, err := services.NewChannelService().Create(services.ChannelInput{Code: "BANK", Name: "Manual bank transfer", Group: "Bank", Gateway: "manualpay", GatewayCode: "BANK", Active: true})
+	s.Require().Nil(err)
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	choose := s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice)))
+	s.Contains(choose, `data-channel="BRIVA"`)
+	s.Contains(choose, `data-channel="BANK"`)
+
+	s.PostForm(s.ownerCookie, s.invoiceURL(invoice)+"/pay", "method=BANK").AssertFound()
+	paying := s.lastInvoice()
+	s.Equal("manualpay", *paying.Gateway)
+	s.Equal("MP-"+invoice.Number+"-1", *paying.GatewayReference)
+	s.Empty(s.tripay.created, "TriPay is not involved")
+
+	body, _ := json.Marshal(services.PaymentEvent{Reference: *paying.GatewayReference, MerchantRef: invoice.Number + "-1", Status: services.PaymentPaid, TotalAmount: 99000})
+	post := func(token string) testinghttp.Response {
+		res, err := s.Http(s.T()).WithHeaders(map[string]string{"Content-Type": "application/json", "X-Manual-Token": token}).
+			Post(services.GatewayCallbackPath("manualpay"), bytes.NewReader(body))
+		s.Require().Nil(err)
+		return res
+	}
+	post("wrong").AssertStatus(http.StatusUnauthorized)
+	post("secret").AssertOk()
+	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
+	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
+
+	// An unknown gateway has no callback.
+	res, err := s.Http(s.T()).WithHeader("Content-Type", "application/json").Post(services.GatewayCallbackPath("nope"), bytes.NewReader(body))
+	s.Require().Nil(err)
+	res.AssertNotFound()
+
+	s.Admin("Root", "admin@saas.test")
+	plans := s.Content(s.Get(s.AdminLogin("admin@saas.test"), "/admin/billing/plans"))
+	s.Contains(plans, `data-gateway="manualpay"`)
+	s.Contains(plans, `data-gateway="tripay"`)
+}
+
+// A channel can move to another provider (members keep paying "BRIVA")
+// and can be switched off for maintenance.
+func (s *BillingTestSuite) TestChannelsRerouteAndMaintenance() {
+	services.RegisterPaymentGateway(manualPay{})
+	defer services.UnregisterPaymentGateway("manualpay")
+	channels := services.NewChannelService()
+	briva, err := channels.FindByCode("BRIVA")
+	s.Require().Nil(err)
+
+	// Maintenance: off → hidden and refused.
+	s.Nil(channels.SetActive(briva, false))
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.NotContains(s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice))), `data-channel="BRIVA"`)
+	s.ErrorIs(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"), services.ErrBillingChannel)
+
+	// Back on, routed to the other provider: same code, other gateway.
+	s.Nil(channels.Update(briva, services.ChannelInput{Name: briva.Name, Group: briva.GroupName, Gateway: "manualpay", GatewayCode: "BRI-VA", MinAmount: 10000, Active: true}))
+	s.Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+	paying := s.lastInvoice()
+	s.Equal("manualpay", *paying.Gateway)
+	s.Equal("BRIVA", *paying.PaymentMethod)
+	s.Empty(s.tripay.created, "TriPay no longer handles BRIVA")
+}
+
+// Deleting a channel never breaks an invoice: the invoice keeps its own
+// copy (code, name, pay code, instructions, gateway), a payment opened
+// before still arrives and is applied, and paid invoices keep their record.
+func (s *BillingTestSuite) TestDeletingAChannelKeepsInvoices() {
+	channels := services.NewChannelService()
+	paid, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, paid, "BRIVA"))
+	body := s.callbackBody(paid.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+
+	pending, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
+	s.Require().Nil(err) // a cheaper plan while Pro is active: scheduled, no invoice
+	s.Nil(pending)
+	s.Nil(s.billing.End(s.team))
+	open, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, open, "QRIS"))
+
+	for _, code := range []string{"BRIVA", "QRIS"} {
+		row, err := channels.FindByCode(code)
+		s.Require().Nil(err)
+		s.Nil(channels.Delete(row))
+	}
+
+	// Both invoice pages still render from the invoice's own data.
+	s.Contains(s.Content(s.Get(s.ownerCookie, s.invoiceURL(paid))), "BRI Virtual Account")
+	page := s.Content(s.Get(s.ownerCookie, s.invoiceURL(open)))
+	s.Contains(page, "57585748548596587")
+	s.Contains(page, "data-invoice-poll")
+
+	// The payment opened before the deletion is still recorded.
+	body = s.callbackBody(open.Number+"-1", "T0001REF0002", "PAID", 49000)
+	s.callback(body, sign(string(body))).AssertOk()
+	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
+	s.Equal(s.lite.ID, s.billing.Status(s.team).Plan.ID)
+
+	// Admin lists are unaffected.
+	s.Admin("Root", "admin@saas.test")
+	s.Contains(s.Content(s.Get(s.AdminLogin("admin@saas.test"), "/admin/billing/invoices")), paid.Number)
+}
+
+// Admin: list with filters, modal form (fragment over htmx), validation,
+// icon upload, toggle and import.
+func (s *BillingTestSuite) TestAdminManagesChannels() {
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+
+	list := s.Content(s.Get(admin, "/admin/billing/channels"))
+	s.Contains(list, `data-channel-row="BRIVA"`)
+	s.Contains(list, "Rp 4.250")
+	s.NotContains(s.Content(s.Get(admin, "/admin/billing/channels?status=inactive")), `data-channel-row="BRIVA"`)
+
+	briva, _ := services.NewChannelService().FindByCode("BRIVA")
+	res, err := s.Http(s.T()).WithCookie(admin).WithHeader("HX-Request", "true").Get(fmt.Sprintf("/admin/billing/channels/%d/edit", briva.ID))
+	s.Require().Nil(err)
+	fragment := s.Content(res)
+	s.Contains(fragment, `id="channel-form"`)
+	s.NotContains(fragment, "<html", "the modal gets the form only")
+
+	bad := s.multipartForm(admin, "POST", "/admin/billing/channels", map[string]string{
+		"code": "bad code", "name": "", "group": "VA", "gateway": "tripay", "gateway_code": "X", "min_amount": "50000", "max_amount": "1000", "status": "active",
+	}, nil)
+	bad.AssertStatus(http.StatusUnprocessableEntity)
+	body := s.Content(bad)
+	s.Contains(body, "Use 2–40 capital letters")
+	s.Contains(body, "The minimum cannot be above the maximum.")
+
+	s.multipartForm(admin, "POST", "/admin/billing/channels", map[string]string{
+		"code": "bcava", "name": "BCA Virtual Account", "group": "Virtual Account", "gateway": "tripay", "gateway_code": "BCAVA",
+		"fee_flat": "5.500", "fee_percent": "0,5", "expiry_max": "4320", "status": "active",
+	}, pngBytes()).AssertFound()
+	bca, err := services.NewChannelService().FindByCode("BCAVA")
+	s.Require().Nil(err)
+	s.Equal(uint64(5500), bca.FeeFlat)
+	s.Equal("0.5", bca.FeePercent)
+	s.Equal(4320, bca.ExpiryMax)
+	s.Require().NotNil(bca.Icon)
+	s.True(strings.HasPrefix(*bca.Icon, "data:image/png;base64,"))
+
+	toggled := s.PatchForm(admin, fmt.Sprintf("/admin/billing/channels/%d/toggle", bca.ID), "")
+	toggled.AssertOk()
+	s.Contains(s.Content(toggled), `data-channel-row="BCAVA"`)
+	bca, _ = services.NewChannelService().FindByCode("BCAVA")
+	s.False(bca.IsActive)
+
+	// Import adds what is missing (the fake TriPay lists BRIVA and QRIS).
+	_, err = facades.Orm().Query().Where("code", "QRIS").Delete(&models.PaymentChannel{})
+	s.Nil(err)
+	s.PostForm(admin, "/admin/billing/channels/import", "provider=tripay").AssertFound()
+	qris, err := services.NewChannelService().FindByCode("QRIS")
+	s.Require().Nil(err)
+	s.Equal("tripay", qris.Gateway)
+	s.Equal(uint64(750), qris.FeeFlat)
+	s.Equal(uint64(50000), qris.MaxAmount)
+}
+
+func (s *BillingTestSuite) multipartForm(cookie *http.Cookie, method, uri string, fields map[string]string, icon []byte) testinghttp.Response {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for name, value := range fields {
+		s.Nil(writer.WriteField(name, value))
+	}
+	if icon != nil {
+		part, err := writer.CreateFormFile("icon", "icon.png")
+		s.Nil(err)
+		_, _ = part.Write(icon)
+	}
+	s.Nil(writer.Close())
+	request := s.Http(s.T()).WithCookie(cookie).WithHeader("Content-Type", writer.FormDataContentType())
+	var res testinghttp.Response
+	var err error
+	if method == "PATCH" {
+		res, err = request.Patch(uri, &body)
+	} else {
+		res, err = request.Post(uri, &body)
+	}
+	s.Require().Nil(err)
+
+	return res
+}
+
+// Billing off closes its pages, but TriPay's callback stays open so a late
+// payment is still recorded.
+func (s *BillingTestSuite) TestFeatureOffKeepsTheCallback() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+
+	s.switchBilling(false)
+	s.Get(s.ownerCookie, s.url("/billing")).AssertNotFound()
+	body := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
+}
+
+// ---- helpers ----------------------------------------------------------------
+
+func (s *BillingTestSuite) plan(plans *services.PlanService, input services.PlanInput) *models.Plan {
+	plan, err := plans.Create(input)
+	s.Require().Nil(err)
+
+	return plan
+}
+
+func (s *BillingTestSuite) switchBilling(on bool) {
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): fmt.Sprint(on)}))
+	services.ForgetBillingCache()
+}
+
+func (s *BillingTestSuite) url(path string) string {
+	return fmt.Sprintf("/teams/%d%s", s.team.ID, path)
+}
+
+func (s *BillingTestSuite) invoiceURL(invoice *models.Invoice) string {
+	return s.url(fmt.Sprintf("/billing/invoices/%d", invoice.ID))
+}
+
+func (s *BillingTestSuite) lastInvoice() *models.Invoice {
+	var invoice models.Invoice
+	s.Require().Nil(facades.Orm().Query().Where("team_id", s.team.ID).OrderByDesc("id").First(&invoice))
+
+	return &invoice
+}
+
+func (s *BillingTestSuite) callbackBody(merchantRef, reference, status string, total int) []byte {
+	body, _ := json.Marshal(map[string]any{
+		"reference": reference, "merchant_ref": merchantRef, "payment_method": "BRI Virtual Account", "payment_method_code": "BRIVA",
+		"total_amount": total, "fee_merchant": 2000, "fee_customer": 0, "total_fee": 2000, "amount_received": total - 2000,
+		"is_closed_payment": 1, "status": status, "paid_at": carbon.Now().Timestamp(), "note": nil,
+	})
+
+	return body
+}
+
+func (s *BillingTestSuite) callback(body []byte, signature string) testinghttp.Response {
+	res, err := s.Http(s.T()).WithHeaders(map[string]string{
+		"Content-Type": "application/json", "X-Callback-Signature": signature, "X-Callback-Event": "payment_status",
+	}).Post(services.GatewayCallbackPath("tripay"), bytes.NewReader(body))
+	s.Require().Nil(err)
+
+	return res
+}

@@ -38,7 +38,7 @@ func NewInvitationService() *InvitationService {
 
 // Invite creates a pending invitation and returns its raw token exactly once (I5).
 func (r *InvitationService) Invite(actor *models.User, team *models.Team, email string, role string) (string, error) {
-	if !Allows(AbilityManageMembers, team, actor) {
+	if !Allows(AbilityManageMembers, team, actor) || !TeamAllows(nil, team, FeatureInvitations) {
 		return "", ErrTeamForbidden
 	}
 
@@ -66,7 +66,7 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		return "", ErrInvitationPending
 	}
 
-	if r.SlotsUsed(team) >= int64(TeamInviteLimit()) {
+	if r.SlotsUsed(team) >= int64(TeamLimit(team, LimitTeamInvites)) {
 		return "", ErrTeamMemberLimit
 	}
 
@@ -113,7 +113,7 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	}
 
 	// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
-	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= int64(TeamInviteLimit()) {
+	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= int64(TeamLimit(team, LimitTeamInvites)) {
 		return "", ErrTeamMemberLimit
 	}
 
@@ -280,7 +280,7 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 		if err != nil {
 			return fmt.Errorf("count members: %w", err)
 		}
-		if seated >= int64(TeamInviteLimit()) {
+		if seated >= int64(TeamLimit(&team, LimitTeamInvites)) {
 			return ErrTeamMemberLimit
 		}
 
@@ -322,7 +322,7 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 }
 
 // SlotsUsed counts invited seats — accepted non-owner members + live
-// invitations — against TeamInviteLimit() (I4).
+// invitations — against TeamLimit(team, LimitTeamInvites) (I4, D24).
 func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
 	members, err := facades.Orm().Query().Model(&models.TeamUser{}).
 		Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()

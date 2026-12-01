@@ -6,6 +6,7 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
 )
@@ -33,6 +34,15 @@ func (r *authenticateToken) Handle(ctx http.Context) {
 	if err != nil {
 		ctx.Response().Json(http.StatusUnauthorized, support.APIErrorBody(
 			"unauthorized", facades.Lang(ctx).Get("api.errors.unauthorized"), nil,
+		)).Render()
+		return
+	}
+
+	// The token's team must (still) be entitled to the API (D24).
+	var team models.Team
+	if err := facades.Orm().Query().Where("id", token.TeamID).First(&team); err != nil || !services.TeamAllows(ctx, &team, services.FeatureAPI) {
+		ctx.Response().Json(http.StatusForbidden, support.APIErrorBody(
+			"not_entitled", facades.Lang(ctx).Get("api.errors.not_entitled"), nil,
 		)).Render()
 		return
 	}

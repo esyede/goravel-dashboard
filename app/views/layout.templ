@@ -53,7 +53,10 @@ func (p *Page) memberNav() []navGroup {
 		p.item(p.TeamURL("/settings/members"), "ui.nav.members", "users"),
 		p.item(p.TeamURL("/settings/general"), "ui.nav.settings", "cog"),
 	}
-	if p.Feature("api") && (p.Team.IsOwner || p.Team.CanManageSettings) {
+	if p.Feature("billing") && p.Team.IsOwner {
+		team = append(team, p.item(p.TeamURL("/billing"), "ui.nav.billing", "credit-card"))
+	}
+	if p.TeamAllows("api") && (p.Team.IsOwner || p.Team.CanManageSettings) {
 		team = append(team, p.item(p.TeamURL("/settings/api"), "ui.nav.api", "key"))
 	}
 
@@ -103,6 +106,16 @@ func (p *Page) adminNav() []navGroup {
 		content = append(content, p.item("/admin/news", "ui.admin.news", "megaphone"))
 	}
 
+	var billing []navItem
+	if p.Feature("billing") {
+		billing = []navItem{
+			p.item("/admin/billing/plans", "ui.admin.billing_plans", "credit-card"),
+			p.item("/admin/billing/channels", "ui.admin.billing_channels", "layers"),
+			p.item("/admin/billing/subscriptions", "ui.admin.billing_subscriptions", "users"),
+			p.item("/admin/billing/invoices", "ui.admin.billing_invoices", "file-text-o"),
+		}
+	}
+
 	logs := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o")}
 	if p.Feature("log_viewer") {
 		logs = append(logs, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
@@ -117,6 +130,7 @@ func (p *Page) adminNav() []navGroup {
 		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
 		{Label: p.T("ui.admin.manage"), Items: manage},
 		{Label: p.T("ui.admin.content"), Items: content},
+		{Label: p.T("ui.admin.billing"), Items: billing},
 		{Label: p.T("ui.admin.system"), Items: system},
 	}
 }

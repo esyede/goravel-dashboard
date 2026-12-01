@@ -13,7 +13,8 @@
     "account": "Akun",
     "toggle": "Buka/tutup navigasi",
     "search": "Cari menu…",
-    "news": "Berita"
+    "news": "Berita",
+    "billing": "Tagihan"
   },
   "account": {
     "label": "Akun",
@@ -82,7 +83,12 @@
     "logs_group": "Log",
     "content": "Konten",
     "banners": "Banner",
-    "news": "Berita"
+    "news": "Berita",
+    "billing": "Tagihan",
+    "billing_plans": "Paket",
+    "billing_subscriptions": "Langganan",
+    "billing_invoices": "Tagihan",
+    "billing_channels": "Channel pembayaran"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -148,6 +154,10 @@
       "news": {
         "name": "Berita",
         "description": "Pengumuman untuk member: berita terbaru di dasbor dan halaman berita."
+      },
+      "billing": {
+        "name": "Tagihan",
+        "description": "Paket berbayar dengan tagihan TriPay (VA, QRIS, e-wallet, retail). Butuh kredensial TriPay di environment."
       }
     }
   },

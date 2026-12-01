@@ -54,7 +54,7 @@ type checklistStep struct {
 
 func (p *Page) checklist(d TeamDashboardData) []checklistStep {
 	var steps []checklistStep
-	if p.Feature("invitations") {
+	if p.TeamAllows("invitations") {
 		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.TeamURL("/settings/members")})
 	}
 
@@ -155,7 +155,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if p.Feature("invitations") {
+			if p.TeamAllows("invitations") {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"col-lg-4 col-sm-6\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -423,7 +423,7 @@ func teamDashboardActions(p *Page, d TeamDashboardData) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if d.CanMembers && p.Feature("invitations") {
+		if d.CanMembers && p.TeamAllows("invitations") {
 			templ_7745c5c3_Err = LinkButton(p.TeamURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member")).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

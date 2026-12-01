@@ -10,7 +10,8 @@ Alpine), **no Node.js** — the whole app ships as one binary.
 - **Content** — dashboard banner carousel and news (drafts, scheduling, reader counts)
 - **Account** — profile, EN/ID, email change, notifications, devices (sign out, new-device
   alerts), KYC (ID photo + selfie), data export, account deletion
-- **Admin panel** — users, teams, KYC review, banners and news, impersonation, activity log, server logs,
+- **Billing (optional, off by default)** — paid plans with TriPay invoices (VA, QRIS, e-wallet, retail), trial, renewals, grace period
+- **Admin panel** — users, teams, KYC review, banners and news, plans and invoices, impersonation, activity log, server logs,
   system settings (incl. limits) and feature switches
 - **API** — read-only REST `/api/v1` with team-scoped Bearer tokens ([docs/api.md](./docs/api.md))
 
@@ -68,6 +69,24 @@ filters `team_id` and checks a capability from `team_permission.go` → controll
 (add them to `PRD.md` §6 first) → templ page + nav item → `lang/{en,id}` → feature test
 (CRUD, cross-team 404, permission gate).
 
+**Plans, tiers, contracts (entitlements):** the core never knows about plans. It asks
+`services.TeamLimit(team, key)` and `services.TeamAllows(ctx, team, key)`; with no provider the admin
+settings and feature switches answer. To sell plans (or tiers, or anything), implement
+`services.EntitlementProvider` and register it at boot with `services.RegisterEntitlementProvider` —
+return `ok=false` for anything it has no opinion on. The admin's feature switches always win.
+
+**Billing:** switch the `billing` feature on in Admin → Settings → Features after configuring at least one
+payment gateway, and register `APP_URL/api/webhooks/{gateway}` as the callback URL in that provider's
+dashboard. TriPay ships built in (`TRIPAY_MODE`, `TRIPAY_MERCHANT_CODE`, `TRIPAY_API_KEY`,
+`TRIPAY_PRIVATE_KEY`; callback `APP_URL/api/webhooks/tripay`). Plans (prices and what each includes) are
+managed in Admin → Billing → Plans.
+
+**Adding a payment gateway** (Midtrans, Xendit, …): one file in `app/services/` implementing
+`services.PaymentGateway` (channels, create payment, verify + parse callback) that calls
+`services.RegisterPaymentGateway` in `init()` — see `tripay.go`. Every configured gateway is active at
+once; nothing else in billing changes. Which provider serves which method is set per **payment channel**
+(Admin → Billing → Payment channels: import from a provider, then edit, re-route or switch channels off).
+
 **Commands**
 
 | Command | Purpose |
@@ -77,6 +96,7 @@ filters `team_id` and checks a capability from `team_permission.go` → controll
 | `artisan admin:create {email} {name}` | create an admin (admins never self-register) |
 | `artisan mail:preview {email}` | send a sample mail through the template pipeline |
 | `artisan app:prune` | delete expired tokens, old notifications and failed jobs (runs daily) |
+| `artisan billing:run` | issue renewal invoices, send reminders, expire overdue invoices (runs every 5 minutes) |
 | `artisan news:notify` | notify members of news whose publication time has come (runs every minute) |
 
 (prefix with `go run .` in development, `./bin/server-linux-<arch>` in production)

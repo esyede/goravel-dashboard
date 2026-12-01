@@ -1,0 +1,204 @@
+package services
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/facades"
+
+	"goravel/app/models"
+)
+
+// Plans (D25) are managed in the admin panel. A plan's entitlements answer
+// the core's TeamLimit / TeamAllows for its subscribers; a key the plan does
+// not set falls back to the admin defaults. The default plan is what teams
+// without a (live) subscription get; it is free and never sold.
+
+var ErrPlanNotFound = errors.New("billing.plan_not_found")
+
+var planCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,49}$`)
+
+// PlanEntitlements is a plan's answers; a missing key means "no opinion".
+type PlanEntitlements struct {
+	Limits map[string]int  `json:"limits,omitempty"`
+	Allows map[string]bool `json:"allows,omitempty"`
+}
+
+// PlanLimitKeys are the limits a plan can set (core limit keys).
+var PlanLimitKeys = []string{LimitTeamInvites}
+
+// PlanInput is the admin plan form. Code is ignored on update.
+type PlanInput struct {
+	Code         string
+	Name         string
+	Description  string
+	PriceMonthly uint64
+	PriceYearly  uint64
+	SortOrder    int
+	Active       bool
+	Default      bool
+	Entitlements PlanEntitlements
+}
+
+type PlanService struct{}
+
+func NewPlanService() *PlanService {
+	return &PlanService{}
+}
+
+// All lists every plan in display order (admin).
+func (r *PlanService) All() []models.Plan {
+	var rows []models.Plan
+	_ = facades.Orm().Query().OrderBy("sort_order").OrderBy("id").Get(&rows)
+
+	return rows
+}
+
+// ForSale lists the plans a team can buy: active, not the default, sold
+// for at least one period.
+func (r *PlanService) ForSale() []models.Plan {
+	var rows []models.Plan
+	_ = facades.Orm().Query().Where("is_active", true).Where("is_default", false).
+		Where("(price_monthly > 0 OR price_yearly > 0)").OrderBy("sort_order").OrderBy("id").Get(&rows)
+
+	return rows
+}
+
+// Default is the plan of teams without a live subscription (nil = none:
+// the admin defaults apply).
+func (r *PlanService) Default() *models.Plan {
+	var row models.Plan
+	if err := facades.Orm().Query().Where("is_default", true).First(&row); err != nil || row.ID == 0 {
+		return nil
+	}
+
+	return &row
+}
+
+// Find loads one plan.
+func (r *PlanService) Find(id uint) (*models.Plan, error) {
+	var row models.Plan
+	if err := facades.Orm().Query().Where("id", id).FirstOrFail(&row); err != nil {
+		return nil, ErrPlanNotFound
+	}
+
+	return &row, nil
+}
+
+// Subscribers counts the teams whose subscription is on a plan.
+func (r *PlanService) Subscribers(plan *models.Plan) int64 {
+	count, _ := facades.Orm().Query().Model(&models.Subscription{}).Where("plan_id", plan.ID).WhereNull("canceled_at").Count()
+
+	return count
+}
+
+// Entitlements decodes a plan's entitlements (empty when unset or broken).
+func (r *PlanService) Entitlements(plan *models.Plan) PlanEntitlements {
+	var out PlanEntitlements
+	if plan != nil && plan.Entitlements != nil {
+		_ = json.Unmarshal([]byte(*plan.Entitlements), &out)
+	}
+
+	return out
+}
+
+// Validate checks the form; creating also checks the code. Field → lang key.
+func (r *PlanService) Validate(input PlanInput, existing *models.Plan) map[string]string {
+	errs := map[string]string{}
+	if existing == nil {
+		code := strings.TrimSpace(input.Code)
+		switch {
+		case !planCodePattern.MatchString(code):
+			errs["code"] = "billing.errors.code_format"
+		default:
+			if taken, _ := facades.Orm().Query().Model(&models.Plan{}).Where("code", code).Count(); taken > 0 {
+				errs["code"] = "billing.errors.code_taken"
+			}
+		}
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || utf8.RuneCountInString(name) > 100 {
+		errs["name"] = "billing.errors.name"
+	}
+	if utf8.RuneCountInString(input.Description) > 500 {
+		errs["description"] = "billing.errors.description"
+	}
+	if input.PriceMonthly > 1_000_000_000 || input.PriceYearly > 10_000_000_000 {
+		errs["price_monthly"] = "billing.errors.price"
+	}
+	if input.Default && (input.PriceMonthly > 0 || input.PriceYearly > 0) {
+		errs["is_default"] = "billing.errors.default_free"
+	}
+	if input.Default && !input.Active {
+		errs["is_default"] = "billing.errors.default_active"
+	}
+	if !input.Default && input.Active && input.PriceMonthly == 0 && input.PriceYearly == 0 {
+		errs["price_monthly"] = "billing.errors.price_required"
+	}
+	for key, value := range input.Entitlements.Limits {
+		if value < 0 || value > 1_000_000 {
+			errs["limit_"+key] = "billing.errors.limit"
+		}
+	}
+
+	return errs
+}
+
+// Create stores a new plan (the input must have passed Validate).
+func (r *PlanService) Create(input PlanInput) (*models.Plan, error) {
+	row := models.Plan{Code: strings.TrimSpace(input.Code)}
+	r.fill(&row, input)
+
+	return &row, r.save(&row, true)
+}
+
+// Update saves the form; the code never changes (D25).
+func (r *PlanService) Update(row *models.Plan, input PlanInput) error {
+	r.fill(row, input)
+
+	return r.save(row, false)
+}
+
+func (r *PlanService) save(row *models.Plan, create bool) error {
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// One default plan at most.
+		if row.IsDefault {
+			if _, err := tx.Model(&models.Plan{}).Where("is_default", true).Where("id <> ?", row.ID).Update("is_default", false); err != nil {
+				return err
+			}
+		}
+		if create {
+			return tx.Create(row)
+		}
+
+		return tx.Save(row)
+	})
+	if err != nil {
+		return fmt.Errorf("save plan: %w", err)
+	}
+	ForgetBillingCache()
+
+	return nil
+}
+
+func (r *PlanService) fill(row *models.Plan, input PlanInput) {
+	row.Name = strings.TrimSpace(input.Name)
+	row.Description = nil
+	if description := strings.TrimSpace(input.Description); description != "" {
+		row.Description = &description
+	}
+	row.PriceMonthly, row.PriceYearly = input.PriceMonthly, input.PriceYearly
+	row.SortOrder, row.IsActive, row.IsDefault = input.SortOrder, input.Active, input.Default
+	row.Entitlements = nil
+	if len(input.Entitlements.Limits) > 0 || len(input.Entitlements.Allows) > 0 {
+		if encoded, err := json.Marshal(input.Entitlements); err == nil {
+			text := string(encoded)
+			row.Entitlements = &text
+		}
+	}
+}

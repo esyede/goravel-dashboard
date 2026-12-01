@@ -1,0 +1,366 @@
+package views
+
+import "fmt"
+
+// ChannelRow is one payment channel in the admin list.
+type ChannelRow struct {
+	ID           uint
+	Code         string
+	Name         string
+	Group        string
+	Fee          string
+	Limits       string
+	Provider     string
+	ProviderCode string
+	Icon         string
+	Active       bool
+}
+
+type ChannelFilterView struct {
+	Provider string
+	Status   string
+	Group    string
+	Code     string
+	Name     string
+}
+
+func (f ChannelFilterView) active() bool {
+	return f != (ChannelFilterView{})
+}
+
+type ChannelsData struct {
+	Rows       []ChannelRow
+	Filter     ChannelFilterView
+	Groups     []string
+	Providers  []Option
+	Importable []Option // configured gateways
+}
+
+// ChannelForm is the create/edit form; ID 0 creates.
+type ChannelForm struct {
+	ID          uint
+	Title       string
+	Code        string
+	Name        string
+	Description string
+	Group       string
+	Gateway     string
+	GatewayCode string
+	FeeFlat     string
+	FeePercent  string
+	FeeMin      string
+	FeeMax      string
+	MinAmount   string
+	MaxAmount   string
+	ExpiryMin   string
+	ExpiryMax   string
+	SortOrder   string
+	Icon        string // current icon (URL or data: URL)
+	Active      bool
+	Providers   []Option
+	Groups      []string
+	Errors      map[string]string
+}
+
+func channelURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/billing/channels/%d%s", id, suffix)
+}
+
+func groupOptions(p *Page, groups []string) []Option {
+	out := []Option{{"", p.T("billing.admin.group_all")}}
+	for _, group := range groups {
+		out = append(out, Option{group, group})
+	}
+
+	return out
+}
+
+templ AdminChannels(p *Page, d ChannelsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, channelActions(p, d))
+		<section class="content">
+			@Box(BoxProps{NoPadding: true}) {
+				@FilterBar(p, "/admin/billing/channels", d.Filter.active()) {
+					@FilterSelect("provider", p.T("billing.admin.provider"), append([]Option{{"", p.T("billing.admin.provider_all")}}, d.Providers...), d.Filter.Provider)
+					@FilterSelect("status", p.T("billing.invoice.status"), []Option{
+						{"", p.T("billing.admin.status_all")},
+						{"active", p.T("billing.admin.channel_active")},
+						{"inactive", p.T("billing.admin.channel_inactive")},
+					}, d.Filter.Status)
+					@FilterSelect("group", p.T("billing.admin.group"), groupOptions(p, d.Groups), d.Filter.Group)
+					@FilterSearch("code", d.Filter.Code, p.T("billing.admin.channel_code"))
+					@FilterSearch("name", d.Filter.Name, p.T("billing.admin.channel_name"))
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("credit-card", p.T("billing.admin.no_channels"), p.T("billing.admin.no_channels_body"), nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover channel-table">
+							<thead>
+								<tr>
+									<th>{ p.T("billing.admin.channel_code") }</th>
+									<th>{ p.T("billing.admin.channel_name") }</th>
+									<th class="hidden-xs">{ p.T("billing.admin.group") }</th>
+									<th class="text-right">{ p.T("billing.admin.fee") }</th>
+									<th>{ p.T("billing.admin.provider") }</th>
+									<th class="hidden-xs">{ p.T("billing.admin.provider_code") }</th>
+									<th>{ p.T("billing.invoice.status") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									@ChannelRowItem(p, row)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@channelModal(p)
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ channelActions(p *Page, d ChannelsData) {
+	if len(d.Importable) > 0 {
+		<form method="post" action="/admin/billing/channels/import" class="inline-form channel-import" hx-confirm={ p.T("billing.admin.import_confirm") } hx-disinherit="*">
+			@CSRFField(p)
+			if len(d.Importable) == 1 {
+				<input type="hidden" name="provider" value={ d.Importable[0].Value }/>
+				<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> { p.Tf("billing.admin.import_from", map[string]string{"provider": d.Importable[0].Label}) }</button>
+			} else {
+				@Select("provider", d.Importable, "", templ.Attributes{"class": "input-sm", "aria-label": p.T("billing.admin.provider")})
+				<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> { p.T("billing.admin.import") }</button>
+			}
+		</form>
+	}
+	<button type="button" class="btn btn-primary btn-sm" hx-get="/admin/billing/channels/create" hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')">
+		<i class="fa fa-plus"></i> { p.T("billing.admin.channel_create") }
+	</button>
+}
+
+// ChannelRowItem is swapped in place after a status toggle.
+templ ChannelRowItem(p *Page, row ChannelRow) {
+	<tr id={ fmt.Sprintf("channel-%d", row.ID) } data-channel-row={ row.Code } class={ templ.KV("text-muted", !row.Active) }>
+		<td class="text-mono">
+			if row.Icon != "" {
+				<img src={ row.Icon } alt="" class="channel-icon" loading="lazy"/>
+			}
+			{ row.Code }
+		</td>
+		<td>
+			{ row.Name }
+			if row.Limits != "" {
+				<br/><small class="text-muted">{ row.Limits }</small>
+			}
+		</td>
+		<td class="hidden-xs">{ row.Group }</td>
+		<td class="text-right text-mono">{ row.Fee }</td>
+		<td>{ row.Provider }</td>
+		<td class="hidden-xs text-mono">{ row.ProviderCode }</td>
+		<td>
+			<label aria-label={ p.Tf("billing.admin.toggle_channel", map[string]string{"code": row.Code}) }>
+				@Switch("active", row.Active, false, templ.Attributes{
+					"hx-patch":   channelURL(row.ID, "/toggle"),
+					"hx-trigger": "change",
+					"hx-target":  fmt.Sprintf("#channel-%d", row.ID),
+					"hx-swap":    "outerHTML",
+				})
+			</label>
+		</td>
+		<td style="white-space:nowrap">
+			<button type="button" class="btn btn-default btn-xs" hx-get={ channelURL(row.ID, "/edit") } hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')">
+				<i class="fa fa-edit"></i> { p.T("billing.admin.edit") }
+			</button>
+			<button type="button" class="btn btn-danger btn-xs" x-data x-on:click.prevent={ confirmAction("DELETE", channelURL(row.ID, ""), p.T("billing.admin.channel_delete_title"), p.Tf("billing.admin.channel_delete_body", map[string]string{"code": row.Code}), p.T("billing.admin.delete")) }>
+				<i class="fa fa-trash"></i> { p.T("billing.admin.delete") }
+			</button>
+		</td>
+	</tr>
+}
+
+// channelModal holds the create/edit form, loaded over htmx.
+templ channelModal(p *Page) {
+	<div class="modal" id="channel-modal" tabindex="-1" aria-hidden="true" aria-labelledby="channel-form-title">
+		<div class="modal-dialog modal-xl">
+			<div class="modal-content" id="channel-modal-content">
+				<div class="modal-body" aria-busy="true">
+					<span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+// AdminChannelPage is the form as a page (no JavaScript / direct link).
+templ AdminChannelPage(p *Page, form ChannelForm) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-10">
+					<div class="box channel-form-page">
+						@AdminChannelForm(p, form)
+					</div>
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// AdminChannelForm is the modal's content (header, two columns, footer);
+// a 422 swaps it in place with the errors.
+templ AdminChannelForm(p *Page, form ChannelForm) {
+	<form
+		id="channel-form"
+		method="post"
+		enctype="multipart/form-data"
+		if form.ID == 0 {
+			hx-post="/admin/billing/channels"
+		} else {
+			hx-patch={ channelURL(form.ID, "") }
+		}
+		hx-encoding="multipart/form-data"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disinherit="*"
+		novalidate
+	>
+		@CSRFField(p)
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="channel-form-title">{ form.Title }</h4>
+		</div>
+		<div class="modal-body">
+			<div class="row">
+				<div class="col-sm-3">
+					@FormGroup("code", p.T("billing.admin.channel_code"), form.Errors["code"], "") {
+						@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 40, Disabled: form.ID != 0, Placeholder: "BRIVA", Err: form.Errors["code"]})
+					}
+				</div>
+				<div class="col-sm-5">
+					@FormGroup("name", p.T("billing.admin.channel_name"), form.Errors["name"], "") {
+						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Placeholder: "BRI Virtual Account", Err: form.Errors["name"]})
+					}
+				</div>
+				<div class="col-sm-4">
+					@FormGroup("group", p.T("billing.admin.group"), form.Errors["group"], "") {
+						<input type="text" id="group" name="group" value={ form.Group } maxlength="60" list="channel-groups" class="form-control" placeholder="Virtual Account"/>
+						<datalist id="channel-groups">
+							for _, group := range form.Groups {
+								<option value={ group }></option>
+							}
+						</datalist>
+					}
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-sm-4">
+					@FormGroup("gateway", p.T("billing.admin.provider"), form.Errors["gateway"], "") {
+						@Select("gateway", form.Providers, form.Gateway, nil)
+					}
+				</div>
+				<div class="col-sm-4">
+					@FormGroup("gateway_code", p.T("billing.admin.provider_code"), form.Errors["gateway_code"], "") {
+						@Input(InputProps{ID: "gateway_code", Value: form.GatewayCode, MaxLength: 60, Placeholder: "BRIVA", Err: form.Errors["gateway_code"]})
+					}
+				</div>
+				<div class="col-sm-4">
+					@FormGroup("status", p.T("billing.invoice.status"), "", "") {
+						@Select("status", []Option{{"active", p.T("billing.admin.channel_active")}, {"inactive", p.T("billing.admin.channel_inactive")}}, map[bool]string{true: "active", false: "inactive"}[form.Active], nil)
+					}
+				</div>
+			</div>
+			@FormGroup("description", p.T("billing.admin.description"), form.Errors["description"], "") {
+				@Textarea("description", form.Description, 2, 500, false, form.Errors["description"])
+			}
+			<div class="row">
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("fee_flat", p.T("billing.admin.fee_flat"), form.Errors["fee_flat"], "") {
+						@rupiahInput("fee_flat", form.FeeFlat)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("fee_percent", p.T("billing.admin.fee_percent"), form.Errors["fee_percent"], "") {
+						<div class="input-group">
+							<input type="text" id="fee_percent" name="fee_percent" value={ form.FeePercent } inputmode="decimal" class="form-control" placeholder="0.70"/>
+							<span class="input-group-addon">%</span>
+						</div>
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("fee_min", p.T("billing.admin.fee_min"), form.Errors["fee_min"], "") {
+						@rupiahInput("fee_min", form.FeeMin)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("fee_max", p.T("billing.admin.fee_max"), form.Errors["fee_max"], "") {
+						@rupiahInput("fee_max", form.FeeMax)
+					}
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("min_amount", p.T("billing.admin.min_amount"), form.Errors["min_amount"], "") {
+						@rupiahInput("min_amount", form.MinAmount)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("max_amount", p.T("billing.admin.max_amount"), form.Errors["max_amount"], "") {
+						@rupiahInput("max_amount", form.MaxAmount)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("expiry_min", p.T("billing.admin.expiry_min"), "", "") {
+						@minutesInput(p, "expiry_min", form.ExpiryMin)
+					}
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@FormGroup("expiry_max", p.T("billing.admin.expiry_max"), form.Errors["expiry_max"], "") {
+						@minutesInput(p, "expiry_max", form.ExpiryMax)
+					}
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-sm-9">
+					<div class={ "form-group", templ.KV("has-error", form.Errors["icon"] != "") }>
+						<label class="control-label" for="icon">{ p.T("billing.admin.icon") }</label>
+						<div class="channel-icon-field">
+							if form.Icon != "" {
+								<img src={ form.Icon } alt={ p.T("billing.admin.icon_current") } class="channel-icon-current"/>
+							}
+							<input type="file" id="icon" name="icon" accept="image/png,image/jpeg,image/webp" class="form-control"/>
+						</div>
+						<p class="help-block">{ orDefault(form.Errors["icon"], p.T("billing.admin.icon_help")) }</p>
+					</div>
+				</div>
+				<div class="col-sm-3">
+					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
+						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
+					}
+				</div>
+			</div>
+			<p class="help-block no-margin">{ p.T("billing.admin.channel_form_note") }</p>
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("billing.admin.close") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("billing.admin.save") }</button>
+		</div>
+	</form>
+}
+
+templ minutesInput(p *Page, name, value string) {
+	<div class="input-group">
+		<input type="number" id={ name } name={ name } value={ value } min="0" max="10080" class="form-control" placeholder={ p.T("billing.admin.expiry_default") }/>
+		<span class="input-group-addon">{ p.T("billing.admin.minutes") }</span>
+	</div>
+}
+
+templ rupiahInput(name, value string) {
+	<div class="input-group">
+		<span class="input-group-addon">Rp</span>
+		<input type="text" id={ name } name={ name } value={ value } inputmode="numeric" class="form-control"/>
+	</div>
+}

@@ -889,7 +889,7 @@ func TeamMembers(p *Page, d MembersData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if p.Feature("invitations") {
+			if p.TeamAllows("invitations") {
 				templ_7745c5c3_Var43 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 					templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 					templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -1219,7 +1219,7 @@ func membersActions(p *Page, d MembersData) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if d.CanInvite && p.Feature("invitations") {
+		if d.CanInvite && p.TeamAllows("invitations") {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<span class=\"text-muted\" style=\"align-self:center\"><small>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

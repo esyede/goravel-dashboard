@@ -45,7 +45,7 @@ type checklistStep struct {
 
 func (p *Page) checklist(d TeamDashboardData) []checklistStep {
 	var steps []checklistStep
-	if p.Feature("invitations") {
+	if p.TeamAllows("invitations") {
 		steps = append(steps, checklistStep{"invite", d.HasInvite, p.T("team.dashboard.checklist_invite"), p.TeamURL("/settings/members")})
 	}
 
@@ -104,7 +104,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 						Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
 					})
 				</div>
-				if p.Feature("invitations") {
+				if p.TeamAllows("invitations") {
 					<div class="col-lg-4 col-sm-6">
 						@KPI(KPIProps{
 							Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
@@ -161,7 +161,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 }
 
 templ teamDashboardActions(p *Page, d TeamDashboardData) {
-	if d.CanMembers && p.Feature("invitations") {
+	if d.CanMembers && p.TeamAllows("invitations") {
 		@LinkButton(p.TeamURL("/settings/members"), "btn-default btn-sm", "user-plus", p.T("team.dashboard.invite_member"))
 	}
 }

@@ -5,6 +5,7 @@
     "not_found": "Resource not found.",
     "validation_failed": "The given data was invalid.",
     "rate_limited": "Too many requests. Slow down.",
-    "server_error": "Something went wrong. Please try again."
+    "server_error": "Something went wrong. Please try again.",
+    "not_entitled": "API access is not available for this team."
   }
 }

@@ -34,6 +34,7 @@ func Web() {
 	kycController := controllers.NewKYCController()
 	deviceController := controllers.NewDeviceController()
 	newsController := controllers.NewNewsController()
+	billingController := controllers.NewBillingController()
 
 	facades.Route().Get("/", func(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
@@ -127,8 +128,9 @@ func Web() {
 	team := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess())
 	// Feature-gated groups are built from a fresh router each time (never
 	// derived from another group) so their middleware slices never alias.
+	// The team must also be entitled to it (D24): 403 for this team only.
 	teamFeature := func(key string) route.Router {
-		return facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(key))
+		return facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(key), middleware.TeamCapability(key))
 	}
 
 	team.Get("/teams/{team}/dashboard", teamController.Dashboard)
@@ -147,4 +149,19 @@ func Web() {
 	teamInvitations.Post("/teams/{team}/invitations/{invitation}/resend", invitationController.Resend)
 	teamInvitations.Delete("/teams/{team}/invitations/{invitation}", invitationController.Destroy)
 	team.Delete("/teams/{team}", teamController.Destroy)
+
+	// Billing (D25, owner only — checked in the controller and services).
+	billing := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(services.FeatureBilling))
+	billing.Get("/teams/{team}/billing", billingController.Show)
+	billing.Post("/teams/{team}/billing/trial", billingController.Trial)
+	billing.Post("/teams/{team}/billing/checkout", billingController.Checkout)
+	billing.Post("/teams/{team}/billing/cancel", billingController.Cancel)
+	billing.Post("/teams/{team}/billing/resume", billingController.Resume)
+	billing.Get("/teams/{team}/billing/invoices/{invoice}", billingController.Invoice)
+	billing.Post("/teams/{team}/billing/invoices/{invoice}/pay", billingController.Pay)
+	billing.Post("/teams/{team}/billing/invoices/{invoice}/cancel", billingController.CancelInvoice)
+	// Payment gateway callbacks (/api/webhooks/{gateway}): never
+	// feature-gated (a payment that arrives after billing was switched off
+	// must still be recorded); signed by the gateway, no session.
+	facades.Route().Post(services.GatewayCallbackPath("{gateway}"), billingController.GatewayCallback)
 }

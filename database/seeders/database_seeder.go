@@ -58,6 +58,14 @@ func (s *DatabaseSeeder) Run() error {
 		return err
 	}
 
+	if err := s.plans(); err != nil {
+		return err
+	}
+
+	if err := s.channels(); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -96,6 +104,70 @@ func (s *DatabaseSeeder) content() error {
 			if _, err := news.Create(nil, input); err != nil {
 				return fmt.Errorf("seed news: %w", err)
 			}
+		}
+	}
+
+	return nil
+}
+
+// plans seeds demo billing plans (D25), once. Billing itself stays off
+// until an admin switches it on.
+func (s *DatabaseSeeder) plans() error {
+	if count, _ := facades.Orm().Query().Model(&models.Plan{}).Count(); count > 0 {
+		return nil
+	}
+	plans := services.NewPlanService()
+	for _, input := range []services.PlanInput{
+		{Code: "free", Name: "Free", Description: "For getting started.", Active: true, Default: true,
+			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 2}, Allows: map[string]bool{services.FeatureAPI: false}}},
+		{Code: "pro", Name: "Pro", Description: "For growing teams.", PriceMonthly: 99000, PriceYearly: 990000, SortOrder: 1, Active: true,
+			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 10}, Allows: map[string]bool{services.FeatureAPI: true}}},
+		{Code: "business", Name: "Business", Description: "For larger teams with integrations.", PriceMonthly: 299000, PriceYearly: 2990000, SortOrder: 2, Active: true,
+			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 50}, Allows: map[string]bool{services.FeatureAPI: true}}},
+	} {
+		if _, err := plans.Create(input); err != nil {
+			return fmt.Errorf("seed plan %s: %w", input.Code, err)
+		}
+	}
+
+	return nil
+}
+
+// channels seeds TriPay's standard channels (limits and expiry from the
+// TriPay docs; fees are typical values — check your merchant dashboard or
+// use "Import from TriPay"), once.
+func (s *DatabaseSeeder) channels() error {
+	if count, _ := facades.Orm().Query().Model(&models.PaymentChannel{}).Count(); count > 0 {
+		return nil
+	}
+	type demo struct {
+		code, name, group string
+		flat              uint64
+		percent           string
+		min, max          uint64
+		expMin, expMax    int
+	}
+	rows := []demo{
+		{"BRIVA", "BRI Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
+		{"BNIVA", "BNI Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
+		{"MANDIRIVA", "Mandiri Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
+		{"BCAVA", "BCA Virtual Account", "Virtual Account", 5500, "0", 10000, 10000000, 15, 4320},
+		{"PERMATAVA", "Permata Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
+		{"QRIS", "QRIS", "QRIS", 750, "0.70", 1000, 5000000, 10, 60},
+		{"ALFAMART", "Alfamart", "Convenience Store", 3500, "0", 10000, 2500000, 60, 4320},
+		{"INDOMARET", "Indomaret", "Convenience Store", 3500, "0", 10000, 2500000, 60, 4320},
+		{"OVO", "OVO", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
+		{"DANA", "DANA", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
+		{"SHOPEEPAY", "ShopeePay", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
+	}
+	channels := services.NewChannelService()
+	for i, row := range rows {
+		if _, err := channels.Create(services.ChannelInput{
+			Code: row.code, Name: row.name, Group: row.group, Gateway: "tripay", GatewayCode: row.code,
+			FeeFlat: row.flat, FeePercent: row.percent, MinAmount: row.min, MaxAmount: row.max,
+			ExpiryMin: row.expMin, ExpiryMax: row.expMax, SortOrder: i, Active: true,
+		}); err != nil {
+			return fmt.Errorf("seed channel %s: %w", row.code, err)
 		}
 	}
 

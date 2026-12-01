@@ -1,0 +1,628 @@
+package services
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/models"
+	"goravel/app/support"
+)
+
+// Billing (D25): prepaid subscriptions per team, paid through invoices with
+// any configured payment gateway (payment_gateway.go; no card on file, so
+// every period is an invoice the owner pays).
+//
+//   - A team without a live subscription is on the default plan (free).
+//   - A trial gives a paid plan for billing.trial_days, once per team.
+//   - A paid period ends at ends_at; billing.renewal_days before that a
+//     renewal invoice is issued; after the end the plan keeps working for
+//     billing.grace_days, then the team falls back to the default plan.
+//     Data is never touched, only the entitlements change.
+//   - Upgrading starts a new period when paid (no proration); downgrading
+//     takes effect at the next renewal.
+//   - Only the team owner manages billing.
+
+// Billing states of a team.
+const (
+	BillingFree     = "free"
+	BillingTrialing = "trialing"
+	BillingActive   = "active"
+	BillingGrace    = "grace"
+)
+
+var (
+	ErrBillingForbidden     = errors.New("billing.errors.forbidden")
+	ErrBillingPlan          = errors.New("billing.errors.plan_unavailable")
+	ErrBillingTrialUsed     = errors.New("billing.errors.trial_used")
+	ErrBillingInvoice       = errors.New("billing.errors.invoice_closed")
+	ErrBillingChannel       = errors.New("billing.errors.channel")
+	ErrBillingNoChange      = errors.New("billing.errors.no_change")
+	ErrBillingNotSubscribed = errors.New("billing.errors.not_subscribed")
+)
+
+// TeamBilling is a team's billing situation.
+type TeamBilling struct {
+	State        string
+	Plan         *models.Plan // effective plan (nil: no default plan exists)
+	Subscription *models.Subscription
+	NextPlan     *models.Plan // scheduled downgrade
+	GraceEndsAt  *carbon.DateTime
+	TrialDays    int
+	TrialUsed    bool
+}
+
+// CanTrial reports whether the team may start its one trial.
+func (b TeamBilling) CanTrial() bool {
+	return b.TrialDays > 0 && !b.TrialUsed && b.State == BillingFree
+}
+
+type BillingService struct {
+	plans *PlanService
+}
+
+func NewBillingService() *BillingService {
+	return &BillingService{plans: NewPlanService()}
+}
+
+func billingDays(key string) int {
+	return NewSettingsService().Int(nil, "billing."+key)
+}
+
+// subscriptionOf loads the team's subscription row (nil = never had one).
+func subscriptionOf(team *models.Team) *models.Subscription {
+	var row models.Subscription
+	if err := facades.Orm().Query().Where("team_id", team.ID).First(&row); err != nil || row.ID == 0 {
+		return nil
+	}
+
+	return &row
+}
+
+// subscriptionState derives a subscription's state from its dates.
+func subscriptionState(sub *models.Subscription) string {
+	if sub == nil || sub.EndsAt == nil || sub.CanceledAt != nil {
+		return BillingFree
+	}
+	now := carbon.Now()
+	if now.Lt(sub.EndsAt.Carbon) {
+		if sub.Period == models.PeriodTrial {
+			return BillingTrialing
+		}
+		return BillingActive
+	}
+	if sub.Period != models.PeriodTrial && now.Lt(sub.EndsAt.Copy().AddDays(billingDays("grace_days"))) {
+		return BillingGrace
+	}
+
+	return BillingFree
+}
+
+// Status is the team's billing situation.
+func (r *BillingService) Status(team *models.Team) TeamBilling {
+	sub := subscriptionOf(team)
+	out := TeamBilling{State: subscriptionState(sub), Subscription: sub, TrialDays: billingDays("trial_days")}
+	if sub != nil {
+		out.TrialUsed = sub.TrialUsedAt != nil
+		if sub.EndsAt != nil && sub.Period != models.PeriodTrial {
+			out.GraceEndsAt = carbon.NewDateTime(sub.EndsAt.Copy().AddDays(billingDays("grace_days")))
+		}
+		if sub.NextPlanID != nil {
+			out.NextPlan, _ = r.plans.Find(*sub.NextPlanID)
+		}
+	}
+	if out.State != BillingFree {
+		out.Plan, _ = r.plans.Find(sub.PlanID)
+	}
+	if out.Plan == nil {
+		out.Plan = r.plans.Default()
+	}
+
+	return out
+}
+
+// owner guards every billing action: only the team owner.
+func owner(actor *models.User, team *models.Team) error {
+	if actor == nil || team == nil || team.OwnerID != actor.ID {
+		return ErrBillingForbidden
+	}
+
+	return nil
+}
+
+// periodEnd is start + one period.
+func periodEnd(start *carbon.Carbon, period string) *carbon.Carbon {
+	if period == models.PeriodYearly {
+		return start.Copy().AddYearNoOverflow()
+	}
+
+	return start.Copy().AddMonthNoOverflow()
+}
+
+// monthlyEquivalent compares plans across periods.
+func monthlyEquivalent(plan *models.Plan, period string) uint64 {
+	if period == models.PeriodYearly {
+		return plan.PriceYearly / 12
+	}
+
+	return plan.PriceMonthly
+}
+
+// StartTrial puts the team on plan for billing.trial_days, once per team.
+func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planID uint) error {
+	if err := owner(actor, team); err != nil {
+		return err
+	}
+	status := r.Status(team)
+	if !status.CanTrial() {
+		return ErrBillingTrialUsed
+	}
+	plan, err := r.sellable(planID)
+	if err != nil {
+		return err
+	}
+
+	now := carbon.Now()
+	sub := status.Subscription
+	if sub == nil {
+		sub = &models.Subscription{TeamID: team.ID}
+	}
+	sub.PlanID, sub.Period = plan.ID, models.PeriodTrial
+	sub.StartsAt = carbon.NewDateTime(now)
+	sub.EndsAt = carbon.NewDateTime(now.Copy().AddDays(status.TrialDays))
+	sub.TrialUsedAt = carbon.NewDateTime(now)
+	r.resetPeriod(sub)
+
+	return r.saveSubscription(sub)
+}
+
+// Checkout starts buying plan for period. It returns the invoice to pay,
+// or nil when the change was only scheduled (a downgrade at renewal).
+func (r *BillingService) Checkout(actor *models.User, team *models.Team, planID uint, period string) (*models.Invoice, error) {
+	if err := owner(actor, team); err != nil {
+		return nil, err
+	}
+	if period != models.PeriodMonthly && period != models.PeriodYearly {
+		return nil, ErrBillingPlan
+	}
+	plan, err := r.sellable(planID)
+	if err != nil {
+		return nil, err
+	}
+	if plan.Price(period) == 0 {
+		return nil, ErrBillingPlan
+	}
+
+	status := r.Status(team)
+	sub := status.Subscription
+	paid := status.State == BillingActive || status.State == BillingGrace
+	kind := models.InvoiceNew
+	if paid && sub.PlanID == plan.ID {
+		// Same plan (any period): a renewal, extending from the current end.
+		kind = models.InvoiceRenewal
+	} else if paid && monthlyEquivalent(plan, period) < monthlyEquivalent(status.Plan, sub.Period) {
+		// Cheaper: switch at the next renewal, nothing to pay now.
+		sub.NextPlanID, sub.NextPeriod = &plan.ID, &period
+		sub.CancelAtPeriodEnd = false
+		if err := r.saveSubscription(sub); err != nil {
+			return nil, err
+		}
+		r.cancelOpenInvoices(team, 0)
+		return nil, nil
+	}
+
+	// One open invoice per team: reuse an identical one, cancel the rest.
+	if open := r.openInvoice(team, ""); open != nil && open.PlanID == plan.ID && open.Period == period && open.Kind == kind {
+		return open, nil
+	}
+	r.cancelOpenInvoices(team, 0)
+
+	due := carbon.Now().AddDays(7)
+	if kind == models.InvoiceRenewal && sub.EndsAt != nil {
+		due = sub.EndsAt.Copy().AddDays(billingDays("grace_days"))
+		if due.Lt(carbon.Now()) {
+			due = carbon.Now().AddDays(1)
+		}
+	}
+
+	return r.issue(team, plan, period, kind, due, &actor.ID)
+}
+
+// CancelRenewal stops renewing: the plan runs to the end of the period.
+// Resume undoes it.
+func (r *BillingService) CancelRenewal(actor *models.User, team *models.Team, cancel bool) error {
+	if err := owner(actor, team); err != nil {
+		return err
+	}
+	status := r.Status(team)
+	if status.State != BillingActive && status.State != BillingGrace {
+		return ErrBillingNotSubscribed
+	}
+	sub := status.Subscription
+	sub.CancelAtPeriodEnd = cancel
+	if cancel {
+		sub.NextPlanID, sub.NextPeriod = nil, nil
+		r.cancelOpenInvoices(team, 0)
+	}
+
+	return r.saveSubscription(sub)
+}
+
+// Invoices lists the team's invoices, newest first.
+func (r *BillingService) Invoices(team *models.Team, limit int) []models.Invoice {
+	var rows []models.Invoice
+	_ = facades.Orm().Query().Where("team_id", team.ID).OrderByDesc("id").Limit(limit).Get(&rows)
+
+	return rows
+}
+
+// Invoice loads one of the team's invoices.
+func (r *BillingService) Invoice(team *models.Team, id uint) (*models.Invoice, error) {
+	var row models.Invoice
+	if err := facades.Orm().Query().Where("id", id).Where("team_id", team.ID).FirstOrFail(&row); err != nil {
+		return nil, ErrBillingInvoice
+	}
+
+	return &row, nil
+}
+
+// CancelInvoice withdraws an unpaid invoice (a payment that still arrives
+// is honoured by the callback).
+func (r *BillingService) CancelInvoice(actor *models.User, team *models.Team, invoice *models.Invoice) error {
+	if err := owner(actor, team); err != nil {
+		return err
+	}
+	if invoice.Status != models.InvoiceUnpaid {
+		return ErrBillingInvoice
+	}
+	r.cancelOpenInvoices(team, 0)
+
+	return nil
+}
+
+// Channels are the payment channels a member can pay the invoice with
+// (active, gateway configured, limits fit).
+func (r *BillingService) Channels(invoice *models.Invoice) ([]models.PaymentChannel, error) {
+	if len(ConfiguredGateways()) == 0 {
+		return nil, ErrGatewayNotConfigured
+	}
+
+	return NewChannelService().Payable(invoice.Amount), nil
+}
+
+// Pay opens a payment for the invoice with a payment channel (our code),
+// through the gateway the channel is routed to. A live payment on the same
+// channel is reused; another channel replaces it.
+func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *models.Invoice, channelCode string) error {
+	if err := owner(actor, team); err != nil {
+		return err
+	}
+	if invoice.Status != models.InvoiceUnpaid {
+		return ErrBillingInvoice
+	}
+	channel, err := NewChannelService().FindByCode(channelCode)
+	if err != nil || !channel.IsActive || !ChannelAccepts(channel, invoice.Amount) {
+		return ErrBillingChannel
+	}
+	if r.TransactionLive(invoice) && deref(invoice.PaymentMethod) == channel.Code {
+		return nil
+	}
+	gateway, found := FindPaymentGateway(channel.Gateway)
+	if !found || !gateway.Configured() {
+		return ErrBillingChannel
+	}
+	gatewayName, code := gateway.Name(), channel.GatewayCode
+
+	invoice.Attempts++
+	merchantRef := fmt.Sprintf("%s-%d", invoice.Number, invoice.Attempts)
+	payment, err := gateway.CreatePayment(PaymentRequest{
+		Channel: code, MerchantRef: merchantRef, Amount: invoice.Amount,
+		CustomerName: orFallback(actor.Name, actor.Email), CustomerEmail: actor.Email,
+		ItemSKU: invoice.Period, ItemName: invoice.PlanName + " (" + invoice.Period + ")",
+		CallbackURL: GatewayCallbackURL(gatewayName), ExpiresIn: channel.ExpiryMax,
+		ReturnURL: support.Link(fmt.Sprintf("/teams/%d/billing/invoices/%d", team.ID, invoice.ID), ""),
+	})
+	if err != nil {
+		return err
+	}
+
+	instructions, _ := json.Marshal(payment.Instructions)
+	text, status := string(instructions), orFallback(payment.Status, PaymentPending)
+	invoice.Gateway, invoice.GatewayReference, invoice.GatewayMerchantRef, invoice.GatewayStatus = &gatewayName, &payment.Reference, &merchantRef, &status
+	invoice.PaymentMethod, invoice.PaymentName = &channel.Code, &channel.Name
+	invoice.PayCode, invoice.CheckoutURL, invoice.QrURL = optional(payment.PayCode), optional(payment.CheckoutURL), optional(payment.QrURL)
+	invoice.FeeCustomer, invoice.TotalAmount = payment.FeeCustomer, invoice.Amount+payment.FeeCustomer
+	invoice.Instructions = &text
+	invoice.TransactionExpiresAt = nil
+	if payment.ExpiresAt > 0 {
+		invoice.TransactionExpiresAt = carbon.NewDateTime(carbon.FromTimestamp(payment.ExpiresAt))
+	}
+	if err := facades.Orm().Query().Save(invoice); err != nil {
+		return fmt.Errorf("save invoice payment: %w", err)
+	}
+
+	return nil
+}
+
+// TransactionLive reports whether the invoice has a payable payment.
+func (r *BillingService) TransactionLive(invoice *models.Invoice) bool {
+	return invoice.GatewayReference != nil && deref(invoice.GatewayStatus) == PaymentPending &&
+		(invoice.TransactionExpiresAt == nil || invoice.TransactionExpiresAt.Gt(carbon.Now()))
+}
+
+func deref(value *string) string {
+	if value == nil {
+		return ""
+	}
+
+	return *value
+}
+
+// HandleCallback processes a gateway's callback (its signature is checked
+// by the gateway). A payment is applied once (the invoice is claimed
+// atomically) and always honoured, even for an invoice cancelled
+// meanwhile: the money was received.
+func (r *BillingService) HandleCallback(gatewayName string, body []byte, header func(string) string) error {
+	gateway, ok := FindPaymentGateway(gatewayName)
+	if !ok {
+		return ErrBillingCallbackUnknown
+	}
+	event, err := gateway.ParseCallback(body, header)
+	if errors.Is(err, ErrGatewaySignature) {
+		return ErrBillingCallbackSignature
+	}
+	if err != nil || event == nil {
+		return err // nil event: acknowledged, nothing to do
+	}
+	invoice := r.invoiceForEvent(gatewayName, event)
+	if invoice == nil {
+		return ErrBillingCallbackUnknown
+	}
+
+	switch event.Status {
+	case PaymentPaid:
+		if event.TotalAmount < event.FeeCustomer || event.TotalAmount-event.FeeCustomer != invoice.Amount {
+			facades.Log().Error(fmt.Sprintf("%s callback %s: paid %d (fee %d) for invoice %s of %d", gatewayName, event.Reference, event.TotalAmount, event.FeeCustomer, invoice.Number, invoice.Amount))
+			return ErrBillingCallbackAmount
+		}
+		return r.markPaid(invoice, gatewayName, event)
+	case PaymentExpired, PaymentFailed, PaymentRefund:
+		if deref(invoice.GatewayReference) == event.Reference {
+			_, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Update("gateway_status", event.Status)
+			if event.Status == PaymentRefund {
+				facades.Log().Warning(fmt.Sprintf("%s refund %s for invoice %s: adjust the subscription by hand", gatewayName, event.Reference, invoice.Number))
+			}
+			return err
+		}
+	}
+
+	return nil
+}
+
+var (
+	ErrBillingCallbackSignature = errors.New("billing.callback_signature")
+	ErrBillingCallbackUnknown   = errors.New("billing.callback_unknown")
+	ErrBillingCallbackAmount    = errors.New("billing.callback_amount")
+)
+
+// invoiceForEvent finds the invoice by our merchant ref ("<number>-<n>",
+// any attempt) or by the gateway's reference.
+func (r *BillingService) invoiceForEvent(gatewayName string, event *PaymentEvent) *models.Invoice {
+	var row models.Invoice
+	if i := strings.LastIndex(event.MerchantRef, "-"); i > 0 {
+		if err := facades.Orm().Query().Where("number", event.MerchantRef[:i]).First(&row); err == nil && row.ID != 0 {
+			return &row
+		}
+	}
+	if err := facades.Orm().Query().Where("gateway", gatewayName).Where("gateway_reference", event.Reference).First(&row); err == nil && row.ID != 0 {
+		return &row
+	}
+
+	return nil
+}
+
+// markPaid claims the invoice as paid once, then extends the subscription.
+func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, event *PaymentEvent) error {
+	paidAt := carbon.Now()
+	if event.PaidAt > 0 {
+		paidAt = carbon.FromTimestamp(event.PaidAt)
+	}
+	var team models.Team
+	applied := false
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		result, err := tx.Model(&models.Invoice{}).Where("id", invoice.ID).Where("status <> ?", models.InvoicePaid).Update(map[string]any{
+			"status": models.InvoicePaid, "paid_at": carbon.NewDateTime(paidAt), "gateway": gatewayName, "gateway_status": PaymentPaid,
+			"gateway_reference": event.Reference, "fee_customer": event.FeeCustomer, "total_amount": event.TotalAmount,
+		})
+		if err != nil || result.RowsAffected == 0 {
+			return err // already paid: nothing to do
+		}
+		if err := tx.Where("id", invoice.ID).First(invoice); err != nil {
+			return err
+		}
+		if err := tx.Where("id", invoice.TeamID).First(&team); err != nil {
+			return err
+		}
+		applied = true
+
+		return r.apply(tx, &team, invoice)
+	})
+	if err != nil {
+		return fmt.Errorf("apply payment: %w", err)
+	}
+	if applied {
+		ForgetBillingCache()
+		r.cancelOpenInvoices(&team, invoice.ID)
+		r.notifyPaid(&team, invoice)
+	}
+
+	return nil
+}
+
+// apply extends or switches the subscription for a paid invoice: a renewal
+// (or the same paid plan) continues from the current end; anything else
+// starts a new period now.
+func (r *BillingService) apply(tx orm.Query, team *models.Team, invoice *models.Invoice) error {
+	sub := subscriptionOf(team)
+	state := subscriptionState(sub)
+	if sub == nil {
+		sub = &models.Subscription{TeamID: team.ID}
+	}
+	start := carbon.Now()
+	continuing := (state == BillingActive || state == BillingGrace) && (invoice.Kind == models.InvoiceRenewal || sub.PlanID == invoice.PlanID)
+	if continuing && sub.EndsAt != nil {
+		start = sub.EndsAt.Copy()
+	} else {
+		sub.StartsAt = carbon.NewDateTime(start)
+	}
+	sub.PlanID, sub.Period = invoice.PlanID, invoice.Period
+	sub.EndsAt = carbon.NewDateTime(periodEnd(start, invoice.Period))
+	sub.CancelAtPeriodEnd, sub.CanceledAt = false, nil
+	r.resetPeriod(sub)
+	if sub.ID == 0 {
+		return tx.Create(sub)
+	}
+
+	return tx.Save(sub)
+}
+
+// Grant gives a team a plan for days without payment (admin; support cases).
+func (r *BillingService) Grant(team *models.Team, planID uint, days int) error {
+	plan, err := r.plans.Find(planID)
+	if err != nil || plan.IsDefault {
+		return ErrBillingPlan
+	}
+	if days < 1 || days > 3660 {
+		return ErrBillingPlan
+	}
+	sub := subscriptionOf(team)
+	if sub == nil {
+		sub = &models.Subscription{TeamID: team.ID}
+	}
+	start := carbon.Now()
+	if subscriptionState(sub) != BillingFree && sub.PlanID == plan.ID && sub.EndsAt != nil && sub.EndsAt.Gt(start) {
+		start = sub.EndsAt.Copy()
+	} else {
+		sub.StartsAt = carbon.NewDateTime(start)
+	}
+	sub.PlanID = plan.ID
+	if sub.Period == "" || sub.Period == models.PeriodTrial {
+		sub.Period = models.PeriodMonthly
+	}
+	sub.EndsAt = carbon.NewDateTime(start.Copy().AddDays(days))
+	sub.CancelAtPeriodEnd, sub.CanceledAt = false, nil
+	r.resetPeriod(sub)
+
+	return r.saveSubscription(sub)
+}
+
+// End stops a team's subscription now (admin): the default plan applies at
+// once, without grace.
+func (r *BillingService) End(team *models.Team) error {
+	sub := subscriptionOf(team)
+	if sub == nil || subscriptionState(sub) == BillingFree {
+		return ErrBillingNotSubscribed
+	}
+	now := carbon.NewDateTime(carbon.Now())
+	sub.CanceledAt, sub.EndedNotifiedAt = now, now
+	r.cancelOpenInvoices(team, 0)
+
+	return r.saveSubscription(sub)
+}
+
+// sellable loads a plan a team may buy or trial.
+func (r *BillingService) sellable(planID uint) (*models.Plan, error) {
+	plan, err := r.plans.Find(planID)
+	if err != nil || !plan.IsActive || plan.IsDefault || (plan.PriceMonthly == 0 && plan.PriceYearly == 0) {
+		return nil, ErrBillingPlan
+	}
+
+	return plan, nil
+}
+
+// resetPeriod clears what belongs to the previous period.
+func (r *BillingService) resetPeriod(sub *models.Subscription) {
+	sub.NextPlanID, sub.NextPeriod = nil, nil
+	sub.ReminderStage, sub.EndedNotifiedAt, sub.CanceledAt = 0, nil, nil
+}
+
+func (r *BillingService) saveSubscription(sub *models.Subscription) error {
+	var err error
+	if sub.ID == 0 {
+		err = facades.Orm().Query().Create(sub)
+	} else {
+		err = facades.Orm().Query().Save(sub)
+	}
+	if err != nil {
+		return fmt.Errorf("save subscription: %w", err)
+	}
+	ForgetBillingCache()
+
+	return nil
+}
+
+// openInvoice is the team's unpaid invoice (of a kind, "" = any).
+func (r *BillingService) openInvoice(team *models.Team, kind string) *models.Invoice {
+	query := facades.Orm().Query().Where("team_id", team.ID).Where("status", models.InvoiceUnpaid)
+	if kind != "" {
+		query = query.Where("kind", kind)
+	}
+	var row models.Invoice
+	if err := query.OrderByDesc("id").First(&row); err != nil || row.ID == 0 {
+		return nil
+	}
+
+	return &row
+}
+
+// cancelOpenInvoices cancels the team's unpaid invoices except keep.
+func (r *BillingService) cancelOpenInvoices(team *models.Team, keep uint) {
+	if _, err := facades.Orm().Query().Model(&models.Invoice{}).Where("team_id", team.ID).Where("status", models.InvoiceUnpaid).
+		Where("id <> ?", keep).Update("status", models.InvoiceCanceled); err != nil {
+		facades.Log().Error(fmt.Sprintf("cancel invoices: %v", err))
+	}
+}
+
+// issue creates an unpaid invoice (prices copied in).
+func (r *BillingService) issue(team *models.Team, plan *models.Plan, period, kind string, due *carbon.Carbon, by *uint) (*models.Invoice, error) {
+	random := make([]byte, 3)
+	_, _ = rand.Read(random)
+	row := models.Invoice{
+		Number: fmt.Sprintf("INV-%s-%s", carbon.Now().Format("Ymd"), strings.ToUpper(hex.EncodeToString(random))),
+		TeamID: team.ID, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
+		Status: models.InvoiceUnpaid, Amount: plan.Price(period), DueAt: carbon.NewDateTime(due), CreatedBy: by,
+	}
+	if err := facades.Orm().Query().Create(&row); err != nil {
+		return nil, fmt.Errorf("create invoice: %w", err)
+	}
+
+	return &row, nil
+}
+
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+
+	return &value
+}
+
+func orFallback(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+
+	return value
+}
+
+// formatDate is the date shown in billing messages.
+func formatDate(at *carbon.DateTime) string {
+	return support.FormatTime(at, "d-m-Y")
+}

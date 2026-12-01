@@ -37,6 +37,9 @@ type Team struct {
 	Role              string
 	IsOwner           bool
 	CanManageSettings bool
+	// Allows: capabilities this team is entitled to (D24; feature switch
+	// included). Read it through Page.TeamAllows.
+	Allows map[string]bool
 }
 
 // NotificationItem is one entry of the header bell.
@@ -187,6 +190,7 @@ func NewPage(ctx http.Context) *Page {
 			Role:              role,
 			IsOwner:           team.OwnerID == user.ID,
 			CanManageSettings: permissions["manage_settings"] == true,
+			Allows:            services.TeamAllowances(ctx, team),
 		}
 	}
 
@@ -247,6 +251,12 @@ func (p *Page) Count(key string, n int) string {
 // Feature reports whether an admin-switchable feature is on.
 func (p *Page) Feature(key string) bool {
 	return p.Features[key]
+}
+
+// TeamAllows reports whether the current team may use a capability
+// (invitations, api): the feature is on and the team is entitled to it.
+func (p *Page) TeamAllows(key string) bool {
+	return p.Team != nil && p.Team.Allows[key]
 }
 
 // TeamURL builds a URL inside the current team.

@@ -1,0 +1,390 @@
+package views
+
+import "fmt"
+
+// ---- Plans -------------------------------------------------------------------
+
+type AdminPlanRow struct {
+	ID          uint
+	Code        string
+	Name        string
+	Monthly     string
+	Yearly      string
+	Active      bool
+	Default     bool
+	Subscribers int64
+}
+
+// BillingRules are the billing.* settings.
+type BillingRules struct {
+	TrialDays   string
+	GraceDays   string
+	RenewalDays string
+}
+
+// GatewayRow is one registered payment gateway.
+type GatewayRow struct {
+	Name       string
+	Label      string
+	Configured bool
+	Mode       string // sandbox | production
+	Callback   string // URL to register in the provider's dashboard
+}
+
+type AdminPlansData struct {
+	Plans      []AdminPlanRow
+	Rules      BillingRules
+	Gateways   []GatewayRow
+	AnyGateway bool // at least one gateway can take payments
+}
+
+// PlanForm is the create/edit form; ID 0 creates.
+type PlanForm struct {
+	ID           uint
+	Code         string
+	Name         string
+	Description  string
+	PriceMonthly string
+	PriceYearly  string
+	SortOrder    string
+	Active       bool
+	Default      bool
+	Limits       map[string]string // key → value ("" = admin default)
+	Allows       map[string]string // key → "" (admin default) | yes | no
+	Errors       map[string]string
+}
+
+// planLimitKeys / planCapabilities mirror services.PlanLimitKeys and
+// services.TeamCapabilities (the form shows every one).
+func planLimitKeys() []string {
+	return []string{"team_invites"}
+}
+
+func planCapabilities() []string {
+	return []string{"invitations", "api"}
+}
+
+templ AdminPlans(p *Page, d AdminPlansData) {
+	@AdminShell(p) {
+		@ContentHeader(p, LinkButton("/admin/billing/plans/create", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
+		<section class="content">
+			if !d.AnyGateway {
+				<div class="callout callout-warning" data-gateway="missing">
+					<h4><i class="fa fa-exclamation-triangle"></i> { p.T("billing.admin.gateway_missing_title") }</h4>
+					<p>{ p.T("billing.admin.gateway_missing_body") }</p>
+				</div>
+			}
+			<div class="row">
+				<div class="col-lg-8">
+					@Box(BoxProps{Title: p.T("billing.admin.plans_list"), Subtitle: p.T("billing.admin.plans_list_desc"), NoPadding: true}) {
+						if len(d.Plans) == 0 {
+							@EmptyState("credit-card", p.T("billing.admin.no_plans"), "", LinkButton("/admin/billing/plans/create", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
+						} else {
+							<div class="table-responsive">
+								<table class="table table-hover">
+									<thead>
+										<tr>
+											<th>{ p.T("billing.admin.plan") }</th>
+											<th class="text-right">{ p.T("billing.periods.monthly") }</th>
+											<th class="text-right">{ p.T("billing.periods.yearly") }</th>
+											<th class="hidden-xs text-right">{ p.T("billing.admin.subscribers") }</th>
+											<th style="width:1%"></th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, row := range d.Plans {
+											<tr data-plan={ row.Code }>
+												<td>
+													<a href={ templ.SafeURL(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID)) }><strong>{ row.Name }</strong></a>
+													<small class="text-muted text-mono"> { row.Code }</small>
+													if row.Default {
+														<span class="label label-info">{ p.T("billing.admin.default") }</span>
+													}
+													if !row.Active {
+														<span class="label label-default">{ p.T("billing.admin.archived") }</span>
+													}
+												</td>
+												<td class="text-right text-mono">{ row.Monthly }</td>
+												<td class="text-right text-mono">{ row.Yearly }</td>
+												<td class="hidden-xs text-right">{ fmt.Sprint(row.Subscribers) }</td>
+												<td>@LinkButton(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID), "btn-default btn-xs", "edit", p.T("billing.admin.edit"))</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+				</div>
+				<div class="col-lg-4">
+					<form method="post" action="/admin/billing/rules">
+						@CSRFField(p)
+						@Box(BoxProps{Title: p.T("billing.admin.rules_title"), Subtitle: p.T("billing.admin.rules_desc"), Footer: submitButton(p.T("billing.admin.save"), "save")}) {
+							@FormGroup("trial_days", p.T("billing.admin.trial_days"), p.Errors["trial_days"], p.T("billing.admin.trial_days_help")) {
+								@Input(InputProps{ID: "trial_days", Type: "number", Value: d.Rules.TrialDays})
+							}
+							@FormGroup("grace_days", p.T("billing.admin.grace_days"), p.Errors["grace_days"], p.T("billing.admin.grace_days_help")) {
+								@Input(InputProps{ID: "grace_days", Type: "number", Value: d.Rules.GraceDays})
+							}
+							@FormGroup("renewal_days", p.T("billing.admin.renewal_days"), p.Errors["renewal_days"], p.T("billing.admin.renewal_days_help")) {
+								@Input(InputProps{ID: "renewal_days", Type: "number", Value: d.Rules.RenewalDays})
+							}
+						}
+					</form>
+					@Box(BoxProps{Title: p.T("billing.admin.gateway_title"), Subtitle: p.T("billing.admin.gateway_desc"), NoPadding: true}) {
+						<ul class="list-group no-margin">
+							for _, gateway := range d.Gateways {
+								<li class="list-group-item gateway-row" data-gateway={ gateway.Name }>
+									<div>
+										<strong>{ gateway.Label }</strong>
+										if gateway.Configured {
+											<span class="label label-success pull-right">{ p.T("billing.admin.gateway_ready") }</span>
+										} else {
+											<span class="label label-warning pull-right">{ p.T("billing.admin.gateway_not_ready") }</span>
+										}
+									</div>
+									<small class="text-muted">{ p.T("billing.admin.mode") }: <span class="text-mono">{ gateway.Mode }</span> · { p.T("billing.admin.callback_url") }</small>
+									<code class="callback-url">{ gateway.Callback }</code>
+								</li>
+							}
+						</ul>
+					}
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ AdminPlanPage(p *Page, form PlanForm) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-9">
+					@AdminPlanForm(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ AdminPlanForm(p *Page, form PlanForm) {
+	<form
+		id="plan-form"
+		if form.ID == 0 {
+			hx-post="/admin/billing/plans"
+		} else {
+			hx-patch={ fmt.Sprintf("/admin/billing/plans/%d", form.ID) }
+		}
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		hx-disinherit="*"
+		novalidate
+	>
+		@Box(BoxProps{Title: p.T("billing.admin.plan_details"), Footer: contentFormActions(p, "/admin/billing/plans")}) {
+			<div class="row">
+				<div class="col-sm-6">
+					@FormGroup("name", p.T("billing.admin.name"), form.Errors["name"], "") {
+						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Required: true, Err: form.Errors["name"]})
+					}
+				</div>
+				<div class="col-sm-6">
+					@FormGroup("code", p.T("billing.admin.code"), form.Errors["code"], p.T("billing.admin.code_help")) {
+						@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 50, Disabled: form.ID != 0, Err: form.Errors["code"]})
+					}
+				</div>
+			</div>
+			@FormGroup("description", p.T("billing.admin.description"), form.Errors["description"], "") {
+				@Textarea("description", form.Description, 2, 500, false, form.Errors["description"])
+			}
+			<div class="row">
+				<div class="col-sm-4">
+					@FormGroup("price_monthly", p.T("billing.admin.price_monthly"), form.Errors["price_monthly"], p.T("billing.admin.price_help")) {
+						@Input(InputProps{ID: "price_monthly", Type: "number", Value: form.PriceMonthly, Err: form.Errors["price_monthly"]})
+					}
+				</div>
+				<div class="col-sm-4">
+					@FormGroup("price_yearly", p.T("billing.admin.price_yearly"), form.Errors["price_yearly"], p.T("billing.admin.price_help")) {
+						@Input(InputProps{ID: "price_yearly", Type: "number", Value: form.PriceYearly, Err: form.Errors["price_yearly"]})
+					}
+				</div>
+				<div class="col-sm-4">
+					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
+						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
+					}
+				</div>
+			</div>
+			<div class="row">
+				<div class="col-sm-6">
+					<div class="form-group">
+						<div class="switch-line">
+							@Switch("is_active", form.Active, false, templ.Attributes{"aria-label": p.T("billing.admin.active")})
+							<span>{ p.T("billing.admin.active") } <small class="text-muted">{ p.T("billing.admin.active_help") }</small></span>
+						</div>
+					</div>
+				</div>
+				<div class="col-sm-6">
+					<div class={ "form-group", templ.KV("has-error", form.Errors["is_default"] != "") }>
+						<div class="switch-line">
+							@Switch("is_default", form.Default, false, templ.Attributes{"aria-label": p.T("billing.admin.default")})
+							<span>{ p.T("billing.admin.default") } <small class="text-muted">{ p.T("billing.admin.default_help") }</small></span>
+						</div>
+						if form.Errors["is_default"] != "" {
+							<p class="help-block">{ form.Errors["is_default"] }</p>
+						}
+					</div>
+				</div>
+			</div>
+		}
+		@Box(BoxProps{Title: p.T("billing.admin.entitlements"), Subtitle: p.T("billing.admin.entitlements_desc")}) {
+			<div class="row">
+				for _, key := range planLimitKeys() {
+					<div class="col-sm-6">
+						@FormGroup("limit_"+key, p.T("billing.admin.limit_"+key), form.Errors["limit_"+key], p.T("billing.admin.limit_help")) {
+							@Input(InputProps{ID: "limit_" + key, Type: "number", Value: form.Limits[key], Err: form.Errors["limit_"+key]})
+						}
+					</div>
+				}
+				for _, key := range planCapabilities() {
+					<div class="col-sm-6">
+						@FormGroup("allow_"+key, p.T("billing.allows."+key), "", "") {
+							@Select("allow_"+key, []Option{
+								{"", p.T("billing.admin.allow_default")},
+								{"yes", p.T("billing.admin.allow_yes")},
+								{"no", p.T("billing.admin.allow_no")},
+							}, form.Allows[key], nil)
+						}
+					</div>
+				}
+			</div>
+		}
+	</form>
+}
+
+// ---- Subscriptions -----------------------------------------------------------
+
+type AdminSubscriptionRow struct {
+	TeamID uint
+	Team   string
+	Plan   string
+	Period string
+	State  string
+	EndsAt string
+	Cancel bool
+}
+
+type AdminSubscriptionsData struct {
+	Rows  []AdminSubscriptionRow
+	Pager Pager
+	Query string
+	Plans []Option
+}
+
+templ AdminSubscriptions(p *Page, d AdminSubscriptionsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{Title: p.T("billing.admin.subscriptions_list"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				@FilterBar(p, "/admin/billing/subscriptions", d.Query != "") {
+					@FilterSearch("q", d.Query, p.T("billing.admin.search_team"))
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("credit-card", p.T("billing.admin.no_subscriptions"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("billing.invoice.team") }</th>
+									<th>{ p.T("billing.admin.plan") }</th>
+									<th>{ p.T("billing.invoice.status") }</th>
+									<th class="hidden-xs">{ p.T("billing.admin.ends") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-subscription={ fmt.Sprint(row.TeamID) }>
+										<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", row.TeamID)) }>{ row.Team }</a></td>
+										<td>{ row.Plan } <small class="text-muted">· { p.T("billing.periods." + row.Period) }</small></td>
+										<td>
+											<span class={ "label", billingStateClass(row.State) }>{ p.T("billing.states." + row.State) }</span>
+											if row.Cancel {
+												<small class="text-muted"> { p.T("billing.admin.not_renewing") }</small>
+											}
+										</td>
+										<td class="hidden-xs text-mono">{ orDash(row.EndsAt) }</td>
+										<td style="white-space:nowrap" x-data>
+											<button type="button" class="btn btn-default btn-xs" x-on:click={ fmt.Sprintf("$dispatch('grant-plan', { team: %d, name: %s })", row.TeamID, jsString(row.Team)) }>{ p.T("billing.admin.grant") }</button>
+											if row.State != "free" {
+												<button type="button" class="btn btn-danger btn-xs" x-on:click.prevent={ confirmAction("POST", fmt.Sprintf("/admin/billing/teams/%d/end", row.TeamID), p.T("billing.admin.end_title"), p.Tf("billing.admin.end_body", map[string]string{"team": row.Team}), p.T("billing.admin.end")) }>{ p.T("billing.admin.end") }</button>
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@grantModal(p, d.Plans)
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ grantModal(p *Page, plans []Option) {
+	<div x-data="{ team: 0, name: '' }" x-on:grant-plan.window="team = $event.detail.team; name = $event.detail.name; AdminLTE.openModal('#grant-modal')">
+		@Modal(ModalProps{ID: "grant-modal", Title: p.T("billing.admin.grant_title"), Icon: "gift"}) {
+			<form method="post" x-bind:action="'/admin/billing/teams/' + team + '/grant'">
+				@CSRFField(p)
+				<p class="text-muted" x-text="name"></p>
+				@FormGroup("grant-plan", p.T("billing.admin.plan"), "", "") {
+					@Select("plan", plans, "", templ.Attributes{"id": "grant-plan"})
+				}
+				@FormGroup("grant-days", p.T("billing.admin.days"), "", p.T("billing.admin.days_help")) {
+					<input type="number" id="grant-days" name="days" value="30" min="1" max="3660" class="form-control"/>
+				}
+				<div class="text-right">
+					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("banners.admin.cancel") }</button>
+					<button type="submit" class="btn btn-primary"><i class="fa fa-gift"></i> { p.T("billing.admin.grant") }</button>
+				</div>
+			</form>
+		}
+	</div>
+}
+
+// ---- Invoices ----------------------------------------------------------------
+
+type AdminInvoicesData struct {
+	Rows   []InvoiceRow
+	Pager  Pager
+	Status string
+	Query  string
+}
+
+templ AdminInvoices(p *Page, d AdminInvoicesData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{Title: p.T("billing.admin.invoices_list"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				@FilterBar(p, "/admin/billing/invoices", d.Status != "" || d.Query != "") {
+					@FilterSearch("q", d.Query, p.T("billing.admin.search_invoice"))
+					@FilterSelect("status", p.T("billing.invoice.status"), []Option{
+						{"", p.T("billing.admin.status_all")},
+						{"unpaid", p.T("billing.invoice.statuses.unpaid")},
+						{"paid", p.T("billing.invoice.statuses.paid")},
+						{"expired", p.T("billing.invoice.statuses.expired")},
+						{"canceled", p.T("billing.invoice.statuses.canceled")},
+					}, d.Status)
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("file-text-o", p.T("billing.no_invoices"), "", nil)
+				} else {
+					@invoiceTable(p, d.Rows, true)
+				}
+			}
+		</section>
+	}
+}

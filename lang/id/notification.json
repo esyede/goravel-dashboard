@@ -72,5 +72,23 @@
       "title": "Berita: :title",
       "body": ":body"
     }
+  },
+  "billing": {
+    "reminder": {
+      "title": "Paket :plan berakhir :days hari lagi",
+      "body": "Bayar tagihan perpanjangan agar :team tetap di :plan setelah :date."
+    },
+    "trial_ending": {
+      "title": "Trial :plan berakhir :days hari lagi",
+      "body": "Pilih paket agar :team tetap di :plan setelah :date."
+    },
+    "paid": {
+      "title": "Pembayaran diterima",
+      "body": ":team aktif di paket :plan sampai :date."
+    },
+    "ended": {
+      "title": "Paket :plan sudah berakhir",
+      "body": ":team kembali ke paket gratis. Data Anda tetap tersimpan."
+    }
   }
 }

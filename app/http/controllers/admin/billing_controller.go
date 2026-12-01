@@ -1,0 +1,423 @@
+package admin
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	contractsorm "github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/models"
+	"goravel/app/services"
+	appsupport "goravel/app/support"
+	"goravel/app/views"
+)
+
+const billingPerPage = 25
+
+// BillingController is the admin side of billing (D25, feature "billing"):
+// plans with their entitlements, the billing rules, subscriptions (grant
+// or end by hand) and every invoice.
+type BillingController struct {
+	plans    *services.PlanService
+	billing  *services.BillingService
+	settings *services.SettingsService
+}
+
+func NewBillingController() *BillingController {
+	return &BillingController{plans: services.NewPlanService(), billing: services.NewBillingService(), settings: services.NewSettingsService()}
+}
+
+// Plans lists the plans, the billing rules and the TriPay setup.
+func (r *BillingController) Plans(ctx http.Context) http.Response {
+	data := views.AdminPlansData{Rules: r.rules(ctx)}
+	for _, gateway := range services.PaymentGateways() {
+		data.Gateways = append(data.Gateways, views.GatewayRow{
+			Name: gateway.Name(), Label: gateway.Label(), Configured: gateway.Configured(),
+			Mode: gateway.Mode(), Callback: services.GatewayCallbackURL(gateway.Name()),
+		})
+		data.AnyGateway = data.AnyGateway || gateway.Configured()
+	}
+	for _, plan := range r.plans.All() {
+		data.Plans = append(data.Plans, views.AdminPlanRow{
+			ID: plan.ID, Code: plan.Code, Name: plan.Name, Active: plan.IsActive, Default: plan.IsDefault,
+			Monthly: priceOrDash(plan.PriceMonthly), Yearly: priceOrDash(plan.PriceYearly), Subscribers: r.plans.Subscribers(&plan),
+		})
+	}
+
+	p := r.page(ctx, "billing.admin.plans_title", "")
+	p.Subtitle = p.T("billing.admin.plans_subtitle")
+
+	return views.Render(ctx, http.StatusOK, views.AdminPlans(p, data))
+}
+
+// Rules saves trial / grace / renewal days.
+func (r *BillingController) Rules(ctx http.Context) http.Response {
+	values := map[string]string{}
+	for _, key := range []string{"trial_days", "grace_days", "renewal_days"} {
+		values["billing."+key] = strings.TrimSpace(ctx.Request().Input(key))
+	}
+	if errs := r.settings.Update(values); len(errs) > 0 {
+		support := map[string]string{}
+		for key, message := range errs {
+			support[strings.TrimPrefix(key, "billing.")] = message
+		}
+		appsupport.FlashErrors(ctx, support)
+		appsupport.FlashError(ctx, "billing.admin.rules_invalid")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
+	}
+	props := map[string]any{}
+	for key, value := range values {
+		props[key] = value
+	}
+	r.log(ctx, "admin.billing_rules_changed", "settings", nil, props)
+	appsupport.FlashSuccess(ctx, "billing.admin.rules_saved")
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
+}
+
+// CreatePlan / EditPlan show the form.
+func (r *BillingController) CreatePlan(ctx http.Context) http.Response {
+	form := views.PlanForm{Active: true, Errors: map[string]string{}, SortOrder: "0", Limits: map[string]string{}, Allows: map[string]string{}}
+
+	return views.Render(ctx, http.StatusOK, views.AdminPlanPage(r.formPage(ctx, nil), form))
+}
+
+func (r *BillingController) EditPlan(ctx http.Context) http.Response {
+	plan, ok := r.findPlan(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	return views.Render(ctx, http.StatusOK, views.AdminPlanPage(r.formPage(ctx, plan), r.planForm(plan)))
+}
+
+// StorePlan / UpdatePlan save the form (the code is fixed once created).
+func (r *BillingController) StorePlan(ctx http.Context) http.Response {
+	return r.savePlan(ctx, nil)
+}
+
+func (r *BillingController) UpdatePlan(ctx http.Context) http.Response {
+	plan, ok := r.findPlan(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	return r.savePlan(ctx, plan)
+}
+
+func (r *BillingController) savePlan(ctx http.Context, plan *models.Plan) http.Response {
+	input, errs := r.planInput(ctx)
+	for field, key := range r.plans.Validate(input, plan) {
+		errs[field] = key
+	}
+	if len(errs) > 0 {
+		p := r.formPage(ctx, plan)
+		form := r.postedForm(ctx, plan)
+		for field, key := range errs {
+			form.Errors[field] = p.T(key)
+		}
+		if views.IsHtmx(ctx) {
+			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminPlanForm(p, form))
+		}
+		return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminPlanPage(p, form))
+	}
+
+	var err error
+	action := "admin.plan_updated"
+	if plan == nil {
+		plan, err = r.plans.Create(input)
+		action = "admin.plan_created"
+	} else {
+		err = r.plans.Update(plan, input)
+	}
+	if err != nil {
+		facades.Log().Error(err.Error())
+		appsupport.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
+	}
+	r.log(ctx, action, "plan", &plan.ID, map[string]any{"code": plan.Code})
+	appsupport.FlashSuccess(ctx, "billing.admin.plan_saved")
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
+}
+
+// Subscriptions lists teams with a subscription (newest change first).
+func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
+	query := strings.TrimSpace(ctx.Request().Query("q"))
+	builder := func() contractsorm.Query {
+		b := facades.Orm().Query().Table("subscriptions s").Join("JOIN teams t ON t.id = s.team_id").Join("JOIN plans pl ON pl.id = s.plan_id")
+		if query != "" {
+			b = b.Where("LOWER(t.name) LIKE LOWER(?) ESCAPE '!'", "%"+appsupport.EscapeLike(query)+"%")
+		}
+		return b
+	}
+	total, _ := builder().Count()
+	page, lastPage := pageOf(ctx, total)
+	var rows []struct {
+		TeamID   uint
+		TeamName string
+		PlanName string
+		Period   string
+		EndsAt   *carbon.DateTime
+		Cancel   bool
+		Canceled *carbon.DateTime
+	}
+	_ = builder().Select("s.team_id", "t.name AS team_name", "pl.name AS plan_name", "s.period", "s.ends_at", "s.cancel_at_period_end AS cancel", "s.canceled_at AS canceled").
+		OrderByDesc("s.updated_at").Limit(billingPerPage).Offset((page - 1) * billingPerPage).Get(&rows)
+
+	data := views.AdminSubscriptionsData{Query: query, Plans: r.grantablePlans(),
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/subscriptions", Query: url.Values{"q": {query}}}}
+	for _, row := range rows {
+		team := &models.Team{}
+		team.ID = row.TeamID
+		state := r.billing.Status(team).State
+		data.Rows = append(data.Rows, views.AdminSubscriptionRow{
+			TeamID: row.TeamID, Team: row.TeamName, Plan: row.PlanName, Period: row.Period, State: state,
+			EndsAt: appsupport.FormatTime(row.EndsAt, "d-m-Y"), Cancel: row.Cancel,
+		})
+	}
+
+	p := r.page(ctx, "billing.admin.subscriptions_title", "")
+	return views.Render(ctx, http.StatusOK, views.AdminSubscriptions(p, data))
+}
+
+// Grant gives a team a plan for some days (no payment).
+func (r *BillingController) Grant(ctx http.Context) http.Response {
+	team, ok := r.findTeam(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	planID, _ := strconv.ParseUint(ctx.Request().Input("plan"), 10, 64)
+	days, _ := strconv.Atoi(ctx.Request().Input("days"))
+	if err := r.billing.Grant(team, uint(planID), days); err != nil {
+		appsupport.FlashError(ctx, "billing.admin.grant_invalid")
+		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
+	}
+	r.log(ctx, "admin.billing_granted", "team", &team.ID, map[string]any{"plan": planID, "days": days})
+	appsupport.FlashSuccess(ctx, "billing.admin.granted")
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
+}
+
+// End stops a team's subscription now.
+func (r *BillingController) End(ctx http.Context) http.Response {
+	team, ok := r.findTeam(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	if err := r.billing.End(team); err != nil {
+		appsupport.FlashError(ctx, services.ErrBillingNotSubscribed.Error())
+		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
+	}
+	r.log(ctx, "admin.billing_ended", "team", &team.ID, nil)
+	appsupport.FlashSuccess(ctx, "billing.admin.ended")
+
+	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
+}
+
+// Invoices lists every invoice: status filter, number/team search.
+func (r *BillingController) Invoices(ctx http.Context) http.Response {
+	status := ctx.Request().Query("status")
+	switch status {
+	case models.InvoiceUnpaid, models.InvoicePaid, models.InvoiceExpired, models.InvoiceCanceled:
+	default:
+		status = ""
+	}
+	query := strings.TrimSpace(ctx.Request().Query("q"))
+	builder := func() contractsorm.Query {
+		b := facades.Orm().Query().Table("invoices i").Join("JOIN teams t ON t.id = i.team_id")
+		if status != "" {
+			b = b.Where("i.status = ?", status)
+		}
+		if query != "" {
+			like := "%" + appsupport.EscapeLike(query) + "%"
+			b = b.Where("(LOWER(i.number) LIKE LOWER(?) ESCAPE '!' OR LOWER(t.name) LIKE LOWER(?) ESCAPE '!')", like, like)
+		}
+		return b
+	}
+	total, _ := builder().Count()
+	page, lastPage := pageOf(ctx, total)
+	var rows []struct {
+		models.Invoice
+		TeamName string
+	}
+	_ = builder().Select("i.*", "t.name AS team_name").OrderByDesc("i.id").Limit(billingPerPage).Offset((page - 1) * billingPerPage).Get(&rows)
+
+	data := views.AdminInvoicesData{Status: status, Query: query,
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/invoices", Query: url.Values{"status": {status}, "q": {query}}}}
+	for _, row := range rows {
+		data.Rows = append(data.Rows, views.InvoiceRow{
+			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
+			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.FormatTime(row.CreatedAt, "d-m-Y"),
+			Team: row.TeamName, TeamURL: fmt.Sprintf("/admin/teams/%d", row.TeamID),
+		})
+	}
+
+	p := r.page(ctx, "billing.admin.invoices_title", "")
+	return views.Render(ctx, http.StatusOK, views.AdminInvoices(p, data))
+}
+
+// ---- helpers ----------------------------------------------------------------
+
+func (r *BillingController) rules(ctx http.Context) views.BillingRules {
+	all := r.settings.All(ctx)
+	return views.BillingRules{TrialDays: all["billing.trial_days"], GraceDays: all["billing.grace_days"], RenewalDays: all["billing.renewal_days"]}
+}
+
+func (r *BillingController) planInput(ctx http.Context) (services.PlanInput, map[string]string) {
+	errs := map[string]string{}
+	number := func(field string) uint64 {
+		raw := strings.ReplaceAll(strings.TrimSpace(ctx.Request().Input(field)), ".", "")
+		if raw == "" {
+			return 0
+		}
+		value, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			errs[field] = "billing.errors.price"
+		}
+		return value
+	}
+	input := services.PlanInput{
+		Code: ctx.Request().Input("code"), Name: ctx.Request().Input("name"), Description: ctx.Request().Input("description"),
+		PriceMonthly: number("price_monthly"), PriceYearly: number("price_yearly"),
+		Active: ctx.Request().Input("is_active") == "true", Default: ctx.Request().Input("is_default") == "true",
+		Entitlements: services.PlanEntitlements{Limits: map[string]int{}, Allows: map[string]bool{}},
+	}
+	input.SortOrder, _ = strconv.Atoi(ctx.Request().Input("sort_order"))
+	for _, key := range services.PlanLimitKeys {
+		if raw := strings.TrimSpace(ctx.Request().Input("limit_" + key)); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil {
+				errs["limit_"+key] = "billing.errors.limit"
+			}
+			input.Entitlements.Limits[key] = value
+		}
+	}
+	for _, key := range services.TeamCapabilities {
+		switch ctx.Request().Input("allow_" + key) {
+		case "yes":
+			input.Entitlements.Allows[key] = true
+		case "no":
+			input.Entitlements.Allows[key] = false
+		}
+	}
+
+	return input, errs
+}
+
+func (r *BillingController) planForm(plan *models.Plan) views.PlanForm {
+	ent := r.plans.Entitlements(plan)
+	form := views.PlanForm{
+		ID: plan.ID, Code: plan.Code, Name: plan.Name, PriceMonthly: fmt.Sprint(plan.PriceMonthly), PriceYearly: fmt.Sprint(plan.PriceYearly),
+		SortOrder: fmt.Sprint(plan.SortOrder), Active: plan.IsActive, Default: plan.IsDefault,
+		Limits: map[string]string{}, Allows: map[string]string{}, Errors: map[string]string{},
+	}
+	if plan.Description != nil {
+		form.Description = *plan.Description
+	}
+	for key, value := range ent.Limits {
+		form.Limits[key] = fmt.Sprint(value)
+	}
+	for key, value := range ent.Allows {
+		form.Allows[key] = map[bool]string{true: "yes", false: "no"}[value]
+	}
+
+	return form
+}
+
+func (r *BillingController) postedForm(ctx http.Context, plan *models.Plan) views.PlanForm {
+	form := views.PlanForm{
+		Code: ctx.Request().Input("code"), Name: ctx.Request().Input("name"), Description: ctx.Request().Input("description"),
+		PriceMonthly: ctx.Request().Input("price_monthly"), PriceYearly: ctx.Request().Input("price_yearly"), SortOrder: ctx.Request().Input("sort_order"),
+		Active: ctx.Request().Input("is_active") == "true", Default: ctx.Request().Input("is_default") == "true",
+		Limits: map[string]string{}, Allows: map[string]string{}, Errors: map[string]string{},
+	}
+	if plan != nil {
+		form.ID, form.Code = plan.ID, plan.Code
+	}
+	for _, key := range services.PlanLimitKeys {
+		form.Limits[key] = ctx.Request().Input("limit_" + key)
+	}
+	for _, key := range services.TeamCapabilities {
+		form.Allows[key] = ctx.Request().Input("allow_" + key)
+	}
+
+	return form
+}
+
+func (r *BillingController) grantablePlans() []views.Option {
+	var out []views.Option
+	for _, plan := range r.plans.All() {
+		if !plan.IsDefault {
+			out = append(out, views.Option{Value: fmt.Sprint(plan.ID), Label: plan.Name})
+		}
+	}
+
+	return out
+}
+
+func (r *BillingController) findPlan(ctx http.Context) (*models.Plan, bool) {
+	id, err := strconv.ParseUint(ctx.Request().Route("plan"), 10, 64)
+	if err != nil {
+		return nil, false
+	}
+	plan, err := r.plans.Find(uint(id))
+
+	return plan, err == nil
+}
+
+func (r *BillingController) findTeam(ctx http.Context) (*models.Team, bool) {
+	var team models.Team
+	if err := facades.Orm().Query().Where("id", ctx.Request().Route("team")).FirstOrFail(&team); err != nil {
+		return nil, false
+	}
+
+	return &team, true
+}
+
+func (r *BillingController) formPage(ctx http.Context, plan *models.Plan) *views.Page {
+	title := "billing.admin.plan_create"
+	if plan != nil {
+		title = "billing.admin.plan_edit"
+	}
+
+	return r.page(ctx, title, "/admin/billing/plans")
+}
+
+func (r *BillingController) page(ctx http.Context, titleKey, parent string) *views.Page {
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T(titleKey)
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}}
+	if parent != "" {
+		p.Crumbs = append(p.Crumbs, views.Crumb{Label: p.T("billing.admin.plans_title"), Href: parent})
+	}
+	p.Crumbs = append(p.Crumbs, views.Crumb{Label: p.Title})
+
+	return p
+}
+
+func (r *BillingController) log(ctx http.Context, action, subject string, id *uint, props map[string]any) {
+	if err := services.Log(ctx, action, subject, id, nil, props); err != nil {
+		facades.Log().Error("activity log: " + err.Error())
+	}
+}
+
+func pageOf(ctx http.Context, total int64) (int, int) {
+	lastPage := max(1, int((total+billingPerPage-1)/billingPerPage))
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+
+	return min(max(page, 1), lastPage), lastPage
+}
+
+func priceOrDash(price uint64) string {
+	if price == 0 {
+		return "—"
+	}
+
+	return appsupport.FormatIDR(price)
+}

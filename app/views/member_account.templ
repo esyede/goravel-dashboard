@@ -21,7 +21,7 @@ type InboxItem struct {
 }
 
 // NotificationCategories are the type prefixes the inbox can filter by.
-var NotificationCategories = []string{"invite", "member", "permissions", "team", "security", "kyc", "news"}
+var NotificationCategories = []string{"invite", "member", "permissions", "team", "security", "kyc", "news", "billing"}
 
 // Category is the type's prefix ("" when it is not a known one).
 func (i InboxItem) Category() string {
@@ -52,6 +52,8 @@ func categoryTone(category string) string {
 		return "label-success"
 	case "news":
 		return "label-info"
+	case "billing":
+		return "label-warning"
 	case "invite":
 		return "label-info"
 	case "permissions":

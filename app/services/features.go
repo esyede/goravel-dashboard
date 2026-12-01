@@ -21,6 +21,7 @@ const (
 	FeatureDevices         = "devices"
 	FeatureBanners         = "banners"
 	FeatureNews            = "news"
+	FeatureBilling         = "billing"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -30,6 +31,8 @@ type FeatureSpec struct {
 	// Compliance marks features that may be legally required (GDPR); the
 	// admin UI warns before they are switched off.
 	Compliance bool
+	// Off: the feature starts switched off (it needs setup first).
+	Off bool
 }
 
 // Features is the registry, in display order.
@@ -37,6 +40,7 @@ var Features = []FeatureSpec{
 	{Key: FeatureInvitations, Group: "team"},
 	{Key: FeatureBanners, Group: "content"},
 	{Key: FeatureNews, Group: "content"},
+	{Key: FeatureBilling, Group: "team", Off: true},
 	{Key: FeatureAPI, Group: "integrations"},
 	{Key: FeatureNotifications, Group: "account"},
 	{Key: FeatureEmailChange, Group: "account"},
@@ -55,7 +59,11 @@ func FeatureSettingKey(key string) string {
 
 func init() {
 	for _, feature := range Features {
-		settingSpecs[FeatureSettingKey(feature.Key)] = settingSpec{Kind: "bool", Group: "features", Default: "true"}
+		value := "true"
+		if feature.Off {
+			value = "false"
+		}
+		settingSpecs[FeatureSettingKey(feature.Key)] = settingSpec{Kind: "bool", Group: "features", Default: value}
 	}
 }
 

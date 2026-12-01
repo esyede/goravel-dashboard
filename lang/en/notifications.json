@@ -18,6 +18,7 @@
     "team": "Team",
     "security": "Security",
     "kyc": "KYC",
-    "news": "News"
+    "news": "News",
+    "billing": "Billing"
   }
 }
