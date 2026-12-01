@@ -41,7 +41,7 @@ services:
         condition: service_started
 
   db:
-    image: postgres:17-alpine
+    image: docker.io/library/postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: goravel
@@ -56,7 +56,7 @@ services:
       retries: 20
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: docker.io/axllent/mailpit:latest
     restart: unless-stopped
     environment:
       # Goravel always sends SMTP AUTH; accept any credentials over plain SMTP.
