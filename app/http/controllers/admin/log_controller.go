@@ -175,7 +175,7 @@ func (r *LogController) page(ctx http.Context, file string) *views.Page {
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.logs.title")
 	p.Subtitle = p.T("admin.logs.subtitle")
-	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.logs_group"), Href: "/admin/activity-logs"}, {Label: p.Title, Href: "/admin/logs"}}
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.settings"), Href: "/admin/settings"}, {Label: p.Title, Href: "/admin/logs"}}
 	if file != "" {
 		p.Crumbs = append(p.Crumbs, views.Crumb{Label: file})
 	}

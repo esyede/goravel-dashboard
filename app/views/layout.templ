@@ -116,15 +116,16 @@ func (p *Page) adminNav() []navGroup {
 		}
 	}
 
-	logs := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o")}
-	if p.Feature("log_viewer") {
-		logs = append(logs, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
-	}
-	system := []navItem{p.group("ui.admin.logs_group", "file-text-o", logs...)}
-	system = append(system, p.group("ui.admin.settings", "cog",
+	// Settings holds the logs too (one group instead of two).
+	settings := []navItem{
 		p.item("/admin/settings", "ui.admin.settings_system", "circle-o"),
 		p.item("/admin/features", "ui.admin.features", "circle-o"),
-	))
+		p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o"),
+	}
+	if p.Feature("log_viewer") {
+		settings = append(settings, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
+	}
+	system := []navItem{p.group("ui.admin.settings", "cog", settings...)}
 
 	return []navGroup{
 		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
