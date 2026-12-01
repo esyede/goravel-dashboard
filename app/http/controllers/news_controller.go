@@ -1,0 +1,168 @@
+package controllers
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
+
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/app/support"
+	"goravel/app/views"
+)
+
+const (
+	newsPerPage = 10
+	// DashboardNewsLimit is how many articles the dashboard box pages through.
+	DashboardNewsLimit = 8
+	newsDateLayout     = "d-m-Y H:i"
+	// newsOthers is how many other articles the article page lists.
+	newsOthers = 5
+)
+
+// NewsController is the member side of news (feature "news"): the list,
+// one article, and the banner images of the dashboard carousel (feature
+// "banners").
+type NewsController struct {
+	news    *services.NewsService
+	banners *services.BannerService
+}
+
+func NewNewsController() *NewsController {
+	return &NewsController{news: services.NewNewsService(), banners: services.NewBannerService()}
+}
+
+// Index lists published articles, newest first.
+func (r *NewsController) Index(ctx http.Context) http.Response {
+	total := r.news.PublishedCount()
+	lastPage := max(1, int((total+newsPerPage-1)/newsPerPage))
+	page, _ := strconv.Atoi(ctx.Request().Query("page"))
+	page = min(max(page, 1), lastPage)
+
+	p := views.NewPage(ctx)
+	p.Title = p.T("news.title")
+	p.Subtitle = p.Tf("news.subtitle", map[string]string{"app": p.AppName})
+	p.Crumbs = []views.Crumb{{Label: p.Title}}
+
+	data := views.NewsIndexData{
+		Items: NewsCards(support.User(ctx), r.news.Published(newsPerPage, (page-1)*newsPerPage), 220),
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/news", Query: url.Values{}},
+	}
+
+	return views.Render(ctx, http.StatusOK, views.NewsIndex(p, data))
+}
+
+// Show is one published article; opening it counts the member as a reader.
+func (r *NewsController) Show(ctx http.Context) http.Response {
+	id, err := strconv.ParseUint(ctx.Request().Route("news"), 10, 64)
+	if err != nil {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	row, err := r.news.FindPublished(uint(id))
+	if err != nil {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	r.news.RecordRead(row, support.User(ctx))
+
+	user := support.User(ctx)
+	article := views.NewsArticle{
+		ID: row.ID, Title: row.Title, Body: row.Body, Views: row.Views,
+		Date: support.FormatTime(row.PublishedAt, newsDateLayout), Minutes: services.NewsReadingMinutes(row.Body),
+	}
+	older, newer := r.news.Neighbors(row)
+	for _, card := range NewsCards(user, neighbors(older, newer), 0) {
+		if older != nil && card.ID == older.ID {
+			article.Older = &card
+		} else {
+			article.Newer = &card
+		}
+	}
+	others := r.news.Published(newsOthers+1, 0)
+	for _, card := range NewsCards(user, others, 0) {
+		if card.ID != row.ID && len(article.Others) < newsOthers {
+			article.Others = append(article.Others, card)
+		}
+	}
+
+	p := views.NewPage(ctx)
+	p.Title = p.T("news.title")
+	p.DocTitle = row.Title
+	p.Crumbs = []views.Crumb{{Label: p.T("news.title"), Href: "/news"}, {Label: row.Title}}
+
+	return views.Render(ctx, http.StatusOK, views.NewsShow(p, article))
+}
+
+func neighbors(rows ...*models.News) []models.News {
+	var out []models.News
+	for _, row := range rows {
+		if row != nil {
+			out = append(out, *row)
+		}
+	}
+
+	return out
+}
+
+// BannerImage serves an active banner's image to members.
+func (r *NewsController) BannerImage(ctx http.Context) http.Response {
+	id, err := strconv.ParseUint(ctx.Request().Route("banner"), 10, 64)
+	if err != nil {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	row, err := r.banners.Find(uint(id))
+	if err != nil || !row.IsActive {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	data, mime, err := r.banners.Image(row)
+	if err != nil {
+		facades.Log().Error("banner image: " + err.Error())
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	// The URL names the file, which changes with the image: cache for long.
+	return ctx.Response().
+		Header("Cache-Control", "private, max-age=31536000, immutable").
+		Header("X-Content-Type-Options", "nosniff").
+		Data(http.StatusOK, mime, data)
+}
+
+// NewsCards turns articles into list items with excerpts of excerpt runes,
+// marking the ones user has not opened yet.
+func NewsCards(user *models.User, rows []models.News, excerpt int) []views.NewsCard {
+	ids := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	read := services.NewNewsService().ReadIDs(user, ids)
+
+	cards := make([]views.NewsCard, 0, len(rows))
+	for _, row := range rows {
+		cards = append(cards, views.NewsCard{
+			ID: row.ID, Title: row.Title, Excerpt: services.NewsExcerpt(row.Body, excerpt),
+			Date: support.FormatTime(row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
+		})
+	}
+
+	return cards
+}
+
+// BannerSlides are the active banners as carousel slides.
+func BannerSlides() []views.BannerSlide {
+	var slides []views.BannerSlide
+	for _, row := range services.NewBannerService().Active() {
+		slide := views.BannerSlide{
+			ID: row.ID, Title: row.Title,
+			Image: fmt.Sprintf("/banners/%d/image?v=%s", row.ID, strings.TrimSuffix(row.ImageFile, ".img")),
+		}
+		if row.LinkURL != nil {
+			slide.Link = *row.LinkURL
+		}
+		slides = append(slides, slide)
+	}
+
+	return slides
+}

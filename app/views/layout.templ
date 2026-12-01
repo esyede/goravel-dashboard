@@ -34,13 +34,20 @@ func (p *Page) item(href, labelKey, icon string) navItem {
 // left out; pages not migrated yet link to their Svelte version.
 func (p *Page) memberNav() []navGroup {
 	if p.Team == nil {
+		workspace := []navItem{p.item("/teams/create", "ui.nav.create_team", "plus")}
+		if p.Feature("news") {
+			workspace = append(workspace, p.item("/news", "ui.nav.news", "megaphone"))
+		}
 		return []navGroup{
-			{Label: p.T("ui.nav.workspace"), Items: []navItem{p.item("/teams/create", "ui.nav.create_team", "plus")}},
+			{Label: p.T("ui.nav.workspace"), Items: workspace},
 			{Label: p.T("ui.nav.account"), Items: p.accountItems()},
 		}
 	}
 
 	workspace := []navItem{p.item(p.TeamURL("/dashboard"), "ui.nav.dashboard", "dashboard")}
+	if p.Feature("news") {
+		workspace = append(workspace, p.item("/news", "ui.nav.news", "megaphone"))
+	}
 
 	team := []navItem{
 		p.item(p.TeamURL("/settings/members"), "ui.nav.members", "users"),
@@ -88,6 +95,14 @@ func (p *Page) adminNav() []navGroup {
 		manage = append(manage, kyc)
 	}
 
+	var content []navItem
+	if p.Feature("banners") {
+		content = append(content, p.item("/admin/banners", "ui.admin.banners", "image"))
+	}
+	if p.Feature("news") {
+		content = append(content, p.item("/admin/news", "ui.admin.news", "megaphone"))
+	}
+
 	logs := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o")}
 	if p.Feature("log_viewer") {
 		logs = append(logs, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
@@ -101,11 +116,15 @@ func (p *Page) adminNav() []navGroup {
 	return []navGroup{
 		{Label: p.T("ui.admin.overview"), Items: []navItem{p.item("/admin/dashboard", "ui.admin.dashboard", "dashboard")}},
 		{Label: p.T("ui.admin.manage"), Items: manage},
+		{Label: p.T("ui.admin.content"), Items: content},
 		{Label: p.T("ui.admin.system"), Items: system},
 	}
 }
 
 func (p *Page) documentTitle() string {
+	if p.DocTitle != "" {
+		return p.DocTitle + " · " + p.AppName
+	}
 	if p.Title == "" {
 		return p.AppName
 	}

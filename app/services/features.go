@@ -19,12 +19,14 @@ const (
 	FeatureLogViewer       = "log_viewer"
 	FeatureKYC             = "kyc"
 	FeatureDevices         = "devices"
+	FeatureBanners         = "banners"
+	FeatureNews            = "news"
 )
 
 // FeatureSpec describes one switchable feature.
 type FeatureSpec struct {
 	Key   string
-	Group string // team | integrations | account | admin
+	Group string // team | content | integrations | account | admin
 	// Compliance marks features that may be legally required (GDPR); the
 	// admin UI warns before they are switched off.
 	Compliance bool
@@ -33,6 +35,8 @@ type FeatureSpec struct {
 // Features is the registry, in display order.
 var Features = []FeatureSpec{
 	{Key: FeatureInvitations, Group: "team"},
+	{Key: FeatureBanners, Group: "content"},
+	{Key: FeatureNews, Group: "content"},
 	{Key: FeatureAPI, Group: "integrations"},
 	{Key: FeatureNotifications, Group: "account"},
 	{Key: FeatureEmailChange, Group: "account"},

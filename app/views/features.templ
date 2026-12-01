@@ -13,6 +13,8 @@ type FeatureGroup struct {
 	Rows []FeatureRow
 }
 
+// AdminFeatures: one box per group, packed in two columns (CSS columns,
+// so a short box never leaves a gap under it).
 templ AdminFeatures(p *Page, groups []FeatureGroup) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
@@ -20,9 +22,9 @@ templ AdminFeatures(p *Page, groups []FeatureGroup) {
 			<div class="callout callout-info">
 				<p>{ p.T("ui.features.intro") }</p>
 			</div>
-			<div class="row">
+			<div class="feature-columns">
 				for _, group := range groups {
-					<div class="col-md-6">
+					<div class="feature-group" data-feature-group={ group.Key }>
 						@Box(BoxProps{Title: p.T("ui.features.groups." + group.Key), NoPadding: true}) {
 							<ul class="plain-list">
 								for _, row := range group.Rows {

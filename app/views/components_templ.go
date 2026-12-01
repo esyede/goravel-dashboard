@@ -337,7 +337,7 @@ func ContentHeader(p *Page, actions templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if len(p.Crumbs) > 0 {
+		if p.showCrumbs() {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<ol class=\"breadcrumb\" aria-label=\"Breadcrumb\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1544,6 +1544,11 @@ func Flash(p *Page) templ.Component {
 		}
 		return nil
 	})
+}
+
+// showCrumbs hides a breadcrumb that would only repeat the page title.
+func (p *Page) showCrumbs() bool {
+	return len(p.Crumbs) > 1 || (len(p.Crumbs) == 1 && p.Crumbs[0].Label != p.Title)
 }
 
 func orDefault(value, fallback string) string {

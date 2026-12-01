@@ -1,0 +1,357 @@
+package views
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// ---- Banners -------------------------------------------------------------
+
+// BannerRow is one banner in the admin list.
+type BannerRow struct {
+	ID        uint
+	Title     string
+	Link      string
+	Image     string
+	SortOrder int
+	Active    bool
+}
+
+// BannerForm is the create/edit form; ID 0 creates.
+type BannerForm struct {
+	ID        uint
+	Title     string
+	LinkURL   string
+	SortOrder string
+	Active    bool
+	Image     string // current image URL (edit)
+	Errors    map[string]string
+}
+
+// jsString quotes s for an Alpine expression.
+func jsString(s string) string {
+	quoted, _ := json.Marshal(s)
+
+	return string(quoted)
+}
+
+func bannerURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/banners/%d%s", id, suffix)
+}
+
+templ AdminBannersIndex(p *Page, rows []BannerRow) {
+	@AdminShell(p) {
+		@ContentHeader(p, LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
+		<section class="content">
+			@Box(BoxProps{Title: p.T("banners.admin.list_title"), Subtitle: p.T("banners.admin.list_subtitle"), NoPadding: true}) {
+				if len(rows) == 0 {
+					@EmptyState("image", p.T("banners.admin.empty"), p.T("banners.admin.empty_body"), LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th style="width:140px">{ p.T("banners.admin.column_image") }</th>
+									<th>{ p.T("banners.admin.column_title") }</th>
+									<th class="hidden-xs">{ p.T("banners.admin.column_order") }</th>
+									<th>{ p.T("banners.admin.column_status") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range rows {
+									<tr data-banner={ fmt.Sprint(row.ID) }>
+										<td><img class="banner-thumb" src={ row.Image } alt="" loading="lazy"/></td>
+										<td>
+											<a href={ templ.SafeURL(bannerURL(row.ID, "/edit")) }><strong>{ row.Title }</strong></a>
+											if row.Link != "" {
+												<br/><small class="text-muted"><i class="fa fa-link"></i> { row.Link }</small>
+											}
+										</td>
+										<td class="hidden-xs text-mono">{ fmt.Sprint(row.SortOrder) }</td>
+										<td>
+											if row.Active {
+												<span class="label label-success">{ p.T("banners.admin.active") }</span>
+											} else {
+												<span class="label label-default">{ p.T("banners.admin.hidden") }</span>
+											}
+										</td>
+										<td class="text-right" style="white-space:nowrap">
+											@LinkButton(bannerURL(row.ID, "/edit"), "btn-default btn-xs", "edit", p.T("banners.admin.edit"))
+											<button
+												type="button"
+												class="btn btn-danger btn-xs"
+												x-data
+												x-on:click.prevent={ confirmAction("DELETE", bannerURL(row.ID, ""), p.T("banners.admin.delete_title"), p.Tf("banners.admin.delete_body", map[string]string{"title": row.Title}), p.T("banners.admin.delete")) }
+												aria-label={ p.T("banners.admin.delete") }
+											>
+												<i class="fa fa-trash"></i>
+											</button>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ AdminBannerPage(p *Page, form BannerForm) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-8">
+					@AdminBannerForm(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// AdminBannerForm is swapped in place with the errors on a 422.
+templ AdminBannerForm(p *Page, form BannerForm) {
+	<form
+		id="banner-form"
+		method="post"
+		enctype="multipart/form-data"
+		if form.ID == 0 {
+			action="/admin/banners"
+			hx-post="/admin/banners"
+		} else {
+			action={ templ.SafeURL(bannerURL(form.ID, "")) }
+			hx-patch={ bannerURL(form.ID, "") }
+		}
+		hx-encoding="multipart/form-data"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		hx-disinherit="*"
+		novalidate
+	>
+		@CSRFField(p)
+		@Box(BoxProps{Title: p.T("banners.admin.form_title"), Subtitle: p.T("banners.admin.form_subtitle"), Footer: contentFormActions(p, "/admin/banners")}) {
+			@FormGroup("title", p.T("banners.admin.field_title"), form.Errors["title"], p.T("banners.admin.field_title_help")) {
+				@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 150, Required: true, Err: form.Errors["title"]})
+			}
+			@bannerUpload(p, form)
+			@FormGroup("link_url", p.T("banners.admin.field_link"), form.Errors["link_url"], p.T("banners.admin.field_link_help")) {
+				@Input(InputProps{ID: "link_url", Value: form.LinkURL, MaxLength: 500, Placeholder: "https://… /news/1", Err: form.Errors["link_url"]})
+			}
+			<div class="row">
+				<div class="col-sm-6">
+					@FormGroup("sort_order", p.T("banners.admin.field_order"), form.Errors["sort_order"], p.T("banners.admin.field_order_help")) {
+						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder, Err: form.Errors["sort_order"]})
+					}
+				</div>
+				<div class="col-sm-6">
+					<div class="form-group">
+						<label class="control-label">{ p.T("banners.admin.field_active") }</label>
+						<div class="switch-line">
+							@Switch("is_active", form.Active, false, templ.Attributes{"aria-label": p.T("banners.admin.field_active")})
+							<span class="text-muted">{ p.T("banners.admin.field_active_help") }</span>
+						</div>
+					</div>
+				</div>
+			</div>
+		}
+	</form>
+}
+
+// bannerUpload is the image picker (file-drop) with a live preview; on edit
+// it starts on the current image and a new file replaces it.
+templ bannerUpload(p *Page, form BannerForm) {
+	{{ err := form.Errors["image"] }}
+	<div class={ "form-group", templ.KV("has-error", err != "") } x-data={ fmt.Sprintf("{ preview: %s, name: '' }", jsString(form.Image)) }>
+		<label class="control-label" for="image">{ p.T("banners.admin.field_image") }</label>
+		<label class="file-drop banner-drop" x-bind:class="preview && 'has-file'">
+			<input
+				type="file"
+				id="image"
+				name="image"
+				accept="image/jpeg,image/png,image/webp"
+				aria-describedby="image-hint"
+				x-on:change="const f = $event.target.files[0]; if (f) { preview = URL.createObjectURL(f); name = f.name }"
+			/>
+			<img class="banner-preview" x-show="preview" x-cloak x-bind:src="preview" alt=""/>
+			<span class="text-muted" x-show="!preview"><i class="fa fa-image fa-2x"></i></span>
+			<small class="kyc-file-name" x-show="name" x-cloak x-text="name"></small>
+			<span class="btn btn-default btn-sm kyc-pick">
+				<span x-show="!preview">{ p.T("banners.admin.choose_image") }</span>
+				<span x-show="preview" x-cloak>{ p.T("banners.admin.change_image") }</span>
+			</span>
+		</label>
+		if err != "" {
+			<p class="help-block" id="image-error">{ err }</p>
+		} else {
+			<p class="help-block" id="image-hint">{ p.T("banners.admin.image_hint") }</p>
+		}
+	</div>
+}
+
+templ contentFormActions(p *Page, back string) {
+	@LinkButton(back, "btn-default", "", p.T("banners.admin.cancel"))
+	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("banners.admin.save") }</button>
+}
+
+// ---- News ----------------------------------------------------------------
+
+// NewsRow is one article in the admin list.
+type NewsRow struct {
+	ID          uint
+	Title       string
+	Status      string // draft | scheduled | published
+	PublishedAt string
+	Views       uint
+}
+
+type NewsAdminData struct {
+	Rows   []NewsRow
+	Pager  Pager
+	Status string
+	Query  string
+}
+
+// NewsForm is the create/edit form; ID 0 creates.
+type NewsForm struct {
+	ID          uint
+	Title       string
+	Body        string
+	Publish     bool
+	PublishedAt string // datetime-local value
+	Timezone    string
+	Errors      map[string]string
+}
+
+func adminNewsURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/news/%d%s", id, suffix)
+}
+
+func newsStatusClass(status string) string {
+	switch status {
+	case "published":
+		return "label-success"
+	case "scheduled":
+		return "label-info"
+	}
+
+	return "label-default"
+}
+
+templ AdminNewsIndex(p *Page, d NewsAdminData) {
+	@AdminShell(p) {
+		@ContentHeader(p, LinkButton("/admin/news/create", "btn-primary btn-sm", "plus", p.T("news.admin.create")))
+		<section class="content">
+			@Box(BoxProps{Title: p.T("news.admin.list_title"), NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				@FilterBar(p, "/admin/news", d.Status != "" || d.Query != "") {
+					@FilterSearch("q", d.Query, p.T("news.admin.search_placeholder"))
+					@FilterSelect("status", p.T("news.admin.column_status"), []Option{
+						{"", p.T("news.admin.status_all")},
+						{"published", p.T("news.status.published")},
+						{"scheduled", p.T("news.status.scheduled")},
+						{"draft", p.T("news.status.draft")},
+					}, d.Status)
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("megaphone", p.T("news.admin.empty"), "", nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("news.admin.column_title") }</th>
+									<th>{ p.T("news.admin.column_status") }</th>
+									<th class="hidden-xs">{ p.T("news.admin.column_published") }</th>
+									<th class="hidden-xs">{ p.T("news.views") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-news={ fmt.Sprint(row.ID) }>
+										<td><a href={ templ.SafeURL(adminNewsURL(row.ID, "/edit")) }><strong>{ row.Title }</strong></a></td>
+										<td><span class={ "label", newsStatusClass(row.Status) } data-news-status={ row.Status }>{ p.T("news.status." + row.Status) }</span></td>
+										<td class="hidden-xs text-muted text-mono">{ orDash(row.PublishedAt) }</td>
+										<td class="hidden-xs text-mono">{ fmt.Sprint(row.Views) }</td>
+										<td class="text-right" style="white-space:nowrap">
+											@LinkButton(adminNewsURL(row.ID, "/edit"), "btn-default btn-xs", "edit", p.T("news.admin.edit"))
+											<button
+												type="button"
+												class="btn btn-danger btn-xs"
+												x-data
+												x-on:click.prevent={ confirmAction("DELETE", adminNewsURL(row.ID, ""), p.T("news.admin.delete_title"), p.Tf("news.admin.delete_body", map[string]string{"title": row.Title}), p.T("news.admin.delete")) }
+												aria-label={ p.T("news.admin.delete") }
+											>
+												<i class="fa fa-trash"></i>
+											</button>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ AdminNewsPage(p *Page, form NewsForm) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-9">
+					@AdminNewsForm(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// AdminNewsForm is swapped in place with the errors on a 422.
+templ AdminNewsForm(p *Page, form NewsForm) {
+	<form
+		id="news-form"
+		if form.ID == 0 {
+			hx-post="/admin/news"
+		} else {
+			hx-patch={ adminNewsURL(form.ID, "") }
+		}
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		hx-disinherit="*"
+		novalidate
+		x-data={ fmt.Sprintf("{ publish: %t }", form.Publish) }
+	>
+		@Box(BoxProps{Title: p.T("news.admin.form_title"), Subtitle: p.T("news.admin.form_subtitle"), Footer: contentFormActions(p, "/admin/news")}) {
+			@FormGroup("title", p.T("news.admin.field_title"), form.Errors["title"], "") {
+				@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 200, Required: true, Err: form.Errors["title"]})
+			}
+			@FormGroup("body", p.T("news.admin.field_body"), form.Errors["body"], p.T("news.admin.field_body_help")) {
+				@Textarea("body", form.Body, 14, 20000, false, form.Errors["body"])
+			}
+			<div class="row">
+				<div class="col-sm-6">
+					@FormGroup("status", p.T("news.admin.column_status"), "", "") {
+						<select id="status" name="status" class="form-control" x-on:change="publish = $event.target.value === 'published'">
+							<option value="draft" selected?={ !form.Publish }>{ p.T("news.status.draft") }</option>
+							<option value="published" selected?={ form.Publish }>{ p.T("news.admin.publish") }</option>
+						</select>
+					}
+				</div>
+				<div class="col-sm-6" x-show="publish" x-cloak?={ !form.Publish }>
+					@FormGroup("published_at", p.T("news.admin.field_published_at"), form.Errors["published_at"], p.Tf("news.admin.field_published_at_help", map[string]string{"tz": form.Timezone})) {
+						@Input(InputProps{ID: "published_at", Type: "datetime-local", Value: form.PublishedAt, Err: form.Errors["published_at"]})
+					}
+				</div>
+			</div>
+		}
+	</form>
+}

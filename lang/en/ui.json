@@ -12,7 +12,8 @@
     "team_group": "Team",
     "account": "Account",
     "toggle": "Toggle navigation",
-    "search": "Search menu…"
+    "search": "Search menu…",
+    "news": "News"
   },
   "account": {
     "label": "Account",
@@ -78,7 +79,10 @@
     "settings_system": "System",
     "features": "Features",
     "kyc": "KYC",
-    "logs_group": "Logs"
+    "logs_group": "Logs",
+    "content": "Content",
+    "banners": "Banners",
+    "news": "News"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
@@ -93,7 +97,8 @@
       "team": "Team modules",
       "integrations": "Integrations",
       "account": "Account self-service",
-      "admin": "Admin tools"
+      "admin": "Admin tools",
+      "content": "Content"
     },
     "items": {
       "invitations": {
@@ -135,6 +140,14 @@
       "devices": {
         "name": "Devices",
         "description": "Members see where they are signed in, sign devices out and get an email on a sign-in from a new kind of device."
+      },
+      "banners": {
+        "name": "Banners",
+        "description": "Image carousel on the member dashboard, managed in the admin panel."
+      },
+      "news": {
+        "name": "News",
+        "description": "Announcements for members: latest news on the dashboard plus a news page."
       }
     }
   },

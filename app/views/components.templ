@@ -65,7 +65,7 @@ templ ContentHeader(p *Page, actions templ.Component) {
 				<small>{ p.Subtitle }</small>
 			}
 		</h1>
-		if len(p.Crumbs) > 0 {
+		if p.showCrumbs() {
 			<ol class="breadcrumb" aria-label="Breadcrumb">
 				for i, crumb := range p.Crumbs {
 					if i == len(p.Crumbs)-1 {
@@ -249,6 +249,11 @@ templ Flash(p *Page) {
 	if p.FlashError != "" {
 		<template data-flash="danger" data-message={ p.FlashError }></template>
 	}
+}
+
+// showCrumbs hides a breadcrumb that would only repeat the page title.
+func (p *Page) showCrumbs() bool {
+	return len(p.Crumbs) > 1 || (len(p.Crumbs) == 1 && p.Crumbs[0].Label != p.Title)
 }
 
 func orDefault(value, fallback string) string {

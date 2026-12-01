@@ -100,6 +100,12 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		Renamed:        teamRenamed(team),
 		CanMembers:     p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
 	}
+	if p.Feature(services.FeatureBanners) {
+		data.Banners = BannerSlides()
+	}
+	if p.Feature(services.FeatureNews) {
+		data.News = NewsCards(support.User(ctx), services.NewNewsService().Published(DashboardNewsLimit, 0), 90)
+	}
 
 	for _, row := range r.memberRows(team) {
 		member := row.(map[string]any)

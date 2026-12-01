@@ -33,6 +33,7 @@ func Web() {
 	notificationController := controllers.NewNotificationController()
 	kycController := controllers.NewKYCController()
 	deviceController := controllers.NewDeviceController()
+	newsController := controllers.NewNewsController()
 
 	facades.Route().Get("/", func(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
@@ -112,6 +113,11 @@ func Web() {
 	kyc := memberFeature(services.FeatureKYC)
 	kyc.Get("/settings/kyc", kycController.Show)
 	kyc.Post("/settings/kyc", kycController.Store)
+
+	news := memberFeature(services.FeatureNews)
+	news.Get("/news", newsController.Index)
+	news.Get("/news/{news}", newsController.Show)
+	memberFeature(services.FeatureBanners).Get("/banners/{banner}/image", newsController.BannerImage)
 
 	notifications := memberFeature(services.FeatureNotifications)
 	notifications.Get("/notifications", notificationController.Index)

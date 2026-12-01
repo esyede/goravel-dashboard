@@ -12,7 +12,8 @@
     "team_group": "Tim",
     "account": "Akun",
     "toggle": "Buka/tutup navigasi",
-    "search": "Cari menu…"
+    "search": "Cari menu…",
+    "news": "Berita"
   },
   "account": {
     "label": "Akun",
@@ -78,7 +79,10 @@
     "settings_system": "Sistem",
     "features": "Fitur",
     "kyc": "KYC",
-    "logs_group": "Log"
+    "logs_group": "Log",
+    "content": "Konten",
+    "banners": "Banner",
+    "news": "Berita"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -93,7 +97,8 @@
       "team": "Modul tim",
       "integrations": "Integrasi",
       "account": "Layanan mandiri akun",
-      "admin": "Alat admin"
+      "admin": "Alat admin",
+      "content": "Konten"
     },
     "items": {
       "invitations": {
@@ -135,6 +140,14 @@
       "devices": {
         "name": "Perangkat",
         "description": "Member melihat di mana akunnya login, bisa mengeluarkan perangkat, dan mendapat email saat ada login dari jenis perangkat baru."
+      },
+      "banners": {
+        "name": "Banner",
+        "description": "Carousel gambar di dasbor member, dikelola dari panel admin."
+      },
+      "news": {
+        "name": "Berita",
+        "description": "Pengumuman untuk member: berita terbaru di dasbor dan halaman berita."
       }
     }
   },

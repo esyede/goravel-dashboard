@@ -53,6 +53,8 @@ type Page struct {
 	ctx          http.Context
 	Title        string
 	Subtitle     string
+	// DocTitle overrides Title in the browser tab (the header shows Title).
+	DocTitle     string
 	Path         string
 	Locale       string
 	AppName      string

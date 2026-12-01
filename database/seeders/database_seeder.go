@@ -1,7 +1,11 @@
 package seeders
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -50,7 +54,69 @@ func (s *DatabaseSeeder) Run() error {
 		return fmt.Errorf("seed invitation: %w", err)
 	}
 
+	if err := s.content(); err != nil {
+		return err
+	}
+
 	return nil
+}
+
+// content seeds two banners and a few news articles (D22, D23), once.
+func (s *DatabaseSeeder) content() error {
+	if count, _ := facades.Orm().Query().Model(&models.Banner{}).Count(); count == 0 {
+		banners := services.NewBannerService()
+		for i, colors := range [][2]color.RGBA{
+			{{R: 37, G: 99, B: 235, A: 255}, {R: 124, G: 58, B: 237, A: 255}},
+			{{R: 13, G: 148, B: 136, A: 255}, {R: 37, G: 99, B: 235, A: 255}},
+		} {
+			input := services.BannerInput{Title: fmt.Sprintf("Demo banner %d", i+1), SortOrder: i, Active: true, Image: gradientPNG(colors[0], colors[1])}
+			if i == 0 {
+				input.LinkURL = "/news"
+			}
+			if _, err := banners.Create(input); err != nil {
+				return fmt.Errorf("seed banner: %w", err)
+			}
+		}
+	}
+
+	if count, _ := facades.Orm().Query().Model(&models.News{}).Count(); count == 0 {
+		news := services.NewNewsService()
+		articles := []struct {
+			title, body string
+			daysAgo     int
+		}{
+			{"Welcome to the new dashboard", "Dear members,\n\nThe dashboard now shows announcements and the latest news right where you start your day.\n\nThank you for being with us.", 1},
+			{"Scheduled maintenance this weekend", "Dear members,\n\nWe will upgrade our servers on Saturday between 01:00 and 03:00 UTC. The app may be unavailable for a few minutes during that window.\n\nNo action is needed on your side.", 4},
+			{"Two-factor authentication is available", "Dear members,\n\nYou can now protect your account with an authenticator app. Open Account → Security to switch it on.", 9},
+			{"New: sign-in alerts for unknown devices", "Dear members,\n\nWhen your account is used from a browser you have never used before, we send you an email with a link to sign that device out.", 16},
+		}
+		for _, article := range articles {
+			at := carbon.Now().SubDays(article.daysAgo).ToDateTimeString()
+			input := services.NewsInput{Title: article.title, Body: article.body, Publish: true, PublishedAt: at[:10] + "T" + at[11:16]}
+			if _, err := news.Create(nil, input); err != nil {
+				return fmt.Errorf("seed news: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// gradientPNG draws a 1200×500 diagonal gradient (a placeholder banner).
+func gradientPNG(from, to color.RGBA) []byte {
+	const w, h = 1200, 500
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	mix := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			t := (float64(x)/w + float64(y)/h) / 2
+			img.SetRGBA(x, y, color.RGBA{R: mix(from.R, to.R, t), G: mix(from.G, to.G, t), B: mix(from.B, to.B, t), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+
+	return buf.Bytes()
 }
 
 // user returns the user with that email, creating it on first seed.

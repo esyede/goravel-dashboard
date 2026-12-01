@@ -1,0 +1,325 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+)
+
+// BannerSlide is one slide of the dashboard carousel.
+type BannerSlide struct {
+	ID    uint
+	Title string
+	Image string // image URL
+	Link  string // "" = not clickable
+}
+
+// External reports whether the slide links outside the app (new tab).
+func (b BannerSlide) External() bool {
+	return strings.HasPrefix(b.Link, "http://") || strings.HasPrefix(b.Link, "https://")
+}
+
+// NewsCard is one article in a list (dashboard, /news).
+type NewsCard struct {
+	ID      uint
+	Title   string
+	Excerpt string
+	Date    string
+	Views   uint
+	Read    bool
+}
+
+// NewsArticle is one article page.
+type NewsArticle struct {
+	ID      uint
+	Title   string
+	Body    string
+	Date    string
+	Views   uint
+	Minutes int        // reading time
+	Older   *NewsCard  // previous article (nil = none)
+	Newer   *NewsCard  // next article (nil = none)
+	Others  []NewsCard // other recent articles (sidebar)
+}
+
+type NewsIndexData struct {
+	Items []NewsCard
+	Pager Pager
+}
+
+// NewsPerSlide is how many articles one page of the dashboard box shows.
+const NewsPerSlide = 4
+
+func newsURL(id uint) string {
+	return fmt.Sprintf("/news/%d", id)
+}
+
+// newsPages splits the dashboard articles into pages of NewsPerSlide.
+func newsPages(items []NewsCard) [][]NewsCard {
+	var pages [][]NewsCard
+	for start := 0; start < len(items); start += NewsPerSlide {
+		pages = append(pages, items[start:min(start+NewsPerSlide, len(items))])
+	}
+
+	return pages
+}
+
+// newsParagraphs splits a plain-text body on blank lines; single line
+// breaks stay (white-space: pre-line).
+func newsParagraphs(body string) []string {
+	var out []string
+	for _, part := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n\n") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+
+	return out
+}
+
+// carouselState is the Alpine state of a carousel with n slides: autoplay
+// every interval ms (paused on hover/focus, off for reduced motion).
+func carouselState(n, interval int) string {
+	return fmt.Sprintf(`{ i: 0, n: %d, t: null,
+		go(k) { this.i = (k + this.n) %% this.n },
+		play() { this.stop(); if (this.n > 1 && %d > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.t = setInterval(() => this.go(this.i + 1), %d) },
+		stop() { clearInterval(this.t) },
+		destroy() { this.stop() } }`, n, interval, interval)
+}
+
+// DashboardContent is the row under the KPI cards of the member dashboard: the banner
+// carousel and the latest news (each only while its feature is on and has
+// something to show).
+templ DashboardContent(p *Page, banners []BannerSlide, news []NewsCard) {
+	{{ showBanners := p.Feature("banners") && len(banners) > 0 }}
+	{{ showNews := p.Feature("news") && len(news) > 0 }}
+	if showBanners || showNews {
+		<div class="row dashboard-content">
+			if showBanners {
+				<div class={ templ.KV("col-lg-7", showNews), templ.KV("col-lg-8", !showNews) }>
+					@BannerCarousel(p, banners)
+				</div>
+			}
+			if showNews {
+				<div class={ templ.KV("col-lg-5", showBanners), templ.KV("col-lg-12", !showBanners) }>
+					@NewsBox(p, news)
+				</div>
+			}
+		</div>
+	}
+}
+
+// BannerCarousel is the slide show (Alpine): arrows, dots, autoplay.
+templ BannerCarousel(p *Page, banners []BannerSlide) {
+	<div
+		class="banner-carousel"
+		role="region"
+		aria-roledescription="carousel"
+		aria-label={ p.T("banners.carousel") }
+		data-banners={ fmt.Sprint(len(banners)) }
+		x-data={ carouselState(len(banners), 6000) }
+		x-init="play()"
+		x-on:mouseenter="stop()"
+		x-on:mouseleave="play()"
+		x-on:focusin="stop()"
+		x-on:focusout="play()"
+	>
+		<div class="banner-track" x-bind:style="'transform: translateX(' + (-100 * i) + '%)'">
+			for index, banner := range banners {
+				<div
+					class="banner-slide"
+					role="group"
+					aria-roledescription="slide"
+					aria-label={ fmt.Sprintf("%d / %d", index+1, len(banners)) }
+					x-bind:aria-hidden={ fmt.Sprintf("i !== %d", index) }
+					data-banner={ fmt.Sprint(banner.ID) }
+				>
+					if banner.Link != "" {
+						<a
+							href={ templ.SafeURL(banner.Link) }
+							if banner.External() {
+								target="_blank"
+								rel="noopener"
+								hx-boost="false"
+							}
+							x-bind:tabindex={ fmt.Sprintf("i === %d ? 0 : -1", index) }
+						>
+							<img
+								src={ banner.Image }
+								alt={ banner.Title }
+								if index > 0 {
+									loading="lazy"
+								}
+							/>
+						</a>
+					} else {
+						<img
+							src={ banner.Image }
+							alt={ banner.Title }
+							if index > 0 {
+								loading="lazy"
+							}
+						/>
+					}
+				</div>
+			}
+		</div>
+		if len(banners) > 1 {
+			<button type="button" class="banner-nav banner-prev" x-on:click="go(i - 1)" aria-label={ p.T("banners.previous") }><i class="fa fa-angle-left"></i></button>
+			<button type="button" class="banner-nav banner-next" x-on:click="go(i + 1)" aria-label={ p.T("banners.next") }><i class="fa fa-angle-right"></i></button>
+			<div class="carousel-dots banner-dots">
+				for index := range banners {
+					<button
+						type="button"
+						x-on:click={ fmt.Sprintf("go(%d)", index) }
+						x-bind:class={ fmt.Sprintf("i === %d && 'active'", index) }
+						x-bind:aria-current={ fmt.Sprintf("i === %d", index) }
+						aria-label={ p.Tf("banners.go_to", map[string]string{"n": fmt.Sprint(index + 1)}) }
+					></button>
+				}
+			</div>
+		}
+	</div>
+}
+
+// NewsBox is the dashboard's latest news, NewsPerSlide per page with dots.
+templ NewsBox(p *Page, news []NewsCard) {
+	{{ pages := newsPages(news) }}
+	@Box(BoxProps{Title: p.T("news.latest"), Tools: viewAll("/news", p.T("news.view_all")), ID: "dashboard-news"}) {
+		<div x-data={ carouselState(len(pages), 0) }>
+			for index, page := range pages {
+				<ul
+					class="plain-list news-list"
+					if index > 0 {
+						x-cloak
+					}
+					x-show={ fmt.Sprintf("i === %d", index) }
+				>
+					for _, item := range page {
+						@newsItem(p, item)
+					}
+				</ul>
+			}
+			if len(pages) > 1 {
+				<div class="carousel-dots news-dots">
+					for index := range pages {
+						<button
+							type="button"
+							x-on:click={ fmt.Sprintf("go(%d)", index) }
+							x-bind:class={ fmt.Sprintf("i === %d && 'active'", index) }
+							x-bind:aria-current={ fmt.Sprintf("i === %d", index) }
+							aria-label={ p.Tf("news.page", map[string]string{"n": fmt.Sprint(index + 1)}) }
+						></button>
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+// newsItem: title, excerpt with "read more", date and views.
+templ newsItem(p *Page, item NewsCard) {
+	<li class="news-item" data-news={ fmt.Sprint(item.ID) }>
+		<a href={ templ.SafeURL(newsURL(item.ID)) } class="news-title">
+			<i class="fa fa-megaphone"></i>
+			{ item.Title }
+			if !item.Read {
+				<span class="label label-primary">{ p.T("news.new") }</span>
+			}
+		</a>
+		<p class="news-excerpt">
+			<span class="news-excerpt-text">{ item.Excerpt }</span>
+			<a href={ templ.SafeURL(newsURL(item.ID)) }>{ p.T("news.read_more") }</a>
+		</p>
+		<small class="news-meta">
+			<span><i class="fa fa-clock-o"></i> { item.Date }</span>
+			<span title={ p.T("news.views") }><i class="fa fa-eye"></i> { fmt.Sprint(item.Views) }</span>
+		</small>
+	</li>
+}
+
+// NewsIndex is every published article, newest first.
+templ NewsIndex(p *Page, d NewsIndexData) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{Title: p.T("news.all"), PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
+				if len(d.Items) == 0 {
+					@EmptyState("megaphone", p.T("news.empty"), "", nil)
+				} else {
+					<ul class="plain-list news-list">
+						for _, item := range d.Items {
+							@newsItem(p, item)
+						}
+					</ul>
+				}
+			}
+		</section>
+	}
+}
+
+// NewsShow is one article: the text with its meta, links to the older and
+// newer article, and other recent news beside it.
+templ NewsShow(p *Page, a NewsArticle) {
+	@Shell(p) {
+		@ContentHeader(p, LinkButton("/news", "btn-default btn-sm", "arrow-left", p.T("news.back")))
+		<section class="content">
+			<div class="row">
+				<div class={ templ.KV("col-lg-8", len(a.Others) > 0), templ.KV("col-lg-10", len(a.Others) == 0) }>
+					<article class="box news-article" data-article={ fmt.Sprint(a.ID) }>
+						<div class="box-body">
+							<span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> { p.T("news.announcement") }</span>
+							<h2 class="news-article-title">{ a.Title }</h2>
+							<p class="news-meta">
+								<span><i class="fa fa-calendar"></i> { a.Date }</span>
+								<span><i class="fa fa-clock-o"></i> { p.Count("news.reading_time", a.Minutes) }</span>
+								<span title={ p.T("news.views") }><i class="fa fa-eye"></i> { p.Count("news.readers", int(a.Views)) }</span>
+							</p>
+							<div class="news-body">
+								for index, paragraph := range newsParagraphs(a.Body) {
+									<p class={ templ.KV("news-lead", index == 0) }>{ paragraph }</p>
+								}
+							</div>
+						</div>
+						if a.Older != nil || a.Newer != nil {
+							<div class="box-footer news-pager">
+								if a.Older != nil {
+									<a href={ templ.SafeURL(newsURL(a.Older.ID)) } class="news-pager-link" rel="prev">
+										<small><i class="fa fa-arrow-left"></i> { p.T("news.older") }</small>
+										<span>{ a.Older.Title }</span>
+									</a>
+								} else {
+									<span></span>
+								}
+								if a.Newer != nil {
+									<a href={ templ.SafeURL(newsURL(a.Newer.ID)) } class="news-pager-link news-pager-next" rel="next">
+										<small>{ p.T("news.newer") } <i class="fa fa-arrow-right"></i></small>
+										<span>{ a.Newer.Title }</span>
+									</a>
+								}
+							</div>
+						}
+					</article>
+				</div>
+				if len(a.Others) > 0 {
+					<div class="col-lg-4">
+						@Box(BoxProps{Title: p.T("news.more"), Tools: viewAll("/news", p.T("news.view_all"))}) {
+							<ul class="plain-list news-others">
+								for _, other := range a.Others {
+									<li>
+										<a href={ templ.SafeURL(newsURL(other.ID)) }>{ other.Title }</a>
+										<small class="news-meta">
+											<span><i class="fa fa-calendar"></i> { other.Date }</span>
+											if !other.Read {
+												<span class="label label-primary">{ p.T("news.new") }</span>
+											}
+										</small>
+									</li>
+								}
+							</ul>
+						}
+					</div>
+				}
+			</div>
+		</section>
+	}
+}

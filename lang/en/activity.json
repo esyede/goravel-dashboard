@@ -31,7 +31,13 @@
     "user_edited": "edited a user",
     "user_suspended": "suspended a user",
     "user_unsuspended": "reactivated a user",
-    "feature_toggled": "switched a feature on or off"
+    "feature_toggled": "switched a feature on or off",
+    "banner_created": "added a banner",
+    "banner_updated": "edited a banner",
+    "banner_deleted": "deleted a banner",
+    "news_created": "wrote a news article",
+    "news_updated": "edited a news article",
+    "news_deleted": "deleted a news article"
   },
   "auth": {
     "login": "signed in",

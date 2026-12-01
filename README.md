@@ -7,9 +7,10 @@ Alpine), **no Node.js** — the whole app ships as one binary.
 
 - **Auth** — passwordless magic links (users + admins), optional 2FA (TOTP + recovery codes)
 - **Teams** — one team per user, roles (`admin` / `editor` / `viewer`), email + link invitations
+- **Content** — dashboard banner carousel and news (drafts, scheduling, reader counts)
 - **Account** — profile, EN/ID, email change, notifications, devices (sign out, new-device
   alerts), KYC (ID photo + selfie), data export, account deletion
-- **Admin panel** — users, teams, KYC review, impersonation, activity log, server logs,
+- **Admin panel** — users, teams, KYC review, banners and news, impersonation, activity log, server logs,
   system settings (incl. limits) and feature switches
 - **API** — read-only REST `/api/v1` with team-scoped Bearer tokens ([docs/api.md](./docs/api.md))
 

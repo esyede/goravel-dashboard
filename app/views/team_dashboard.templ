@@ -32,6 +32,8 @@ type TeamDashboardData struct {
 	HasInvite      bool
 	Renamed        bool
 	CanMembers     bool
+	Banners        []BannerSlide // active carousel slides (feature "banners")
+	News           []NewsCard    // latest published articles (feature "news")
 }
 
 type checklistStep struct {
@@ -114,6 +116,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					</div>
 				}
 			</div>
+			@DashboardContent(p, d.Banners, d.News)
 			<div class="row">
 				<div class="col-lg-8">
 					@Box(BoxProps{Title: p.T("team.dashboard.activity_chart_title"), Subtitle: p.T("team.dashboard.activity_chart_subtitle")}) {
