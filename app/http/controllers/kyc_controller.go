@@ -3,8 +3,10 @@ package controllers
 import (
 	"errors"
 	"os"
+	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -73,7 +75,7 @@ func (r *KYCController) upload(ctx http.Context, field string, errs map[string]s
 		}
 	}
 	if problem != "" {
-		errs[field] = facades.Lang(ctx).Get(problem)
+		errs[field] = facades.Lang(ctx).Get(problem, translation.Option{Replace: map[string]string{"max": strconv.Itoa(services.KYCMaxFileBytes() >> 20)}})
 		return nil
 	}
 

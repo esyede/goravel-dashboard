@@ -158,7 +158,7 @@ templ kycUpload(p *Page, kind string, err string) {
 				<span x-show="!preview">{ p.T("kyc.choose_file") }</span>
 				<span x-show="preview" x-cloak>{ p.T("kyc.change_file") }</span>
 			</span>
-			<small class="kyc-hint" id={ kind + "-hint" }><span class="text-danger">*</span> { p.T("kyc.file_hint") }</small>
+			<small class="kyc-hint" id={ kind + "-hint" }><span class="text-danger">*</span> { p.Tf("kyc.file_hint", map[string]string{"max": itoa(int64(p.KYCMaxMB))}) }</small>
 		</label>
 		if err != "" {
 			<p class="help-block" id={ kind + "-error" }>{ err }</p>

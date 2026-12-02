@@ -179,7 +179,8 @@
       "status_any": "All statuses",
       "status_expired": "Expired",
       "expires_invalid": "Enter a valid date.",
-      "expires_past": "Pick a date in the future."
+      "expires_past": "Pick a date in the future.",
+      "expires_too_far": "That expiry is past the longest token lifetime the administrator allows."
     }
   },
   "api": {

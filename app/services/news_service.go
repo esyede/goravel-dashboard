@@ -153,7 +153,9 @@ func (r *NewsService) Latest(limit int) []models.News {
 		Until time.Time // next scheduled publication (zero = none)
 	}
 	load := func() (any, error) {
-		value := entry{Rows: r.Published(limit, 0)}
+		// Cache the most a dashboard can ask for, so changing the count on
+		// Settings › Features › News needs no cache flush.
+		value := entry{Rows: r.Published(newsDashboardMax, 0)}
 		for i := range value.Rows {
 			value.Rows[i].Body = NewsExcerpt(NewsRowPlain(&value.Rows[i]), newsExcerptCache)
 			value.Rows[i].Format = NewsFormatText
@@ -176,8 +178,20 @@ func (r *NewsService) Latest(limit int) []models.News {
 	if err != nil {
 		facades.Log().Error(fmt.Sprintf("latest news: %v", err))
 	}
+	if len(cached.Rows) > limit {
+		cached.Rows = cached.Rows[:limit]
+	}
 
 	return cached.Rows
+}
+
+// newsDashboardMax is the largest news.dashboard_count.
+const newsDashboardMax = 20
+
+// DashboardNewsCount is how many articles the member dashboard pages
+// through (Settings › Features › News).
+func DashboardNewsCount() int {
+	return NewSettingsService().Int(nil, "news.dashboard_count")
 }
 
 // PublishedCount counts the articles members can see.

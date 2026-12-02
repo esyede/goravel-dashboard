@@ -77,9 +77,16 @@ return `ok=false` for anything it has no opinion on. The admin's feature switche
 
 **Billing:** switch the `billing` feature on in Admin → Settings → Features after configuring at least one
 payment gateway, and register `APP_URL/api/webhooks/{gateway}` as the callback URL in that provider's
-dashboard. TriPay ships built in (`TRIPAY_MODE`, `TRIPAY_MERCHANT_CODE`, `TRIPAY_API_KEY`,
-`TRIPAY_PRIVATE_KEY`; callback `APP_URL/api/webhooks/tripay`). Plans (prices and what each includes) are
-managed in Admin → Billing → Plans.
+dashboard. TriPay ships built in: enter its mode, merchant code, API key and private key in
+Admin → Settings → Features → Billing → Settings (keys stored encrypted; "Test connection" checks
+them), or set `TRIPAY_*` in the environment, which wins. Callback `APP_URL/api/webhooks/tripay`.
+Plans (prices and what each includes) are managed in Admin → Billing → Plans.
+
+**Feature settings:** each feature's own settings (invite limit and expiry, trial/grace/renewal days,
+dashboard counts, token lifetime, device limit, KYC photo size, notification retention) are edited in
+its Settings modal on Admin → Settings → Features; SMTP and retention are cards on Settings → System.
+Read order: environment variable (field shown locked) → database → default. Secrets are encrypted
+with `APP_KEY`: changing `APP_KEY` makes them unreadable and they must be entered again.
 
 **Adding a payment gateway** (Midtrans, Xendit, …): one file in `app/services/` implementing
 `services.PaymentGateway` (channels, create payment, verify + parse callback) that calls
@@ -130,7 +137,7 @@ Production `.env` essentials:
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://your-domain.example   # magic links and email links are built from it
-APP_KEY=…                             # keep stable and backed up: 2FA secrets and KYC files depend on it
+APP_KEY=…                             # keep stable and backed up: 2FA secrets, KYC files and stored keys/passwords depend on it
 DB_*=…   MAIL_*=…   MAIL_FROM_ADDRESS=…
 SESSION_SECURE=true
 QUEUE_CONNECTION=database

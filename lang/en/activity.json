@@ -49,7 +49,9 @@
     "channel_enabled": "switched a payment channel on",
     "channel_disabled": "switched a payment channel off",
     "channel_deleted": "deleted a payment channel",
-    "channels_imported": "imported payment channels"
+    "channels_imported": "imported payment channels",
+    "feature_settings_changed": "changed a feature's settings",
+    "mail_tested": "sent a test email"
   },
   "auth": {
     "login": "signed in",

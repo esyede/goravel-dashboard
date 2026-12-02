@@ -15,13 +15,6 @@ type AdminPlanRow struct {
 	Subscribers int64
 }
 
-// BillingRules are the billing.* settings.
-type BillingRules struct {
-	TrialDays   string
-	GraceDays   string
-	RenewalDays string
-}
-
 // GatewayRow is one registered payment gateway.
 type GatewayRow struct {
 	Name       string
@@ -36,7 +29,6 @@ type AdminPlansData struct {
 	Pager      Pager
 	Status     string // "" | active | archived
 	Query      string
-	Rules      BillingRules
 	Gateways   []GatewayRow
 	AnyGateway bool // at least one gateway can take payments
 }
@@ -132,20 +124,9 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 					}
 				</div>
 				<div class="col-lg-4">
-					<form method="post" action="/admin/billing/rules">
-						@CSRFField(p)
-						@Box(BoxProps{Title: p.T("billing.admin.rules_title"), Subtitle: p.T("billing.admin.rules_desc"), Footer: submitButton(p.T("billing.admin.save"), "save")}) {
-							@FormGroup("trial_days", p.T("billing.admin.trial_days"), p.Errors["trial_days"], p.T("billing.admin.trial_days_help")) {
-								@Input(InputProps{ID: "trial_days", Type: "number", Value: d.Rules.TrialDays})
-							}
-							@FormGroup("grace_days", p.T("billing.admin.grace_days"), p.Errors["grace_days"], p.T("billing.admin.grace_days_help")) {
-								@Input(InputProps{ID: "grace_days", Type: "number", Value: d.Rules.GraceDays})
-							}
-							@FormGroup("renewal_days", p.T("billing.admin.renewal_days"), p.Errors["renewal_days"], p.T("billing.admin.renewal_days_help")) {
-								@Input(InputProps{ID: "renewal_days", Type: "number", Value: d.Rules.RenewalDays})
-							}
-						}
-					</form>
+					@Box(BoxProps{Title: p.T("billing.admin.rules_title"), Subtitle: p.T("billing.admin.rules_moved")}) {
+						@LinkButton("/admin/features/billing/settings", "btn-default btn-sm", "sliders", p.T("billing.admin.rules_open"))
+					}
 					@Box(BoxProps{Title: p.T("billing.admin.gateway_title"), Subtitle: p.T("billing.admin.gateway_desc"), NoPadding: true}) {
 						<ul class="list-group no-margin">
 							for _, gateway := range d.Gateways {

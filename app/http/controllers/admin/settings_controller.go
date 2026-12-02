@@ -21,8 +21,6 @@ var settingsForm = map[string]string{
 	"maintenance":        "app.maintenance",
 	"two_factor_enabled": "security.two_factor_enabled",
 	"require_admin_2fa":  "security.require_admin_2fa",
-	"team_invite_limit":  "limits.team_invites",
-	"device_limit":       "limits.devices",
 }
 
 type SettingsController struct {
@@ -39,9 +37,6 @@ func NewSettingsController() *SettingsController {
 // value means "false".
 var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa"}
 
-// settingsLimits are the numeric per-team limits.
-var settingsLimits = []string{"device_limit", "team_invite_limit"}
-
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
 	p := r.page(ctx)
@@ -51,8 +46,14 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
-		InviteLimit: all["limits.team_invites"], DeviceLimit: all["limits.devices"],
+		Mail:      settingInputs(ctx, p, services.MailSettings, nil, nil),
+		Retention: settingInputs(ctx, p, services.RetentionSettings, nil, nil),
 	}))
+}
+
+// systemCards are the field lists of the System page's cards.
+func systemCards() []services.SettingField {
+	return append(slices.Clone(services.MailSettings), services.RetentionSettings...)
 }
 
 func (r *SettingsController) page(ctx http.Context) *views.Page {
@@ -71,18 +72,21 @@ func (r *SettingsController) notFound(ctx http.Context) http.Response {
 // Update stores the whitelisted settings and logs the change (§6, M9-1).
 func (r *SettingsController) Update(ctx http.Context) http.Response {
 	values := map[string]string{}
-	stored := r.settings.All(ctx)
-	posted := ctx.Request().All()
 	for field, key := range settingsForm {
 		values[key] = ctx.Request().Input(field)
 		if slices.Contains(settingsBools, field) && values[key] == "" {
 			values[key] = "false"
 		}
-		// A limit left out of the request keeps its stored value.
-		if _, sent := posted[field]; slices.Contains(settingsLimits, field) && !sent {
-			values[key] = stored[key]
+	}
+	// The Mail and Retention cards; a card left out of the request (an
+	// older form) keeps its stored values.
+	cards := readSettingInputs(ctx, systemCards())
+	for key, value := range cards {
+		if _, sent := ctx.Request().All()[views.SettingFormName(key)]; sent || value == services.ClearSecret {
+			values[key] = value
 		}
 	}
+	changed := changedSettingKeys(ctx, values)
 
 	// Coherence: requiring admin 2FA means nothing while the feature itself is
 	// off (the middleware no-ops) — never store that combination.
@@ -106,14 +110,21 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
-				InviteLimit: values["limits.team_invites"], DeviceLimit: values["limits.devices"],
+				Mail:      settingInputs(ctx, p, services.MailSettings, values, errors),
+				Retention: settingInputs(ctx, p, services.RetentionSettings, values, errors),
 			}))
+		}
+		for _, field := range systemCards() {
+			if message, ok := errors[field.Key]; ok {
+				fieldErrors[views.SettingFormName(field.Key)] = message
+			}
 		}
 		support.FlashErrors(ctx, fieldErrors)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/settings")
 	}
 
-	if err := services.Log(ctx, "admin.settings_changed", "", nil, nil, map[string]any{"keys": sortedKeys(values)}); err != nil {
+	slices.Sort(changed)
+	if err := services.Log(ctx, "admin.settings_changed", "", nil, nil, map[string]any{"keys": changed}); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
@@ -121,14 +132,20 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/admin/settings")
 }
 
-func sortedKeys(values map[string]string) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
+// TestMail sends a test email to the signed-in admin with the saved SMTP
+// settings, synchronously, and reports the outcome inline.
+func (r *SettingsController) TestMail(ctx http.Context) http.Response {
+	p := views.NewAdminPage(ctx)
+	admin := support.Admin(ctx)
+	if err := services.NewMailService().SendNow("mail.test", p.Locale, admin.Email, nil); err != nil {
+		facades.Log().Warning(fmt.Sprintf("test mail: %v", err))
+		return views.Render(ctx, http.StatusOK, views.TestResult(false, p.Tf("admin.settings.mail_test_failed", map[string]string{"error": err.Error()})))
 	}
-	slices.Sort(keys)
+	if err := services.Log(ctx, "admin.mail_tested", "", nil, nil, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
 
-	return keys
+	return views.Render(ctx, http.StatusOK, views.TestResult(true, p.Tf("admin.settings.mail_test_sent", map[string]string{"email": admin.Email})))
 }
 
 // ShowTwoFactor renders the admin 2FA management page (§6, M12-3).

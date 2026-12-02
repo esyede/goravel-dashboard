@@ -9,8 +9,8 @@ type SettingsForm struct {
 	Maintenance    bool
 	TwoFactor      bool
 	RequireAdmin2F bool
-	InviteLimit    string // limits.team_invites
-	DeviceLimit    string // limits.devices (0 = unlimited)
+	Mail           []SettingInput // SMTP (services.MailSettings)
+	Retention      []SettingInput // app:prune windows (services.RetentionSettings)
 }
 
 templ AdminSettings(p *Page, f SettingsForm) {
@@ -34,15 +34,8 @@ templ AdminSettings(p *Page, f SettingsForm) {
 						@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
 							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
 						}
-						@Box(BoxProps{Title: p.T("admin.settings.group_limits"), Subtitle: p.T("admin.settings.group_limits_desc")}) {
-							@FormGroup("team_invite_limit", p.T("admin.settings.field_team_invite_limit"), p.Errors["team_invite_limit"], p.T("admin.settings.field_team_invite_limit_help")) {
-								<input type="number" id="team_invite_limit" name="team_invite_limit" value={ f.InviteLimit } min="1" max="1000" step="1" class="form-control" required/>
-							}
-							if p.Feature("devices") {
-								@FormGroup("device_limit", p.T("admin.settings.field_device_limit"), p.Errors["device_limit"], p.T("admin.settings.field_device_limit_help")) {
-									<input type="number" id="device_limit" name="device_limit" value={ f.DeviceLimit } min="0" max="100" step="1" class="form-control" required/>
-								}
-							}
+						@Box(BoxProps{Title: p.T("admin.settings.group_retention"), Subtitle: p.T("admin.settings.group_retention_desc")}) {
+							@SettingInputs(p, f.Retention)
 						}
 					</div>
 					<div class="col-md-6">
@@ -58,6 +51,14 @@ templ AdminSettings(p *Page, f SettingsForm) {
 								<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
 								@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
 							}
+						}
+						@Box(BoxProps{Title: p.T("admin.settings.group_mail"), Subtitle: p.T("admin.settings.group_mail_desc")}) {
+							@SettingInputs(p, f.Mail)
+							<div class="form-group no-margin">
+								<button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> { p.T("admin.settings.mail_test") }</button>
+								<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
+								<div id="mail-test-result" aria-live="polite"></div>
+							</div>
 						}
 					</div>
 				</div>

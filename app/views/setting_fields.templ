@@ -1,0 +1,157 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// SettingInput is one setting field in an admin form (a feature's modal or
+// a card on Settings › System), rendered from services.SettingField.
+type SettingInput struct {
+	Key     string // setting key, e.g. mail.host
+	Name    string // form field name (SettingFormName)
+	Kind    string // string | int | bool | select | secret
+	Value   string // current or just-posted value (never a secret's)
+	Hint    string // secret: "••••1a2b" when one is stored
+	Min     int
+	Max     int
+	Options []Option
+	Email   bool
+	Env     string // set: locked, the value comes from this environment variable
+	Err     string
+}
+
+// SettingFormName is a setting key as a form field (no dots: Goravel reads
+// dotted input names as nested paths).
+func SettingFormName(key string) string {
+	return strings.ReplaceAll(key, ".", "__")
+}
+
+func settingLang(key string) string {
+	return "ui.settings_fields." + strings.ReplaceAll(key, ".", "_")
+}
+
+// SettingInputs renders the fields in order.
+templ SettingInputs(p *Page, fields []SettingInput) {
+	for _, field := range fields {
+		@settingInput(p, field)
+	}
+}
+
+templ settingInput(p *Page, f SettingInput) {
+	{{ locked := f.Env != "" }}
+	{{ help := p.T(settingLang(f.Key) + ".help") }}
+	if locked {
+		{{ help = p.Tf("ui.settings_fields.locked", map[string]string{"env": f.Env}) }}
+	}
+	<div class={ "form-group", templ.KV("has-error", f.Err != "") } data-setting={ f.Key } data-locked?={ locked }>
+		<label class="control-label" for={ f.Name }>
+			{ p.T(settingLang(f.Key) + ".label") }
+			if locked {
+				<span class="label label-default" title={ f.Env }><i class="fa fa-lock"></i> { p.T("ui.settings_fields.env_badge") }</span>
+			}
+		</label>
+		switch f.Kind {
+			case "int":
+				<input type="number" id={ f.Name } name={ f.Name } value={ f.Value } min={ strconv.Itoa(f.Min) } max={ strconv.Itoa(f.Max) } step="1" class="form-control" required disabled?={ locked }/>
+			case "select":
+				if locked {
+					@Select(f.Name, f.Options, f.Value, templ.Attributes{"disabled": true})
+				} else {
+					@Select(f.Name, f.Options, f.Value, nil)
+				}
+			case "bool":
+				@Switch(f.Name, f.Value == "true", locked, templ.Attributes{"id": f.Name})
+			case "secret":
+				<input type="password" id={ f.Name } name={ f.Name } class="form-control" autocomplete="new-password" maxlength="2000" disabled?={ locked } placeholder={ orDefault(f.Hint, p.T("ui.settings_fields.secret_empty")) }/>
+				if f.Hint != "" && !locked {
+					<label class="checkbox-inline" style="margin-top:6px">
+						<input type="checkbox" name={ f.Name + "__clear" } value="1"/> { p.T("ui.settings_fields.secret_clear") }
+					</label>
+				}
+			default:
+				if f.Email {
+					@Input(InputProps{ID: f.Name, Type: "email", Value: f.Value, MaxLength: 255, Disabled: locked, Err: f.Err})
+				} else {
+					@Input(InputProps{ID: f.Name, Value: f.Value, MaxLength: 255, Disabled: locked, Err: f.Err})
+				}
+		}
+		if f.Err != "" {
+			<p class="help-block" id={ f.Name + "-error" }>{ f.Err }</p>
+		} else if help != "" {
+			<p class="help-block">{ help }</p>
+		}
+	</div>
+}
+
+// FeatureSettingsData is a feature's settings modal.
+type FeatureSettingsData struct {
+	Key    string
+	Fields []SettingInput
+	// Test: the feature has a connection test (billing → TriPay).
+	Test bool
+}
+
+// featureModal holds a feature's settings form, loaded over htmx.
+templ featureModal(p *Page) {
+	<div class="modal" id="feature-modal" tabindex="-1" aria-hidden="true" aria-labelledby="feature-settings-title">
+		<div class="modal-dialog">
+			<div class="modal-content" id="feature-modal-content">
+				<div class="modal-body" aria-busy="true">
+					<span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+// FeatureSettingsForm is the modal's content; a 422 swaps it in place with
+// the errors, a save reloads the page with a flash.
+templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
+	<form id="feature-settings-form" method="post" action={ templ.SafeURL("/admin/features/" + d.Key + "/settings") } hx-patch={ "/admin/features/" + d.Key + "/settings" } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form={ d.Key }>
+		@CSRFField(p)
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="feature-settings-title">{ p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + d.Key + ".name")}) }</h4>
+		</div>
+		<div class="modal-body">
+			@SettingInputs(p, d.Fields)
+			if d.Test {
+				<div class="form-group no-margin">
+					<button type="button" class="btn btn-default btn-sm" hx-post={ "/admin/features/" + d.Key + "/test" } hx-target="#feature-test-result" hx-swap="innerHTML" hx-disabled-elt="this"><i class="fa fa-link"></i> { p.T("ui.features.test_connection") }</button>
+					<p class="help-block">{ p.T("ui.features.test_connection_help") }</p>
+					<div id="feature-test-result" aria-live="polite"></div>
+				</div>
+			}
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("ui.features.close") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
+		</div>
+	</form>
+}
+
+// AdminFeatureSettingsPage is the form as a page (no JavaScript / direct link).
+templ AdminFeatureSettingsPage(p *Page, d FeatureSettingsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-6">
+					<div class="box">
+						@FeatureSettingsForm(p, d)
+					</div>
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// TestResult is the outcome line of a connection or mail test.
+templ TestResult(ok bool, message string) {
+	if ok {
+		<p class="text-success no-margin" data-test-result="ok"><i class="fa fa-check"></i> { message }</p>
+	} else {
+		<p class="text-danger no-margin" data-test-result="fail"><i class="fa fa-times"></i> { message }</p>
+	}
+}

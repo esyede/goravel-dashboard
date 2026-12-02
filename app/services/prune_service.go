@@ -18,14 +18,15 @@ func NewPruneService() *PruneService {
 }
 
 // Prune deletes rows that are no longer needed, using the retention windows
-// in config/prune.go. Every step is independent and idempotent, so running it
+// of Settings › System › Retention (PRUNE_* environment variables win). Every step is independent and idempotent, so running it
 // on several instances at once is harmless.
 func (r *PruneService) Prune() (PruneResult, error) {
 	result := PruneResult{}
 	now := carbon.Now()
 	cfg := facades.Config()
+	settings := NewSettingsService()
 
-	tokenCutoff := carbon.NewDateTime(now.Copy().SubHours(cfg.GetInt("prune.token_grace_hours", 24)))
+	tokenCutoff := carbon.NewDateTime(now.Copy().SubHours(settings.Int(nil, "prune.token_grace_hours")))
 
 	res, err := facades.Orm().Query().Where("expires_at < ?", tokenCutoff).Delete(&models.AuthToken{})
 	if err != nil {
@@ -39,7 +40,7 @@ func (r *PruneService) Prune() (PruneResult, error) {
 	}
 	result["admin_auth_tokens"] = res.RowsAffected
 
-	if days := cfg.GetInt("prune.notifications_days", 90); days > 0 {
+	if days := settings.Int(nil, "prune.notifications_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		res, err = facades.Orm().Query().WhereNotNull("read_at").Where("created_at < ?", cutoff).Delete(&models.Notification{})
 		if err != nil {
@@ -48,7 +49,7 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		result["notifications"] = res.RowsAffected
 	}
 
-	if days := cfg.GetInt("prune.activity_logs_days", 0); days > 0 {
+	if days := settings.Int(nil, "prune.activity_logs_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		res, err = facades.Orm().Query().Where("created_at < ?", cutoff).Delete(&models.ActivityLog{})
 		if err != nil {
@@ -57,7 +58,7 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		result["activity_logs"] = res.RowsAffected
 	}
 
-	if days := cfg.GetInt("prune.failed_jobs_days", 30); days > 0 {
+	if days := settings.Int(nil, "prune.failed_jobs_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		dbRes, err := facades.DB().Table(cfg.GetString("queue.failed.table", "failed_jobs")).Where("failed_at < ?", cutoff).Delete()
 		if err != nil {

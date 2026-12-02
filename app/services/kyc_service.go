@@ -31,7 +31,9 @@ var (
 
 // KYC file limits and accepted formats (sniffed from the bytes, not trusted
 // from the client).
-const KYCMaxFileBytes = 5 << 20
+func KYCMaxFileBytes() int {
+	return NewSettingsService().Int(nil, "kyc.max_upload_mb") << 20
+}
 
 // KYCDir is where the encrypted files live.
 var KYCDir = path.Storage("app/kyc")
@@ -86,7 +88,7 @@ func (r *KYCService) Find(id uint) (*models.KycSubmission, error) {
 // and real content type (JPG, PNG or WebP). It returns the content type or
 // a lang key.
 func SniffKYCFile(kind string, data []byte) (string, string) {
-	mime, problem := support.SniffImage(data, KYCMaxFileBytes)
+	mime, problem := support.SniffImage(data, KYCMaxFileBytes())
 	if problem != "" {
 		return "", kycImageProblems[problem]
 	}

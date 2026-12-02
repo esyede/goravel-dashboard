@@ -81,6 +81,7 @@ type Page struct {
 	UserName      string
 	UserEmail     string
 	UserTwoFactor bool // 2FA is on for this user (and the feature is on)
+	KYCMaxMB      int  // per-photo upload limit (kyc.max_upload_mb)
 	Team          *Team
 	Unread        int64
 	KYCPending    int64  // admin: submissions waiting for review (sidebar badge)
@@ -206,6 +207,7 @@ func NewPage(ctx http.Context) *Page {
 
 	if p.Feature(services.FeatureKYC) {
 		p.KYCStatus = services.NewKYCService().Status(user)
+		p.KYCMaxMB = services.KYCMaxFileBytes() >> 20
 	}
 
 	if p.Feature(services.FeatureNotifications) {

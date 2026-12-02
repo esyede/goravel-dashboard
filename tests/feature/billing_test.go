@@ -108,24 +108,23 @@ func TestBillingTestSuite(t *testing.T) {
 
 func (s *BillingTestSuite) SetupSuite() {
 	s.tripay = newFakeTripay()
-	config := facades.Config()
-	config.Add("billing.tripay.base_url", s.tripay.URL)
-	config.Add("billing.tripay.merchant_code", tripayMerchant)
-	config.Add("billing.tripay.api_key", tripayKey)
-	config.Add("billing.tripay.private_key", tripayPrivate)
+	facades.Config().Add("billing.tripay.base_url", s.tripay.URL)
 }
 
 func (s *BillingTestSuite) TearDownSuite() {
 	s.tripay.Close()
 	facades.Config().Add("billing.tripay.base_url", "")
-	facades.Config().Add("billing.tripay.private_key", "")
 }
 
 func (s *BillingTestSuite) SetupTest() {
 	s.TruncateAllTables()
 	s.tripay.created = nil
 	s.billing = services.NewBillingService()
-	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): "true"}))
+	// TriPay credentials as saved on Settings › Features › Billing.
+	s.Empty(services.NewSettingsService().Update(map[string]string{
+		services.FeatureSettingKey(services.FeatureBilling): "true",
+		"tripay.merchant_code":                              tripayMerchant, "tripay.api_key": tripayKey, "tripay.private_key": tripayPrivate,
+	}))
 	services.ForgetBillingCache()
 
 	s.owner = s.User("Budi", "budi@example.com")

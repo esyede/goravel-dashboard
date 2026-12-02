@@ -41,7 +41,7 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 	_, total := r.plans.List(filter, 1, 0)
 	page, lastPage := pageOf(ctx, total)
 	plans, _ := r.plans.List(filter, billingPerPage, (page-1)*billingPerPage)
-	data := views.AdminPlansData{Rules: r.rules(ctx), Status: filter.Status, Query: filter.Query,
+	data := views.AdminPlansData{Status: filter.Status, Query: filter.Query,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/plans", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
 	for _, gateway := range services.PaymentGateways() {
 		data.Gateways = append(data.Gateways, views.GatewayRow{
@@ -61,31 +61,6 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 	p.Subtitle = p.T("billing.admin.plans_subtitle")
 
 	return views.Render(ctx, http.StatusOK, views.AdminPlans(p, data))
-}
-
-// Rules saves trial / grace / renewal days.
-func (r *BillingController) Rules(ctx http.Context) http.Response {
-	values := map[string]string{}
-	for _, key := range []string{"trial_days", "grace_days", "renewal_days"} {
-		values["billing."+key] = strings.TrimSpace(ctx.Request().Input(key))
-	}
-	if errs := r.settings.Update(values); len(errs) > 0 {
-		support := map[string]string{}
-		for key, message := range errs {
-			support[strings.TrimPrefix(key, "billing.")] = message
-		}
-		appsupport.FlashErrors(ctx, support)
-		appsupport.FlashError(ctx, "billing.admin.rules_invalid")
-		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
-	}
-	props := map[string]any{}
-	for key, value := range values {
-		props[key] = value
-	}
-	r.log(ctx, "admin.billing_rules_changed", "settings", nil, props)
-	appsupport.FlashSuccess(ctx, "billing.admin.rules_saved")
-
-	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/plans")
 }
 
 // CreatePlan / EditPlan show the form.
@@ -271,11 +246,6 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 }
 
 // ---- helpers ----------------------------------------------------------------
-
-func (r *BillingController) rules(ctx http.Context) views.BillingRules {
-	all := r.settings.All(ctx)
-	return views.BillingRules{TrialDays: all["billing.trial_days"], GraceDays: all["billing.grace_days"], RenewalDays: all["billing.renewal_days"]}
-}
 
 func (r *BillingController) planInput(ctx http.Context) (services.PlanInput, map[string]string) {
 	errs := map[string]string{}

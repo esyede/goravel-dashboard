@@ -42,25 +42,23 @@ func (s *LimitsTestSuite) TestDefaultsAndValidation() {
 	s.Equal(8, services.TeamInviteLimit())
 }
 
-// The admin settings page edits the limit; leaving it out keeps it.
+// The limits are edited in their features' settings modal (Settings ›
+// Features); the System page no longer has them.
 func (s *LimitsTestSuite) TestAdminEditsLimits() {
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
 	admin := s.AdminLogin("admin@saas.test")
 
-	page := s.Content(s.Get(admin, "/admin/settings"))
-	s.Contains(page, `name="team_invite_limit" value="5"`)
-	s.NotContains(page, "team_project_limit")
+	s.NotContains(s.Content(s.Get(admin, "/admin/settings")), "team_invite_limit")
+	modal := s.Content(s.Get(admin, "/admin/features/invitations/settings"))
+	s.Contains(modal, `name="limits__team_invites" value="5"`)
 
-	// A stray project limit field from an old form is ignored.
-	form := "name=SaaS&default_locale=en&signup_enabled=true&team_invite_limit=12&team_project_limit=4"
-	s.PatchForm(admin, "/admin/settings", form).AssertFound()
+	s.PatchForm(admin, "/admin/features/invitations/settings", "limits__team_invites=12&invitations__expiry_days=7").AssertStatus(303)
 	s.Equal(12, services.TeamInviteLimit())
 
-	s.PatchForm(admin, "/admin/settings", "name=SaaS&default_locale=en&signup_enabled=true").AssertFound()
-	s.Equal(12, services.TeamInviteLimit())
-
-	// Out-of-range values are refused and nothing is stored.
-	s.PatchForm(admin, "/admin/settings", "name=SaaS&default_locale=en&team_invite_limit=0").AssertFound()
+	// Out-of-range values are refused with the bounds, and nothing is stored.
+	res := s.PatchForm(admin, "/admin/features/invitations/settings", "limits__team_invites=0&invitations__expiry_days=7")
+	res.AssertStatus(422)
+	s.Contains(s.Content(res), "from 1 to 1000")
 	s.Equal(12, services.TeamInviteLimit())
 }
 

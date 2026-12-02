@@ -25,6 +25,8 @@
 .feature-row:first-child { border-top: 0; }
 .feature-row p { margin: 2px 0 0; }
 .feature-row .switch { margin-top: 2px; }
+.feature-row-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.feature-row-actions label { margin: 0; }
 
 /* Chart data table toggle under each chart. */
 .chart-data { margin-top: 8px; }

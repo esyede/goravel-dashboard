@@ -29,7 +29,7 @@
   "info_review": "Admin memeriksa foto secara manual; Anda akan diberi tahu hasilnya.",
   "errors": {
     "file_required": "Pilih file.",
-    "file_too_large": "Ukuran file lebih dari 5 MB.",
+    "file_too_large": "Ukuran file lebih dari :max MB.",
     "already_active": "Anda sudah punya pengajuan yang sedang ditinjau atau sudah disetujui.",
     "file_type": "Gunakan gambar JPG, PNG, atau WebP."
   },
@@ -44,7 +44,7 @@
   "see_example": "Lihat contoh",
   "choose_file": "Pilih File",
   "change_file": "Ganti file",
-  "file_hint": "Maksimal 5 MB dengan format JPG, PNG, atau WebP",
+  "file_hint": "Maksimal :max MB dengan format JPG, PNG, atau WebP",
   "example_title_document": "Contoh: foto kartu identitas",
   "example_title_selfie": "Contoh: selfie memegang kartu identitas",
   "example_document_do_1": "Kartu identitas asli yang masih berlaku (KTP, paspor, atau SIM) — bukan fotokopi.",

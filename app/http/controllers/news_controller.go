@@ -16,10 +16,8 @@ import (
 )
 
 const (
-	newsPerPage = 10
-	// DashboardNewsLimit is how many articles the dashboard box pages through.
-	DashboardNewsLimit = 8
-	newsDateLayout     = "d-m-Y H:i"
+	newsPerPage    = 10
+	newsDateLayout = "d-m-Y H:i"
 	// newsOthers is how many other articles the article page lists.
 	newsOthers = 5
 )
@@ -160,7 +158,12 @@ func NewsCards(user *models.User, rows []models.News, excerpt int) []views.NewsC
 // BannerSlides are the active banners as carousel slides.
 func BannerSlides() []views.BannerSlide {
 	var slides []views.BannerSlide
-	for _, row := range services.NewBannerService().Active() {
+	rows := services.NewBannerService().Active()
+	// Settings › Features › Banners caps the slides (in sort order).
+	if limit := services.NewSettingsService().Int(nil, "banners.dashboard_count"); len(rows) > limit {
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
 		slide := views.BannerSlide{
 			ID: row.ID, Title: row.Title,
 			Image: fmt.Sprintf("/banners/%d/image?v=%s", row.ID, strings.TrimSuffix(row.ImageFile, ".img")),

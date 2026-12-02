@@ -82,8 +82,15 @@ func NewTripay() *Tripay {
 	return &Tripay{http: &nethttp.Client{Timeout: 8 * time.Second}}
 }
 
+// tripayConfig reads a credential: the TRIPAY_* environment variable when
+// set, else the value saved on Settings › Features › Billing (secrets
+// decrypted). base_url stays config-only (tests, proxies).
 func tripayConfig(key string) string {
-	return facades.Config().GetString("billing.tripay." + key)
+	if key == "base_url" {
+		return facades.Config().GetString("billing.tripay.base_url")
+	}
+
+	return NewSettingsService().String(nil, "tripay."+key)
 }
 
 func (r *Tripay) Name() string  { return "tripay" }
@@ -145,6 +152,20 @@ func (r *Tripay) Channels() ([]GatewayChannel, error) {
 }
 
 // CreatePayment opens a closed payment (one order line: the plan).
+// Test asks TriPay for the merchant's channels with the current
+// credentials, uncached, and returns how many it lists.
+func (r *Tripay) Test() (int, error) {
+	if !r.Configured() {
+		return 0, ErrGatewayNotConfigured
+	}
+	var channels []TripayChannel
+	if err := r.call(nethttp.MethodGet, "/merchant/payment-channel", nil, &channels); err != nil {
+		return 0, err
+	}
+
+	return len(channels), nil
+}
+
 func (r *Tripay) CreatePayment(request PaymentRequest) (*Payment, error) {
 	if !r.Configured() {
 		return nil, ErrGatewayNotConfigured

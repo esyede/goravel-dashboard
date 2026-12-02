@@ -159,7 +159,17 @@
         "name": "Tagihan",
         "description": "Paket berbayar dengan tagihan TriPay (VA, QRIS, e-wallet, retail). Butuh kredensial TriPay di environment."
       }
-    }
+    },
+    "settings": "Pengaturan",
+    "settings_title": "Pengaturan :feature",
+    "save_settings": "Simpan pengaturan",
+    "close": "Tutup",
+    "settings_saved": "Pengaturan disimpan.",
+    "test_connection": "Uji koneksi",
+    "test_connection_help": "Memakai kredensial yang tersimpan: simpan dulu setelah mengubahnya.",
+    "test_ok": "Terhubung: TriPay menampilkan :count channel pembayaran.",
+    "test_failed": "TriPay menolak permintaan. Periksa mode, kode merchant, dan API key.",
+    "test_not_configured": "Isi kode merchant, API key, dan private key terlebih dahulu."
   },
   "chart": {
     "show_table": "Tampilkan tabel data",
@@ -247,5 +257,111 @@
     "minute": "Menit",
     "month": "Bulan",
     "year": "Tahun"
+  },
+  "settings_fields": {
+    "locked": "Diatur oleh variabel lingkungan :env; ubah di sana.",
+    "env_badge": "Lingkungan",
+    "secret_empty": "Belum diisi",
+    "secret_clear": "Hapus nilai yang tersimpan",
+    "limits_team_invites": {
+      "label": "Kursi undangan per team",
+      "help": "Anggota selain pemilik ditambah undangan terbuka (1–1000). Paket dapat menggantinya."
+    },
+    "invitations_expiry_days": {
+      "label": "Masa berlaku undangan (hari)",
+      "help": "Berapa lama tautan undangan berlaku (1–90)."
+    },
+    "billing_trial_days": {
+      "label": "Lama trial (hari)",
+      "help": "Trial gratis paket berbayar, sekali per pemilik; 0 mematikan trial."
+    },
+    "billing_grace_days": {
+      "label": "Masa tenggang (hari)",
+      "help": "Berapa lama paket berbayar tetap jalan setelah perpanjangan terlewat (0–30)."
+    },
+    "billing_renewal_days": {
+      "label": "Invoice perpanjangan (hari sebelum)",
+      "help": "Kapan invoice perpanjangan terbit sebelum periode berakhir (1–30)."
+    },
+    "tripay_mode": {
+      "label": "Mode TriPay",
+      "help": "Sandbox memakai kredensial Simulator.",
+      "options": {
+        "sandbox": "Sandbox",
+        "production": "Produksi"
+      }
+    },
+    "tripay_merchant_code": {
+      "label": "Kode merchant",
+      "help": "Dari Merchant › API & Integrasi di dashboard TriPay."
+    },
+    "tripay_api_key": {
+      "label": "API key",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan key saat ini."
+    },
+    "tripay_private_key": {
+      "label": "Private key",
+      "help": "Menandatangani pembayaran dan memverifikasi callback. Disimpan terenkripsi; kosongkan untuk mempertahankannya."
+    },
+    "banners_dashboard_count": {
+      "label": "Slide di dashboard",
+      "help": "Banner aktif yang tampil di carousel dashboard member, sesuai urutan (1–20)."
+    },
+    "news_dashboard_count": {
+      "label": "Artikel di dashboard",
+      "help": "Artikel terbaru yang bisa dilihat di dashboard member (1–20)."
+    },
+    "api_max_token_days": {
+      "label": "Masa berlaku token terlama (hari)",
+      "help": "Token baru kedaluwarsa paling lama dalam jumlah hari ini; 0 = tanpa batas."
+    },
+    "prune_notifications_days": {
+      "label": "Simpan notifikasi terbaca (hari)",
+      "help": "Notifikasi terbaca yang lebih lama dihapus setiap hari; 0 = simpan selamanya."
+    },
+    "kyc_max_upload_mb": {
+      "label": "Ukuran foto maksimal (MB)",
+      "help": "Per foto (1–5); kedua foto harus muat dalam satu unggahan 12 MB."
+    },
+    "limits_devices": {
+      "label": "Perangkat per akun",
+      "help": "Perangkat yang login per member (0 = tanpa batas); yang paling lama tidak dipakai akan dikeluarkan."
+    },
+    "mail_host": {
+      "label": "Host SMTP",
+      "help": "Server yang mengirim email aplikasi."
+    },
+    "mail_port": {
+      "label": "Port SMTP",
+      "help": "465 memakai TLS, 587 STARTTLS."
+    },
+    "mail_username": {
+      "label": "Username SMTP",
+      "help": "Kosongkan bila server tidak memerlukan login."
+    },
+    "mail_password": {
+      "label": "Password SMTP",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan password saat ini."
+    },
+    "mail_from_address": {
+      "label": "Alamat pengirim",
+      "help": "Alamat pengirim setiap email."
+    },
+    "mail_from_name": {
+      "label": "Nama pengirim",
+      "help": "Nama pengirim setiap email."
+    },
+    "prune_token_grace_hours": {
+      "label": "Tautan masuk kedaluwarsa (jam)",
+      "help": "Tautan magic yang terpakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa."
+    },
+    "prune_failed_jobs_days": {
+      "label": "Job gagal (hari)",
+      "help": "Job antrean gagal yang lebih lama dihapus; 0 = simpan selamanya."
+    },
+    "prune_activity_logs_days": {
+      "label": "Log aktivitas (hari)",
+      "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya (disarankan)."
+    }
   }
 }

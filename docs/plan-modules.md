@@ -1,7 +1,7 @@
 # Plan: per-feature settings on Settings › Features
 
-Status: **planned**, starts 2026-12-02 on branch `feat/feature-settings`
-(not on `main`).
+Status: **done** 2026-12-02 on branch `feat/feature-settings` (see PRD
+deviation log).
 
 ## Goal
 
@@ -83,15 +83,16 @@ Logs
 
 ## Steps
 
-1. Settings field registry on feature specs + secret encryption + `.env`
-   override.
-2. Settings modal on Settings › Features.
-3. Move existing settings (billing rules, limits) into their features;
-   add the new ones above.
-4. Tests: validation (min/max, select), secrets stored encrypted and never
-   rendered back, `.env` wins, cache cleared on save.
-5. Settings › System: Mail (SMTP) and Retention cards.
+1. ~~Settings field registry on feature specs + secret encryption + `.env`
+   override.~~ Done.
+2. ~~Settings modal on Settings › Features.~~ Done.
+3. ~~Move existing settings (billing rules, limits) into their features;
+   add the new ones above.~~ Done.
+4. ~~Tests: validation (min/max, select), secrets stored encrypted and never
+   rendered back, `.env` wins, cache cleared on save.~~ Done
+   (`tests/feature/feature_settings_test.go`).
+5. ~~Settings › System: Mail (SMTP) and Retention cards.~~ Done.
 6. ~~Sidebar: Logs group below Settings.~~ Done 2026-12-01.
-7. PRD log, full QA.
+7. ~~PRD log, full QA.~~ Done.
 
 Estimate: ±3 hours.

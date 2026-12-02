@@ -159,7 +159,17 @@
         "name": "Billing",
         "description": "Paid plans with TriPay invoices (VA, QRIS, e-wallet, retail). Needs TriPay credentials in the environment."
       }
-    }
+    },
+    "settings": "Settings",
+    "settings_title": ":feature settings",
+    "save_settings": "Save settings",
+    "close": "Close",
+    "settings_saved": "Settings saved.",
+    "test_connection": "Test connection",
+    "test_connection_help": "Uses the saved credentials: save first after changing them.",
+    "test_ok": "Connected: TriPay lists :count payment channels.",
+    "test_failed": "TriPay refused the request. Check the mode, merchant code and API key.",
+    "test_not_configured": "Enter the merchant code, API key and private key first."
   },
   "chart": {
     "show_table": "Show data table",
@@ -247,5 +257,111 @@
     "minute": "Minute",
     "month": "Month",
     "year": "Year"
+  },
+  "settings_fields": {
+    "locked": "Set by the environment variable :env; change it there.",
+    "env_badge": "Environment",
+    "secret_empty": "Not set",
+    "secret_clear": "Remove the stored value",
+    "limits_team_invites": {
+      "label": "Invited seats per team",
+      "help": "Members besides the owner plus open invitations (1–1000). A plan may override it."
+    },
+    "invitations_expiry_days": {
+      "label": "Invitation expiry (days)",
+      "help": "How long an invitation link stays valid (1–90)."
+    },
+    "billing_trial_days": {
+      "label": "Trial length (days)",
+      "help": "Free trial of a paid plan, once per owner; 0 turns trials off."
+    },
+    "billing_grace_days": {
+      "label": "Grace period (days)",
+      "help": "How long a paid plan keeps working after a missed renewal (0–30)."
+    },
+    "billing_renewal_days": {
+      "label": "Renewal invoice (days before)",
+      "help": "When the renewal invoice is issued before the period ends (1–30)."
+    },
+    "tripay_mode": {
+      "label": "TriPay mode",
+      "help": "Sandbox uses the Simulator credentials.",
+      "options": {
+        "sandbox": "Sandbox",
+        "production": "Production"
+      }
+    },
+    "tripay_merchant_code": {
+      "label": "Merchant code",
+      "help": "From Merchant › API & Integration in the TriPay dashboard."
+    },
+    "tripay_api_key": {
+      "label": "API key",
+      "help": "Stored encrypted; leave empty to keep the current key."
+    },
+    "tripay_private_key": {
+      "label": "Private key",
+      "help": "Signs payments and verifies callbacks. Stored encrypted; leave empty to keep it."
+    },
+    "banners_dashboard_count": {
+      "label": "Slides on the dashboard",
+      "help": "Active banners shown in the member dashboard carousel, in order (1–20)."
+    },
+    "news_dashboard_count": {
+      "label": "Articles on the dashboard",
+      "help": "Latest articles the member dashboard pages through (1–20)."
+    },
+    "api_max_token_days": {
+      "label": "Longest token lifetime (days)",
+      "help": "New tokens expire within this many days; 0 = no limit."
+    },
+    "prune_notifications_days": {
+      "label": "Keep read notifications (days)",
+      "help": "Older read notifications are deleted daily; 0 = keep forever."
+    },
+    "kyc_max_upload_mb": {
+      "label": "Max photo size (MB)",
+      "help": "Per photo (1–5); both photos must fit one 12 MB upload."
+    },
+    "limits_devices": {
+      "label": "Devices per account",
+      "help": "Signed-in devices per member (0 = unlimited); the least recently used one is signed out."
+    },
+    "mail_host": {
+      "label": "SMTP host",
+      "help": "Server that delivers the app's email."
+    },
+    "mail_port": {
+      "label": "SMTP port",
+      "help": "465 uses TLS, 587 STARTTLS."
+    },
+    "mail_username": {
+      "label": "SMTP username",
+      "help": "Leave empty when the server needs no login."
+    },
+    "mail_password": {
+      "label": "SMTP password",
+      "help": "Stored encrypted; leave empty to keep the current password."
+    },
+    "mail_from_address": {
+      "label": "From address",
+      "help": "Sender address of every email."
+    },
+    "mail_from_name": {
+      "label": "From name",
+      "help": "Sender name of every email."
+    },
+    "prune_token_grace_hours": {
+      "label": "Expired sign-in links (hours)",
+      "help": "Used or expired magic links are deleted this long after they expire."
+    },
+    "prune_failed_jobs_days": {
+      "label": "Failed jobs (days)",
+      "help": "Failed queue jobs older than this are deleted; 0 = keep forever."
+    },
+    "prune_activity_logs_days": {
+      "label": "Activity log (days)",
+      "help": "Audit entries older than this are deleted; 0 = keep forever (recommended)."
+    }
   }
 }

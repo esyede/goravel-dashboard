@@ -179,7 +179,8 @@
       "status_any": "Semua status",
       "status_expired": "Kedaluwarsa",
       "expires_invalid": "Isi tanggal yang valid.",
-      "expires_past": "Pilih tanggal di masa depan."
+      "expires_past": "Pilih tanggal di masa depan.",
+      "expires_too_far": "Masa berlaku melewati batas terlama yang diizinkan administrator."
     }
   },
   "api": {

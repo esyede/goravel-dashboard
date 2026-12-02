@@ -18,6 +18,8 @@ var (
 	ErrTokenInvalid = errors.New("api.invalid_token")
 	ErrTokenExpired = errors.New("api.expired_token")
 	ErrTokenMissing = errors.New("api.token_missing")
+	// ErrTokenTooLong: the expiry is past api.max_token_days.
+	ErrTokenTooLong = errors.New("team.settings.api.expires_too_far")
 )
 
 type ApiTokenService struct {
@@ -33,6 +35,17 @@ func NewApiTokenService() *ApiTokenService {
 func (r *ApiTokenService) Create(actor *models.User, team *models.Team, name string, expiresAt *carbon.DateTime) (string, *models.ApiToken, error) {
 	if !Allows(AbilityManageSettings, team, actor) || !TeamAllows(nil, team, FeatureAPI) {
 		return "", nil, ErrTeamForbidden
+	}
+
+	// Settings › Features › API may cap a token's lifetime: no expiry then
+	// means the longest allowed one.
+	if days := NewSettingsService().Int(nil, "api.max_token_days"); days > 0 {
+		longest := carbon.Now().AddDays(days).EndOfDay()
+		if expiresAt == nil {
+			expiresAt = carbon.NewDateTime(longest)
+		} else if expiresAt.Gt(longest) {
+			return "", nil, ErrTokenTooLong
+		}
 	}
 
 	buf := make([]byte, 32)

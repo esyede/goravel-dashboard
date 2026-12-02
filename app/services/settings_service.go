@@ -2,7 +2,9 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,43 +24,63 @@ const settingsCacheKey = "settings.cache"
 // memory store, a change reaches the other replicas within settings.cache_ttl.
 const settingsStoreKey = "settings.rows"
 
-// settingSpec describes one whitelisted setting key (I12).
-type settingSpec struct {
-	Kind    string // "string" | "bool" | "int"
+// SettingField describes one whitelisted setting key (I12). Feature specs
+// (features.go) and the system cards (setting_fields.go) declare their
+// fields with it; the admin forms are rendered from the same list.
+type SettingField struct {
+	Key     string
+	Kind    string // string | bool | int | select | secret
 	Group   string
 	Default string
+	// Min and Max bound an int (inclusive).
+	Min, Max int
+	// Options are the values a select accepts.
+	Options []string
+	// Env names the environment variable that wins over the stored value;
+	// the field then shows locked in the admin panel.
+	Env string
+	// Email: a string that must be an address when set.
+	Email bool
 }
+
+// Kinds of setting fields.
+const (
+	KindString = "string"
+	KindBool   = "bool"
+	KindInt    = "int"
+	KindSelect = "select"
+	KindSecret = "secret"
+)
 
 // settingSpecs is the strict I12 whitelist; unknown keys are rejected.
-var settingSpecs = map[string]settingSpec{
-	"app.name":                    {"string", "app", ""},
-	"app.support_email":           {"string", "app", ""},
-	"app.default_locale":          {"string", "app", "en"},
-	"auth.signup_enabled":         {"bool", "access", "true"},
-	"app.maintenance":             {"bool", "maintenance", "false"},
-	"security.two_factor_enabled": {"bool", "security", "false"},
-	"security.require_admin_2fa":  {"bool", "security", "false"},
-	// Per-team limit on invited seats (members besides the owner plus open
-	// invitations).
-	"limits.team_invites": {"int", "limits", "5"},
-	// Signed-in devices per member account; 0 means unlimited (the least
-	// recently used device is signed out when a new one goes over).
-	"limits.devices": {"int", "limits", "0"},
-	// Billing (D25): free trial length (0 = no trial), days a lapsed paid
-	// plan keeps working, and how many days before the end the renewal
-	// invoice is issued.
-	"billing.trial_days":   {"int", "billing", "14"},
-	"billing.grace_days":   {"int", "billing", "3"},
-	"billing.renewal_days": {"int", "billing", "7"},
+// Feature and system fields register themselves (registerSettingFields).
+var settingSpecs = map[string]SettingField{
+	"app.name":                    {Kind: KindString, Group: "app"},
+	"app.support_email":           {Kind: KindString, Group: "app"},
+	"app.default_locale":          {Kind: KindString, Group: "app", Default: "en"},
+	"auth.signup_enabled":         {Kind: KindBool, Group: "access", Default: "true"},
+	"app.maintenance":             {Kind: KindBool, Group: "maintenance", Default: "false"},
+	"security.two_factor_enabled": {Kind: KindBool, Group: "security", Default: "false"},
+	"security.require_admin_2fa":  {Kind: KindBool, Group: "security", Default: "false"},
 }
 
-// settingRanges bounds the "int" settings (inclusive).
-var settingRanges = map[string][2]int{
-	"limits.team_invites":  {1, 1000},
-	"limits.devices":       {0, 100},
-	"billing.trial_days":   {0, 90},
-	"billing.grace_days":   {0, 30},
-	"billing.renewal_days": {1, 30},
+// registerSettingFields adds fields to the whitelist (group = where they
+// live: a feature key or a system card).
+func registerSettingFields(group string, fields []SettingField) {
+	for _, field := range fields {
+		field.Group = group
+		settingSpecs[field.Key] = field
+	}
+}
+
+// SettingSpec returns a whitelisted field (ok false for unknown keys).
+func SettingSpec(key string) (SettingField, bool) {
+	field, ok := settingSpecs[key]
+	if ok {
+		field.Key = key
+	}
+
+	return field, ok
 }
 
 type SettingsService struct {
@@ -138,9 +160,54 @@ func ForgetSettingsCache() {
 	facades.Cache().Forget(settingsStoreKey)
 }
 
-// String returns one setting value (or its default) as a string.
+// String returns one setting's effective value: the environment variable
+// when the field has one and it is set, else the stored value (secrets
+// decrypted), else the default.
 func (r *SettingsService) String(ctx http.Context, key string) string {
-	return r.All(ctx)[key]
+	field, known := settingSpecs[key]
+	if known && field.Env != "" {
+		if value, set := EnvOverride(field.Env); set {
+			return value
+		}
+	}
+	value := r.All(ctx)[key]
+	if known && field.Kind == KindSecret && value != "" {
+		plain, err := facades.Crypt().DecryptString(value)
+		if err != nil {
+			// APP_KEY changed since it was stored: it must be entered again.
+			facades.Log().Error("setting " + key + " cannot be decrypted (APP_KEY changed?); enter it again")
+			return ""
+		}
+		return plain
+	}
+
+	return value
+}
+
+// EnvOverride reports the value of an environment variable (or .env entry)
+// that overrides a setting; empty counts as not set.
+func EnvOverride(name string) (string, bool) {
+	raw := facades.Config().Env(name)
+	if raw == nil {
+		return "", false
+	}
+	value := strings.TrimSpace(fmt.Sprint(raw))
+
+	return value, value != ""
+}
+
+// SecretHint is how a stored secret shows in the admin panel: never the
+// value, only that one is set and its last four characters.
+func (r *SettingsService) SecretHint(ctx http.Context, key string) string {
+	value := r.String(ctx, key)
+	if value == "" {
+		return ""
+	}
+	if len(value) <= 4 {
+		return "••••"
+	}
+
+	return "••••" + value[len(value)-4:]
 }
 
 // Int returns one setting value as an integer (its default when unparsable).
@@ -180,21 +247,52 @@ func (r *SettingsService) Default(key string) string {
 	}
 }
 
+// ClearSecret, as the value of a secret field, removes the stored secret
+// (an empty value keeps it: secrets are write-only in the forms).
+const ClearSecret = "\x00clear"
+
 // Update validates and upserts whitelisted settings (I12). It returns one
 // error lang key per rejected field; an empty map means every value was stored.
+// Secrets are stored encrypted with APP_KEY; an empty secret keeps the
+// stored one. Fields set by their environment variable are left alone.
 func (r *SettingsService) Update(values map[string]string) map[string]string {
 	errors := map[string]string{}
 	safe := map[string]string{}
 
 	for key, value := range values {
-		if _, ok := settingSpecs[key]; !ok {
+		field, ok := settingSpecs[key]
+		if !ok {
 			errors[key] = "admin.settings.errors.unknown_key"
 			continue
 		}
-		value = strings.TrimSpace(value)
+		if field.Env != "" {
+			if _, set := EnvOverride(field.Env); set {
+				continue
+			}
+		}
+		if field.Kind == KindSecret {
+			switch value {
+			case "":
+				continue
+			case ClearSecret:
+				safe[key] = ""
+				continue
+			}
+		}
+		if field.Kind != KindSecret {
+			value = strings.TrimSpace(value)
+		}
 		if message := validateSetting(key, value); message != "" {
 			errors[key] = message
 			continue
+		}
+		if field.Kind == KindSecret {
+			encrypted, err := facades.Crypt().EncryptString(value)
+			if err != nil {
+				errors[key] = "app.errors.server"
+				continue
+			}
+			value = encrypted
 		}
 		safe[key] = value
 	}
@@ -231,21 +329,37 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 
 // validateSetting enforces the I12 types; returns an error lang key or "".
 func validateSetting(key, value string) string {
-	if settingSpecs[key].Kind == "int" {
+	field := settingSpecs[key]
+	switch field.Kind {
+	case KindInt:
 		n, err := strconv.Atoi(value)
-		bounds := settingRanges[key]
-		if err != nil || n < bounds[0] || n > bounds[1] {
-			return "admin.settings.errors." + strings.ReplaceAll(key, ".", "_") + "_invalid"
+		if err != nil || n < field.Min || n > field.Max {
+			return SettingErrorRange
 		}
-
 		return ""
-	}
-	if settingSpecs[key].Kind == "bool" {
+	case KindBool:
 		if value != "true" && value != "false" {
 			return "admin.settings.errors.invalid"
 		}
-
 		return ""
+	case KindSelect:
+		if !slices.Contains(field.Options, value) {
+			return "admin.settings.errors.invalid"
+		}
+		return ""
+	case KindSecret:
+		if len(value) > 2000 {
+			return "admin.settings.errors.too_long"
+		}
+		return ""
+	}
+	if len(value) > 255 {
+		return "admin.settings.errors.too_long"
+	}
+	if field.Email && value != "" {
+		if _, err := mail.ParseAddress(value); err != nil {
+			return "admin.settings.errors.email_invalid"
+		}
 	}
 
 	switch key {
@@ -270,6 +384,10 @@ func validateSetting(key, value string) string {
 
 	return ""
 }
+
+// SettingErrorRange is the error of an int outside its bounds; forms show
+// it with the field's :min and :max.
+const SettingErrorRange = "admin.settings.errors.int_range"
 
 // decodeSettingValue reads a JSON string scalar back into plain text.
 func decodeSettingValue(raw models.JSON) string {

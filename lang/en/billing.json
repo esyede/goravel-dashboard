@@ -155,15 +155,6 @@
     "plan_saved": "Plan saved.",
     "save": "Save",
     "rules_title": "Billing rules",
-    "rules_desc": "Applies to every team.",
-    "trial_days": "Free trial (days)",
-    "trial_days_help": "0 = no trial. Once per team.",
-    "grace_days": "Grace period (days)",
-    "grace_days_help": "How long an unpaid plan keeps working after it ends.",
-    "renewal_days": "Renewal invoice (days before)",
-    "renewal_days_help": "When the renewal invoice is issued.",
-    "rules_saved": "Billing rules saved.",
-    "rules_invalid": "Some values are out of range.",
     "gateway_title": "Payment gateways",
     "gateway_ready": "Configured",
     "gateway_not_ready": "Not configured",
@@ -235,6 +226,8 @@
     "expiry_default": "default",
     "channel_form_note": "The code is fixed once created. Fees are shown to members (the provider's real fee is charged); expiry empty = the provider's default.",
     "search_plan": "Search name or code…",
-    "plan_active": "On sale"
+    "plan_active": "On sale",
+    "rules_moved": "Trial, grace and renewal days and the TriPay credentials are set on Settings › Features › Billing.",
+    "rules_open": "Billing settings"
   }
 }

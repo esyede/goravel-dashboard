@@ -49,7 +49,9 @@
     "channel_enabled": "mengaktifkan channel pembayaran",
     "channel_disabled": "menonaktifkan channel pembayaran",
     "channel_deleted": "menghapus channel pembayaran",
-    "channels_imported": "mengimpor channel pembayaran"
+    "channels_imported": "mengimpor channel pembayaran",
+    "feature_settings_changed": "mengubah pengaturan fitur",
+    "mail_tested": "mengirim email uji"
   },
   "auth": {
     "login": "masuk",

@@ -2,9 +2,10 @@ package views
 
 // FeatureRow is one switch on the admin Features page.
 type FeatureRow struct {
-	Key        string
-	Enabled    bool
-	Compliance bool
+	Key         string
+	Enabled     bool
+	Compliance  bool
+	HasSettings bool // shows the Settings button (opens the modal)
 }
 
 // FeatureGroup holds the rows of one section, in registry order.
@@ -36,6 +37,7 @@ templ AdminFeatures(p *Page, groups []FeatureGroup) {
 				}
 			</div>
 		</section>
+		@featureModal(p)
 	}
 }
 
@@ -54,15 +56,22 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 				<p class="text-warning"><small><i class="fa fa-exclamation-triangle"></i> { p.T("ui.features.compliance") }</small></p>
 			}
 		</div>
-		<label aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
-			@Switch("enabled", row.Enabled, false, templ.Attributes{
-				"hx-patch":   "/admin/features/" + row.Key,
-				"hx-trigger": "change",
-				"hx-target":  "#feature-" + row.Key,
-				"hx-swap":    "outerHTML",
-				"data-confirm-off": confirmOff(p, row),
-			})
-		</label>
+		<div class="feature-row-actions">
+			if row.HasSettings {
+				<a href={ templ.SafeURL("/admin/features/" + row.Key + "/settings") } class="btn btn-default btn-xs" hx-get={ "/admin/features/" + row.Key + "/settings" } hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-feature-settings={ row.Key }>
+					<i class="fa fa-sliders"></i> { p.T("ui.features.settings") }
+				</a>
+			}
+			<label aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
+				@Switch("enabled", row.Enabled, false, templ.Attributes{
+					"hx-patch":   "/admin/features/" + row.Key,
+					"hx-trigger": "change",
+					"hx-target":  "#feature-" + row.Key,
+					"hx-swap":    "outerHTML",
+					"data-confirm-off": confirmOff(p, row),
+				})
+			</label>
+		</div>
 	</li>
 }
 

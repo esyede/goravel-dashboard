@@ -11,8 +11,9 @@
       "name_too_long": "Nama aplikasi terlalu panjang.",
       "support_email_invalid": "Masukkan alamat email yang valid.",
       "default_locale_invalid": "Pilih bahasa yang didukung.",
-      "limits_team_invites_invalid": "Isi bilangan bulat dari 1 sampai 1000.",
-      "limits_devices_invalid": "Isi bilangan bulat dari 0 sampai 100."
+      "int_range": "Masukkan bilangan bulat dari :min sampai :max.",
+      "too_long": "Nilai terlalu panjang.",
+      "email_invalid": "Masukkan alamat email yang valid."
     },
     "title": "Pengaturan sistem",
     "subtitle": "Pengaturan runtime yang disimpan di database. Konfigurasi infrastruktur tetap di env.",
@@ -39,12 +40,14 @@
     "group_maintenance_desc": "Matikan aplikasi member sementara saat perawatan.",
     "group_security_desc": "Autentikasi dua faktor untuk pengguna dan admin.",
     "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri.",
-    "group_limits": "Batas",
-    "group_limits_desc": "Berlaku untuk semua akun dan tim, langsung.",
-    "field_team_invite_limit": "Maks. orang yang diundang per tim",
-    "field_team_invite_limit_help": "Anggota selain pemilik ditambah undangan yang masih terbuka (1–1000).",
-    "field_device_limit": "Maks. perangkat login per akun",
-    "field_device_limit_help": "0 = tanpa batas. Jika lewat batas, perangkat yang paling lama tidak dipakai dikeluarkan."
+    "group_mail": "Email (SMTP)",
+    "group_mail_desc": "Cara aplikasi mengirim email. Perubahan berlaku untuk email berikutnya, tanpa restart.",
+    "mail_test": "Kirim email uji",
+    "mail_test_help": "Dikirim ke alamat admin Anda dengan pengaturan tersimpan: simpan dulu setelah mengubahnya.",
+    "mail_test_sent": "Email uji dikirim ke :email.",
+    "mail_test_failed": "Pengiriman gagal: :error",
+    "group_retention": "Retensi",
+    "group_retention_desc": "Berapa lama app:prune menyimpan data lama (berjalan setiap hari)."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

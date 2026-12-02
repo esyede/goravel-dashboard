@@ -50,8 +50,16 @@ func (r *SendMail) ShouldRetry(err error, attempt int) (bool, time.Duration) {
 	return true, sendMailBackoff[min(attempt, len(sendMailBackoff))-1]
 }
 
+// BeforeDeliver refreshes the SMTP configuration before each send (set by
+// the services package: Settings › System › Mail, environment wins).
+var BeforeDeliver func()
+
 // Deliver sends a rendered HTML mail over the configured SMTP connection.
 func Deliver(to, subject, html string) error {
+	if BeforeDeliver != nil {
+		BeforeDeliver()
+	}
+
 	return facades.Mail().
 		To([]string{to}).
 		Subject(subject).

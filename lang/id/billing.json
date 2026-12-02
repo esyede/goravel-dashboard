@@ -155,15 +155,6 @@
     "plan_saved": "Paket disimpan.",
     "save": "Simpan",
     "rules_title": "Aturan tagihan",
-    "rules_desc": "Berlaku untuk semua tim.",
-    "trial_days": "Trial gratis (hari)",
-    "trial_days_help": "0 = tanpa trial. Sekali per tim.",
-    "grace_days": "Masa tenggang (hari)",
-    "grace_days_help": "Berapa lama paket yang belum dibayar tetap aktif setelah berakhir.",
-    "renewal_days": "Tagihan perpanjangan (hari sebelum)",
-    "renewal_days_help": "Kapan tagihan perpanjangan dibuat.",
-    "rules_saved": "Aturan tagihan disimpan.",
-    "rules_invalid": "Beberapa nilai di luar batas.",
     "gateway_title": "Payment gateway",
     "gateway_ready": "Terkonfigurasi",
     "gateway_not_ready": "Belum dikonfigurasi",
@@ -235,6 +226,8 @@
     "expiry_default": "default",
     "channel_form_note": "Kode tidak bisa diubah setelah dibuat. Biaya ditampilkan ke member (yang ditagih biaya riil provider); expired kosong = default provider.",
     "search_plan": "Cari nama atau kode…",
-    "plan_active": "Dijual"
+    "plan_active": "Dijual",
+    "rules_moved": "Lama trial, masa tenggang, hari perpanjangan, dan kredensial TriPay diatur di Pengaturan › Fitur › Tagihan.",
+    "rules_open": "Pengaturan tagihan"
   }
 }

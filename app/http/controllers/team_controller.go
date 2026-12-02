@@ -107,7 +107,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		data.Banners = BannerSlides()
 	}
 	if p.Feature(services.FeatureNews) {
-		data.News = NewsCards(support.User(ctx), services.NewNewsService().Latest(DashboardNewsLimit), 90)
+		data.News = NewsCards(support.User(ctx), services.NewNewsService().Latest(services.DashboardNewsCount()), 90)
 	}
 
 	for _, row := range r.memberRows(team) {

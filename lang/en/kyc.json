@@ -29,7 +29,7 @@
   "info_review": "An admin checks the photos by hand; you are notified of the result.",
   "errors": {
     "file_required": "Choose a file.",
-    "file_too_large": "The file is larger than 5 MB.",
+    "file_too_large": "The file is larger than :max MB.",
     "already_active": "You already have a submission under review or approved.",
     "file_type": "Use a JPG, PNG or WebP image."
   },
@@ -44,7 +44,7 @@
   "see_example": "See example",
   "choose_file": "Choose file",
   "change_file": "Change file",
-  "file_hint": "Max 5 MB, JPG, PNG or WebP",
+  "file_hint": "Max :max MB, JPG, PNG or WebP",
   "example_title_document": "Example: ID document photo",
   "example_title_selfie": "Example: selfie holding your ID",
   "example_document_do_1": "An original, valid ID (national ID card, passport or driver's license) — not a photocopy.",

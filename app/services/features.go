@@ -33,24 +33,70 @@ type FeatureSpec struct {
 	Compliance bool
 	// Off: the feature starts switched off (it needs setup first).
 	Off bool
+	// Settings are the feature's own fields, edited in its modal on
+	// Settings › Features (stored like every setting; see SettingField).
+	Settings []SettingField
 }
 
 // Features is the registry, in display order (the admin page groups
 // consecutive entries: keep a group's features together).
 var Features = []FeatureSpec{
-	{Key: FeatureInvitations, Group: "team"},
-	{Key: FeatureBilling, Group: "team", Off: true},
-	{Key: FeatureBanners, Group: "content"},
-	{Key: FeatureNews, Group: "content"},
-	{Key: FeatureAPI, Group: "integrations"},
-	{Key: FeatureNotifications, Group: "account"},
+	{Key: FeatureInvitations, Group: "team", Settings: []SettingField{
+		// Invited seats per team: members besides the owner plus open
+		// invitations (a plan's entitlement may override it, D24).
+		{Key: "limits.team_invites", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
+		{Key: "invitations.expiry_days", Kind: KindInt, Default: "7", Min: 1, Max: 90},
+	}},
+	{Key: FeatureBilling, Group: "team", Off: true, Settings: []SettingField{
+		// D25: free trial length (0 = no trial), days a lapsed paid plan
+		// keeps working, days before the end the renewal invoice is issued.
+		{Key: "billing.trial_days", Kind: KindInt, Default: "14", Min: 0, Max: 90},
+		{Key: "billing.grace_days", Kind: KindInt, Default: "3", Min: 0, Max: 30},
+		{Key: "billing.renewal_days", Kind: KindInt, Default: "7", Min: 1, Max: 30},
+		{Key: "tripay.mode", Kind: KindSelect, Default: "sandbox", Options: []string{"sandbox", "production"}, Env: "TRIPAY_MODE"},
+		{Key: "tripay.merchant_code", Kind: KindString, Env: "TRIPAY_MERCHANT_CODE"},
+		{Key: "tripay.api_key", Kind: KindSecret, Env: "TRIPAY_API_KEY"},
+		{Key: "tripay.private_key", Kind: KindSecret, Env: "TRIPAY_PRIVATE_KEY"},
+	}},
+	{Key: FeatureBanners, Group: "content", Settings: []SettingField{
+		{Key: "banners.dashboard_count", Kind: KindInt, Default: "10", Min: 1, Max: 20},
+	}},
+	{Key: FeatureNews, Group: "content", Settings: []SettingField{
+		{Key: "news.dashboard_count", Kind: KindInt, Default: "8", Min: 1, Max: 20},
+	}},
+	{Key: FeatureAPI, Group: "integrations", Settings: []SettingField{
+		// Longest lifetime of a new token in days (0 = no limit).
+		{Key: "api.max_token_days", Kind: KindInt, Default: "0", Min: 0, Max: 3650},
+	}},
+	{Key: FeatureNotifications, Group: "account", Settings: []SettingField{
+		// Read notifications older than this are pruned (0 = keep forever).
+		{Key: "prune.notifications_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650, Env: "PRUNE_NOTIFICATIONS_DAYS"},
+	}},
 	{Key: FeatureEmailChange, Group: "account"},
 	{Key: FeatureDataExport, Group: "account", Compliance: true},
 	{Key: FeatureAccountDeletion, Group: "account", Compliance: true},
-	{Key: FeatureKYC, Group: "account"},
-	{Key: FeatureDevices, Group: "account"},
+	{Key: FeatureKYC, Group: "account", Settings: []SettingField{
+		// Per photo; two photos must fit the 12 MB request body limit.
+		{Key: "kyc.max_upload_mb", Kind: KindInt, Default: "5", Min: 1, Max: 5},
+	}},
+	{Key: FeatureDevices, Group: "account", Settings: []SettingField{
+		// Signed-in devices per account; 0 = unlimited (the least recently
+		// used device is signed out when a new one goes over).
+		{Key: "limits.devices", Kind: KindInt, Default: "0", Min: 0, Max: 100},
+	}},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
+}
+
+// FeatureSpecOf returns a registered feature.
+func FeatureSpecOf(key string) (FeatureSpec, bool) {
+	for _, feature := range Features {
+		if feature.Key == key {
+			return feature, true
+		}
+	}
+
+	return FeatureSpec{}, false
 }
 
 // FeatureSettingKey is the settings row that stores a feature's switch.
@@ -64,8 +110,11 @@ func init() {
 		if feature.Off {
 			value = "false"
 		}
-		settingSpecs[FeatureSettingKey(feature.Key)] = settingSpec{Kind: "bool", Group: "features", Default: value}
+		settingSpecs[FeatureSettingKey(feature.Key)] = SettingField{Kind: KindBool, Group: "features", Default: value}
+		registerSettingFields(feature.Key, feature.Settings)
 	}
+	registerSettingFields("mail", MailSettings)
+	registerSettingFields("retention", RetentionSettings)
 }
 
 // IsFeature reports whether key is a registered feature.

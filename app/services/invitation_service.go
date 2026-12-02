@@ -13,8 +13,11 @@ import (
 	"goravel/app/support"
 )
 
-// InvitationTTL is the invitation lifetime (I3).
-const InvitationTTL = 7 * 24 * time.Hour
+// InvitationTTL is the invitation lifetime (I3): invitations.expiry_days on
+// Settings › Features › Invitations (default 7 days).
+func InvitationTTL() time.Duration {
+	return time.Duration(NewSettingsService().Int(nil, "invitations.expiry_days")) * 24 * time.Hour
+}
 
 var (
 	ErrInvitationNotFound      = errors.New("invitation.not_found")
@@ -81,7 +84,7 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		Role:      role,
 		TokenHash: hash,
 		InvitedBy: actor.ID,
-		ExpiresAt: carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL.Hours()))),
+		ExpiresAt: carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL().Hours()))),
 	}
 
 	if err := facades.Orm().Query().Create(&invitation); err != nil {
@@ -125,7 +128,7 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 		return "", err
 	}
 
-	expiresAt := carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL.Hours())))
+	expiresAt := carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL().Hours())))
 	if _, err := facades.Orm().Query().Table("team_invitations").
 		Where("id = ?", invitation.ID).
 		Update(map[string]any{"token_hash": hash, "expires_at": expiresAt}); err != nil {
