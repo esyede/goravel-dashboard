@@ -167,6 +167,22 @@ func (s *TeamServiceTestSuite) TestSetRoleOwnerOnlyAndOwnerLocked() {
 	s.Equal(services.ErrTeamOwnerProtected, s.teams.SetRole(s.owner, s.team, s.owner, services.RoleViewer))
 }
 
+// Losing manage_settings revokes the member's API tokens in that team.
+func (s *TeamServiceTestSuite) TestDowngradeRevokesApiTokens() {
+	manager := s.member("citra@example.com", services.RoleAdmin)
+	token := models.ApiToken{UserID: manager.ID, TeamID: s.team.ID, Name: "ci", TokenHash: "h1"}
+	s.Nil(facades.Orm().Query().Create(&token))
+
+	// Still allowed: nothing revoked.
+	s.Nil(s.teams.SetRole(s.owner, s.team, manager, services.RoleAdmin))
+	s.Nil(facades.Orm().Query().Where("id", token.ID).FirstOrFail(&token))
+	s.Nil(token.RevokedAt)
+
+	s.Nil(s.teams.SetRole(s.owner, s.team, manager, services.RoleEditor))
+	s.Nil(facades.Orm().Query().Where("id", token.ID).FirstOrFail(&token))
+	s.NotNil(token.RevokedAt)
+}
+
 func (s *TeamServiceTestSuite) TestRemoveMemberRules() {
 	plain := s.member("budi@example.com", services.RoleEditor)
 	manager := s.member("citra@example.com", services.RoleAdmin)

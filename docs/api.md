@@ -16,11 +16,10 @@ Authorization: Bearer sk_…
 - The raw value (`sk_` + 64 hex characters) is shown **once**; only a SHA-256
   hash is stored. Lost tokens cannot be recovered — revoke and create a new one.
 - Tokens are scoped to **one team** and act with the creator's **current**
-  effective permissions in that team (no scopes in v1). Changing a member's
-  role immediately changes what their tokens can do once write endpoints
-  exist; every current endpoint is readable by any member's token.
-- Removing a member from the team (or the member leaving) auto-revokes that
-  member's tokens for the team. Deleting a team removes its tokens. A suspended
+  effective permissions in that team (no scopes in v1).
+- Removing a member from the team (or the member leaving), or changing their
+  role to one that cannot manage settings (`editor`, `viewer`), auto-revokes
+  that member's tokens for the team. Deleting a team removes its tokens. A suspended
   user's tokens stop working.
 
 ## Rate limit

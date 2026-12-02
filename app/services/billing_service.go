@@ -139,7 +139,9 @@ func subscriptionState(sub *models.Subscription) string {
 		}
 		return BillingActive
 	}
-	if sub.Period != models.PeriodTrial && now.Lt(sub.EndsAt.Copy().AddDays(billingDays("grace_days"))) {
+	// Grace is for renewals that are late, not for a plan the owner chose
+	// to end: a cancelled one stops at the end of its period.
+	if sub.Period != models.PeriodTrial && !sub.CancelAtPeriodEnd && now.Lt(sub.EndsAt.Copy().AddDays(billingDays("grace_days"))) {
 		return BillingGrace
 	}
 
@@ -150,9 +152,12 @@ func subscriptionState(sub *models.Subscription) string {
 func (r *BillingService) Status(team *models.Team) TeamBilling {
 	sub := subscriptionOf(team)
 	out := TeamBilling{State: subscriptionState(sub), Subscription: sub, TrialDays: billingDays("trial_days")}
+	if out.TrialDays > 0 && (sub == nil || sub.TrialUsedAt == nil) {
+		out.TrialUsed = ownerUsedTrial(team)
+	}
 	if sub != nil {
-		out.TrialUsed = sub.TrialUsedAt != nil
-		if sub.EndsAt != nil && sub.Period != models.PeriodTrial {
+		out.TrialUsed = out.TrialUsed || sub.TrialUsedAt != nil
+		if sub.EndsAt != nil && sub.Period != models.PeriodTrial && !sub.CancelAtPeriodEnd {
 			out.GraceEndsAt = carbon.NewDateTime(sub.EndsAt.Copy().AddDays(billingDays("grace_days")))
 		}
 		if sub.NextPlanID != nil {
@@ -178,13 +183,20 @@ func owner(actor *models.User, team *models.Team) error {
 	return nil
 }
 
-// periodEnd is start + one period.
-func periodEnd(start *carbon.Carbon, period string) *carbon.Carbon {
+// PeriodEnd is start + one period, landing on the anchor day (the day of
+// the month the subscription started) when that month has it. Without the
+// anchor a period started on the 31st would end on the 28th after
+// February and stay there for every later renewal.
+func PeriodEnd(start *carbon.Carbon, period string, anchorDay int) *carbon.Carbon {
+	end := start.Copy().AddMonthNoOverflow()
 	if period == models.PeriodYearly {
-		return start.Copy().AddYearNoOverflow()
+		end = start.Copy().AddYearNoOverflow()
+	}
+	if anchorDay > end.Day() {
+		end = end.SetDay(min(anchorDay, end.DaysInMonth()))
 	}
 
-	return start.Copy().AddMonthNoOverflow()
+	return end
 }
 
 // monthlyEquivalent compares plans across periods.
@@ -206,7 +218,11 @@ func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planI
 		return err
 	}
 
-	return r.mutateSubscription(team.ID, func(sub *models.Subscription) (*models.Subscription, error) {
+	if ownerUsedTrial(team) {
+		return ErrBillingTrialUsed
+	}
+
+	err = r.mutateSubscription(team.ID, func(sub *models.Subscription) (*models.Subscription, error) {
 		status := TeamBilling{State: subscriptionState(sub), TrialDays: billingDays("trial_days"), TrialUsed: sub != nil && sub.TrialUsedAt != nil}
 		if !status.CanTrial() {
 			return nil, ErrBillingTrialUsed
@@ -223,6 +239,30 @@ func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planI
 
 		return sub, nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// One trial per owner, not per team: a new team after deleting the old
+	// one gets none (claimed atomically, so two teams cannot race it).
+	claimed, err := facades.Orm().Query().Table("users").Where("id", team.OwnerID).WhereNull("trial_used_at").
+		Update("trial_used_at", carbon.NewDateTime(carbon.Now()))
+	if err != nil {
+		return fmt.Errorf("record trial: %w", err)
+	}
+	if claimed.RowsAffected == 0 {
+		facades.Log().Warning(fmt.Sprintf("team %d: owner %d already had a trial", team.ID, team.OwnerID))
+	}
+
+	return nil
+}
+
+// ownerUsedTrial reports whether the team's owner already had a trial on
+// any team.
+func ownerUsedTrial(team *models.Team) bool {
+	used, err := facades.Orm().Query().Table("users").Where("id", team.OwnerID).WhereNotNull("trial_used_at").Exists()
+
+	return err == nil && used
 }
 
 // Checkout starts buying plan for period. It returns the invoice to pay,
@@ -565,7 +605,11 @@ func (r *BillingService) apply(tx orm.Query, team *models.Team, invoice *models.
 		sub.StartsAt = carbon.NewDateTime(start)
 	}
 	sub.PlanID, sub.Period = invoice.PlanID, invoice.Period
-	sub.EndsAt = carbon.NewDateTime(periodEnd(start, invoice.Period))
+	anchor := start.Day()
+	if continuing && sub.StartsAt != nil {
+		anchor = sub.StartsAt.Day()
+	}
+	sub.EndsAt = carbon.NewDateTime(PeriodEnd(start, invoice.Period, anchor))
 	sub.CancelAtPeriodEnd, sub.CanceledAt = false, nil
 	r.resetPeriod(sub)
 	if sub.ID == 0 {

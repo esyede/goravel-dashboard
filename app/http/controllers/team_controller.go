@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	contractsorm "github.com/goravel/framework/contracts/database/orm"
@@ -91,12 +92,13 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: team.Name}}
 
 	slotsUsed := r.invitations.SlotsUsed(team)
+	series := services.TeamDashboardSeries(team.ID)
 	data := views.TeamDashboardData{
-		Pending:        len(r.pendingRows(team)),
+		Pending:        int(r.invitations.PendingCount(team)),
 		SlotsUsed:      int(slotsUsed),
 		InviteLimit:    services.TeamLimit(team, services.LimitTeamInvites),
-		ActivitySeries: views.Series(support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, team.ID)),
-		MemberSeries:   views.Series(support.DailyCounts("team_user", "created_at", "team_id = ?", 30, team.ID)),
+		ActivitySeries: views.Series(series.Activity),
+		MemberSeries:   views.Series(series.Members),
 		HasInvite:      slotsUsed > 0,
 		Renamed:        teamRenamed(team),
 		CanMembers:     p.Team.IsOwner || ctxPermission(ctx, "manage_members"),
@@ -242,18 +244,29 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 
 // activityCategories are the distinct "<category>" prefixes of the team's
 // audit actions, sorted.
+// activityCategories is the team's action categories for the filter,
+// cached five minutes (a GROUP BY over the whole audit trail otherwise
+// runs on every page view).
 func (r *TeamController) activityCategories(team *models.Team) []string {
-	var actions []struct{ Action string }
-	_ = facades.Orm().Query().Table("activity_logs").Select("action").Where("team_id", team.ID).Group("action").Get(&actions)
-
 	categories := []string{}
-	for _, row := range actions {
-		category, _, _ := strings.Cut(row.Action, ".")
-		if category != "" && !slices.Contains(categories, category) {
-			categories = append(categories, category)
+	err := services.RememberJSON(fmt.Sprintf("team.activity.categories.%d", team.ID), 5*time.Minute, func() (any, error) {
+		var actions []struct{ Action string }
+		if err := facades.Orm().Query().Table("activity_logs").Select("action").Where("team_id", team.ID).Group("action").Get(&actions); err != nil {
+			return nil, err
 		}
+		found := []string{}
+		for _, row := range actions {
+			category, _, _ := strings.Cut(row.Action, ".")
+			if category != "" && !slices.Contains(found, category) {
+				found = append(found, category)
+			}
+		}
+		slices.Sort(found)
+		return found, nil
+	}, &categories)
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("team activity categories: %v", err))
 	}
-	slices.Sort(categories)
 
 	return categories
 }
@@ -508,7 +521,10 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 		}
 		return q
 	}
-	total, _ := query().Count()
+	var total int64
+	if limit > 0 {
+		total, _ = query().Count() // all rows (limit 0): the total is len(rows)
+	}
 	var members []struct {
 		ID          uint
 		Name        string
@@ -523,6 +539,9 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 	}
 	if err := page.Get(&members); err != nil {
 		return []any{}, 0
+	}
+	if limit <= 0 {
+		total = int64(len(members))
 	}
 
 	rows := make([]any, 0, len(members))

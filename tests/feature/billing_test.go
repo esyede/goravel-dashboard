@@ -186,6 +186,35 @@ func (s *BillingTestSuite) TestEntitlementsFollowThePlan() {
 	s.ErrorIs(s.billing.StartTrial(s.owner, s.team, s.pro.ID), services.ErrBillingTrialUsed)
 }
 
+// The trial is the owner's: deleting the team and starting a new one does
+// not grant another.
+func (s *BillingTestSuite) TestTrialIsOncePerOwner() {
+	s.Nil(s.billing.StartTrial(s.owner, s.team, s.pro.ID))
+	teams := services.NewTeamService()
+	s.Nil(teams.DeleteTeam(s.owner, s.team))
+
+	fresh, err := teams.CreateTeam(s.owner, "Acme 2")
+	s.Require().Nil(err)
+	s.False(s.billing.Status(fresh).CanTrial())
+	s.ErrorIs(s.billing.StartTrial(s.owner, fresh, s.pro.ID), services.ErrBillingTrialUsed)
+}
+
+// Grace covers a late renewal, not a plan the owner cancelled.
+func (s *BillingTestSuite) TestNoGraceAfterCancellingRenewal() {
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 30))
+	carbon.SetTestNow(carbon.Now().AddDays(31))
+	services.ForgetBillingCache()
+	s.Equal(services.BillingGrace, s.billing.Status(s.team).State, "late renewal: grace")
+	carbon.ClearTestNow()
+
+	s.Nil(s.billing.CancelRenewal(s.owner, s.team, true))
+	carbon.SetTestNow(carbon.Now().AddDays(31))
+	services.ForgetBillingCache()
+	status := s.billing.Status(s.team)
+	s.Equal(services.BillingFree, status.State, "cancelled: ends with the period")
+	s.Nil(status.GraceEndsAt)
+}
+
 // Only the owner reaches billing.
 func (s *BillingTestSuite) TestOwnerOnly() {
 	s.Get(s.memberCookie, s.url("/billing")).AssertStatus(http.StatusForbidden)
@@ -236,6 +265,14 @@ func (s *BillingTestSuite) TestCheckoutPayAndCallback() {
 
 	paid := s.lastInvoice()
 	s.Equal(models.InvoicePaid, paid.Status)
+
+	// The poll fetches only the status list, which now says paid.
+	poll := s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice)+"?part=status"))
+	s.True(strings.HasPrefix(poll, `<ul class="list-group no-margin" id="invoice-status">`))
+	s.Contains(poll, `data-invoice-status="paid"`)
+	s.NotContains(poll, "<html")
+	s.Contains(pay, `?part=status`)
+
 	status := s.billing.Status(s.team)
 	s.Equal(services.BillingActive, status.State)
 	s.Equal(s.pro.ID, status.Plan.ID)

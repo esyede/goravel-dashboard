@@ -69,14 +69,34 @@ func LoadGuardAccount(ctx http.Context, name string, dest any) error {
 var errNoGuardAccount = errors.New("auth: no account in session")
 
 // SessionUser loads the session's member on routes without the Authenticate middleware (§4.3).
+// The account is memoised on the request for the session's current id, so
+// an error page (which asks twice) costs one query; a login or logout in
+// between changes the id and reloads.
 func SessionUser(ctx http.Context) *models.User {
-	var user models.User
-	if err := LoadGuardAccount(ctx, UserGuard, &user); err != nil {
+	id, ok := GuardID(ctx, UserGuard)
+	if !ok {
 		return nil
 	}
+	if user := User(ctx); user != nil && user.ID == id {
+		return user
+	}
+	if user, ok := ctx.Value(sessionUserKey).(*models.User); ok && user.ID == id {
+		return user
+	}
+
+	var user models.User
+	if err := facades.Orm().Query().Where("id", id).FirstOrFail(&user); err != nil {
+		return nil
+	}
+	ctx.WithValue(sessionUserKey, &user)
 
 	return &user
 }
+
+const (
+	sessionUserKey  = "support.session_user"
+	sessionAdminKey = "support.session_admin"
+)
 
 // User returns the authenticated user loaded by the Authenticate middleware (§4.3).
 func User(ctx http.Context) *models.User {
@@ -98,10 +118,22 @@ func Admin(ctx http.Context) *models.Admin {
 
 // SessionAdmin loads the session's admin on routes without the AuthenticateAdmin middleware (§4.3, M6-2).
 func SessionAdmin(ctx http.Context) *models.Admin {
-	var admin models.Admin
-	if err := LoadGuardAccount(ctx, AdminGuard, &admin); err != nil {
+	id, ok := GuardID(ctx, AdminGuard)
+	if !ok {
 		return nil
 	}
+	if admin := Admin(ctx); admin != nil && admin.ID == id {
+		return admin
+	}
+	if admin, ok := ctx.Value(sessionAdminKey).(*models.Admin); ok && admin.ID == id {
+		return admin
+	}
+
+	var admin models.Admin
+	if err := facades.Orm().Query().Where("id", id).FirstOrFail(&admin); err != nil {
+		return nil
+	}
+	ctx.WithValue(sessionAdminKey, &admin)
 
 	return &admin
 }

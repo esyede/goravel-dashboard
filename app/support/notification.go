@@ -30,22 +30,30 @@ func UnreadCount(user *models.User) int64 {
 	return count
 }
 
-// LatestNotifications returns the user's newest notifications (M11-2).
-func LatestNotifications(user *models.User, limit int) []models.Notification {
-	rows := []models.Notification{}
+// NotificationBell is the header bell in one query: the newest `limit`
+// notifications plus the unread count as a scalar subquery on each row
+// (no rows means nothing unread either).
+func NotificationBell(user *models.User, limit int) ([]models.Notification, int64) {
 	if user == nil {
-		return rows
+		return nil, 0
 	}
 
-	if err := facades.Orm().Query().
-		Where("user_id", user.ID).
-		OrderByDesc("id").
-		Limit(limit).
-		Get(&rows); err != nil {
-		return []models.Notification{}
+	var rows []struct {
+		models.Notification
+		Unread int64
+	}
+	if err := facades.Orm().Query().Table("notifications").
+		Select("notifications.*", "(SELECT COUNT(*) FROM notifications u WHERE u.user_id = notifications.user_id AND u.read_at IS NULL) AS unread").
+		Where("user_id", user.ID).OrderByDesc("id").Limit(limit).Get(&rows); err != nil || len(rows) == 0 {
+		return nil, 0
 	}
 
-	return rows
+	out := make([]models.Notification, len(rows))
+	for i := range rows {
+		out[i] = rows[i].Notification
+	}
+
+	return out, rows[0].Unread
 }
 
 // NotificationRow shapes one notification for the frontend (M11-2).

@@ -136,6 +136,15 @@ func (s *KYCTestSuite) TestAdminApprovesByHand() {
 	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=late").AssertFound()
 	s.Equal(models.KYCApproved, s.kyc.Latest(budi).Status)
 
+	// Even from a copy loaded before the approval (two admins at once).
+	var root models.Admin
+	s.Nil(facades.Orm().Query().Where("email", "admin@saas.test").FirstOrFail(&root))
+	s.ErrorIs(s.kyc.Reject(&root, row, "stale"), services.ErrKYCNotPending)
+	s.Equal(models.KYCApproved, s.kyc.Latest(budi).Status)
+	rejected, err := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", budi.ID).Where("type", "kyc.rejected").Count()
+	s.Nil(err)
+	s.Zero(rejected)
+
 	// The users list shows and filters the status.
 	users := s.Content(s.Get(admin, "/admin/users?kyc=approved"))
 	s.Contains(users, `data-total="1"`)

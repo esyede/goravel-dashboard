@@ -150,7 +150,6 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 func (r *UserController) Export(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
-	rows := r.rows(where, args, 0, 0)
 
 	return ctx.Response().
 		Header("Content-Type", "text/csv; charset=utf-8").
@@ -162,16 +161,29 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 			if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at", "created_at"}); err != nil {
 				return err
 			}
-			for _, row := range rows {
-				if err := writer.Write([]string{
-					strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
-					strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
-				}); err != nil {
+			// Walk the users by id in batches: the whole table is never held
+			// in memory, however many users there are.
+			const batch = 1000
+			lastID := uint(0)
+			for {
+				rows := r.rows(where+" AND u.id > ?", append(slices.Clone(args), lastID), batch, 0)
+				for _, row := range rows {
+					if err := writer.Write([]string{
+						strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
+						strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
+					}); err != nil {
+						return err
+					}
+				}
+				if len(rows) < batch {
+					return nil
+				}
+				lastID = rows[len(rows)-1].ID
+				writer.Flush()
+				if err := writer.Error(); err != nil {
 					return err
 				}
 			}
-
-			return nil
 		})
 }
 

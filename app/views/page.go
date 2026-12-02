@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/a-h/templ"
 	"github.com/goravel/framework/contracts/http"
@@ -162,7 +163,12 @@ func NewPage(ctx http.Context) *Page {
 	}
 
 	p.UserName, p.UserEmail = user.Name, user.Email
-	p.UserTwoFactor = user.TOTPConfirmedAt != nil && p.Features["two_factor"]
+	p.UserTwoFactor = user.TOTPConfirmedAt != nil
+	if p.UserTwoFactor {
+		// Enrolled accounts keep their 2FA page (to disable it or renew
+		// recovery codes) after the feature is switched off.
+		p.Features["two_factor"] = true
+	}
 
 	if session := ctx.Request().Session(); session != nil {
 		if adminID := session.Get(support.ImpersonatorKey); adminID != nil {
@@ -203,8 +209,9 @@ func NewPage(ctx http.Context) *Page {
 	}
 
 	if p.Feature(services.FeatureNotifications) {
-		p.Unread = support.UnreadCount(user)
-		for _, row := range support.LatestNotifications(user, 5) {
+		var latest []models.Notification
+		latest, p.Unread = support.NotificationBell(user, 5)
+		for _, row := range latest {
 			data := support.NotificationData(row.Data)
 			url, _ := data["url"].(string)
 			if url == "" {
@@ -217,6 +224,12 @@ func NewPage(ctx http.Context) *Page {
 	return p
 }
 
+// NewBarePage is the page context of a fragment (locale and translations
+// only): no user shell, bell or team lookups.
+func NewBarePage(ctx http.Context) *Page {
+	return newPage(ctx)
+}
+
 // NewAdminPage builds the admin-panel page context.
 func NewAdminPage(ctx http.Context) *Page {
 	p := newPage(ctx)
@@ -227,6 +240,9 @@ func NewAdminPage(ctx http.Context) *Page {
 	}
 	if admin != nil {
 		p.AdminName, p.AdminEmail = admin.Name, admin.Email
+		if admin.TOTPConfirmedAt != nil {
+			p.Features["two_factor"] = true // see NewPage
+		}
 	}
 	if p.Feature(services.FeatureKYC) {
 		p.KYCPending, _ = facades.Orm().Query().Model(&models.KycSubmission{}).Where("status", models.KYCPending).Count()
@@ -312,14 +328,27 @@ func IsHtmx(ctx http.Context) bool {
 
 // Render writes a component as an HTML response.
 func Render(ctx http.Context, status int, component templ.Component) http.Response {
+	// Sized from a running average of recent pages: one allocation instead
+	// of the buffer doubling its way up to ~40 KB on every render. (Not
+	// pooled: the response is written after the handler returns.)
 	var buf bytes.Buffer
+	buf.Grow(int(renderSizeHint.Load()))
 	if err := component.Render(ctx, &buf); err != nil {
 		facades.Log().Errorf("render view: %v", err)
 		return ctx.Response().String(http.StatusInternalServerError, "Internal Server Error")
 	}
+	hint := renderSizeHint.Load()
+	renderSizeHint.Store((hint*7 + int64(buf.Len())) / 8)
 
 	return ctx.Response().Data(status, "text/html; charset=utf-8", buf.Bytes())
 }
+
+// renderSizeHint is the running average size of a rendered page.
+var renderSizeHint = func() *atomic.Int64 {
+	hint := new(atomic.Int64)
+	hint.Store(16 << 10)
+	return hint
+}()
 
 // Redirect sends the browser to path: an htmx request follows it without a
 // full reload (HX-Location), a plain request gets a 302 like every other

@@ -146,10 +146,16 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 }
 
 func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
+	// No admin, no link: nothing is stored or mailed to the address.
 	raw, err := s.auth.RequestMagicLink("nobody@saas.test")
 	s.Nil(err)
+	s.Empty(raw)
+	tokens, err := facades.Orm().Query().Model(&models.AdminAuthToken{}).Count()
+	s.Nil(err)
+	s.Zero(tokens)
 
-	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
+	// A made-up link is refused.
+	res, err := s.Http(s.T()).Post("/admin/login/magic/deadbeef", nil)
 	s.Nil(err)
 	res.AssertFound()
 	s.Equal("/admin/login", res.Headers().Get("Location"))

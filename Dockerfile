@@ -10,11 +10,14 @@ RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
 
 # --- Runtime ---------------------------------------------------------------
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata su-exec \
+	&& addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
 COPY --from=server /out/server ./server
 COPY docker/entrypoint.sh ./entrypoint.sh
-RUN mkdir -p storage && chmod +x entrypoint.sh
+# The server runs as "app" (uid 10001); the entrypoint starts as root only
+# to hand storage/ (a volume, possibly created by an older root image) over.
+RUN mkdir -p storage && chown app:app storage && chmod +x entrypoint.sh
 ENV APP_HOST=0.0.0.0 APP_PORT=3000
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

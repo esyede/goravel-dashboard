@@ -86,16 +86,6 @@ func (r *ApiTokenService) RevokeForUser(userID, teamID uint) error {
 	return nil
 }
 
-// RevokeForTeam clears the team's tokens before the team row goes away — the
-// FK forbids dangling team_id (§5, M14-1).
-func (r *ApiTokenService) RevokeForTeam(teamID uint) error {
-	if _, err := facades.Orm().Query().Where("team_id", teamID).Delete(&models.ApiToken{}); err != nil {
-		return fmt.Errorf("revoke team api tokens: %w", err)
-	}
-
-	return nil
-}
-
 // Authenticate resolves a raw Bearer value to its row and owner (I15).
 // Missing, unknown, revoked and expired tokens all report ErrTokenInvalid so
 // nothing distinguishes them from the outside.

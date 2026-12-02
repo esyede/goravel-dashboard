@@ -132,8 +132,10 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
-	// 2FA accounts pass a second factor before the session starts (I16, M12-2).
-	if user.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+	// 2FA accounts pass a second factor before the session starts (I16,
+	// M12-2) — even after the feature is switched off: the switch hides
+	// enrolment, it never drops a factor an account already relies on.
+	if user.TOTPConfirmedAt != nil {
 		support.StartTwoFactorChallenge(ctx, "user", user.ID)
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
@@ -280,10 +282,6 @@ func (r *AuthController) sendMagicLinkMail(email, raw string) error {
 
 // ShowTwoFactor renders the shared TOTP challenge for users and admins (§6, I16).
 func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-
 	if _, _, ok := support.TwoFactorChallenge(ctx); !ok {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
@@ -298,10 +296,6 @@ func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
 
 // VerifyTwoFactor completes the pending login after a valid code (I16, M12-3).
 func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-
 	accountType, id, ok := support.TwoFactorChallenge(ctx)
 	if !ok {
 		return ctx.Response().Redirect(http.StatusFound, "/login")

@@ -39,25 +39,17 @@ func (s *TwoFactorToggleTestSuite) SetupTest() {
 
 // Default: the 2FA feature is off — pages 404 and nothing is prompted.
 func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
-	user := s.User("Budi", "budi@example.com")
-	admin := s.Admin("Root", "admin@saas.test")
-	s.arm(user)
-	s.arm(admin)
+	s.User("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
 
 	cookie := s.MemberLogin("budi@example.com")
-	for _, path := range []string{
-		"/settings/two-factor",
-	} {
-		s.get(cookie, path).AssertNotFound()
-	}
+	s.get(cookie, "/settings/two-factor").AssertNotFound()
 	s.PostForm(cookie, "/settings/two-factor/enable", "").AssertNotFound()
 	s.PostForm(cookie, "/settings/two-factor/disable", "code=000000").AssertNotFound()
 	s.PostForm(cookie, "/settings/two-factor/recovery-codes", "").AssertNotFound()
 
 	// The profile page hides the entry point (the button is gated on the prop).
 	s.NotContains(s.Content(s.get(cookie, "/settings/profile")), `href="/settings/two-factor"`)
-
-	// An armed account is not challenged while the feature is off.
 	s.assertNotChallenged(false, "budi@example.com", "/dashboard")
 
 	adminCookie := s.AdminLogin("admin@saas.test")
@@ -73,6 +65,28 @@ func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
 	// RequireAdminTwoFactor is inert while the feature is off (I16).
 	s.Empty(s.settings.Update(map[string]string{"security.require_admin_2fa": "true"}))
 	s.get(adminCookie, "/admin/dashboard").AssertOk()
+}
+
+// Switching the feature off hides enrolment only: accounts that already
+// rely on 2FA are still challenged and can still manage it (one admin
+// flipping a setting must not drop everyone's second factor).
+func (s *TwoFactorToggleTestSuite) TestSwitchOffKeepsEnrolledAccountsProtected() {
+	user := s.User("Budi", "budi@example.com")
+	admin := s.Admin("Root", "admin@saas.test")
+	s.arm(user)
+	s.arm(admin)
+
+	s.assertNotChallenged(false, "budi@example.com", "/login/2fa")
+	s.assertNotChallenged(true, "admin@saas.test", "/login/2fa")
+
+	challenge := s.ConsumeMagic(nil, s.magicPath(false, "budi@example.com"))
+	page := s.get(s.SessionCookie(challenge.Cookies()), "/login/2fa")
+	page.AssertOk()
+
+	// Signed in (the test bypass below): the 2FA page stays reachable.
+	cookie := s.loginBypassingChallenge(user)
+	s.get(cookie, "/settings/two-factor").AssertOk()
+	s.PostForm(cookie, "/settings/two-factor/enable", "").AssertNotFound()
 }
 
 // Flipping the switch on unlocks both sides.
@@ -141,23 +155,43 @@ func (s *TwoFactorToggleTestSuite) TestRequireAdminTwoFANeverStoredWhileFeatureO
 	s.Equal("false", s.settings.String(nil, "security.require_admin_2fa"))
 }
 
-// assertNotChallenged logs in through a magic link and expects no 2FA bounce.
+// assertNotChallenged logs in through a magic link and expects to land on
+// want (/login/2fa when the account is challenged).
 func (s *TwoFactorToggleTestSuite) assertNotChallenged(asAdmin bool, email, want string) {
-	path := "/login/magic/"
+	res := s.ConsumeMagic(nil, s.magicPath(asAdmin, email))
+	res.AssertFound()
+	s.Equal(want, res.Headers().Get("Location"))
+}
 
+func (s *TwoFactorToggleTestSuite) magicPath(asAdmin bool, email string) string {
 	if asAdmin {
 		raw, err := s.admins.RequestMagicLink(email)
 		s.Nil(err)
-		path = "/admin/login/magic/" + raw
-	} else {
-		raw, err := s.auth.RequestMagicLink(email)
-		s.Nil(err)
-		path += raw
+		return "/admin/login/magic/" + raw
 	}
+	raw, err := s.auth.RequestMagicLink(email)
+	s.Nil(err)
 
-	res := s.ConsumeMagic(nil, path)
+	return "/login/magic/" + raw
+}
+
+// loginBypassingChallenge passes the 2FA challenge with a fresh code.
+func (s *TwoFactorToggleTestSuite) loginBypassingChallenge(user *models.User) *http.Cookie {
+	pending := s.SessionCookie(s.ConsumeMagic(nil, s.magicPath(false, user.Email)).Cookies())
+	var fresh models.User
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&fresh))
+	raw, err := facades.Crypt().DecryptString(fresh.TOTPSecret)
+	s.Nil(err)
+	code, err := totp.GenerateCode(raw, time.Now().Add(30*time.Second))
+	s.Nil(err)
+	res, err := s.Http(s.T()).WithCookie(pending).
+		WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		Post("/login/2fa", strings.NewReader(url.Values{"code": {code}}.Encode()))
+	s.Nil(err)
 	res.AssertFound()
-	s.Equal(want, res.Headers().Get("Location"))
+	s.Equal("/dashboard", res.Headers().Get("Location"))
+
+	return s.SessionCookie(res.Cookies())
 }
 
 func (s *TwoFactorToggleTestSuite) arm(account services.TwoFactorAccount) {

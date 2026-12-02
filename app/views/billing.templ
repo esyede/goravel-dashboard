@@ -359,24 +359,7 @@ templ InvoicePage(p *Page, d InvoiceData) {
 			<div class="row">
 				<div class="col-lg-4 col-lg-push-8">
 					@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
-						<ul class="list-group no-margin" id="invoice-status">
-							<li class="list-group-item">{ p.T("billing.invoice.status") } <span class={ "label pull-right", invoiceStatusClass(inv.Status) } data-invoice-status={ inv.Status }>{ p.T("billing.invoice.statuses." + inv.Status) }</span></li>
-							<li class="list-group-item">{ p.T("billing.invoice.plan") } <span class="pull-right">{ inv.PlanName } · { p.T("billing.periods." + inv.Period) }</span></li>
-							<li class="list-group-item">{ p.T("billing.invoice.amount") } <strong class="pull-right text-mono">{ inv.Amount }</strong></li>
-							if inv.Total != "" && inv.Fee != "Rp 0" {
-								<li class="list-group-item">{ p.T("billing.invoice.fee") } <span class="pull-right text-mono">{ inv.Fee }</span></li>
-								<li class="list-group-item">{ p.T("billing.invoice.total") } <strong class="pull-right text-mono">{ inv.Total }</strong></li>
-							}
-							<li class="list-group-item">{ p.T("billing.invoice.created") } <span class="pull-right text-mono">{ inv.Created }</span></li>
-							if inv.Status == "paid" {
-								<li class="list-group-item">{ p.T("billing.invoice.paid") } <span class="pull-right text-mono">{ inv.Paid }</span></li>
-								if inv.Method != "" {
-									<li class="list-group-item">{ p.T("billing.invoice.method") } <span class="pull-right">{ inv.Method }</span></li>
-								}
-							} else if inv.Due != "" {
-								<li class="list-group-item">{ p.T("billing.invoice.due") } <span class="pull-right text-mono">{ inv.Due }</span></li>
-							}
-						</ul>
+						@InvoiceStatus(p, inv)
 					}
 					if inv.Status == "unpaid" {
 						<form method="post" action={ templ.SafeURL(inv.URL + "/cancel") } hx-confirm={ p.T("billing.invoice.cancel_confirm") } hx-disinherit="*">
@@ -440,11 +423,34 @@ templ payButton(p *Page, enabled bool) {
 	<button type="submit" class="btn btn-primary" disabled?={ !enabled }><i class="fa fa-credit-card"></i> { p.T("billing.invoice.pay") }</button>
 }
 
+// InvoiceStatus is the invoice's status list; the payment box polls it on
+// its own (?part=status) instead of re-rendering the whole page.
+templ InvoiceStatus(p *Page, inv InvoiceRow) {
+	<ul class="list-group no-margin" id="invoice-status">
+		<li class="list-group-item">{ p.T("billing.invoice.status") } <span class={ "label pull-right", invoiceStatusClass(inv.Status) } data-invoice-status={ inv.Status }>{ p.T("billing.invoice.statuses." + inv.Status) }</span></li>
+		<li class="list-group-item">{ p.T("billing.invoice.plan") } <span class="pull-right">{ inv.PlanName } · { p.T("billing.periods." + inv.Period) }</span></li>
+		<li class="list-group-item">{ p.T("billing.invoice.amount") } <strong class="pull-right text-mono">{ inv.Amount }</strong></li>
+		if inv.Total != "" && inv.Fee != "Rp 0" {
+			<li class="list-group-item">{ p.T("billing.invoice.fee") } <span class="pull-right text-mono">{ inv.Fee }</span></li>
+			<li class="list-group-item">{ p.T("billing.invoice.total") } <strong class="pull-right text-mono">{ inv.Total }</strong></li>
+		}
+		<li class="list-group-item">{ p.T("billing.invoice.created") } <span class="pull-right text-mono">{ inv.Created }</span></li>
+		if inv.Status == "paid" {
+			<li class="list-group-item">{ p.T("billing.invoice.paid") } <span class="pull-right text-mono">{ inv.Paid }</span></li>
+			if inv.Method != "" {
+				<li class="list-group-item">{ p.T("billing.invoice.method") } <span class="pull-right">{ inv.Method }</span></li>
+			}
+		} else if inv.Due != "" {
+			<li class="list-group-item">{ p.T("billing.invoice.due") } <span class="pull-right text-mono">{ inv.Due }</span></li>
+		}
+	</ul>
+}
+
 // paymentBox: how to pay the open transaction; the status list polls so
 // the page shows "paid" as soon as TriPay's callback lands.
 templ paymentBox(p *Page, d InvoiceData) {
 	{{ inv := d.Invoice }}
-	<div hx-get={ inv.URL } hx-trigger="every 10s" hx-select="#invoice-status" hx-target="#invoice-status" hx-swap="outerHTML" hx-disinherit="*" data-invoice-poll></div>
+	<div hx-get={ inv.URL + "?part=status" } hx-trigger="every 10s" hx-target="#invoice-status" hx-swap="outerHTML" hx-disinherit="*" data-invoice-poll></div>
 	@Box(BoxProps{Title: p.Tf("billing.invoice.pay_with", map[string]string{"method": inv.Method}), Subtitle: p.Tf("billing.invoice.pay_before", map[string]string{"date": inv.TxExpires}), Tools: LinkButton(inv.URL+"?change=1", "btn-default btn-xs", "", p.T("billing.invoice.change_method"))}) {
 		<div class="pay-summary">
 			<div>

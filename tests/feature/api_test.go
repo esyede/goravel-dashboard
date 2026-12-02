@@ -126,7 +126,7 @@ func (s *ApiTestSuite) TestMembersList() {
 
 // D13: a token carries the creator's *current* role, so a downgrade shows up
 // immediately; reads stay open to every team token (§5).
-func (s *ApiTestSuite) TestTokenFollowsCurrentRole() {
+func (s *ApiTestSuite) TestTokenRevokedWhenRoleLosesSettings() {
 	member := s.user("Citra", "citra@example.com")
 	s.Nil(facades.Orm().Query().Create(&models.TeamUser{
 		TeamID: s.team.ID, UserID: member.ID,
@@ -135,21 +135,14 @@ func (s *ApiTestSuite) TestTokenFollowsCurrentRole() {
 
 	memberRaw, _, err := s.tokens.Create(member, s.team, "Readonly", nil)
 	s.Nil(err)
+	s.request("Bearer "+memberRaw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "").AssertOk()
 
+	// Tokens are minted with manage_settings: a role without it loses them.
 	s.Nil(services.NewTeamService().SetRole(s.owner, s.team, member, services.RoleViewer))
+	s.request("Bearer "+memberRaw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "").AssertUnauthorized()
 
-	res := s.request("Bearer "+memberRaw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "")
-	res.AssertOk()
-	for _, row := range s.json(res)["data"].([]any) {
-		entry := row.(map[string]any)
-		if entry["email"] != "citra@example.com" {
-			continue
-		}
-		s.Equal("viewer", entry["role"])
-		permissions := entry["permissions"].(map[string]any)
-		s.Equal(false, permissions["manage_members"])
-		s.NotContains(permissions, "manage_projects")
-	}
+	// The owner's own token is untouched.
+	s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "").AssertOk()
 }
 
 // The projects module is gone: its endpoints answer the 404 envelope.

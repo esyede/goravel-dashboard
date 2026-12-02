@@ -145,9 +145,10 @@ func (r *BillingService) Run() BillingRunResult {
 	return result
 }
 
-// lapsedGrace is the grace a lapsed subscription had (trials have none).
+// lapsedGrace is the grace a lapsed subscription had (none for trials and
+// for plans cancelled at period end; see subscriptionState).
 func lapsedGrace(sub *models.Subscription, grace int) int {
-	if sub.Period == models.PeriodTrial {
+	if sub.Period == models.PeriodTrial || sub.CancelAtPeriodEnd {
 		return 0
 	}
 

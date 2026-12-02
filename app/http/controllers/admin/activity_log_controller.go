@@ -1,6 +1,9 @@
 package admin
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -13,6 +16,7 @@ import (
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
+	"goravel/app/services"
 	"goravel/app/support"
 	"goravel/app/views"
 )
@@ -93,7 +97,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	where, args := filters.where()
 	perPage := r.perPage(ctx)
 
-	total, _ := filters.query().Where(where, args...).Count()
+	total := r.total(filters, where, args)
 
 	lastPage := int((total + int64(perPage) - 1) / int64(perPage))
 	if lastPage < 1 {
@@ -142,7 +146,42 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 }
 
 // facets counts entries per actor type and per action category.
+// facetsTTL caches the sidebar counts and the total per filter set: they
+// are GROUP BY / COUNT scans over the whole audit trail, and a few seconds
+// of lag is fine for an audit view.
+const facetsTTL = 30 * time.Second
+
+func (f activityFilters) cacheKey(kind string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%+v", f))
+
+	return "admin.activity." + kind + "." + hex.EncodeToString(sum[:12])
+}
+
+// total counts the filtered entries (cached, see facetsTTL).
+func (r *ActivityLogController) total(filters activityFilters, where string, args []any) int64 {
+	var total int64
+	if err := services.RememberJSON(filters.cacheKey("total"), facetsTTL, func() (any, error) {
+		return filters.query().Where(where, args...).Count()
+	}, &total); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity total: %v", err))
+	}
+
+	return total
+}
+
 func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
+	var facets activityFacets
+	if err := services.RememberJSON(filters.cacheKey("facets"), facetsTTL, func() (any, error) {
+		return r.countFacets(filters), nil
+	}, &facets); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity facets: %v", err))
+		return r.countFacets(filters)
+	}
+
+	return facets
+}
+
+func (r *ActivityLogController) countFacets(filters activityFilters) activityFacets {
 	facets := activityFacets{Actors: map[string]int64{"user": 0, "admin": 0, "system": 0}, Categories: []activityCategory{}}
 
 	withoutActor := filters

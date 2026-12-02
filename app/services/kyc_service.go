@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/goravel/framework/support/path"
@@ -60,12 +61,15 @@ func (r *KYCService) Latest(user *models.User) *models.KycSubmission {
 }
 
 // Status is the user's KYC status: none, pending, approved or rejected.
+// One indexed lookup of the status column only (it runs on every page).
 func (r *KYCService) Status(user *models.User) string {
-	if row := r.Latest(user); row != nil {
-		return row.Status
+	var row struct{ Status string }
+	if err := facades.Orm().Query().Table("kyc_submissions").Select("status").Where("user_id", user.ID).
+		OrderByDesc("id").Limit(1).Scan(&row); err != nil || row.Status == "" {
+		return "none"
 	}
 
-	return "none"
+	return row.Status
 }
 
 // Find loads one submission by id.
@@ -151,16 +155,24 @@ func (r *KYCService) review(admin *models.Admin, row *models.KycSubmission, stat
 		return ErrKYCNotPending
 	}
 
-	row.Status = status
-	row.ReviewedBy = &admin.ID
-	row.ReviewedAt = carbon.NewDateTime(carbon.Now())
-	row.RejectionReason = nil
+	var rejection *string
 	if reason != "" {
-		row.RejectionReason = &reason
+		rejection = &reason
 	}
-	if err := facades.Orm().Query().Save(row); err != nil {
+	reviewedAt := carbon.NewDateTime(carbon.Now())
+	// Claim the review with a conditional update: two admins deciding the
+	// same submission at once cannot both win (and the member never gets
+	// both an approval and a rejection).
+	result, err := facades.Orm().Query().Model(&models.KycSubmission{}).
+		Where("id", row.ID).Where("status", models.KYCPending).
+		Update(map[string]any{"status": status, "reviewed_by": admin.ID, "reviewed_at": reviewedAt, "rejection_reason": rejection})
+	if err != nil {
 		return fmt.Errorf("review kyc submission: %w", err)
 	}
+	if result.RowsAffected == 0 {
+		return ErrKYCNotPending
+	}
+	row.Status, row.ReviewedBy, row.ReviewedAt, row.RejectionReason = status, &admin.ID, reviewedAt, rejection
 
 	if user := userByID(row.UserID); user != nil {
 		notify(user, "kyc."+status, map[string]string{"reason": reason}, map[string]any{"url": "/settings/kyc"})
@@ -191,19 +203,33 @@ func (r *KYCService) File(row *models.KycSubmission, kind string) ([]byte, strin
 // DeleteForUser removes every submission and file of the user (account
 // deletion, I17). Rows would cascade with the user; the files would not.
 func (r *KYCService) DeleteForUser(user *models.User) error {
-	var rows []models.KycSubmission
-	if err := facades.Orm().Query().Where("user_id", user.ID).Get(&rows); err != nil {
-		return fmt.Errorf("list kyc submissions: %w", err)
+	files, err := r.deleteRows(facades.Orm().Query(), user)
+	if err != nil {
+		return err
 	}
-	for _, row := range rows {
-		r.removeFile(row.DocumentFile)
-		r.removeFile(row.SelfieFile)
-	}
-	if _, err := facades.Orm().Query().Where("user_id", user.ID).Delete(&models.KycSubmission{}); err != nil {
-		return fmt.Errorf("delete kyc submissions: %w", err)
+	for _, name := range files {
+		r.removeFile(name)
 	}
 
 	return nil
+}
+
+// deleteRows deletes the user's submissions through query and returns the
+// files to remove once that is committed.
+func (r *KYCService) deleteRows(query orm.Query, user *models.User) ([]string, error) {
+	var rows []models.KycSubmission
+	if err := query.Where("user_id", user.ID).Get(&rows); err != nil {
+		return nil, fmt.Errorf("list kyc submissions: %w", err)
+	}
+	if _, err := query.Where("user_id", user.ID).Delete(&models.KycSubmission{}); err != nil {
+		return nil, fmt.Errorf("delete kyc submissions: %w", err)
+	}
+	files := make([]string, 0, 2*len(rows))
+	for _, row := range rows {
+		files = append(files, row.DocumentFile, row.SelfieFile)
+	}
+
+	return files, nil
 }
 
 // ExportRows is the user's KYC history for the data export (no images).

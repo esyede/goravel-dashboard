@@ -137,6 +137,11 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
+	// The payment box polls just the status list: no shell, no channels.
+	if ctx.Request().Query("part") == "status" {
+		return views.Render(ctx, http.StatusOK, views.InvoiceStatus(views.NewBarePage(ctx), invoiceRow(team, invoice)))
+	}
+
 	data := views.InvoiceData{Invoice: invoiceRow(team, invoice), Live: r.billing.TransactionLive(invoice)}
 	if invoice.Status == models.InvoiceUnpaid && (!data.Live || ctx.Request().Query("change") == "1") {
 		channels, err := r.billing.Channels(invoice)

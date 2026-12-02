@@ -133,7 +133,7 @@ func sortedKeys(values map[string]string) []string {
 
 // ShowTwoFactor renders the admin 2FA management page (§6, M12-3).
 func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 
@@ -196,7 +196,7 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 
 // DisableTwoFactor turns 2FA off (valid code required, I16).
 func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 
@@ -219,7 +219,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 
 // RegenerateRecoveryCodes mints a fresh batch shown once (I16).
 func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 

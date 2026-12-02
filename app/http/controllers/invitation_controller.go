@@ -22,7 +22,8 @@ func NewInvitationController() *InvitationController {
 	}
 }
 
-// Show renders the invitation landing page (guest) or accepts right after login (M3-2).
+// Show renders the invitation landing page; after login the invitee comes
+// back here and accepts with the button (M3-2).
 func (r *InvitationController) Show(ctx http.Context) http.Response {
 	token := ctx.Request().Route("token")
 
@@ -54,11 +55,11 @@ func (r *InvitationController) Show(ctx http.Context) http.Response {
 	}
 
 	mismatch := services.NormalizeEmail(user.Email) != services.NormalizeEmail(invitation.Email)
-	intent, _ := ctx.Request().Session().Get("login.intent").(string)
-
-	if !mismatch && intent == "/invitations/"+token {
+	// Back from the login: the page asks again. Joining a team is a
+	// state change, so it only happens on the Accept button (POST) —
+	// never because a link was opened.
+	if intent, _ := ctx.Request().Session().Get("login.intent").(string); intent == "/invitations/"+token {
 		ctx.Request().Session().Forget("login.intent")
-		return r.accept(ctx, token, &team, user)
 	}
 
 	return r.render(ctx, invitation, &team, user, mismatch)
@@ -89,6 +90,10 @@ func (r *InvitationController) accept(ctx http.Context, token string, team *mode
 		return ctx.Response().Redirect(http.StatusFound, "/invitations/"+token)
 	}
 
+	return r.accepted(ctx, team)
+}
+
+func (r *InvitationController) accepted(ctx http.Context, team *models.Team) http.Response {
 	if err := services.Log(ctx, "invite.accept", "team", &team.ID, &team.ID, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
@@ -109,13 +114,17 @@ func (r *InvitationController) Decline(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/")
 	}
 
+	return r.declined(ctx, invitation, "/invitations/"+token)
+}
+
+func (r *InvitationController) declined(ctx http.Context, invitation *models.TeamInvitation, intentPath string) http.Response {
 	if err := services.Log(ctx, "invite.decline", "team", &invitation.TeamID, &invitation.TeamID, map[string]any{"email": invitation.Email}); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
 	// A dead link must never auto-accept after the next login (M3-2).
 	if session := ctx.Request().Session(); session != nil {
-		if intent, _ := session.Get("login.intent").(string); intent == "/invitations/"+token {
+		if intent, _ := session.Get("login.intent").(string); intent == intentPath {
 			session.Forget("login.intent")
 		}
 	}
@@ -134,6 +143,54 @@ func (r *InvitationController) Decline(ctx http.Context) http.Response {
 	}
 
 	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
+// ShowReceived is the in-app link of an invitation (from the notification):
+// by id, for the signed-in invitee only — no token is stored for it.
+func (r *InvitationController) ShowReceived(ctx http.Context) http.Response {
+	user := support.User(ctx)
+	invitation, err := r.invitations.Received(user, uint(ctx.Request().RouteInt("invitation")))
+	if err != nil {
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
+	}
+	if invitation.AcceptedAt != nil {
+		support.FlashError(ctx, "invitation.used")
+		return ctx.Response().Redirect(http.StatusFound, "/")
+	}
+	if support.TokenExpired(invitation.ExpiresAt) {
+		support.FlashError(ctx, "invitation.expired")
+		return ctx.Response().Redirect(http.StatusFound, "/")
+	}
+	var team models.Team
+	if err := facades.Orm().Query().Where("id", invitation.TeamID).FirstOrFail(&team); err != nil {
+		return views.MemberErrorPage(ctx, http.StatusNotFound)
+	}
+
+	return r.renderAt(ctx, services.ReceivedInvitationURL(invitation.ID), invitation, &team, user, false)
+}
+
+// AcceptReceived accepts the signed-in invitee's invitation by id.
+func (r *InvitationController) AcceptReceived(ctx http.Context) http.Response {
+	id := ctx.Request().RouteInt("invitation")
+	team, err := r.invitations.AcceptReceived(support.User(ctx), uint(id))
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, services.ReceivedInvitationURL(uint(id)))
+	}
+
+	return r.accepted(ctx, team)
+}
+
+// DeclineReceived declines the signed-in invitee's invitation by id.
+func (r *InvitationController) DeclineReceived(ctx http.Context) http.Response {
+	id := uint(ctx.Request().RouteInt("invitation"))
+	invitation, err := r.invitations.DeclineReceived(support.User(ctx), id)
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/")
+	}
+
+	return r.declined(ctx, invitation, services.ReceivedInvitationURL(id))
 }
 
 // Store invites an email to the team with captured permissions (§6, I3–I5).
@@ -229,6 +286,10 @@ func (r *InvitationController) Destroy(ctx http.Context) http.Response {
 
 // render draws the landing page: team, invited email and granted permissions (M3-2).
 func (r *InvitationController) render(ctx http.Context, invitation *models.TeamInvitation, team *models.Team, viewer *models.User, mismatch bool) http.Response {
+	return r.renderAt(ctx, "/invitations/"+ctx.Request().Route("token"), invitation, team, viewer, mismatch)
+}
+
+func (r *InvitationController) renderAt(ctx http.Context, base string, invitation *models.TeamInvitation, team *models.Team, viewer *models.User, mismatch bool) http.Response {
 	viewerEmail := ""
 	hasTeam := false
 	if viewer != nil {
@@ -240,7 +301,7 @@ func (r *InvitationController) render(ctx http.Context, invitation *models.TeamI
 	p.Title = p.Tf("invitation.show.title", map[string]string{"team": team.Name})
 
 	return views.Render(ctx, http.StatusOK, views.InvitationShow(p, views.InvitationView{
-		Token: ctx.Request().Route("token"), TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
+		Base: base, TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
 		Mismatch: mismatch, HasTeam: hasTeam, ViewerEmail: viewerEmail,
 	}))
 }

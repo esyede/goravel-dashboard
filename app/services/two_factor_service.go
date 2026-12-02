@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/pquerna/otp"
@@ -214,21 +216,56 @@ func (r *TwoFactorService) VerifyRecovery(account TwoFactorAccount, code string)
 	}
 
 	hash := support.HashToken(strings.ToLower(strings.TrimSpace(code)))
-	list := decodeRecoveryCodes(codes)
-
-	for i, existing := range list {
-		if existing == hash {
-			list = append(list[:i], list[i+1:]...)
-			encoded, err := json.Marshal(list)
-			if err != nil {
-				return fmt.Errorf("encode recovery codes: %w", err)
-			}
-
-			return r.save(account, secret, confirmedAt, models.JSON(encoded))
-		}
+	if !slices.Contains(decodeRecoveryCodes(codes), hash) {
+		return ErrTwoFactorInvalidCode
 	}
 
-	return ErrTwoFactorInvalidCode
+	// Spend the code under a row lock on a fresh read, writing only the
+	// codes column: two requests racing with the same code cannot both
+	// pass, and a stale in-memory account cannot resurrect spent codes.
+	table, id := twoFactorTable(account)
+	var remaining models.JSON
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var row struct {
+			RecoveryCodes models.JSON `gorm:"column:recovery_codes"`
+		}
+		if err := tx.Table(table).Select("recovery_codes").Where("id", id).LockForUpdate().Scan(&row); err != nil {
+			return err
+		}
+		list := decodeRecoveryCodes(row.RecoveryCodes)
+		i := slices.Index(list, hash)
+		if i < 0 {
+			return ErrTwoFactorInvalidCode
+		}
+		encoded, err := json.Marshal(slices.Delete(list, i, i+1))
+		if err != nil {
+			return fmt.Errorf("encode recovery codes: %w", err)
+		}
+		remaining = models.JSON(encoded)
+		_, err = tx.Table(table).Where("id", id).Update("recovery_codes", remaining)
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, ErrTwoFactorInvalidCode) {
+			return err
+		}
+		return fmt.Errorf("spend recovery code: %w", err)
+	}
+	account.SetTOTPState(secret, confirmedAt, remaining)
+
+	return nil
+}
+
+// twoFactorTable is the table and id behind an account.
+func twoFactorTable(account TwoFactorAccount) (string, uint) {
+	switch typed := account.(type) {
+	case *models.Admin:
+		return "admins", typed.ID
+	case *models.User:
+		return "users", typed.ID
+	}
+
+	return "users", 0
 }
 
 // RegenerateRecovery mints a fresh batch; the old codes stop working (I16).

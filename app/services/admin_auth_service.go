@@ -24,8 +24,17 @@ func NewAdminAuthService() *AdminAuthService {
 }
 
 // RequestMagicLink stores a single-use admin login token and returns its raw value (D1, I5, M6-2).
+//
+// Only an existing admin gets a link: an empty raw value means nothing is
+// sent, so the admin form cannot be used to mail arbitrary addresses. The
+// response is the same either way.
 func (r *AdminAuthService) RequestMagicLink(email string) (string, error) {
 	email = NormalizeEmail(email)
+
+	var admin models.Admin
+	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&admin); err != nil {
+		return "", nil
+	}
 
 	raw, hash, err := support.GenerateToken()
 	if err != nil {
@@ -36,11 +45,7 @@ func (r *AdminAuthService) RequestMagicLink(email string) (string, error) {
 		Email:     email,
 		TokenHash: hash,
 		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(MagicLinkTTL.Minutes()))),
-	}
-
-	var admin models.Admin
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&admin); err == nil {
-		token.AdminID = &admin.ID
+		AdminID:   &admin.ID,
 	}
 
 	if err := facades.Orm().Query().Create(&token); err != nil {

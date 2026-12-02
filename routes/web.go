@@ -69,8 +69,11 @@ func Web() {
 	authenticated.Get("/onboarding", authController.ShowOnboarding)
 	authenticated.Post("/onboarding", authController.CompleteOnboarding)
 	authenticated.Post("/logout", authController.Logout)
-	facades.Route().Middleware(middleware.Authenticate(), middleware.Feature(services.FeatureInvitations)).
-		Post("/invitations/{token}/accept", invitationController.Accept)
+	invitee := facades.Route().Middleware(middleware.Authenticate(), middleware.Feature(services.FeatureInvitations))
+	invitee.Post("/invitations/{token}/accept", invitationController.Accept)
+	invitee.Get("/invitations/received/{invitation}", invitationController.ShowReceived)
+	invitee.Post("/invitations/received/{invitation}/accept", invitationController.AcceptReceived)
+	invitee.Post("/invitations/received/{invitation}/decline", invitationController.DeclineReceived)
 
 	member := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding())
 	memberFeature := func(key string, extra ...http.Middleware) route.Router {

@@ -90,8 +90,11 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 
 	// M11-1: existing users get the invite in their inbox too.
 	if invitee, err := FindUserByEmail(email); err == nil {
+		// The in-app link names the invitation by id, not by its raw
+		// token (only hashes are stored, I5): it opens for the signed-in
+		// invitee only.
 		notify(invitee, "invite.received", map[string]string{"team": team.Name},
-			map[string]any{"url": "/invitations/" + raw})
+			map[string]any{"url": ReceivedInvitationURL(invitation.ID)})
 	}
 
 	return raw, nil
@@ -164,6 +167,48 @@ func (r *InvitationService) Decline(raw string) (*models.TeamInvitation, error) 
 		return nil, ErrInvitationNotFound
 	}
 
+	return r.decline(&invitation)
+}
+
+// ReceivedInvitationURL is the in-app link of an invitation (no token).
+func ReceivedInvitationURL(id uint) string {
+	return fmt.Sprintf("/invitations/received/%d", id)
+}
+
+// Received loads an invitation addressed to user, by id (the in-app link).
+func (r *InvitationService) Received(user *models.User, id uint) (*models.TeamInvitation, error) {
+	var invitation models.TeamInvitation
+	if err := facades.Orm().Query().Where("id", id).FirstOrFail(&invitation); err != nil {
+		return nil, ErrInvitationNotFound
+	}
+	if user == nil || NormalizeEmail(user.Email) != NormalizeEmail(invitation.Email) {
+		return nil, ErrInvitationNotFound
+	}
+
+	return &invitation, nil
+}
+
+// DeclineReceived declines an invitation addressed to the signed-in user.
+func (r *InvitationService) DeclineReceived(user *models.User, id uint) (*models.TeamInvitation, error) {
+	invitation, err := r.Received(user, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.decline(invitation)
+}
+
+// AcceptReceived accepts an invitation addressed to the signed-in user.
+func (r *InvitationService) AcceptReceived(user *models.User, id uint) (*models.Team, error) {
+	invitation, err := r.Received(user, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.accept(user, invitation)
+}
+
+func (r *InvitationService) decline(invitation *models.TeamInvitation) (*models.TeamInvitation, error) {
 	if invitation.AcceptedAt != nil {
 		return nil, ErrInvitationUsed
 	}
@@ -172,11 +217,11 @@ func (r *InvitationService) Decline(raw string) (*models.TeamInvitation, error) 
 		return nil, ErrInvitationExpired
 	}
 
-	if err := r.dropInvitation(&invitation); err != nil {
+	if err := r.dropInvitation(invitation); err != nil {
 		return nil, err
 	}
 
-	return &invitation, nil
+	return invitation, nil
 }
 
 // CancelPendingForEmail voids every pending invitation for the email (D3): the
@@ -236,6 +281,10 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 		return nil, ErrInvitationNotFound
 	}
 
+	return r.accept(user, &invitation)
+}
+
+func (r *InvitationService) accept(user *models.User, invitation *models.TeamInvitation) (*models.Team, error) {
 	if invitation.AcceptedAt != nil {
 		return nil, ErrInvitationUsed
 	}
@@ -319,6 +368,17 @@ func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team,
 	}
 
 	return &team, nil
+}
+
+// PendingCount counts the team's invitations not accepted yet (expired
+// ones included, as the members page lists them).
+func (r *InvitationService) PendingCount(team *models.Team) int64 {
+	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("team_id", team.ID).WhereNull("accepted_at").Count()
+	if err != nil {
+		return 0
+	}
+
+	return total
 }
 
 // SlotsUsed counts invited seats — accepted non-owner members + live

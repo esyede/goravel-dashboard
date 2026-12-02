@@ -312,6 +312,7 @@
     "deleted": "Berkas log dihapus.",
     "cancel": "Batal",
     "not_found": "Berkas log tidak ditemukan.",
+    "truncated_notice": "Berkas besar: hanya 64 MB terbaru yang ditampilkan dan dicari. Unduh berkas untuk riwayat lengkap.",
     "tail_notice": "Menampilkan paling banyak 512 KB terakhir dari berkas.",
     "search": "Cari",
     "search_placeholder": "Cari di dalam berkas ini…",

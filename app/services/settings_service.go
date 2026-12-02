@@ -118,14 +118,16 @@ func storedSettings() map[string]string {
 		return stored
 	}
 
-	cached, err := facades.Cache().Remember(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
+	// Through rememberJSON: a JSON string survives any cache store (redis,
+	// file), where a raw map would come back as something else and every
+	// setting would silently fall back to its default.
+	var stored map[string]string
+	if err := rememberJSON(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
 		return load()
-	})
-	if err != nil {
+	}, &stored); err != nil {
 		facades.Log().Error("load settings: " + err.Error())
 		return nil
 	}
-	stored, _ := cached.(map[string]string)
 
 	return stored
 }

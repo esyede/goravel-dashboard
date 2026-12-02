@@ -173,7 +173,7 @@ templ Onboarding(p *Page, locale string) {
 // ---- Invitation landing -----------------------------------------------
 
 type InvitationView struct {
-	Token       string
+	Base        string // /invitations/{token} or /invitations/received/{id}
 	TeamName    string
 	Email       string
 	Role        string
@@ -197,7 +197,7 @@ templ InvitationShow(p *Page, inv InvitationView) {
 		} else if inv.HasTeam {
 			@guestAlert("danger", p.T("invitation.show.has_team"))
 		} else if inv.ViewerEmail != "" {
-			<form method="post" action={ templ.SafeURL("/invitations/" + inv.Token + "/accept") } hx-boost="false">
+			<form method="post" action={ templ.SafeURL(inv.Base + "/accept") } hx-boost="false">
 				@CSRFField(p)
 				<button type="submit" class="btn btn-primary btn-block">{ p.T("invitation.show.accept_cta") }</button>
 			</form>
@@ -205,7 +205,7 @@ templ InvitationShow(p *Page, inv InvitationView) {
 			<a href="/login" class="btn btn-primary btn-block">{ p.T("invitation.show.login_cta") }</a>
 		}
 		if !inv.Mismatch {
-			<form method="post" action={ templ.SafeURL("/invitations/" + inv.Token + "/decline") } hx-boost="false" style="margin-top:8px">
+			<form method="post" action={ templ.SafeURL(inv.Base + "/decline") } hx-boost="false" style="margin-top:8px">
 				@CSRFField(p)
 				<button type="submit" class="btn btn-default btn-block">{ p.T("invitation.show.decline_cta") }</button>
 			</form>

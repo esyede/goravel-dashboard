@@ -312,6 +312,7 @@
     "deleted": "Log file deleted.",
     "cancel": "Cancel",
     "not_found": "Log file not found.",
+    "truncated_notice": "Large file: only its newest 64 MB are shown and searched. Download it for the full history.",
     "tail_notice": "Showing at most the last 512 KB of the file.",
     "search": "Search",
     "search_placeholder": "Search within this file…",

@@ -20,6 +20,8 @@ type User struct {
 	// Read-only for the ORM: only TwoFactorService moves it, atomically (I16).
 	TOTPLastStep  int64 `gorm:"column:totp_last_step;->"`
 	RecoveryCodes JSON  `gorm:"column:recovery_codes"`
+	// Read-only for the ORM: set once by BillingService.StartTrial.
+	TrialUsedAt *carbon.DateTime `gorm:"column:trial_used_at;->"`
 }
 
 // TOTPState exposes the 2FA columns to services.TwoFactorAccount (M12-1).

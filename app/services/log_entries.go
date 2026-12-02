@@ -43,12 +43,15 @@ type LogEntry struct {
 
 // LogPage is one page of entries plus the numbers the viewer needs.
 type LogPage struct {
-	Entries  []LogEntry     `json:"entries"`
-	Counts   map[string]int `json:"counts"`
-	Total    int            `json:"total"`
-	Page     int            `json:"page"`
-	PerPage  int            `json:"perPage"`
-	LastPage int            `json:"lastPage"`
+	// Truncated: the file is bigger than logScanLimit and only its newest
+	// part was read.
+	Truncated bool           `json:"truncated"`
+	Entries   []LogEntry     `json:"entries"`
+	Counts    map[string]int `json:"counts"`
+	Total     int            `json:"total"`
+	Page      int            `json:"page"`
+	PerPage   int            `json:"perPage"`
+	LastPage  int            `json:"lastPage"`
 }
 
 // LogPageQuery selects a page: newest entries first, optionally narrowed to
@@ -101,6 +104,15 @@ func (w LogWindow) Contains(stamp string) bool {
 	return hour >= from || hour <= to // wraps midnight
 }
 
+// logScanLimit is how much of a log file one page view reads (newest part).
+const logScanLimit = 64 << 20
+
+// isLogHeader is a cheap pre-check before the header regex: headers start
+// with "[YYYY-"; stack traces and continuation lines (most lines) do not.
+func isLogHeader(line string) bool {
+	return len(line) > 6 && line[0] == '[' && line[1] >= '0' && line[1] <= '9' && line[5] == '-'
+}
+
 // logStamp is the "YYYY-MM-DD HH:MM…" stamp of an entry header line.
 func logStamp(line string) string {
 	if m := logEntryHeader.FindStringSubmatch(line); m != nil {
@@ -146,14 +158,34 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 	}
 	defer file.Close()
 
+	// A huge file is read from its newest logScanLimit bytes only, starting
+	// at the next line, so one page view never scans gigabytes.
+	var offset int64
+	if info, err := file.Stat(); err == nil && info.Size() > logScanLimit {
+		offset = info.Size() - logScanLimit
+		if _, err := file.Seek(offset, io.SeekStart); err != nil {
+			return page, fmt.Errorf("seek log file: %w", err)
+		}
+		page.Truncated = true
+	}
 	refs := []entryRef{}
 	reader := bufio.NewReaderSize(file, 64*1024)
-	var offset int64
+	if page.Truncated {
+		partial, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return page, fmt.Errorf("read log file: %w", err)
+		}
+		offset += int64(len(partial))
+	}
 	for {
 		line, readErr := reader.ReadString('\n')
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
-			if m := logEntryHeader.FindStringSubmatch(trimmed); m != nil || len(refs) == 0 {
+			var m []string
+			if isLogHeader(trimmed) {
+				m = logEntryHeader.FindStringSubmatch(trimmed)
+			}
+			if m != nil || len(refs) == 0 {
 				group, stamp := "debug", ""
 				if m != nil {
 					group, stamp = LogLevelGroup(m[3]), m[1]

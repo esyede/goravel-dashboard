@@ -256,6 +256,9 @@ templ logFileView(p *Page, d LogsData) {
 				}
 			</div>
 		</div>
+		if d.Entries.Truncated {
+			<p class="text-muted small" style="padding:8px 16px;margin:0" data-log-truncated>{ p.T("admin.logs.truncated_notice") }</p>
+		}
 		if len(d.Entries.Entries) == 0 {
 			if d.Query != "" {
 				@EmptyState("search", p.Tf("admin.logs.no_results", map[string]string{"query": d.Query}), "", nil)

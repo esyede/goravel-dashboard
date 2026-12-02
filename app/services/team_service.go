@@ -151,19 +151,28 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	var memberships []models.TeamUser
 	_ = facades.Orm().Query().Where("team_id", team.ID).Get(&memberships)
 
-	// The team's API tokens die with it — the FK forbids dangling team_id (I15).
-	if err := NewApiTokenService().RevokeForTeam(team.ID); err != nil {
+	// One transaction: a token created meanwhile, or any failure, leaves
+	// the team intact instead of a team without its tokens.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// The team's API tokens die with it — the FK forbids dangling team_id (I15).
+		if _, err := tx.Where("team_id", team.ID).Delete(&models.ApiToken{}); err != nil {
+			return fmt.Errorf("revoke team api tokens: %w", err)
+		}
+
+		if _, err := tx.Where("id", team.ID).Delete(&models.Team{}); err != nil {
+			return fmt.Errorf("delete team: %w", err)
+		}
+
+		if _, err := tx.Table("users").
+			Where("current_team_id = ?", team.ID).
+			Update("current_team_id", nil); err != nil {
+			return fmt.Errorf("reset current team: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
 		return err
-	}
-
-	if _, err := facades.Orm().Query().Where("id", team.ID).Delete(&models.Team{}); err != nil {
-		return fmt.Errorf("delete team: %w", err)
-	}
-
-	if _, err := facades.Orm().Query().Table("users").
-		Where("current_team_id = ?", team.ID).
-		Update("current_team_id", nil); err != nil {
-		return fmt.Errorf("reset current team: %w", err)
 	}
 	user.CurrentTeamID = 0
 
@@ -208,6 +217,14 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 			Where("team_id = ? AND user_id = ?", team.ID, member.ID).Exists()
 		if !exists {
 			return ErrTeamNotFound
+		}
+	}
+
+	// Tokens are minted only with manage_settings: a role without it must
+	// not keep reading the team through tokens made under the old role.
+	if !RolePermissions(role).ManageSettings {
+		if err := NewApiTokenService().RevokeForUser(member.ID, team.ID); err != nil {
+			return err
 		}
 	}
 

@@ -83,22 +83,37 @@ func (r *UserService) Delete(user *models.User) error {
 		return ErrUserOwnsTeams
 	}
 
-	if err := r.anonymizeActivity(user); err != nil {
+	// One transaction for every row: a failure leaves the account whole
+	// (not half-anonymised). KYC files go only after the commit.
+	kyc := NewKYCService()
+	var files []string
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := r.anonymizeActivity(tx, user); err != nil {
+			return err
+		}
+
+		// KYC documents are identity data; the files outlive the rows otherwise.
+		var err error
+		if files, err = kyc.deleteRows(tx, user); err != nil {
+			return err
+		}
+
+		// Invitations carry the email address — personal data that must not survive (I17).
+		if _, err := tx.Where("email", user.Email).Delete(&models.TeamInvitation{}); err != nil {
+			return fmt.Errorf("delete invitations: %w", err)
+		}
+
+		if _, err := tx.Where("id", user.ID).Delete(&models.User{}); err != nil {
+			return fmt.Errorf("delete user: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-
-	// KYC documents are identity data; the files outlive the rows otherwise.
-	if err := NewKYCService().DeleteForUser(user); err != nil {
-		return err
-	}
-
-	// Invitations carry the email address — personal data that must not survive (I17).
-	if _, err := facades.Orm().Query().Where("email", user.Email).Delete(&models.TeamInvitation{}); err != nil {
-		return fmt.Errorf("delete invitations: %w", err)
-	}
-
-	if _, err := facades.Orm().Query().Where("id", user.ID).Delete(&models.User{}); err != nil {
-		return fmt.Errorf("delete user: %w", err)
+	for _, name := range files {
+		kyc.removeFile(name)
 	}
 
 	return nil
@@ -233,28 +248,26 @@ func rawJSON(raw models.JSON) json.RawMessage {
 }
 
 // anonymizeActivity strips the deleted user from their activity rows (I17).
-func (r *UserService) anonymizeActivity(user *models.User) error {
+func (r *UserService) anonymizeActivity(tx orm.Query, user *models.User) error {
 	var logs []models.ActivityLog
-	if err := facades.Orm().Query().Table("activity_logs").
+	if err := tx.Table("activity_logs").
 		Select("id", "properties").
 		Where("actor_id = ? AND actor_type = 'user'", user.ID).
 		Get(&logs); err != nil {
 		return fmt.Errorf("load activity rows: %w", err)
 	}
 
-	return facades.Orm().Transaction(func(tx orm.Query) error {
-		for _, log := range logs {
-			if _, err := tx.Table("activity_logs").Where("id = ?", log.ID).Update(map[string]any{
-				"actor_id":   nil,
-				"actor_type": "system",
-				"properties": anonymizedProperties(log.Properties),
-			}); err != nil {
-				return fmt.Errorf("anonymize activity rows: %w", err)
-			}
+	for _, log := range logs {
+		if _, err := tx.Table("activity_logs").Where("id = ?", log.ID).Update(map[string]any{
+			"actor_id":   nil,
+			"actor_type": "system",
+			"properties": anonymizedProperties(log.Properties),
+		}); err != nil {
+			return fmt.Errorf("anonymize activity rows: %w", err)
 		}
+	}
 
-		return nil
-	})
+	return nil
 }
 
 // anonymizedProperties merges the anonymized flag into a properties document.

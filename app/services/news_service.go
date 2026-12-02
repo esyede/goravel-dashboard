@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	translationcontract "github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -142,6 +143,10 @@ func (r *NewsService) Published(limit, offset int) []models.News {
 // Latest is the dashboard's newest published articles (cached; see
 // content_cache.go). The entry also carries when the next scheduled article
 // goes live and is dropped from then on, so it shows up on time.
+//
+// The cached bodies are plain-text excerpts (Format text), not the full
+// articles: every dashboard view decodes the entry, so it stays small and
+// the HTML is stripped once per cache fill instead of on every view.
 func (r *NewsService) Latest(limit int) []models.News {
 	type entry struct {
 		Rows  []models.News
@@ -149,6 +154,10 @@ func (r *NewsService) Latest(limit int) []models.News {
 	}
 	load := func() (any, error) {
 		value := entry{Rows: r.Published(limit, 0)}
+		for i := range value.Rows {
+			value.Rows[i].Body = NewsExcerpt(NewsRowPlain(&value.Rows[i]), newsExcerptCache)
+			value.Rows[i].Format = NewsFormatText
+		}
 		var next models.News
 		if err := facades.Orm().Query().Where("published_at > ?", carbon.NewDateTime(carbon.Now())).OrderBy("published_at").First(&next); err == nil && next.ID != 0 && next.PublishedAt != nil {
 			value.Until = next.PublishedAt.StdTime()
@@ -283,18 +292,25 @@ func (r *NewsService) Neighbors(row *models.News) (older, newer *models.News) {
 	if row.PublishedAt == nil {
 		return nil, nil
 	}
+	// Same order as the list (published_at, then id): articles published
+	// in the same second are neighbours too, not skipped.
 	var before, after models.News
-	if err := facades.Orm().Query().Where("published_at < ?", row.PublishedAt).
+	if err := facades.Orm().Query().Where("(published_at < ? OR (published_at = ? AND id < ?))", row.PublishedAt, row.PublishedAt, row.ID).
 		OrderByDesc("published_at").OrderByDesc("id").First(&before); err == nil && before.ID != 0 {
 		older = &before
 	}
-	if err := facades.Orm().Query().Where("published_at > ?", row.PublishedAt).Where("published_at <= ?", carbon.NewDateTime(carbon.Now())).
+	if err := facades.Orm().Query().Where("(published_at > ? OR (published_at = ? AND id > ?))", row.PublishedAt, row.PublishedAt, row.ID).
+		Where("published_at <= ?", carbon.NewDateTime(carbon.Now())).
 		OrderBy("published_at").OrderBy("id").First(&after); err == nil && after.ID != 0 {
 		newer = &after
 	}
 
 	return older, newer
 }
+
+// newsExcerptCache is the plain-text length kept per cached dashboard
+// article (cards cut it further).
+const newsExcerptCache = 400
 
 // newsNotifyBatch is how many notifications one insert writes.
 const newsNotifyBatch = 500
@@ -314,22 +330,33 @@ func (r *NewsService) NotifyDue() (int, int, error) {
 	}
 
 	articles, written := 0, 0
+	notifying := FeatureEnabled(nil, FeatureNews) && FeatureEnabled(nil, FeatureNotifications)
 	for i := range due {
-		claimed, err := facades.Orm().Query().Model(&models.News{}).Where("id", due[i].ID).WhereNull("notified_at").Update("notified_at", now)
-		if err != nil {
-			return articles, written, fmt.Errorf("claim news %d: %w", due[i].ID, err)
-		}
-		if claimed.RowsAffected == 0 {
-			continue // another instance took it
-		}
-		articles++
-		if !FeatureEnabled(nil, FeatureNews) || !FeatureEnabled(nil, FeatureNotifications) {
-			continue
-		}
-		count, err := r.notifyMembers(&due[i])
-		written += count
+		// Claim and notifications commit together: a failure or a crash
+		// halfway rolls the claim back too, so the next run sends the
+		// article again instead of leaving the rest of the members out.
+		claimedOne, count := false, 0
+		err := facades.Orm().Transaction(func(tx orm.Query) error {
+			claimed, err := tx.Model(&models.News{}).Where("id", due[i].ID).WhereNull("notified_at").Update("notified_at", now)
+			if err != nil {
+				return fmt.Errorf("claim news %d: %w", due[i].ID, err)
+			}
+			if claimed.RowsAffected == 0 {
+				return nil // another instance took it
+			}
+			claimedOne = true
+			if !notifying {
+				return nil
+			}
+			count, err = r.notifyMembers(tx, &due[i])
+			return err
+		})
 		if err != nil {
 			return articles, written, err
+		}
+		if claimedOne {
+			articles++
+			written += count
 		}
 	}
 
@@ -338,7 +365,7 @@ func (r *NewsService) NotifyDue() (int, int, error) {
 
 // notifyMembers writes the notification of row to every onboarded, active
 // member, in batches (members walked by id).
-func (r *NewsService) notifyMembers(row *models.News) (int, error) {
+func (r *NewsService) notifyMembers(tx orm.Query, row *models.News) (int, error) {
 	data, err := json.Marshal(map[string]any{"url": fmt.Sprintf("/news/%d", row.ID)})
 	if err != nil {
 		return 0, err
@@ -358,7 +385,7 @@ func (r *NewsService) notifyMembers(row *models.News) (int, error) {
 	written, lastID := 0, uint(0)
 	for {
 		var members []models.User
-		if err := facades.Orm().Query().Select("id", "locale").Where("id > ?", lastID).
+		if err := tx.Select("id", "locale").Where("id > ?", lastID).
 			WhereNull("suspended_at").WhereNotNull("terms_accepted_at").
 			OrderBy("id").Limit(newsNotifyBatch).Get(&members); err != nil {
 			return written, fmt.Errorf("news members: %w", err)
@@ -371,7 +398,7 @@ func (r *NewsService) notifyMembers(row *models.News) (int, error) {
 			t := text(member.Locale)
 			batch = append(batch, models.Notification{UserID: member.ID, Type: "news.published", Title: t[0], Body: t[1], Data: models.JSON(data)})
 		}
-		if err := facades.Orm().Query().Create(&batch); err != nil {
+		if err := tx.Create(&batch); err != nil {
 			return written, fmt.Errorf("news notifications: %w", err)
 		}
 		written += len(batch)

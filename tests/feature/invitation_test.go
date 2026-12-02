@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
@@ -70,10 +71,8 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))
 	member := s.SessionCookie(consumed.Cookies())
 
-	// Right after login the invitation is accepted automatically.
-	accepted, err := s.Http(s.T()).WithCookie(member).Get("/invitations/" + raw)
-	s.Nil(err)
-	accepted.AssertFound()
+	// Back from the login the page asks again: opening it joins nothing.
+	accepted := s.acceptAfterLogin(member, raw)
 	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), accepted.Headers().Get("Location"))
 
 	dashboard, err := s.Http(s.T()).WithCookie(member).Get(fmt.Sprintf("/teams/%d/dashboard", s.team.ID))
@@ -114,9 +113,7 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))
 	member := s.SessionCookie(consumed.Cookies())
 
-	accepted, err := s.Http(s.T()).WithCookie(member).Get("/invitations/" + raw)
-	s.Nil(err)
-	accepted.AssertFound()
+	accepted := s.acceptAfterLogin(member, raw)
 	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), accepted.Headers().Get("Location"))
 
 	var baru models.User
@@ -304,4 +301,54 @@ func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email strin
 	s.NotNil(matches, "one-time invite link missing from members page")
 
 	return matches[1]
+}
+
+// acceptAfterLogin opens the invitation as the freshly signed-in invitee
+// (no membership yet: GET never accepts), then presses Accept.
+func (s *InvitationFlowTestSuite) acceptAfterLogin(member *http.Cookie, raw string) testinghttp.Response {
+	page, err := s.Http(s.T()).WithCookie(member).Get("/invitations/" + raw)
+	s.Nil(err)
+	page.AssertOk()
+	s.Contains(s.Content(page), `action="/invitations/`+raw+`/accept"`)
+	var invitation models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&invitation))
+	s.Nil(invitation.AcceptedAt, "opening the link accepted nothing")
+
+	res := s.PostForm(member, "/invitations/"+raw+"/accept", "")
+	res.AssertFound()
+
+	return res
+}
+
+// The in-app notification links an invitation by id (no raw token stored):
+// it opens and accepts only for the signed-in invitee.
+func (s *InvitationFlowTestSuite) TestNotificationLinkWorksOnlyForInvitee() {
+	budi := s.User("Budi", "budi@example.com")
+	s.User("Cici", "cici@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+
+	var notification models.Notification
+	s.Nil(facades.Orm().Query().Where("user_id", budi.ID).Where("type", "invite.received").FirstOrFail(&notification))
+	s.NotContains(string(notification.Data), raw, "raw token never stored")
+	var invitation models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&invitation))
+	link := services.ReceivedInvitationURL(invitation.ID)
+	s.Contains(string(notification.Data), link)
+
+	// Someone else cannot open or use it.
+	other := s.MemberLogin("cici@example.com")
+	s.Get(other, link).AssertNotFound()
+	s.PostForm(other, link+"/accept", "").AssertFound()
+	s.Nil(facades.Orm().Query().Where("id", invitation.ID).FirstOrFail(&invitation))
+	s.Nil(invitation.AcceptedAt)
+
+	member := s.MemberLogin("budi@example.com")
+	page := s.Get(member, link)
+	page.AssertOk()
+	s.Contains(s.Content(page), `action="`+link+`/accept"`)
+
+	res := s.PostForm(member, link+"/accept", "")
+	res.AssertFound()
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), res.Headers().Get("Location"))
 }

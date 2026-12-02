@@ -90,7 +90,7 @@ func (r *SettingsController) RequestEmailChange(ctx http.Context) http.Response 
 		support.FlashError(ctx, "auth.email_change.impersonating")
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
-	if user.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+	if user.TOTPConfirmedAt != nil {
 		if err := services.NewTwoFactorService().Verify(user, ctx.Request().Input("code")); err != nil {
 			support.FlashServiceError(ctx, err)
 			return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
@@ -126,7 +126,7 @@ func (r *SettingsController) RequestEmailChange(ctx http.Context) http.Response 
 
 // ShowTwoFactor renders the 2FA management page (§6, M12-2).
 func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.User(ctx).TOTPConfirmedAt == nil {
 		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
@@ -182,7 +182,7 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 
 // DisableTwoFactor turns 2FA off (valid code required, I16).
 func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.User(ctx).TOTPConfirmedAt == nil {
 		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 
@@ -203,7 +203,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 
 // RegenerateRecoveryCodes mints a fresh batch shown once (I16).
 func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && support.User(ctx).TOTPConfirmedAt == nil {
 		return views.MemberErrorPage(ctx, http.StatusNotFound)
 	}
 

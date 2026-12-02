@@ -50,8 +50,10 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
 	}
 
-	if err := r.sendMagicLinkMail(email, raw); err != nil {
-		facades.Log().Error(fmt.Sprintf("send admin magic link mail: %v", err))
+	if raw != "" {
+		if err := r.sendMagicLinkMail(email, raw); err != nil {
+			facades.Log().Error(fmt.Sprintf("send admin magic link mail: %v", err))
+		}
 	}
 
 	support.FlashSuccess(ctx, "admin.magic_link_sent")
@@ -80,7 +82,8 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	}
 
 	// 2FA accounts pass a second factor before the session starts (I16, M12-3).
-	if admin.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+	// Enrolled admins are challenged even while the feature is off.
+	if admin.TOTPConfirmedAt != nil {
 		support.StartTwoFactorChallenge(ctx, "admin", admin.ID)
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
