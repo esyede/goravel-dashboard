@@ -30,6 +30,7 @@ type ContentTestSuite struct {
 	adminAuth *services.AdminAuthService
 	banners   *services.BannerService
 	news      *services.NewsService
+	bannerDir string
 	member    *http.Cookie
 	admin     *http.Cookie
 	team      *models.Team
@@ -45,7 +46,7 @@ func (s *ContentTestSuite) SetupTest() {
 	s.adminAuth = services.NewAdminAuthService()
 	s.banners = services.NewBannerService()
 	s.news = services.NewNewsService()
-	services.BannerDir = s.T().TempDir() // never mix test files with storage/app/banners
+	s.bannerDir = filepath.Join(s.TempUploadDisk(), services.BannerFolder)
 
 	owner := s.User("Budi", "budi@example.com")
 	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
@@ -85,7 +86,7 @@ func (s *ContentTestSuite) TestAdminManagesBanners() {
 	s.Equal(2, banner.SortOrder)
 	s.True(banner.IsActive)
 	s.Equal("image/png", banner.ImageMime)
-	s.FileExists(filepath.Join(services.BannerDir, banner.ImageFile))
+	s.FileExists(filepath.Join(s.bannerDir, banner.ImageFile))
 
 	list := s.Content(s.Get(s.admin, "/admin/banners"))
 	s.Contains(list, fmt.Sprintf(`data-banner="%d"`, banner.ID))
@@ -107,11 +108,11 @@ func (s *ContentTestSuite) TestAdminManagesBanners() {
 	replaced, err := s.banners.Find(banner.ID)
 	s.Nil(err)
 	s.NotEqual(banner.ImageFile, replaced.ImageFile)
-	s.NoFileExists(filepath.Join(services.BannerDir, banner.ImageFile))
+	s.NoFileExists(filepath.Join(s.bannerDir, banner.ImageFile))
 
 	s.request(s.admin, "DELETE", fmt.Sprintf("/admin/banners/%d", banner.ID)).AssertFound()
 	s.Empty(s.banners.All())
-	s.NoFileExists(filepath.Join(services.BannerDir, replaced.ImageFile))
+	s.NoFileExists(filepath.Join(s.bannerDir, replaced.ImageFile))
 
 	for _, action := range []string{"admin.banner_created", "admin.banner_updated", "admin.banner_deleted"} {
 		count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", action).Count()
@@ -348,7 +349,6 @@ func (s *ContentTestSuite) TestPublishingNotifiesMembers() {
 // own uploaded images stay; scripts, handlers, javascript: links, foreign
 // images and styles other than text-align go. Lists show text only.
 func (s *ContentTestSuite) TestRichTextIsSanitized() {
-	services.NewsImageDir = s.T().TempDir()
 	upload := func(data []byte) testinghttp.Response {
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)

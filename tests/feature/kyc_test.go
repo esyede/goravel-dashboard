@@ -27,6 +27,7 @@ type KYCTestSuite struct {
 	auth      *services.AuthService
 	adminAuth *services.AdminAuthService
 	kyc       *services.KYCService
+	kycDir    string
 }
 
 func TestKYCTestSuite(t *testing.T) {
@@ -38,7 +39,7 @@ func (s *KYCTestSuite) SetupTest() {
 	s.auth = services.NewAuthService()
 	s.adminAuth = services.NewAdminAuthService()
 	s.kyc = services.NewKYCService()
-	services.KYCDir = s.T().TempDir() // never mix test files with storage/app/kyc
+	s.kycDir = filepath.Join(s.TempUploadDisk(), services.KYCFolder)
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureKYC): "true"}))
 }
 
@@ -60,7 +61,7 @@ func (s *KYCTestSuite) TestMemberSubmitsIDAndSelfie() {
 	s.Require().NotNil(row)
 	s.Equal(models.KYCPending, row.Status)
 
-	sealed, err := os.ReadFile(filepath.Join(services.KYCDir, row.DocumentFile))
+	sealed, err := os.ReadFile(filepath.Join(s.kycDir, row.DocumentFile))
 	s.Nil(err)
 	s.False(bytes.HasPrefix(sealed, []byte("\x89PNG")), "stored files are encrypted")
 
@@ -185,9 +186,9 @@ func (s *KYCTestSuite) TestAccountDeletionRemovesFiles() {
 
 	s.Nil(services.NewUserService().Delete(budi))
 
-	_, err := os.Stat(filepath.Join(services.KYCDir, row.DocumentFile))
+	_, err := os.Stat(filepath.Join(s.kycDir, row.DocumentFile))
 	s.True(os.IsNotExist(err))
-	_, err = os.Stat(filepath.Join(services.KYCDir, row.SelfieFile))
+	_, err = os.Stat(filepath.Join(s.kycDir, row.SelfieFile))
 	s.True(os.IsNotExist(err))
 }
 

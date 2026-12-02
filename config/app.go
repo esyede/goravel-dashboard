@@ -28,6 +28,7 @@ import (
 	"github.com/goravel/framework/validation"
 	"github.com/goravel/mysql"
 	"github.com/goravel/postgres"
+	"github.com/goravel/s3"
 	"github.com/goravel/sqlite"
 
 	"goravel/app/providers"
@@ -124,6 +125,7 @@ func init() {
 			&hash.ServiceProvider{},
 			&crypt.ServiceProvider{},
 			&filesystem.ServiceProvider{},
+			&s3.ServiceProvider{},
 			&validation.ServiceProvider{},
 			&session.ServiceProvider{},
 			&translation.ServiceProvider{},

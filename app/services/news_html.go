@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/goravel/framework/support/path"
 	"github.com/microcosm-cc/bluemonday"
 
 	"goravel/app/models"
@@ -33,9 +31,6 @@ const (
 	// NewsImagePath is where uploaded images are served.
 	NewsImagePath = "/media/news/"
 )
-
-// NewsImageDir holds the editor's uploaded images.
-var NewsImageDir = path.Storage("app/news-images")
 
 var newsPolicy = func() *bluemonday.Policy {
 	policy := bluemonday.NewPolicy()
@@ -105,15 +100,12 @@ func StoreNewsImage(data []byte) (string, error) {
 		return "", errors.New("news.errors.image_" + problem)
 	}
 	ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
-	if err := os.MkdirAll(NewsImageDir, 0o755); err != nil {
-		return "", fmt.Errorf("news image dir: %w", err)
-	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
 	}
 	name := hex.EncodeToString(random) + "." + ext
-	if err := os.WriteFile(filepath.Join(NewsImageDir, name), data, 0o644); err != nil {
+	if err := putUpload(NewsImageFolder, name, data); err != nil {
 		return "", fmt.Errorf("write news image: %w", err)
 	}
 
@@ -127,7 +119,7 @@ func NewsImage(name string) ([]byte, string, error) {
 	if !newsImageName.MatchString(name) {
 		return nil, "", ErrNewsNotFound
 	}
-	data, err := os.ReadFile(filepath.Join(NewsImageDir, name))
+	data, err := getUpload(NewsImageFolder, name)
 	if err != nil {
 		return nil, "", ErrNewsNotFound
 	}

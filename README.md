@@ -148,8 +148,12 @@ or `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh` run the same gate on ot
 ./prod.sh            # → bin/server-linux-amd64 (./prod.sh arm64 for arm64)
 ```
 
-Ship the binary, `.env` and a writable, persistent `storage/` (sessions, logs, encrypted KYC
-files under `storage/app`). On every release:
+Ship the binary, `.env` and a writable, persistent `storage/` (sessions, logs and, with the
+default `FILESYSTEM_DISK=local`, the uploads under `storage/app`: encrypted KYC files, banner and
+news images). With `FILESYSTEM_DISK=s3` the uploads go to an S3-compatible bucket instead (AWS
+S3, Cloudflare R2, MinIO; `AWS_*` in `.env.example`); keep it private. Switching disk does not
+move existing files: copy `storage/app/{kyc,banners,news-images}` to the bucket under the same
+keys first. On every release:
 
 ```bash
 ./bin/server-linux-amd64 artisan migrate

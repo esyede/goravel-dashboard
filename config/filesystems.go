@@ -1,8 +1,10 @@
 package config
 
 import (
+	"github.com/goravel/framework/contracts/filesystem"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/path"
+	s3facades "github.com/goravel/s3/facades"
 )
 
 func init() {
@@ -10,18 +12,15 @@ func init() {
 	config.Add("filesystems", map[string]any{
 		// Default Filesystem Disk
 		//
-		// Here you may specify the default filesystem disk that should be used
-		// by the framework. The "local" disk, as well as a variety of cloud
-		// based disks are available to your application. Just store away!
+		// Uploads (KYC photos, banner and news images) go to this disk:
+		// "local" (storage/app) or "s3" (AWS S3, Cloudflare R2, MinIO and
+		// other S3-compatible services). Keep an S3 bucket private: files are
+		// served through the app, never from the bucket.
 		"default": config.Env("FILESYSTEM_DISK", "local"),
 
 		// Filesystem Disks
 		//
-		// Here you may configure as many filesystem "disks" as you wish, and you
-		// may even configure multiple disks of the same driver. Defaults have
-		// been set up for each driver as an example of the required values.
-		//
-		// Supported Drivers: "local", "custom"
+		// Supported Drivers: "local", "custom" (s3)
 		"disks": map[string]any{
 			"local": map[string]any{
 				"driver": "local",
@@ -31,6 +30,23 @@ func init() {
 				"driver": "local",
 				"root":   path.Storage("app/public"),
 				"url":    config.Env("APP_URL", "").(string) + "/storage",
+			},
+			// AWS_ENDPOINT is set for S3-compatible services (R2:
+			// https://<account>.r2.cloudflarestorage.com, region "auto").
+			// The driver requires AWS_URL even though the app never links to
+			// the bucket: the bucket URL will do.
+			"s3": map[string]any{
+				"driver":         "custom",
+				"key":            config.Env("AWS_ACCESS_KEY_ID"),
+				"secret":         config.Env("AWS_ACCESS_KEY_SECRET"),
+				"region":         config.Env("AWS_REGION"),
+				"bucket":         config.Env("AWS_BUCKET"),
+				"url":            config.Env("AWS_URL"),
+				"endpoint":       config.Env("AWS_ENDPOINT"),
+				"use_path_style": config.Env("AWS_USE_PATH_STYLE", true),
+				"via": func() (filesystem.Driver, error) {
+					return s3facades.S3("s3")
+				},
 			},
 		},
 	})

@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	nethttp "net/http"
 	"strings"
 
@@ -21,6 +22,20 @@ import (
 type FeatureSuite struct {
 	suite.Suite
 	TestCase
+}
+
+var tempUploadDisks int
+
+// TempUploadDisk points uploads at a fresh local disk in a temp dir (never
+// mixing test files with storage/app) and returns its root.
+func (s *FeatureSuite) TempUploadDisk() string {
+	root := s.T().TempDir()
+	tempUploadDisks++
+	name := fmt.Sprintf("test_uploads_%d", tempUploadDisks)
+	facades.Config().Add("filesystems.disks."+name, map[string]any{"driver": "local", "root": root})
+	services.UploadDisk = name
+
+	return root
 }
 
 // User creates a member who has accepted the terms (onboarded).

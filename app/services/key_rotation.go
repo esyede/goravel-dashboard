@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/goravel/framework/facades"
@@ -247,7 +245,7 @@ func (r *KeyRotation) kycFiles(count *RotationCount) error {
 				if name == "" {
 					continue
 				}
-				if err := r.kycFile(filepath.Join(KYCDir, filepath.Base(name)), count); err != nil {
+				if err := r.kycFile(name, count); err != nil {
 					return err
 				}
 			}
@@ -260,9 +258,9 @@ func (r *KeyRotation) kycFiles(count *RotationCount) error {
 	}
 }
 
-func (r *KeyRotation) kycFile(path string, count *RotationCount) error {
-	sealed, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+func (r *KeyRotation) kycFile(name string, count *RotationCount) error {
+	sealed, err := getUpload(KYCFolder, name)
+	if errors.Is(err, errUploadMissing) {
 		return nil // removed meanwhile (account deleted)
 	}
 	if err != nil {
@@ -285,22 +283,22 @@ func (r *KeyRotation) kycFile(path string, count *RotationCount) error {
 	if err != nil {
 		return err
 	}
-	// Temp file + rename: a reader never sees a half-written photo.
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".rotate-*")
+	disk, err := Disk(UploadDiskName())
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(fresh); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
+	// Temp file + move (a rename on the local disk): a reader never sees a
+	// half-written photo.
+	key, tmp := UploadKey(KYCFolder, name), UploadKey(KYCFolder, "."+name+".rotate")
+	if err := disk.Put(tmp, string(fresh)); err != nil {
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
+	if err := disk.Move(tmp, key); err != nil {
+		_ = disk.Delete(tmp)
 		return err
 	}
 
-	return os.Rename(tmp.Name(), path)
+	return nil
 }
 
 // tally counts status and reports whether the value needs writing.

@@ -5,13 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
-	"github.com/goravel/framework/support/path"
 
 	"goravel/app/models"
 	"goravel/app/support"
@@ -20,8 +17,8 @@ import (
 // KYC: members upload a photo of their ID document and a selfie holding it; an
 // admin approves or rejects with a reason. The status is
 // informational only (badge, admin filters) — nothing is blocked. Files are
-// encrypted at rest (support.EncryptFile) under storage/app/kyc and are only
-// ever served to admins.
+// encrypted at rest (support.EncryptFile) in the kyc folder of the uploads
+// disk (storage.go) and are only ever served to admins.
 
 var (
 	ErrKYCNotFound      = errors.New("kyc.not_found")
@@ -34,9 +31,6 @@ var (
 func KYCMaxFileBytes() int {
 	return NewSettingsService().Int(nil, "kyc.max_upload_mb") << 20
 }
-
-// KYCDir is where the encrypted files live.
-var KYCDir = path.Storage("app/kyc")
 
 const kycCryptPurpose = "kyc"
 
@@ -190,7 +184,7 @@ func (r *KYCService) File(row *models.KycSubmission, kind string) ([]byte, strin
 	if kind == "selfie" {
 		name, mime = row.SelfieFile, row.SelfieMime
 	}
-	sealed, err := os.ReadFile(filepath.Join(KYCDir, filepath.Base(name)))
+	sealed, err := getUpload(KYCFolder, name)
 	if err != nil {
 		return nil, "", fmt.Errorf("read kyc file: %w", err)
 	}
@@ -249,11 +243,8 @@ func (r *KYCService) ExportRows(user *models.User) []map[string]any {
 	return out
 }
 
-// storeFile encrypts data into a new random file name under KYCDir.
+// storeFile encrypts data into a new random file name in KYCFolder.
 func (r *KYCService) storeFile(data []byte) (string, error) {
-	if err := os.MkdirAll(KYCDir, 0o700); err != nil {
-		return "", fmt.Errorf("kyc dir: %w", err)
-	}
 	sealed, err := support.EncryptFile(kycCryptPurpose, data)
 	if err != nil {
 		return "", err
@@ -263,7 +254,7 @@ func (r *KYCService) storeFile(data []byte) (string, error) {
 		return "", fmt.Errorf("kyc file name: %w", err)
 	}
 	name := hex.EncodeToString(random) + ".bin"
-	if err := os.WriteFile(filepath.Join(KYCDir, name), sealed, 0o600); err != nil {
+	if err := putUpload(KYCFolder, name, sealed); err != nil {
 		return "", fmt.Errorf("write kyc file: %w", err)
 	}
 
@@ -271,10 +262,5 @@ func (r *KYCService) storeFile(data []byte) (string, error) {
 }
 
 func (r *KYCService) removeFile(name string) {
-	if name == "" {
-		return
-	}
-	if err := os.Remove(filepath.Join(KYCDir, filepath.Base(name))); err != nil && !errors.Is(err, os.ErrNotExist) {
-		facades.Log().Error(fmt.Sprintf("remove kyc file: %v", err))
-	}
+	deleteUpload(KYCFolder, name, "kyc file")
 }

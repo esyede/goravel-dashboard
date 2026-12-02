@@ -6,14 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/path"
 
 	"goravel/app/models"
 	"goravel/app/support"
@@ -21,8 +18,8 @@ import (
 
 // Banners: admin-managed slides of the member dashboard carousel (D22).
 // Images are not secret (every member sees them), so they are stored as-is
-// under storage/app/banners with a random name; a replaced image gets a new
-// name, which makes the image URL safe to cache.
+// in the banners folder of the uploads disk (storage.go) with a random name;
+// a replaced image gets a new name, which makes the image URL safe to cache.
 
 var ErrBannerNotFound = errors.New("banners.not_found")
 
@@ -31,9 +28,6 @@ const (
 	BannerTitleMax      = 150
 	BannerLinkMax       = 500
 )
-
-// BannerDir is where the images live.
-var BannerDir = path.Storage("app/banners")
 
 // BannerInput is the admin form. Image nil keeps the current image (edit).
 type BannerInput struct {
@@ -235,7 +229,7 @@ func (r *BannerService) Delete(row *models.Banner) error {
 
 // Image reads a banner's image and its content type.
 func (r *BannerService) Image(row *models.Banner) ([]byte, string, error) {
-	data, err := os.ReadFile(filepath.Join(BannerDir, filepath.Base(row.ImageFile)))
+	data, err := getUpload(BannerFolder, row.ImageFile)
 	if err != nil {
 		return nil, "", fmt.Errorf("read banner image: %w", err)
 	}
@@ -254,15 +248,12 @@ func (r *BannerService) fill(row *models.Banner, input BannerInput) {
 }
 
 func (r *BannerService) storeImage(data []byte) (string, error) {
-	if err := os.MkdirAll(BannerDir, 0o755); err != nil {
-		return "", fmt.Errorf("banner dir: %w", err)
-	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return "", fmt.Errorf("banner file name: %w", err)
 	}
 	name := hex.EncodeToString(random) + ".img"
-	if err := os.WriteFile(filepath.Join(BannerDir, name), data, 0o644); err != nil {
+	if err := putUpload(BannerFolder, name, data); err != nil {
 		return "", fmt.Errorf("write banner image: %w", err)
 	}
 
@@ -270,10 +261,5 @@ func (r *BannerService) storeImage(data []byte) (string, error) {
 }
 
 func (r *BannerService) removeImage(name string) {
-	if name == "" {
-		return
-	}
-	if err := os.Remove(filepath.Join(BannerDir, filepath.Base(name))); err != nil && !errors.Is(err, os.ErrNotExist) {
-		facades.Log().Error(fmt.Sprintf("remove banner image: %v", err))
-	}
+	deleteUpload(BannerFolder, name, "banner image")
 }

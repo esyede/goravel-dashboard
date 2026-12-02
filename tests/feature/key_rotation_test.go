@@ -21,6 +21,7 @@ import (
 type KeyRotationTestSuite struct {
 	tests.FeatureSuite
 	oldKey string
+	kycDir string
 	files  []string
 }
 
@@ -33,13 +34,8 @@ func TestKeyRotationTestSuite(t *testing.T) {
 func (s *KeyRotationTestSuite) SetupTest() {
 	s.TruncateAllTables()
 	s.oldKey = facades.Config().GetString("app.key")
+	s.kycDir = filepath.Join(s.TempUploadDisk(), services.KYCFolder)
 	s.files = nil
-}
-
-func (s *KeyRotationTestSuite) TearDownTest() {
-	for _, path := range s.files {
-		_ = os.Remove(path)
-	}
 }
 
 // seed stores one of each kind of encrypted data under the current key:
@@ -55,13 +51,13 @@ func (s *KeyRotationTestSuite) seed() {
 		_, err = twoFactor.Confirm(user, code)
 		s.Require().Nil(err)
 	}
-	s.Require().Nil(os.MkdirAll(services.KYCDir, 0o755))
+	s.Require().Nil(os.MkdirAll(s.kycDir, 0o755))
 	names := []string{}
 	for _, kind := range []string{"document", "selfie"} {
 		sealed, err := support.EncryptFile("kyc", []byte("photo-"+kind))
 		s.Require().Nil(err)
 		name := "rotation-test-" + kind + ".bin"
-		path := filepath.Join(services.KYCDir, name)
+		path := filepath.Join(s.kycDir, name)
 		s.Require().Nil(os.WriteFile(path, sealed, 0o600))
 		s.files = append(s.files, path)
 		names = append(names, name)
