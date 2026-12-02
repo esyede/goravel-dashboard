@@ -154,9 +154,11 @@ templ TwoFactorManage(p *Page, base string, confirmed bool) {
 	} else if confirmed {
 		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.recovery_hint")}) {
 			<p><span class="label label-success" data-two-factor="on">{ p.T("settings.two_factor.status_on") }</span></p>
-			<button type="button" class="btn btn-default btn-sm" hx-post={ base + "/recovery-codes" } hx-disabled-elt="this">
-				<i class="fa fa-refresh"></i> { p.T("settings.two_factor.regenerate") }
-			</button>
+			<form class="form-inline" hx-post={ base + "/recovery-codes" } hx-disabled-elt="find button[type=submit]">
+				<label class="sr-only" for="regenerate-code">{ p.T("settings.two_factor.disable_label") }</label>
+				<input id="regenerate-code" name="code" class="form-control input-sm" placeholder={ p.T("settings.two_factor.disable_label") } autocomplete="one-time-code" inputmode="numeric" required/>
+				<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-refresh"></i> { p.T("settings.two_factor.regenerate") }</button>
+			</form>
 		}
 		@Box(BoxProps{Title: p.T("settings.two_factor.disable"), Tone: "danger"}) {
 			<form hx-post={ base + "/disable" } hx-disabled-elt="find button[type=submit]">

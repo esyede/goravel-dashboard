@@ -54,6 +54,7 @@ type NotificationItem struct {
 // which features are on, and the one-shot flash message.
 type Page struct {
 	ctx      http.Context
+	lang     translation.Translator // one per page: ~1k lookups per render
 	Title    string
 	Subtitle string
 	// DocTitle overrides Title in the browser tab (the header shows Title).
@@ -78,6 +79,7 @@ type Page struct {
 	// Member area.
 	UserName      string
 	UserEmail     string
+	UserTwoFactor bool // 2FA is on for this user (and the feature is on)
 	Team          *Team
 	Unread        int64
 	KYCPending    int64  // admin: submissions waiting for review (sidebar badge)
@@ -96,10 +98,12 @@ type Page struct {
 func newPage(ctx http.Context) *Page {
 	settings := services.NewSettingsService()
 	locale := support.ResolveLocale(ctx, settings.String(ctx, "app.default_locale"))
-	facades.Lang(ctx).SetLocale(locale)
+	lang := facades.Lang(ctx)
+	lang.SetLocale(locale)
 
 	p := &Page{
 		ctx:      ctx,
+		lang:     lang,
 		Path:     ctx.Request().Path(),
 		Locale:   locale,
 		AppName:  settings.String(ctx, "app.name"),
@@ -158,6 +162,7 @@ func NewPage(ctx http.Context) *Page {
 	}
 
 	p.UserName, p.UserEmail = user.Name, user.Email
+	p.UserTwoFactor = user.TOTPConfirmedAt != nil && p.Features["two_factor"]
 
 	if session := ctx.Request().Session(); session != nil {
 		if adminID := session.Get(support.ImpersonatorKey); adminID != nil {
@@ -177,9 +182,8 @@ func NewPage(ctx http.Context) *Page {
 	if team == nil {
 		// Pages outside /teams/{team} (profile, notifications, 2FA) still
 		// show the user's team in the shell (one team per user, D3).
-		team = services.NewTeamService().ResolveCurrentTeam(user)
+		team, role = services.TeamAndRoleOf(user)
 		if team != nil {
-			role = services.RoleFor(team, user)
 			permissions = services.RolePermissions(role).Map()
 		}
 	}
@@ -233,17 +237,25 @@ func NewAdminPage(ctx http.Context) *Page {
 
 // T translates a lang key (lang/{locale}/*.json).
 func (p *Page) T(key string) string {
-	return facades.Lang(p.ctx).Get(key)
+	return p.translator().Get(key)
+}
+
+func (p *Page) translator() translation.Translator {
+	if p.lang == nil {
+		p.lang = facades.Lang(p.ctx)
+	}
+
+	return p.lang
 }
 
 // Tf translates a key and fills its :placeholders.
 func (p *Page) Tf(key string, replace map[string]string) string {
-	return facades.Lang(p.ctx).Get(key, translation.Option{Replace: replace})
+	return p.translator().Get(key, translation.Option{Replace: replace})
 }
 
 // Count picks the plural form of key for n and fills :count.
 func (p *Page) Count(key string, n int) string {
-	return facades.Lang(p.ctx).Choice(key, n, translation.Option{
+	return p.translator().Choice(key, n, translation.Option{
 		Replace: map[string]string{"count": strconv.Itoa(n)},
 	})
 }

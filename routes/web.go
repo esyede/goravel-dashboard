@@ -97,9 +97,10 @@ func Web() {
 	memberFeature(services.FeatureEmailChange, frameworkmiddleware.Throttle("magic-link")).
 		Post("/settings/email", settingsController.RequestEmailChange)
 	member.Get("/settings/two-factor", settingsController.ShowTwoFactor)
-	member.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
-	member.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
-	member.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
+	twoFactor := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), frameworkmiddleware.Throttle("two-factor"))
+	twoFactor.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
+	twoFactor.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
+	twoFactor.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
 
 	devices := memberFeature(services.FeatureDevices)
 	devices.Get("/settings/devices", deviceController.Index)

@@ -232,10 +232,15 @@ func (r *TwoFactorService) VerifyRecovery(account TwoFactorAccount, code string)
 }
 
 // RegenerateRecovery mints a fresh batch; the old codes stop working (I16).
-func (r *TwoFactorService) RegenerateRecovery(account TwoFactorAccount) ([]string, error) {
+// It needs a current app code: a session alone must not be able to mint
+// codes that would then disable 2FA or pass the login challenge.
+func (r *TwoFactorService) RegenerateRecovery(account TwoFactorAccount, code string) ([]string, error) {
 	secret, confirmedAt, _ := account.TOTPState()
 	if secret == "" || confirmedAt == nil {
 		return nil, ErrTwoFactorNotEnabled
+	}
+	if err := r.Verify(account, code); err != nil {
+		return nil, ErrTwoFactorInvalidCode
 	}
 
 	raws, hashes := mintRecoveryCodes()

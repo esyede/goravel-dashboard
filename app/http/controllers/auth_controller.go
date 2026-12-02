@@ -71,10 +71,19 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 			actorID = user.ID
 		}
 
-		if _, err := r.auth.ConsumeEmailChange(raw, actorID); err != nil {
+		if ctx.Request().Session().Get(support.ImpersonatorKey) != nil {
+			support.FlashError(ctx, "auth.email_change.impersonating")
+			return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
+		}
+
+		user, err := r.auth.ConsumeEmailChange(raw, actorID)
+		if err != nil {
 			support.FlashServiceError(ctx, err)
 			return ctx.Response().Redirect(http.StatusFound, "/login")
 		}
+		// Sign out every other device: a session that requested the change
+		// is the only one trusted with the new address.
+		services.NewDeviceService().RevokeOthers(&user, services.CurrentDeviceID(ctx))
 
 		support.FlashSuccess(ctx, "auth.email_change.changed")
 

@@ -147,9 +147,12 @@ func (s *TwoFactorServiceTestSuite) TestDisableRequiresValidCode() {
 
 // Regenerating swaps the batch: old codes die, new ones work once each.
 func (s *TwoFactorServiceTestSuite) TestRegenerateRecoverySwapsBatch() {
-	codes, _ := s.enable()
+	codes, secret := s.enable()
 
-	fresh, err := s.twoFactor.RegenerateRecovery(s.user)
+	_, err := s.twoFactor.RegenerateRecovery(s.user, "000000")
+	s.ErrorIs(err, services.ErrTwoFactorInvalidCode, "a session alone cannot mint codes")
+
+	fresh, err := s.twoFactor.RegenerateRecovery(s.user, s.code(secret, time.Now()))
 	s.Nil(err)
 	s.Len(fresh, 8)
 

@@ -196,10 +196,19 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 		return models.User{}, err
 	}
 
+	previous := user.Email
 	user.Email = email
 	user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 	if err := facades.Orm().Query().Save(&user); err != nil {
 		return models.User{}, fmt.Errorf("apply email change: %w", err)
+	}
+
+	// The old address hears about it, so a hijacked session cannot move the
+	// account silently.
+	if previous != "" && previous != email {
+		if err := NewMailService().Send("auth.email_changed", user.Locale, previous, map[string]string{"email": email}); err != nil {
+			facades.Log().Error(fmt.Sprintf("send email changed mail: %v", err))
+		}
 	}
 
 	notify(&user, "security.email_changed", map[string]string{"email": user.Email},

@@ -1,9 +1,14 @@
 package config
 
 import (
+	"strings"
+
+	"github.com/goravel/framework/contracts/session"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/path"
 	"github.com/goravel/framework/support/str"
+
+	"goravel/app/support"
 )
 
 func init() {
@@ -18,8 +23,16 @@ func init() {
 
 		// Session drivers
 		// Available Drivers: "file", "custom"
+		// "file" is the app's lock-free driver (app/support/session_file.go);
+		// "framework_file" is the framework's own, kept as a fallback.
 		"drivers": map[string]any{
 			"file": map[string]any{
+				"driver": "custom",
+				"via": func() (session.Driver, error) {
+					return support.NewSessionFiles(config.GetString("session.files"), config.GetInt("session.lifetime")), nil
+				},
+			},
+			"framework_file": map[string]any{
 				"driver": "file",
 			},
 		},
@@ -74,7 +87,8 @@ func init() {
 		// By setting this option to true, session cookies will only be sent back
 		// to the server if the browser has an HTTPS connection. This will keep
 		// the cookie from being sent to you if it cannot be done securely.
-		"secure": config.Env("SESSION_SECURE", false),
+		// Defaults to on when APP_URL is https.
+		"secure": config.Env("SESSION_SECURE", strings.HasPrefix(config.GetString("app.url"), "https://")),
 
 		// HTTP Access Only
 		//

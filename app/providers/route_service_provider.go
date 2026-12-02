@@ -47,9 +47,21 @@ func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 func (receiver *RouteServiceProvider) configureRateLimiting() {
 	facades.RateLimiter().ForWithLimits("magic-link", func(ctx http.Context) []http.Limit {
 		return []http.Limit{
-			limit.PerMinutes(10, 5).By("email:" + strings.ToLower(ctx.Request().Input("email"))),
+			// Same normalisation as the account lookup: " A@b.com" and
+			// "a@b.com" share one bucket.
+			limit.PerMinutes(10, 5).By("email:" + strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))),
 			limit.PerMinutes(10, 20).By("ip:" + ctx.Request().Ip()),
 		}
+	})
+
+	// 2FA enable/disable/recovery: codes are 6 digits, so guesses are
+	// capped per session and per IP.
+	facades.RateLimiter().ForWithLimits("two-factor", func(ctx http.Context) []http.Limit {
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip())}
+		if session := ctx.Request().Session(); session != nil {
+			limits = append(limits, limit.PerMinutes(10, 10).By("session:"+session.GetID()))
+		}
+		return limits
 	})
 
 	// 60 requests / minute / token (§4.7); the key is a hash, never the raw secret.

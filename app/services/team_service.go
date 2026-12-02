@@ -32,21 +32,32 @@ func NewTeamService() *TeamService {
 
 // TeamOf returns the single team the user owns or belongs to (D3), nil when none.
 func TeamOf(user *models.User) *models.Team {
+	team, _ := TeamAndRoleOf(user)
+
+	return team
+}
+
+// TeamAndRoleOf is TeamOf plus the user's role in it, from the same
+// membership row (saves the separate RoleFor lookup on every page).
+func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 	if user == nil {
-		return nil
+		return nil, ""
 	}
 
 	var membership models.TeamUser
 	if err := facades.Orm().Query().Where("user_id", user.ID).FirstOrFail(&membership); err != nil {
-		return nil
+		return nil, ""
 	}
 
 	var team models.Team
 	if err := facades.Orm().Query().Where("id", membership.TeamID).FirstOrFail(&team); err != nil {
-		return nil
+		return nil, ""
+	}
+	if IsOwner(&team, user) {
+		return &team, RoleOwner
 	}
 
-	return &team
+	return &team, membership.Role
 }
 
 // HasTeam reports whether the user already owns or belongs to a team.

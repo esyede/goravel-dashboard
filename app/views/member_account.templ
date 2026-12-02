@@ -187,6 +187,11 @@ templ Profile(p *Page, form ProfileForm) {
 								@FormGroup("email", p.T("settings.profile.email_label"), p.Errors["email"], "") {
 									@Input(InputProps{ID: "email", Type: "email", MaxLength: 255, Required: true, Err: p.Errors["email"]})
 								}
+								if p.UserTwoFactor {
+									@FormGroup("email-code", p.T("settings.two_factor.disable_label"), "", "") {
+										<input id="email-code" name="code" class="form-control" autocomplete="one-time-code" inputmode="numeric" required/>
+									}
+								}
 							}
 						</form>
 					}

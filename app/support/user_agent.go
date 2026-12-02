@@ -3,6 +3,7 @@ package support
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // ParseUserAgent names the browser and operating system of a User-Agent
@@ -62,10 +63,21 @@ func uaOS(ua string) string {
 	return "Unknown"
 }
 
+// truncate cuts s to at most n bytes without splitting a UTF-8 character
+// (Postgres rejects invalid UTF-8) and drops invalid bytes.
 func truncate(s string, n int) string {
+	s = strings.ToValidUTF8(s, "")
 	if len(s) <= n {
 		return s
 	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
 
 	return s[:n]
+}
+
+// Truncate is truncate for other packages (varchar(255) columns).
+func Truncate(s string, n int) string {
+	return truncate(s, n)
 }

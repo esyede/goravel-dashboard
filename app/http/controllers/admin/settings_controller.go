@@ -225,7 +225,7 @@ func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Resp
 
 	admin := support.Admin(ctx)
 
-	codes, err := services.NewTwoFactorService().RegenerateRecovery(admin)
+	codes, err := services.NewTwoFactorService().RegenerateRecovery(admin, ctx.Request().Input("code"))
 	if err != nil {
 		support.FlashServiceError(ctx, err)
 

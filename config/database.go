@@ -33,7 +33,9 @@ func init() {
 				// URI DSN so per-connection pragmas apply to every pooled
 				// connection: foreign keys are enforced (ON DELETE CASCADE
 				// parity with Postgres/MySQL) and the busy timeout stays on.
-				"dsn":      "file:" + config.EnvString("DB_DATABASE", "forge") + "?_pragma=busy_timeout(60000)&_pragma=foreign_keys(1)",
+				// WAL lets readers run while a write is in progress (device
+				// touches, activity logs) instead of queueing behind it.
+				"dsn":      "file:" + config.EnvString("DB_DATABASE", "forge") + "?_pragma=busy_timeout(60000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
 				"prefix":   "",
 				"singular": false,
 				"via": func() (driver.Driver, error) {
@@ -64,7 +66,9 @@ func init() {
 			// then the new MaxIdleConns will be reduced to match the MaxOpenConns limit.
 			//
 			// If n <= 0, no idle connections are retained.
-			"max_idle_conns": 10,
+			// Kept equal to max_open_conns so a busy app reuses connections
+			// instead of opening and closing them under load.
+			"max_idle_conns": config.Env("DB_MAX_IDLE_CONNS", 50),
 			// Sets the maximum number of open connections to the database.
 			//
 			// If MaxIdleConns is greater than 0 and the new MaxOpenConns is less than
@@ -72,14 +76,14 @@ func init() {
 			// MaxOpenConns limit.
 			//
 			// If n <= 0, then there is no limit on the number of open connections.
-			"max_open_conns": 100,
+			"max_open_conns": config.Env("DB_MAX_OPEN_CONNS", 50),
 			// Sets the maximum amount of time a connection may be idle.
 			//
 			// Expired connections may be closed lazily before reuse.
 			//
 			// If d <= 0, connections are not closed due to a connection's idle time.
 			// Unit: Second
-			"conn_max_idletime": 3600,
+			"conn_max_idletime": config.Env("DB_CONN_MAX_IDLETIME", 300),
 			// Sets the maximum amount of time a connection may be reused.
 			//
 			// Expired connections may be closed lazily before reuse.

@@ -109,7 +109,8 @@ func Admin() {
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
 	panel.Get("/admin/settings/two-factor", settingsController.ShowTwoFactor)
-	panel.Post("/admin/settings/two-factor/enable", settingsController.EnableTwoFactor)
-	panel.Post("/admin/settings/two-factor/disable", settingsController.DisableTwoFactor)
-	panel.Post("/admin/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
+	panelTwoFactor := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), frameworkmiddleware.Throttle("two-factor"))
+	panelTwoFactor.Post("/admin/settings/two-factor/enable", settingsController.EnableTwoFactor)
+	panelTwoFactor.Post("/admin/settings/two-factor/disable", settingsController.DisableTwoFactor)
+	panelTwoFactor.Post("/admin/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
 }

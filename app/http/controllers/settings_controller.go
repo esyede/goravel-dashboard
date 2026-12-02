@@ -83,6 +83,20 @@ func (r *SettingsController) RequestEmailChange(ctx http.Context) http.Response 
 	user := support.User(ctx)
 	email := services.NormalizeEmail(ctx.Request().Input("email"))
 
+	// Whoever controls the address controls the account (magic-link login):
+	// an impersonating admin may not move it, and 2FA accounts confirm the
+	// change with a current app code.
+	if ctx.Request().Session().Get(support.ImpersonatorKey) != nil {
+		support.FlashError(ctx, "auth.email_change.impersonating")
+		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
+	}
+	if user.TOTPConfirmedAt != nil && services.TwoFactorEnabled(ctx) {
+		if err := services.NewTwoFactorService().Verify(user, ctx.Request().Input("code")); err != nil {
+			support.FlashServiceError(ctx, err)
+			return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
+		}
+	}
+
 	var taken models.User
 	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&taken); err == nil && taken.ID != user.ID {
 		support.FlashError(ctx, "auth.email_change.taken")
@@ -195,7 +209,7 @@ func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Resp
 
 	user := support.User(ctx)
 
-	codes, err := services.NewTwoFactorService().RegenerateRecovery(user)
+	codes, err := services.NewTwoFactorService().RegenerateRecovery(user, ctx.Request().Input("code"))
 	if err != nil {
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/settings/two-factor")
