@@ -157,7 +157,7 @@
       },
       "billing": {
         "name": "Billing",
-        "description": "Paid plans with TriPay invoices (VA, QRIS, e-wallet, retail). Needs TriPay credentials in the environment."
+        "description": "Paid plans with invoices paid through the payment gateways (VA, QRIS, e-wallet, retail). Set a gateway up in Billing settings first."
       }
     },
     "settings": "Settings",

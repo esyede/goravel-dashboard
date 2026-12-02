@@ -48,3 +48,11 @@ func TestTemplateIconsExist(t *testing.T) {
 		}
 	}
 }
+
+// x-cloak only hides anything with the [x-cloak] rule: without it, closed
+// panels and selection boxes flash on every load.
+func TestXCloakRuleExists(t *testing.T) {
+	css, err := os.ReadFile(filepath.Join("..", "..", "public/ui/app.css"))
+	assert.Nil(t, err)
+	assert.Regexp(t, `\[x-cloak\]\s*\{\s*display:\s*none\s*!important`, string(css))
+}

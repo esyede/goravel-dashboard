@@ -57,7 +57,7 @@ templ RichEditor(p *Page, name, value, upload, err string) {
 				<small class="text-danger" x-show="linkError" x-cloak>{ p.T("ui.editor.link_invalid") }</small>
 			</div>
 			<button type="button" class="btn btn-primary btn-xs" x-on:click="applyLink()">{ p.T("ui.editor.link_apply") }</button>
-			<button type="button" class="btn btn-default btn-xs" x-show="linkAnchor" x-on:click="removeLink()">{ p.T("ui.editor.link_remove") }</button>
+			<button type="button" class="btn btn-default btn-xs" x-show="linkAnchor" x-cloak x-on:click="removeLink()">{ p.T("ui.editor.link_remove") }</button>
 			<button type="button" class="btn btn-link btn-xs" x-on:click="closeLink()">{ p.T("ui.editor.link_cancel") }</button>
 		</div>
 		<div
@@ -131,7 +131,7 @@ templ DatePicker(p *Page, id, name, value string, withTime bool, min, max, err s
 					aria-describedby={ id + "-error" }
 				}
 			/>
-			<i class="fa fa-calendar" x-show="!value"></i>
+			<i class="fa fa-calendar" x-show="!value" x-cloak?={ value != "" }></i>
 			<button type="button" class="daterange-clear" x-show="value" x-cloak x-on:click="clear()" aria-label={ p.T("ui.datepicker.clear") }><i class="fa fa-times"></i></button>
 		</div>
 		<div class="daterange-panel datepicker-panel" x-bind:class="up && 'is-up'" x-show="open" x-cloak role="dialog" aria-label={ p.T("ui.datepicker.choose") }>

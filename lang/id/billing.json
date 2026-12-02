@@ -161,7 +161,7 @@
     "mode": "Mode",
     "callback_url": "URL callback untuk dashboard penyedia:",
     "gateway_missing_title": "Belum ada payment gateway yang dikonfigurasi",
-    "gateway_missing_body": "Isi kredensial gateway di environment lalu restart (TriPay: TRIPAY_MODE, TRIPAY_MERCHANT_CODE, TRIPAY_API_KEY, TRIPAY_PRIVATE_KEY). Sampai saat itu member belum bisa membayar.",
+    "gateway_missing_body": "Atur gateway di Pengaturan › Fitur › Tagihan › Pengaturan (TriPay: mode, kode merchant, API key, private key). Sampai saat itu member belum bisa membayar.",
     "subscriptions_title": "Langganan",
     "subscriptions_list": "Tim dengan paket",
     "no_subscriptions": "Belum ada tim yang berlangganan.",

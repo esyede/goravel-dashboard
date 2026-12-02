@@ -258,12 +258,26 @@ func (r *LogFileService) Entries(name string, q LogPageQuery) (LogPage, error) {
 	return page, nil
 }
 
+// padStampMillis gives the fraction of a stamp three digits: the logger
+// trims trailing zeros ("…:26.03"), which left the time column ragged.
+func padStampMillis(stamp string) string {
+	dot := strings.LastIndexByte(stamp, '.')
+	if dot < 0 {
+		return stamp
+	}
+	if digits := len(stamp) - dot - 1; digits < 3 {
+		return stamp + strings.Repeat("0", 3-digits)
+	}
+
+	return stamp
+}
+
 func parseEntry(index int, raw string) LogEntry {
 	raw = strings.TrimRight(raw, "\r\n")
 	head, extra, _ := strings.Cut(raw, "\n")
 	entry := LogEntry{Index: index, Level: "log", Group: "debug", Message: head, Extra: strings.TrimRight(extra, "\r\n \t")}
 	if m := logEntryHeader.FindStringSubmatch(strings.TrimRight(head, "\r")); m != nil {
-		entry.Time, entry.Env, entry.Level, entry.Message = m[1], m[2], strings.ToLower(m[3]), m[4]
+		entry.Time, entry.Env, entry.Level, entry.Message = padStampMillis(m[1]), m[2], strings.ToLower(m[3]), m[4]
 		entry.Group = LogLevelGroup(m[3])
 	}
 

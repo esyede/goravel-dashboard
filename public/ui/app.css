@@ -4,6 +4,11 @@
  * themes and every accent keep working.
  */
 
+/* Alpine: an element marked x-cloak stays hidden until Alpine has applied
+   its x-show (otherwise closed panels, selection checkboxes and the like
+   flash on every page load and boosted navigation). */
+[x-cloak] { display: none !important; }
+
 /* Box header: title with an optional second line, tools stay on the right. */
 .box-heading { flex: 1 1 auto; min-width: 0; }
 .box-heading .box-title { display: block; }

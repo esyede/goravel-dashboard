@@ -238,14 +238,14 @@ func RichEditor(p *Page, name, value, upload, err string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</button> <button type=\"button\" class=\"btn btn-default btn-xs\" x-show=\"linkAnchor\" x-on:click=\"removeLink()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</button> <button type=\"button\" class=\"btn btn-default btn-xs\" x-show=\"linkAnchor\" x-cloak x-on:click=\"removeLink()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(p.T("ui.editor.link_remove"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/inputs.templ`, Line: 60, Col: 132}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/inputs.templ`, Line: 60, Col: 140}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 		if templ_7745c5c3_Err != nil {
@@ -644,7 +644,17 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "> <i class=\"fa fa-calendar\" x-show=\"!value\"></i> <button type=\"button\" class=\"daterange-clear\" x-show=\"value\" x-cloak x-on:click=\"clear()\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "> <i class=\"fa fa-calendar\" x-show=\"!value\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if value != "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, " x-cloak")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "></i> <button type=\"button\" class=\"daterange-clear\" x-show=\"value\" x-cloak x-on:click=\"clear()\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -657,7 +667,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\"><i class=\"fa fa-times\"></i></button></div><div class=\"daterange-panel datepicker-panel\" x-bind:class=\"up && 'is-up'\" x-show=\"open\" x-cloak role=\"dialog\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "\"><i class=\"fa fa-times\"></i></button></div><div class=\"daterange-panel datepicker-panel\" x-bind:class=\"up && 'is-up'\" x-show=\"open\" x-cloak role=\"dialog\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -670,7 +680,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "\"><div class=\"daterange-body\"><div class=\"daterange-nav datepicker-nav\"><span><button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(-12)\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "\"><div class=\"daterange-body\"><div class=\"daterange-nav datepicker-nav\"><span><button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(-12)\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -683,7 +693,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "\"><i class=\"fa fa-angle-double-left\"></i></button> <button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(-1)\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "\"><i class=\"fa fa-angle-double-left\"></i></button> <button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(-1)\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -696,7 +706,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "\"><i class=\"fa fa-angle-left\"></i></button></span> <span class=\"datepicker-jump\"><select aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "\"><i class=\"fa fa-angle-left\"></i></button></span> <span class=\"datepicker-jump\"><select aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -709,7 +719,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "\" x-on:change=\"setMonth($event.target.value)\"><template x-for=\"month in monthNames()\" x-bind:key=\"month.value\"><option x-bind:value=\"month.value\" x-text=\"month.label\" x-bind:selected=\"month.value === view.getMonth()\"></option></template></select> <select aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "\" x-on:change=\"setMonth($event.target.value)\"><template x-for=\"month in monthNames()\" x-bind:key=\"month.value\"><option x-bind:value=\"month.value\" x-text=\"month.label\" x-bind:selected=\"month.value === view.getMonth()\"></option></template></select> <select aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -722,7 +732,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "\" x-on:change=\"setYear($event.target.value)\"><template x-for=\"year in years()\" x-bind:key=\"year\"><option x-bind:value=\"year\" x-text=\"year\" x-bind:selected=\"year === view.getFullYear()\"></option></template></select></span> <span><button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(1)\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "\" x-on:change=\"setYear($event.target.value)\"><template x-for=\"year in years()\" x-bind:key=\"year\"><option x-bind:value=\"year\" x-text=\"year\" x-bind:selected=\"year === view.getFullYear()\"></option></template></select></span> <span><button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(1)\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -735,7 +745,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "\"><i class=\"fa fa-angle-right\"></i></button> <button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(12)\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\"><i class=\"fa fa-angle-right\"></i></button> <button type=\"button\" class=\"btn btn-box-tool\" x-on:click=\"shift(12)\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -748,12 +758,12 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "\"><i class=\"fa fa-angle-double-right\"></i></button></span></div><table class=\"daterange-month\" x-on:keydown=\"key($event)\" role=\"grid\"><thead><tr><template x-for=\"(name, i) in weekdays\" x-bind:key=\"i\"><th x-text=\"name\"></th></template></tr></thead> <tbody><template x-for=\"week in weeks()\" x-bind:key=\"week[0].iso\"><tr><template x-for=\"day in week\" x-bind:key=\"day.iso\"><td x-bind:class=\"dayClass(day)\"><button type=\"button\" x-text=\"day.n\" x-on:click=\"pick(day.iso)\" x-bind:disabled=\"disabled(day.iso)\" x-bind:data-day=\"day.iso\" x-bind:tabindex=\"!day.out && day.iso === focusOn ? 0 : -1\" x-bind:aria-selected=\"day.iso === parts().date\"></button></td></template></tr></template></tbody></table>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\"><i class=\"fa fa-angle-double-right\"></i></button></span></div><table class=\"daterange-month\" x-on:keydown=\"key($event)\" role=\"grid\"><thead><tr><template x-for=\"(name, i) in weekdays\" x-bind:key=\"i\"><th x-text=\"name\"></th></template></tr></thead> <tbody><template x-for=\"week in weeks()\" x-bind:key=\"week[0].iso\"><tr><template x-for=\"day in week\" x-bind:key=\"day.iso\"><td x-bind:class=\"dayClass(day)\"><button type=\"button\" x-text=\"day.n\" x-on:click=\"pick(day.iso)\" x-bind:disabled=\"disabled(day.iso)\" x-bind:data-day=\"day.iso\" x-bind:tabindex=\"!day.out && day.iso === focusOn ? 0 : -1\" x-bind:aria-selected=\"day.iso === parts().date\"></button></td></template></tr></template></tbody></table>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if withTime {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div class=\"datepicker-time\"><i class=\"fa fa-clock-o\"></i> <select class=\"datepicker-select\" x-model=\"hour\" x-on:change=\"setTime()\" aria-label=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<div class=\"datepicker-time\"><i class=\"fa fa-clock-o\"></i> <select class=\"datepicker-select\" x-model=\"hour\" x-on:change=\"setTime()\" aria-label=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -766,12 +776,12 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for h := 0; h < 24; h++ {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<option value=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<option value=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -784,7 +794,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -797,12 +807,12 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</option>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</option>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</select> <span>:</span> <select class=\"datepicker-select\" x-model=\"minute\" x-on:change=\"setTime()\" aria-label=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "</select> <span>:</span> <select class=\"datepicker-select\" x-model=\"minute\" x-on:change=\"setTime()\" aria-label=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -815,12 +825,12 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for m := 0; m < 60; m += 5 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<option value=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<option value=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -833,7 +843,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -846,17 +856,17 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</option>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</option>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</select></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "</select></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</div><div class=\"daterange-footer\"><button type=\"button\" class=\"btn btn-link btn-xs datepicker-today\" x-on:click=\"today()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</div><div class=\"daterange-footer\"><button type=\"button\" class=\"btn btn-link btn-xs datepicker-today\" x-on:click=\"today()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -869,7 +879,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "</button> <button type=\"button\" class=\"btn btn-default btn-xs\" x-on:click=\"clear()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</button> <button type=\"button\" class=\"btn btn-default btn-xs\" x-on:click=\"clear()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -882,7 +892,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "</button> <button type=\"button\" class=\"btn btn-primary btn-xs\" x-on:click=\"close()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</button> <button type=\"button\" class=\"btn btn-primary btn-xs\" x-on:click=\"close()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -895,7 +905,7 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</button></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</button></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

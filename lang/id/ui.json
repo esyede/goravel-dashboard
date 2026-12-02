@@ -157,7 +157,7 @@
       },
       "billing": {
         "name": "Tagihan",
-        "description": "Paket berbayar dengan tagihan TriPay (VA, QRIS, e-wallet, retail). Butuh kredensial TriPay di environment."
+        "description": "Paket berbayar dengan tagihan yang dibayar lewat payment gateway (VA, QRIS, e-wallet, retail). Atur gateway dulu di pengaturan Tagihan."
       }
     },
     "settings": "Pengaturan",

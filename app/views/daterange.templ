@@ -63,7 +63,7 @@ templ DateRange(p *Page, field, from, to string) {
 				aria-label={ p.T("ui.daterange.label") + ": " + label }
 				title={ label }
 			/>
-			<i class="fa fa-calendar" x-show="!from && !to"></i>
+			<i class="fa fa-calendar" x-show="!from && !to" x-cloak?={ from != "" || to != "" }></i>
 			<button type="button" class="daterange-clear" x-show="from || to" x-cloak x-on:click="clear()" aria-label={ p.T("ui.daterange.clear") }>
 				<i class="fa fa-times"></i>
 			</button>

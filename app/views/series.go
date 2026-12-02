@@ -137,7 +137,13 @@ type ChartSeries struct {
 
 // chartConfig is the JSON public/ui/app.js passes to AdminLTE.lineChart.
 func chartConfig(label string, height int, labels []string, series ...ChartSeries) string {
-	raw, _ := json.Marshal(map[string]any{"label": label, "height": height, "labels": labels, "series": series})
+	config := map[string]any{"label": label, "height": height, "labels": labels, "series": series}
+	// The template tags the last point ("2 Dec · 0"); at zero that tag sits
+	// on the x-axis labels and says nothing the stat band does not.
+	if len(series) > 0 && len(series[0].Data) > 0 && series[0].Data[len(series[0].Data)-1] == 0 {
+		config["marker"] = false
+	}
+	raw, _ := json.Marshal(config)
 
 	return string(raw)
 }

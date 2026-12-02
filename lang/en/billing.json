@@ -161,7 +161,7 @@
     "mode": "Mode",
     "callback_url": "callback URL for the provider's dashboard:",
     "gateway_missing_title": "No payment gateway is configured",
-    "gateway_missing_body": "Set a gateway's credentials in the environment and restart (TriPay: TRIPAY_MODE, TRIPAY_MERCHANT_CODE, TRIPAY_API_KEY, TRIPAY_PRIVATE_KEY). Members cannot pay until then.",
+    "gateway_missing_body": "Set a gateway up in Settings › Features › Billing › Settings (TriPay: mode, merchant code, API key, private key). Members cannot pay until then.",
     "subscriptions_title": "Subscriptions",
     "subscriptions_list": "Teams with a plan",
     "no_subscriptions": "No team has subscribed yet.",

@@ -16,7 +16,7 @@
       "email_invalid": "Masukkan alamat email yang valid."
     },
     "title": "Pengaturan sistem",
-    "subtitle": "Pengaturan runtime yang disimpan di database. Konfigurasi infrastruktur tetap di env.",
+    "subtitle": "Pengaturan runtime yang disimpan di database; infrastruktur (database, APP_KEY, URL) tetap di env.",
     "group_app": "Aplikasi",
     "group_access": "Akses",
     "group_maintenance": "Pemeliharaan",

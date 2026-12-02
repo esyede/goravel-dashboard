@@ -114,3 +114,16 @@ func (s *LogFileServiceTestSuite) TestDeleteRemovesTheFile() {
 
 	s.ErrorIs(s.logs.Delete("../goravel.log"), services.ErrLogFileNotFound)
 }
+
+// The logger trims trailing zeros from the milliseconds; the viewer pads
+// them so the time column lines up.
+func (s *LogFileServiceTestSuite) TestEntryTimesHaveThreeDigitMillis() {
+	s.write("m9-stamps.log", "[2026-12-02 09:13:26.03] local.info: a\n[2026-12-02 09:13:26.034] local.info: b\n[2026-12-02 09:13:27] local.info: c\n")
+	page, err := s.logs.Entries("m9-stamps.log", services.LogPageQuery{Page: 1, PerPage: 10})
+	s.Require().Nil(err)
+	times := []string{}
+	for _, entry := range page.Entries {
+		times = append(times, entry.Time)
+	}
+	s.ElementsMatch([]string{"2026-12-02 09:13:26.030", "2026-12-02 09:13:26.034", "2026-12-02 09:13:27"}, times)
+}

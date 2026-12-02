@@ -16,7 +16,7 @@
       "email_invalid": "Enter a valid email address."
     },
     "title": "System settings",
-    "subtitle": "Runtime settings stored in the database. Infrastructure config stays in env.",
+    "subtitle": "Runtime settings stored in the database; infrastructure (database, APP_KEY, URL) stays in env.",
     "group_app": "App",
     "group_access": "Access",
     "group_maintenance": "Maintenance",
