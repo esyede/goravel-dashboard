@@ -135,7 +135,9 @@ func (s *AdminActivityLogsTestSuite) TestCategorySearchAndFacets() {
 	s.Contains(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=25")), `<option value="25" selected>`)
 }
 
-func (s *AdminActivityLogsTestSuite) TestPagination25PerPage() {
+// 10 per page by default; the footer offers 10/25/50/100 and every link
+// keeps the choice.
+func (s *AdminActivityLogsTestSuite) TestPagination() {
 	s.Admin("Root", "admin@saas.test")
 	cookie := s.AdminLogin("admin@saas.test")
 
@@ -144,15 +146,18 @@ func (s *AdminActivityLogsTestSuite) TestPagination25PerPage() {
 	}
 
 	first := s.Content(s.Get(cookie, "/admin/activity-logs"))
-	s.Equal(25, strings.Count(first, `data-action="bulk.event"`))
+	s.Equal(10, strings.Count(first, `data-action="bulk.event"`))
 	s.Contains(first, `href="/admin/activity-logs?page=2"`)
+	// The page size is the filter bar's first field.
+	s.Regexp(`class="filter-fields"><div class="filter-size"><select id="per_page" name="per_page"`, first)
 
-	last := s.Content(s.Get(cookie, "/admin/activity-logs?page=3"))
-	s.Equal(10, strings.Count(last, `data-action="bulk.event"`))
+	wide := s.Content(s.Get(cookie, "/admin/activity-logs?per_page=25&page=3"))
+	s.Equal(10, strings.Count(wide, `data-action="bulk.event"`))
+	s.Contains(wide, `href="/admin/activity-logs?page=2&amp;per_page=25"`)
+	s.Contains(wide, `<option value="25" selected>`, "the filter form keeps it")
 
-	// 50 per page is still selectable.
-	wide := s.Content(s.Get(cookie, "/admin/activity-logs?per_page=50"))
-	s.Equal(50, strings.Count(wide, `data-action="bulk.event"`))
+	s.Equal(50, strings.Count(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=50")), `data-action="bulk.event"`))
+	s.Equal(10, strings.Count(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=7")), `data-action="bulk.event"`), "unknown sizes fall back")
 }
 
 // log inserts an activity row directly (fixture helper, M8-2).

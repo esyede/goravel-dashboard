@@ -30,7 +30,6 @@ func NewNotificationController() *NotificationController {
 func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.Response {
 	user := support.User(ctx)
 
-	const perPage = 25
 	days := support.DayRangeFrom(ctx)
 	state := ctx.Request().Query("state")
 	if state != "unread" && state != "read" {
@@ -63,14 +62,12 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 	if err != nil {
 		total = 0
 	}
-	lastPage := max(1, int((total+perPage-1)/perPage))
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	page = min(max(page, 1), lastPage)
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	var rows []models.Notification
 	_ = scope().
 		OrderByDesc("id").
-		Offset((page - 1) * perPage).
+		Offset(offset).
 		Limit(perPage).
 		Get(&rows)
 
@@ -90,7 +87,7 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 
 	return views.Render(ctx, contractshttp.StatusOK, views.NotificationsIndex(p, items, views.InboxFilters{Days: days, State: state, Type: category}, views.Pager{
 		Page: page, LastPage: lastPage, Total: total, Base: "/notifications",
-		Query: url.Values{"from": {days.From}, "to": {days.To}, "state": {state}, "type": {category}},
+		Query: url.Values{"from": {days.From}, "to": {days.To}, "state": {state}, "type": {category}}, PerPage: perPage,
 	}))
 }
 

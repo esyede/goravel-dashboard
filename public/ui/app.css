@@ -9,6 +9,10 @@
    flash on every page load and boosted navigation). */
 [x-cloak] { display: none !important; }
 
+/* Server logs: the file list scrolls on its own when there are many files
+   (the open one is scrolled into view). */
+.log-file-list { max-height: calc(100vh - 260px); min-height: 160px; overflow-y: auto; overscroll-behavior: contain; }
+
 /* Box header: title with an optional second line, tools stay on the right. */
 .box-heading { flex: 1 1 auto; min-width: 0; }
 .box-heading .box-title { display: block; }
@@ -108,13 +112,23 @@
 /* Filters: the white top of the list's card (the card has no heading);
    the controls share the width evenly; Reset sits on its own line below. */
 .filter-bar { padding: 14px 16px; background: var(--surface); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
-.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: center; }
-.filter-fields > * { min-width: 0; }
-.filter-bar .form-control, .filter-bar .filter-search, .filter-bar .filter-search .form-control, .filter-bar .daterange, .filter-bar .daterange .daterange-input { width: 100%; max-width: 100%; }
+/* Fields keep a size that fits their content instead of stretching to equal
+   columns: the page size is narrow, the search takes the spare room (up to
+   a readable width), date ranges and selects sit in between. They wrap on
+   narrow screens and fill the row on phones. */
+.filter-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.filter-fields > * { flex: 0 1 190px; min-width: 150px; }
+.filter-fields > .filter-size { flex: 0 0 118px; min-width: 118px; }
+.filter-fields > .filter-search { flex: 1 1 240px; max-width: 380px; }
+.filter-fields > .daterange { flex: 0 1 250px; }
+.filter-fields > .btn { flex: none; min-width: 0; }
+/* Controls fill their field; the fields themselves are sized above. */
+.filter-bar .form-control, .filter-bar .filter-search .form-control, .filter-bar .daterange .daterange-input,
+.filter-bar .daterange .daterange-input[readonly]:not(:disabled) { width: 100%; max-width: 100%; }
 .filter-bar .filter-reset { display: inline-flex; margin-top: 10px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text-2); }
 .filter-bar .filter-reset:hover { color: var(--text); background: none; }
 .filter-bar .daterange-panel { left: 0; right: auto; }
-@media (max-width: 767px) { .filter-bar .filter-search, .filter-bar .filter-search .form-control, .filter-bar .daterange, .filter-bar .daterange .daterange-input { width: 100%; } }
+@media (max-width: 767px) { .filter-fields > *, .filter-fields > .filter-search, .filter-fields > .daterange { flex: 1 1 100%; max-width: none; } .filter-fields > .filter-size { flex: 0 0 118px; } }
 /* Styled selects (AdminLTE select-box) in the filter bar size to their text. */
 .filter-bar .select-box { width: 100%; min-width: 0; }
 .filter-bar .select-box-value { flex: none; overflow: visible; }

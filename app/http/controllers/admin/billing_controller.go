@@ -17,8 +17,6 @@ import (
 	"goravel/app/views"
 )
 
-const billingPerPage = 25
-
 // BillingController is the admin side of billing (D25, feature "billing"):
 // plans with their entitlements, the billing rules, subscriptions (grant
 // or end by hand) and every invoice.
@@ -39,10 +37,10 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 		filter.Status = ""
 	}
 	_, total := r.plans.List(filter, 1, 0)
-	page, lastPage := pageOf(ctx, total)
-	plans, _ := r.plans.List(filter, billingPerPage, (page-1)*billingPerPage)
+	page, lastPage, offset, perPage := pageOf(ctx, total)
+	plans, _ := r.plans.List(filter, perPage, offset)
 	data := views.AdminPlansData{Status: filter.Status, Query: filter.Query,
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/plans", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/plans", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}, PerPage: perPage}}
 	for _, gateway := range services.PaymentGateways() {
 		data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		data.AnyGateway = data.AnyGateway || gateway.Configured()
@@ -137,7 +135,7 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 		return b
 	}
 	total, _ := builder().Count()
-	page, lastPage := pageOf(ctx, total)
+	page, lastPage, offset, perPage := pageOf(ctx, total)
 	var rows []struct {
 		TeamID   uint
 		TeamName string
@@ -148,10 +146,10 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 		Canceled *carbon.DateTime
 	}
 	_ = builder().Select("s.team_id", "t.name AS team_name", "pl.name AS plan_name", "s.period", "s.ends_at", "s.cancel_at_period_end AS cancel", "s.canceled_at AS canceled").
-		OrderByDesc("s.updated_at").Limit(billingPerPage).Offset((page - 1) * billingPerPage).Get(&rows)
+		OrderByDesc("s.updated_at").Limit(perPage).Offset(offset).Get(&rows)
 
 	data := views.AdminSubscriptionsData{Query: query, Plans: r.grantablePlans(),
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/subscriptions", Query: url.Values{"q": {query}}}}
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/subscriptions", Query: url.Values{"q": {query}}, PerPage: perPage}}
 	for _, row := range rows {
 		team := &models.Team{}
 		team.ID = row.TeamID
@@ -221,15 +219,15 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 		return b
 	}
 	total, _ := builder().Count()
-	page, lastPage := pageOf(ctx, total)
+	page, lastPage, offset, perPage := pageOf(ctx, total)
 	var rows []struct {
 		models.Invoice
 		TeamName string
 	}
-	_ = builder().Select("i.*", "t.name AS team_name").OrderByDesc("i.id").Limit(billingPerPage).Offset((page - 1) * billingPerPage).Get(&rows)
+	_ = builder().Select("i.*", "t.name AS team_name").OrderByDesc("i.id").Limit(perPage).Offset(offset).Get(&rows)
 
 	data := views.AdminInvoicesData{Status: status, Query: query,
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/invoices", Query: url.Values{"status": {status}, "q": {query}}}}
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/invoices", Query: url.Values{"status": {status}, "q": {query}}, PerPage: perPage}}
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.InvoiceRow{
 			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
@@ -382,10 +380,8 @@ func (r *BillingController) log(ctx http.Context, action, subject string, id *ui
 	}
 }
 
-func pageOf(ctx http.Context, total int64) (int, int) {
-	page, lastPage, _ := appsupport.PageOf(ctx, total, billingPerPage)
-
-	return page, lastPage
+func pageOf(ctx http.Context, total int64) (page, lastPage, offset, perPage int) {
+	return appsupport.Paginate(ctx, total)
 }
 
 func priceOrDash(price uint64) string {

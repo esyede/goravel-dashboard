@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"goravel/app/services"
+	"goravel/app/support"
 )
 
 // LogsData drives the server log viewer: the file list plus either a
@@ -42,7 +43,7 @@ func (d LogsData) values() url.Values {
 	if len(d.Levels) > 0 {
 		values.Set("levels", strings.Join(d.Levels, ","))
 	}
-	if d.PerPage != 25 {
+	if d.PerPage != support.DefaultPerPage {
 		values.Set("per_page", fmt.Sprint(d.PerPage))
 	}
 	for key, value := range map[string]string{"from": d.Window.From, "to": d.Window.To, "hour_from": d.Window.HourFrom, "hour_to": d.Window.HourTo} {
@@ -152,7 +153,7 @@ templ logFiles(p *Page, d LogsData) {
 				@EmptyState("terminal", p.T("admin.logs.empty"), "", nil)
 			} else {
 				<form id="logs-form" hx-delete="/admin/logs" hx-confirm={ p.T("admin.logs.delete_many_title") + "?" } hx-disinherit="*" x-on:change="count = $el.querySelectorAll('input:checked').length">
-					<div class="list-group no-margin">
+					<div class="list-group no-margin log-file-list" x-init="$el.querySelector('.active')?.scrollIntoView({ block: 'nearest' })">
 						for _, file := range d.Files {
 							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } style="display:flex;gap:8px;align-items:center" data-file={ file.Name }>
 								<input type="checkbox" name="files" value={ file.Name } x-show="selecting" x-cloak aria-label={ file.Name }/>
@@ -187,7 +188,7 @@ templ logFilesTools(p *Page, d LogsData) {
 	}
 }
 
-// logSearchForm: search, date range, hour range and page size (the level
+// logSearchForm: search, date range and hour range (the level
 // buttons ride along as a hidden field).
 templ logSearchForm(p *Page, d LogsData, placeholder string) {
 	@FilterBar(p, d.base(), d.Query != "" || d.Window != (services.LogWindow{})) {
@@ -198,11 +199,6 @@ templ logSearchForm(p *Page, d LogsData, placeholder string) {
 		@DateRange(p, "log", d.Window.From, d.Window.To)
 		@FilterSelect("hour_from", p.T("admin.logs.hour_from"), hourOptions(p.T("admin.logs.hour_from_any")), d.Window.HourFrom)
 		@FilterSelect("hour_to", p.T("admin.logs.hour_to"), hourOptions(p.T("admin.logs.hour_to_any")), d.Window.HourTo)
-		@FilterSelect("per_page", p.T("admin.logs.per_page"), []Option{
-			{"25", p.Count("admin.logs.per_page_option", 25)},
-			{"50", p.Count("admin.logs.per_page_option", 50)},
-			{"100", p.Count("admin.logs.per_page_option", 100)},
-		}, fmt.Sprint(d.PerPage))
 	}
 }
 
@@ -238,12 +234,12 @@ templ logSearchAll(p *Page, d LogsData) {
 
 templ logMatchesPager(p *Page, d LogsData) {
 	if d.Matches != nil && d.Matches.Total > 0 {
-		@Pagination(p, Pager{Page: d.Matches.Page, LastPage: d.Matches.LastPage, Total: int64(d.Matches.Total), Base: d.base(), Query: d.values(), DateField: "log"})
+		@Pagination(p, Pager{Page: d.Matches.Page, LastPage: d.Matches.LastPage, Total: int64(d.Matches.Total), Base: d.base(), Query: d.values(), DateField: "log", PerPage: d.PerPage})
 	}
 }
 
 templ logFileView(p *Page, d LogsData) {
-	@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, Pager{Page: d.Entries.Page, LastPage: d.Entries.LastPage, Total: int64(d.Entries.Total), Base: d.base(), Query: d.values(), DateField: "log"})}) {
+	@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, Pager{Page: d.Entries.Page, LastPage: d.Entries.LastPage, Total: int64(d.Entries.Total), Base: d.base(), Query: d.values(), DateField: "log", PerPage: d.PerPage})}) {
 		@logSearchForm(p, d, p.Tf("admin.logs.search_file_placeholder", map[string]string{"file": d.File}))
 		<div style="padding:10px 16px;border-bottom:1px solid var(--border)">
 			<div class="btn-group btn-group-sm" role="group" aria-label={ p.T("admin.logs.all_levels") }>

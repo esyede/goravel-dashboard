@@ -14,8 +14,6 @@ import (
 	"goravel/app/views"
 )
 
-const teamsPerPage = 25
-
 // TeamController gives the panel read-only visibility into teams (§6, M7-1):
 // without it team names across the panel are dead ends and inspection means
 // impersonation. Team data is never mutated here.
@@ -71,17 +69,7 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 
 	total, _ := facades.Orm().Query().Table("teams t").Where(where, args...).Count()
 
-	lastPage := int((total + teamsPerPage - 1) / teamsPerPage)
-	if lastPage < 1 {
-		lastPage = 1
-	}
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	if page < 1 {
-		page = 1
-	}
-	if page > lastPage {
-		page = lastPage
-	}
+	page, lastPage, offset, perPage := appsupport.Paginate(ctx, total)
 
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.teams.title")
@@ -95,9 +83,9 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 		Members: size,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/teams", Query: url.Values{
 			"q": {query}, "from": {days.From}, "to": {days.To}, "members": {size},
-		}},
+		}, PerPage: perPage},
 	}
-	for _, row := range r.rows(where, args, teamsPerPage, (page-1)*teamsPerPage) {
+	for _, row := range r.rows(where, args, perPage, offset) {
 		data.Rows = append(data.Rows, views.TeamListRow(row))
 	}
 

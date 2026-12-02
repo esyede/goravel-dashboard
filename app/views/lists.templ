@@ -3,6 +3,8 @@ package views
 import (
 	"net/url"
 	"strconv"
+
+	"goravel/app/support"
 )
 
 // Pager describes one page of a server-paginated list.
@@ -15,6 +17,9 @@ type Pager struct {
 	// DateField names what the from/to filter applies to (a key of
 	// ui.daterange.fields); the footer then spells out the active range.
 	DateField string
+	// PerPage is the current page size (chosen in the FilterBar); set,
+	// every page link keeps it.
+	PerPage int
 }
 
 // Dated sets the date field the list's from/to filter applies to.
@@ -48,6 +53,10 @@ func (g Pager) URL(n int) string {
 		}
 	}
 	query.Del("page")
+	query.Del("per_page")
+	if g.PerPage != 0 && g.PerPage != support.DefaultPerPage {
+		query.Set("per_page", strconv.Itoa(g.PerPage))
+	}
 	if n > 1 {
 		query.Set("page", strconv.Itoa(n))
 	}
@@ -102,6 +111,7 @@ templ Pagination(p *Page, g Pager) {
 				· <span data-date-filter>{ note }</span>
 			}
 		</span>
+
 		<ul class="pagination pagination-sm no-margin pull-right" aria-label={ p.T("ui.list.pagination") }>
 			<li class={ templ.KV("disabled", g.Page <= 1) }>
 				<a href={ templ.SafeURL(g.URL(max(1, g.Page-1))) } aria-label={ p.T("ui.list.previous") }>&laquo;</a>

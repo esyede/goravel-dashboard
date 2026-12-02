@@ -21,8 +21,6 @@ import (
 	"goravel/app/views"
 )
 
-const activityPerPage = 25
-
 // activityQuery joins the display names the list shows and searches.
 func activityQuery() orm.Query {
 	return facades.Orm().Query().Table("activity_logs al").
@@ -95,18 +93,8 @@ type activityFacets struct {
 func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
-	perPage := r.perPage(ctx)
-
 	total := r.total(filters, where, args)
-
-	lastPage := int((total + int64(perPage) - 1) / int64(perPage))
-	if lastPage < 1 {
-		lastPage = 1
-	}
-	page := r.page(ctx)
-	if page > lastPage {
-		page = lastPage
-	}
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.activity.title")
@@ -133,12 +121,12 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 		Actions: r.actions(),
 		Teams:   selectedTeam(filters.TeamID),
 		Actors:  facets.Actors,
-		Pager:   views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/activity-logs", Query: viewFilters.Values()},
+		Pager:   views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/activity-logs", Query: viewFilters.Values(), PerPage: perPage},
 	}
 	for _, category := range facets.Categories {
 		data.Categories = append(data.Categories, views.FacetCount{Name: category.Name, Count: category.Count})
 	}
-	for _, row := range r.rows(where, args, perPage, (page-1)*perPage) {
+	for _, row := range r.rows(where, args, perPage, offset) {
 		data.Rows = append(data.Rows, views.ActivityLogRow(row))
 	}
 
@@ -323,25 +311,6 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 		From:      days.From,
 		To:        days.To,
 	}
-}
-
-// perPage accepts 25, 50 or 100 entries per page (default 25).
-func (r *ActivityLogController) perPage(ctx http.Context) int {
-	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
-	if perPage != 50 && perPage != 100 {
-		return activityPerPage
-	}
-
-	return perPage
-}
-
-func (r *ActivityLogController) page(ctx http.Context) int {
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	if page < 1 {
-		page = 1
-	}
-
-	return page
 }
 
 // where builds the composable filter clause; date bounds use UTC days (§9).

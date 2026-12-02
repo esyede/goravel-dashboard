@@ -350,8 +350,6 @@
     "copy_link": "Salin tautan ke entri ini",
     "no_details": "Tidak ada stack trace atau baris tambahan.",
     "entries_range": ":from–:to dari :total",
-    "per_page": "Entri per halaman",
-    "per_page_option": ":count / halaman",
     "file_span": "Tanggal entri pertama dan terakhir",
     "hour_from": "Dari jam",
     "hour_from_any": "Dari jam berapa pun",

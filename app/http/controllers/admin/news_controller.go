@@ -15,8 +15,6 @@ import (
 	"goravel/app/views"
 )
 
-const newsPerPage = 25
-
 // NewsController writes the announcements members read (D23, feature "news").
 type NewsController struct {
 	news *services.NewsService
@@ -35,20 +33,21 @@ func (r *NewsController) Index(ctx http.Context) http.Response {
 		filter.Status = ""
 	}
 
+	perPage := support.PerPage(ctx)
 	page, _ := strconv.Atoi(ctx.Request().Query("page"))
 	page = max(page, 1)
-	rows, total := r.news.List(filter, newsPerPage, (page-1)*newsPerPage)
-	lastPage := max(1, int((total+newsPerPage-1)/newsPerPage))
+	rows, total := r.news.List(filter, perPage, (page-1)*perPage)
+	lastPage := max(1, int((total+int64(perPage)-1)/int64(perPage)))
 	if page > lastPage {
 		page = lastPage
-		rows, _ = r.news.List(filter, newsPerPage, (page-1)*newsPerPage)
+		rows, _ = r.news.List(filter, perPage, (page-1)*perPage)
 	}
 
 	data := views.NewsAdminData{
 		Status: filter.Status, Query: filter.Query,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/news", Query: url.Values{
 			"status": {filter.Status}, "q": {filter.Query},
-		}},
+		}, PerPage: perPage},
 	}
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.NewsRow{

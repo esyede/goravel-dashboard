@@ -350,8 +350,6 @@
     "copy_link": "Copy link to this entry",
     "no_details": "No stack trace or extra lines.",
     "entries_range": ":from–:to of :total",
-    "per_page": "Entries per page",
-    "per_page_option": ":count / page",
     "file_span": "Dates of the first and last entry",
     "hour_from": "From hour",
     "hour_from_any": "From any hour",

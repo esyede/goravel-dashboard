@@ -16,8 +16,6 @@ import (
 	"goravel/app/views"
 )
 
-const channelsPerPage = 25
-
 // PaymentChannelController manages the payment channels (D25, feature
 // "billing"): which gateway processes each channel, its fee, limits, order
 // and an on/off switch for maintenance.
@@ -40,14 +38,14 @@ func (r *PaymentChannelController) Index(ctx http.Context) http.Response {
 		filter.Status = ""
 	}
 	_, total := r.channels.List(filter, 1, 0)
-	page, lastPage, offset := appsupport.PageOf(ctx, total, channelsPerPage)
-	rows, _ := r.channels.List(filter, channelsPerPage, offset)
+	page, lastPage, offset, perPage := appsupport.Paginate(ctx, total)
+	rows, _ := r.channels.List(filter, perPage, offset)
 	data := views.ChannelsData{Filter: views.ChannelFilterView{
 		Provider: filter.Gateway, Status: filter.Status, Group: filter.Group, Code: filter.Code, Name: filter.Name,
 	}, Groups: r.channels.Groups(), Providers: providerOptions(),
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/channels", Query: url.Values{
 			"provider": {filter.Gateway}, "status": {filter.Status}, "group": {filter.Group}, "code": {filter.Code}, "name": {filter.Name},
-		}}}
+		}, PerPage: perPage}}
 	for _, row := range rows {
 		data.Rows = append(data.Rows, channelRow(&row))
 	}

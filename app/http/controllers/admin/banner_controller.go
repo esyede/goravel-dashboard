@@ -16,9 +16,6 @@ import (
 	"goravel/app/views"
 )
 
-// listPerPage is the page size of the admin content and billing lists.
-const listPerPage = 25
-
 // BannerController manages the member dashboard carousel (D22, feature
 // "banners").
 type BannerController struct {
@@ -36,10 +33,10 @@ func (r *BannerController) Index(ctx http.Context) http.Response {
 		filter.Status = ""
 	}
 	_, total := r.banners.List(filter, 1, 0)
-	page, lastPage, offset := support.PageOf(ctx, total, listPerPage)
-	found, _ := r.banners.List(filter, listPerPage, offset)
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
+	found, _ := r.banners.List(filter, perPage, offset)
 	data := views.BannersData{Status: filter.Status, Query: filter.Query,
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/banners", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/banners", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}, PerPage: perPage}}
 	for _, banner := range found {
 		row := views.BannerRow{
 			ID: banner.ID, Title: banner.Title, SortOrder: banner.SortOrder, Active: banner.IsActive,

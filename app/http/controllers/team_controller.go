@@ -193,7 +193,6 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 func (r *TeamController) Activity(ctx http.Context) http.Response {
 	team := support.Team(ctx)
 
-	const perPage = 25
 	member, _ := strconv.ParseUint(ctx.Request().Query("member"), 10, 64)
 	categories := r.activityCategories(team)
 	category := ctx.Request().Query("category")
@@ -201,26 +200,15 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 		category = ""
 	}
 	filter := teamActivityFilter{Days: support.DayRangeFrom(ctx), Member: uint(member), Category: category}
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	if page < 1 {
-		page = 1
-	}
-
 	total, err := filter.apply(facades.Orm().Query().Table("activity_logs al").Where("al.team_id = ?", team.ID)).Count()
 	if err != nil {
 		total = 0
 	}
-	pages := int((total + perPage - 1) / perPage)
-	if pages < 1 {
-		pages = 1
-	}
-	if page > pages {
-		page = pages
-	}
+	page, pages, offset, perPage := support.Paginate(ctx, total)
 
 	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
 	var entries []views.ActivityEntry
-	for _, row := range r.activityRows(team, filter, perPage, (page-1)*perPage) {
+	for _, row := range r.activityRows(team, filter, perPage, offset) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
 		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
@@ -235,7 +223,8 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 		Members: r.memberOptions(team), Categories: categories,
 		Pager: views.Pager{
 			Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
-			Query: url.Values{"from": {filter.Days.From}, "to": {filter.Days.To}, "member": {memberValue}, "category": {category}},
+			Query:   url.Values{"from": {filter.Days.From}, "to": {filter.Days.To}, "member": {memberValue}, "category": {category}},
+			PerPage: perPage,
 		},
 	}
 
@@ -356,9 +345,6 @@ func (r *TeamController) Destroy(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 }
 
-// membersPerPage is the page size of the team lists (members, tokens).
-const membersPerPage = 25
-
 // Members renders the member & permissions table plus pending invitations (§6, M3-3).
 func (r *TeamController) Members(ctx http.Context) http.Response {
 	team := support.Team(ctx)
@@ -377,9 +363,9 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 	_, all := r.memberPage(team, "", 1, 0)
 	data.Total = int(all)
 	_, filtered := r.memberPage(team, data.RoleFilter, 1, 0)
-	page, lastPage, offset := support.PageOf(ctx, filtered, membersPerPage)
-	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}}
-	rows, _ := r.memberPage(team, data.RoleFilter, membersPerPage, offset)
+	page, lastPage, offset, perPage := support.Paginate(ctx, filtered)
+	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}, PerPage: perPage}
+	rows, _ := r.memberPage(team, data.RoleFilter, perPage, offset)
 	for _, row := range rows {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
@@ -577,13 +563,13 @@ func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 	}
 	team := support.Team(ctx)
 	_, filtered := r.apiTokens.Page(team, status, 1, 0)
-	page, lastPage, offset := support.PageOf(ctx, filtered, membersPerPage)
-	tokens, _ := r.apiTokens.Page(team, status, membersPerPage, offset)
+	page, lastPage, offset, perPage := support.Paginate(ctx, filtered)
+	tokens, _ := r.apiTokens.Page(team, status, perPage, offset)
 	rows := make([]views.TokenRow, 0, len(tokens))
 	for index := range tokens {
 		rows = append(rows, apiTokenRow(&tokens[index]))
 	}
-	pager := views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: fmt.Sprintf("/teams/%d/settings/api", team.ID), Query: url.Values{"status": {status}}}
+	pager := views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: fmt.Sprintf("/teams/%d/settings/api", team.ID), Query: url.Values{"status": {status}}, PerPage: perPage}
 
 	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{Rows: rows, Status: status, Total: int(r.apiTokens.Count(team)), Pager: pager}))
 }

@@ -30,10 +30,7 @@ func NewLogController() *LogController {
 func (r *LogController) Index(ctx http.Context) http.Response {
 	query := ctx.Request().Query("q")
 
-	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
-	if !slices.Contains([]int{25, 50, 100}, perPage) {
-		perPage = 25
-	}
+	perPage := support.PerPage(ctx)
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
 	window := r.window(ctx)
@@ -72,10 +69,7 @@ func (r *LogController) Show(ctx http.Context) http.Response {
 			levels = append(levels, level)
 		}
 	}
-	perPage, _ := strconv.Atoi(ctx.Request().Query("per_page"))
-	if !slices.Contains([]int{25, 50, 100}, perPage) {
-		perPage = 25
-	}
+	perPage := support.PerPage(ctx)
 	pageNumber, _ := strconv.Atoi(ctx.Request().Query("page"))
 
 	window := r.window(ctx)

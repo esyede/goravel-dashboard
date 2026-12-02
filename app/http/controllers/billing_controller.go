@@ -17,9 +17,6 @@ import (
 	"goravel/app/views"
 )
 
-// invoicesPerPage is the page size of a team's invoice list.
-const invoicesPerPage = 10
-
 // BillingController is a team's billing (D25, feature "billing"): the plan,
 // plans to buy, invoices and paying them through TriPay. Owner only.
 type BillingController struct {
@@ -54,11 +51,11 @@ func (r *BillingController) Show(ctx http.Context) http.Response {
 		data.InvoiceStatus = ""
 	}
 	_, total := r.billing.InvoicePage(team, data.InvoiceStatus, 1, 0)
-	page, lastPage, offset := support.PageOf(ctx, total, invoicesPerPage)
-	invoices, _ := r.billing.InvoicePage(team, data.InvoiceStatus, invoicesPerPage, offset)
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
+	invoices, _ := r.billing.InvoicePage(team, data.InvoiceStatus, perPage, offset)
 	data.InvoicePager = views.Pager{Page: page, LastPage: lastPage, Total: total, Base: billingPath(team), Query: url.Values{
 		"invoice_status": {data.InvoiceStatus}, "period": {map[bool]string{true: "yearly", false: ""}[period == models.PeriodYearly]},
-	}}
+	}, PerPage: perPage}
 	for _, invoice := range invoices {
 		data.Invoices = append(data.Invoices, invoiceRow(team, &invoice))
 	}

@@ -20,8 +20,6 @@ import (
 	"goravel/app/views"
 )
 
-const usersPerPage = 25
-
 type UserController struct {
 	users *services.UserService
 }
@@ -104,16 +102,9 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 
 	total, _ := facades.Orm().Query().Table("users u").Where(where, args...).Count()
 
-	lastPage := int((total + usersPerPage - 1) / usersPerPage)
-	if lastPage < 1 {
-		lastPage = 1
-	}
-	page := r.page(ctx)
-	if page > lastPage {
-		page = lastPage
-	}
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
-	rows := r.rows(where, args, usersPerPage, (page-1)*usersPerPage)
+	rows := r.rows(where, args, perPage, offset)
 	r.attachTeams(rows)
 
 	p := views.NewAdminPage(ctx)
@@ -132,7 +123,7 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 		KYC:       filters.KYC,
 		Team:      views.IDValue(filters.TeamID),
 		Teams:     selectedTeam(filters.TeamID),
-		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values()},
+		Pager:     views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/users", Query: filters.Values(), PerPage: perPage},
 	}
 	for _, row := range rows {
 		item := views.UserListRow{ID: row.ID, Name: row.Name, Email: row.Email, Suspended: row.Status == "suspended", LastLogin: row.LastLogin, Joined: row.CreatedAt,
@@ -605,15 +596,6 @@ func (r *UserController) filters(ctx http.Context) userFilters {
 		KYC:       pick("kyc", "none", "pending", "approved", "rejected"),
 		TeamID:    uint(team),
 	}
-}
-
-func (r *UserController) page(ctx http.Context) int {
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	if page < 1 {
-		page = 1
-	}
-
-	return page
 }
 
 // where builds the filter clause; LIKE wildcards in the query are escaped (M7-1).

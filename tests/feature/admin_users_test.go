@@ -128,7 +128,7 @@ func (s *AdminUsersListTestSuite) TestStatusFilter() {
 	s.Contains(filtered, listedEmail("citra@example.com"))
 }
 
-func (s *AdminUsersListTestSuite) TestPagination25PerPage() {
+func (s *AdminUsersListTestSuite) TestPagination() {
 	s.Admin("Root", "admin@saas.test")
 	cookie := s.AdminLogin("admin@saas.test")
 
@@ -137,11 +137,11 @@ func (s *AdminUsersListTestSuite) TestPagination25PerPage() {
 	}
 
 	first := s.Content(s.Get(cookie, "/admin/users"))
-	s.Equal(25, strings.Count(first, `data-user=`))
+	s.Equal(10, strings.Count(first, `data-user=`))
 	s.Contains(first, `href="/admin/users?page=2"`)
 	s.Contains(first, `data-total="30"`)
 
-	second := s.Content(s.Get(cookie, "/admin/users?page=2"))
+	second := s.Content(s.Get(cookie, "/admin/users?per_page=25&page=2"))
 	s.Equal(5, strings.Count(second, `data-user=`))
 	s.Contains(second, `aria-current="page">2<`)
 }

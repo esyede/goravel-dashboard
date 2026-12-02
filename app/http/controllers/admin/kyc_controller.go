@@ -17,8 +17,6 @@ import (
 	"goravel/app/views"
 )
 
-const kycPerPage = 25
-
 // KYCController is the admin review queue for identity verification.
 type KYCController struct {
 	kyc *services.KYCService
@@ -53,9 +51,7 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 	where := strings.Join(clauses, " AND ")
 
 	total, _ := facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").Where(where, args...).Count()
-	lastPage := max(1, int((total+kycPerPage-1)/kycPerPage))
-	page, _ := strconv.Atoi(ctx.Request().Query("page"))
-	page = min(max(page, 1), lastPage)
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	var found []struct {
 		ID         uint
@@ -68,7 +64,7 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 	}
 	_ = facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").
 		Select("k.id", "k.user_id", "u.name", "u.email", "k.status", "k.created_at", "k.reviewed_at").
-		Where(where, args...).OrderByDesc("k.id").Limit(kycPerPage).Offset((page - 1) * kycPerPage).Get(&found)
+		Where(where, args...).OrderByDesc("k.id").Limit(perPage).Offset(offset).Get(&found)
 
 	statusParam := status // pending is the default: keep it out of the URL
 	if status == models.KYCPending {
@@ -78,7 +74,7 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 		Status: status, Query: query, Days: days,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/kyc", Query: url.Values{
 			"status": {statusParam}, "q": {query}, "from": {days.From}, "to": {days.To},
-		}},
+		}, PerPage: perPage},
 	}
 	for _, row := range found {
 		data.Rows = append(data.Rows, views.KYCListRow{

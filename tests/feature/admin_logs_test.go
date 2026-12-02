@@ -228,10 +228,10 @@ func (s *AdminLogsTestSuite) TestEntriesArePaginated() {
 	s.Contains(first, `data-level="error" data-count="3"`)
 	s.Contains(first, `data-level="info" data-count="27"`)
 	s.Contains(first, `data-entry="30"`)
-	s.NotContains(first, `data-entry="5"`)
+	s.NotContains(first, `data-entry="20"`, "10 per page by default")
 	s.Contains(first, "[Trace] frame for 30")
 
-	second := s.Content(s.Get(cookie, "/admin/logs/m8-a.log?page=2"))
+	second := s.Content(s.Get(cookie, "/admin/logs/m8-a.log?per_page=25&page=2"))
 	s.Contains(second, `aria-current="page">2<`)
 	s.Contains(second, `data-entry="5"`)
 	s.Contains(second, `data-entry="1"`)
@@ -240,7 +240,7 @@ func (s *AdminLogsTestSuite) TestEntriesArePaginated() {
 	s.Contains(errorsOnly, `data-total="3"`)
 	s.NotContains(errorsOnly, `data-entry-level="info"`)
 
-	found := s.Content(s.Get(cookie, "/admin/logs/m8-a.log?q=entry+2"))
+	found := s.Content(s.Get(cookie, "/admin/logs/m8-a.log?q=entry+2&per_page=25"))
 	s.Contains(found, ">entry 2</small>")
 	s.NotContains(found, ">entry 3</small>")
 }

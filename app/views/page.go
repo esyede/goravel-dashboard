@@ -253,6 +253,15 @@ func NewAdminPage(ctx http.Context) *Page {
 	return p
 }
 
+// perPage is the request's table page size (?per_page=).
+func (p *Page) perPage() int {
+	if p.ctx == nil {
+		return support.DefaultPerPage
+	}
+
+	return support.PerPage(p.ctx)
+}
+
 // T translates a lang key (lang/{locale}/*.json).
 func (p *Page) T(key string) string {
 	return p.translator().Get(key)

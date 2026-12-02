@@ -3,23 +3,49 @@ package views
 import (
 	"net/url"
 	"strconv"
+
+	"goravel/app/support"
 )
 
-// FilterBar is a list's filter row: a boosted GET form at the top of the
-// list's box (search, date range, selects). Selects submit on change; the
-// search submits on Enter. Changing a filter always goes back to page 1.
-// Reset (shown while any filter is set) links to the bare list.
+// FilterBar is a paginated table's filter row: a boosted GET form at the
+// top of the list's box. Its first field is the page size (10/25/50/100),
+// then the table's own filters (search, date range, selects). Selects
+// submit on change; the search submits on Enter. Changing a filter always
+// goes back to page 1. Reset (shown while any filter is set) links to the
+// bare list, keeping the page size.
 templ FilterBar(p *Page, action string, active bool) {
 	<form method="get" action={ templ.SafeURL(action) } class="filter-bar" role="search">
 		<div class="filter-fields">
+			<div class="filter-size">
+				@FilterSelect("per_page", p.T("ui.list.per_page"), perPageOptions(p), strconv.Itoa(p.perPage()))
+			</div>
 			{ children... }
 		</div>
 		if active {
-			<a href={ templ.SafeURL(action) } class="btn btn-default btn-sm filter-reset" title={ p.T("ui.list.reset") }>
+			<a href={ templ.SafeURL(resetURL(p, action)) } class="btn btn-default btn-sm filter-reset" title={ p.T("ui.list.reset") }>
 				<i class="fa fa-times"></i> { p.T("ui.list.reset") }
 			</a>
 		}
 	</form>
+}
+
+// perPageOptions are the page sizes of every table (support.PerPageOptions).
+func perPageOptions(p *Page) []Option {
+	options := make([]Option, 0, len(support.PerPageOptions))
+	for _, size := range support.PerPageOptions {
+		options = append(options, Option{Value: strconv.Itoa(size), Label: p.Count("ui.list.per_page_option", size)})
+	}
+
+	return options
+}
+
+// resetURL clears the filters but keeps a non-default page size.
+func resetURL(p *Page, action string) string {
+	if size := p.perPage(); size != support.DefaultPerPage {
+		return action + "?per_page=" + strconv.Itoa(size)
+	}
+
+	return action
 }
 
 // FilterSearch is the text search of a FilterBar.

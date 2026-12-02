@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"goravel/app/support"
 )
 
 // ActivityFilters mirrors the query string of the audit trail.
@@ -42,7 +44,7 @@ func (f ActivityFilters) Values() url.Values {
 	if f.User > 0 {
 		values.Set("user", fmt.Sprint(f.User))
 	}
-	if f.PerPage != 0 && f.PerPage != 25 {
+	if f.PerPage != 0 && f.PerPage != support.DefaultPerPage {
 		values.Set("per_page", fmt.Sprint(f.PerPage))
 	}
 
@@ -291,8 +293,8 @@ templ facetLink(facet, href, label string, count int64, active bool) {
 	</a>
 }
 
-// activityToolbar: search, date range, action, team, the member chip and page
-// size; the sidebar facets (actor type, category) ride along as hidden fields.
+// activityToolbar: search, date range, action, team and the member chip (the
+// page size is in the list's footer); the sidebar facets (actor type, category) ride along as hidden fields.
 templ activityToolbar(p *Page, d ActivityIndexData) {
 	@FilterBar(p, "/admin/activity-logs", d.Filters.Active()) {
 		@FilterHidden(d.Filters.Values(), "q", "action", "per_page", "from", "to", "team")
@@ -305,7 +307,6 @@ templ activityToolbar(p *Page, d ActivityIndexData) {
 				<i class="fa fa-user"></i> { orDefault(d.Filters.UserName, fmt.Sprint(d.Filters.User)) } <i class="fa fa-times"></i>
 			</a>
 		}
-		@FilterSelect("per_page", p.T("ui.list.per_page"), []Option{{"25", p.Count("ui.list.per_page_option", 25)}, {"50", p.Count("ui.list.per_page_option", 50)}, {"100", p.Count("ui.list.per_page_option", 100)}}, fmt.Sprint(d.Filters.PerPage))
 	}
 }
 
