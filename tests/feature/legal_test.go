@@ -3,14 +3,10 @@ package feature
 import (
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
-	frameworksupport "github.com/goravel/framework/support"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
@@ -42,23 +38,11 @@ func (s *LegalTestSuite) TestLegalPagesPublicAndLocalized() {
 	s.Get(nil, "/privacy").AssertOk()
 	s.Contains(privacy, "Privacy Policy")
 
-	s.Get(nil, "/login").AssertOk()
-
-	// The footer links render client-side (CSR): they must ship in the built
-	// client bundle (M13-1), while the routes they point to are probed above.
-	matches, err := filepath.Glob(filepath.Join(frameworksupport.RelativePath, "public", "build", "assets", "*.js"))
-	s.Nil(err)
-	if len(matches) == 0 {
-		s.T().Skip("public/build missing: run npm run build first")
-	}
-	var bundle strings.Builder
-	for _, m := range matches {
-		raw, err := os.ReadFile(m)
-		s.Nil(err)
-		bundle.Write(raw)
-	}
-	s.Contains(bundle.String(), `href="/terms"`)
-	s.Contains(bundle.String(), `href="/privacy"`)
+	// The footer links are server-rendered on public pages (M13-1), while the
+	// routes they point to are probed above.
+	login := s.Content(s.Get(nil, "/login"))
+	s.Contains(login, `href="/terms"`)
+	s.Contains(login, `href="/privacy"`)
 
 	// Switched locale serves the localized content (D5).
 	res, err := s.Http(s.T()).Get("/locale/id")
