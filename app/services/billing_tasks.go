@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -123,8 +124,12 @@ func (r *BillingService) Run() BillingRunResult {
 		if subscriptionState(&lapsed[i]) != BillingFree {
 			continue // still in grace
 		}
-		lapsed[i].EndedNotifiedAt = carbon.NewDateTime(now)
-		if err := facades.Orm().Query().Save(&lapsed[i]); err != nil {
+		// Claim with a conditional update: never overwrite a row a payment
+		// just extended, and notify once even with several schedulers.
+		claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", lapsed[i].ID).
+			WhereNull("canceled_at").WhereNull("ended_notified_at").Where("ends_at <= ?", carbon.NewDateTime(now.Copy().SubDays(lapsedGrace(&lapsed[i], grace)))).
+			Update("ended_notified_at", carbon.NewDateTime(now))
+		if err != nil || claimed.RowsAffected == 0 {
 			continue
 		}
 		result.Ended++
@@ -140,12 +145,46 @@ func (r *BillingService) Run() BillingRunResult {
 	return result
 }
 
-// issueRenewal creates the renewal invoice of a subscription (once).
+// lapsedGrace is the grace a lapsed subscription had (trials have none).
+func lapsedGrace(sub *models.Subscription, grace int) int {
+	if sub.Period == models.PeriodTrial {
+		return 0
+	}
+
+	return grace
+}
+
+// issueRenewal creates the renewal invoice of a subscription (once). The
+// subscription row is locked while checking and issuing, so concurrent
+// schedulers (several replicas) cannot both issue one.
 func (r *BillingService) issueRenewal(sub *models.Subscription, grace int) bool {
 	team, _ := billingTeam(sub.TeamID)
-	if team == nil || r.openInvoice(team, models.InvoiceRenewal) != nil {
+	if team == nil {
 		return false
 	}
+	issued := false
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		locked, err := lockedSubscription(tx, sub.TeamID)
+		if err != nil || locked == nil || locked.ID != sub.ID || locked.CancelAtPeriodEnd || locked.CanceledAt != nil {
+			return err
+		}
+		// Any open invoice (renewal or an upgrade being paid) wins.
+		var open int64
+		if open, err = tx.Model(&models.Invoice{}).Where("team_id", team.ID).Where("status", models.InvoiceUnpaid).Count(); err != nil || open > 0 {
+			return err
+		}
+		issued, err = r.issueRenewalLocked(tx, team, locked, grace)
+		return err
+	})
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("renewal of team %d: %v", team.ID, err))
+		return false
+	}
+
+	return issued
+}
+
+func (r *BillingService) issueRenewalLocked(tx orm.Query, team *models.Team, sub *models.Subscription, grace int) (bool, error) {
 	planID, period := sub.PlanID, sub.Period
 	if sub.NextPlanID != nil {
 		planID = *sub.NextPlanID
@@ -156,18 +195,17 @@ func (r *BillingService) issueRenewal(sub *models.Subscription, grace int) bool 
 	plan, err := r.sellable(planID)
 	if err != nil || plan.Price(period) == 0 {
 		facades.Log().Warning(fmt.Sprintf("renewal of team %d skipped: plan %d is not sold %s", team.ID, planID, period))
-		return false
+		return false, nil
 	}
 	due := sub.EndsAt.Copy().AddDays(grace)
 	if due.Lt(carbon.Now()) {
 		due = carbon.Now().AddDays(1)
 	}
-	if _, err := r.issue(team, plan, period, models.InvoiceRenewal, due, nil); err != nil {
-		facades.Log().Error(err.Error())
-		return false
+	if _, err := r.issueWith(tx, team, plan, period, models.InvoiceRenewal, due, nil); err != nil {
+		return false, err
 	}
 
-	return true
+	return true, nil
 }
 
 // remind sends the reminder of the stage the subscription has reached.
@@ -186,10 +224,15 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 	if stage == 0 || (sub.ReminderStage != 0 && sub.ReminderStage <= stage) {
 		return false
 	}
-	sub.ReminderStage = stage
-	if err := facades.Orm().Query().Save(sub); err != nil {
+	// Claim the stage atomically and touch only that column: a full Save
+	// of this (possibly stale) row could undo a payment made meanwhile.
+	claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", sub.ID).
+		Where("ends_at = ?", sub.EndsAt).Where("(reminder_stage = 0 OR reminder_stage > ?)", stage).
+		Update("reminder_stage", stage)
+	if err != nil || claimed.RowsAffected == 0 {
 		return false
 	}
+	sub.ReminderStage = stage
 
 	team, owner := billingTeam(sub.TeamID)
 	if team == nil || owner == nil {
