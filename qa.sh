@@ -24,7 +24,7 @@ if [ "$DB_CONNECTION" = "postgres" ]; then
 	fi
 elif [ "$DB_CONNECTION" = "mysql" ]; then
 	mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" ${DB_PASSWORD:+-p"$DB_PASSWORD"} \
-		-e "CREATE DATABASE IF NOT EXISTS $DB_NAME"
+		-e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 fi
 
 # 2) templ: the generated code is committed (a plain `go build` needs no

@@ -1,0 +1,93 @@
+package commands
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+
+	"github.com/goravel/framework/contracts/console"
+	"github.com/goravel/framework/contracts/console/command"
+	"github.com/goravel/framework/facades"
+
+	"goravel/app/services"
+)
+
+// Restore puts a backup back: it runs the migrations, then replaces every
+// row and the uploads with the archive's. The database may be another
+// engine than the one the backup was taken on. APP_KEY must be the key of
+// the server the backup came from, or the encrypted data stays unreadable.
+//
+//	./server artisan app:restore backup-20260101-023000.zip   (on the backup disk)
+//	./server artisan app:restore /path/to/backup-....zip      (a local file)
+type Restore struct {
+}
+
+func (r *Restore) Signature() string {
+	return "app:restore"
+}
+
+func (r *Restore) Description() string {
+	return "Replace the database and the uploads with a backup (a .zip file, or a name on the backup disk)"
+}
+
+func (r *Restore) Extend() command.Extend {
+	return command.Extend{
+		Flags: []command.Flag{
+			&command.BoolFlag{Name: "force", Usage: "do not ask for confirmation"},
+		},
+	}
+}
+
+func (r *Restore) Handle(ctx console.Context) error {
+	source := ctx.Argument(0)
+	if source == "" {
+		return errors.New("give the backup: a .zip file or the name of a backup on the backup disk")
+	}
+	backups := services.NewBackupService()
+	path := source
+	if _, err := os.Stat(source); err != nil {
+		work, err := os.MkdirTemp("", "restore-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(work)
+		if path, err = backups.Fetch(source, work); err != nil {
+			return fmt.Errorf("%s is not a file nor a backup on disk %q: %w", source, services.BackupDiskName(), err)
+		}
+	}
+	if !ctx.OptionBool("force") && !ctx.Confirm(fmt.Sprintf(
+		"Every row of database %q and the uploads will be replaced with %s. Continue?",
+		facades.Config().GetString("database.default"), source,
+	)) {
+		ctx.Info("Nothing restored.")
+		return nil
+	}
+
+	if err := facades.Artisan().Call("migrate"); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	result, err := backups.Restore(path)
+	if errors.Is(err, services.ErrBackupRunning) {
+		ctx.Warning("A backup or restore is running; try again when it ends.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tables := make([]string, 0, len(result.Tables))
+	rows := int64(0)
+	for table, count := range result.Tables {
+		tables = append(tables, table)
+		rows += count
+	}
+	sort.Strings(tables)
+	for _, table := range tables {
+		ctx.Line(fmt.Sprintf("  %-28s %d", table, result.Tables[table]))
+	}
+	ctx.Info(fmt.Sprintf("Restored the backup of %s (%s): %d rows in %d tables, %d uploads.",
+		result.CreatedAt.Format("2006-01-02 15:04:05 MST"), result.Database, rows, len(tables), result.Uploads))
+	ctx.Warning("Restart the app so every server drops what it cached.")
+
+	return nil
+}

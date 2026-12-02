@@ -184,27 +184,22 @@ Switch on **Backup** in Admin → Settings → Features and choose its disk (`s3
 off the server; `local` puts them in `storage/app/backups`). The scheduler then runs
 `artisan app:backup` on `BACKUP_SCHEDULE` (default `30 2 * * *`) and keeps the newest archives
 (7 by default); Admin → Backups lists them, runs one now, downloads and deletes. Each
-`backup-YYYYMMDD-HHMMSS.tar.gz` holds `database.sql` (`database.sqlite` on SQLite), the uploads
-under `uploads/` and `manifest.json`. Postgres and MySQL need `pg_dump` / `mysqldump` on the
-server (the Docker image has both; `pg_dump` must be at least the server's major version).
+`backup-YYYYMMDD-HHMMSS.zip` holds `database/<table>.jsonl` (every row, read through the
+Goravel query builder: no `pg_dump` / `mysqldump` needed), the uploads under `uploads/` and
+`manifest.json`. Tables are read one after another, so run backups in quiet hours.
 
 **`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
 it: keep it in a password manager, apart from the backups, and restore with the same key.
 
 ```bash
-mkdir restore && tar -xzf backup-20261202-023000.tar.gz -C restore
-# Postgres: the dump drops and recreates every table, so it restores over an existing database
-psql "postgres://USER@HOST:5432/DATABASE" -v ON_ERROR_STOP=1 -f restore/database.sql
-# MySQL:  mysql -h HOST -u USER DATABASE < restore/database.sql
-# SQLite: stop the app, then copy restore/database.sqlite over DB_DATABASE
-# Uploads on the local disk:
-cp -R restore/uploads/. storage/app/
-# Uploads on S3 (add --endpoint-url for R2/MinIO):
-aws s3 cp --recursive restore/uploads/ s3://BUCKET/
+# a backup on the backup disk, or a downloaded .zip
+./server artisan app:restore backup-20261202-023000.zip
+./server artisan app:restore /path/to/backup-20261202-023000.zip --force   # no prompt
 ```
 
-Then start the app with the same `APP_KEY` and run `artisan migrate` if the code is newer than
-the backup.
+`app:restore` runs the migrations, then replaces every row in one transaction (a failure leaves
+the database as it was) and writes the uploads back to the uploads disk. Restart the app
+afterwards so every server drops what it cached.
 
 ## License
 

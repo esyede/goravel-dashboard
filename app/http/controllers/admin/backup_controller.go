@@ -3,7 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -62,46 +62,35 @@ func (r *BackupController) Store(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/admin/backups")
 }
 
-// Download streams a local archive, or redirects to a short-lived URL of
-// the bucket for other disks.
+// Download redirects to a short-lived URL of the bucket when the disk has
+// one, else streams the archive through the app.
 func (r *BackupController) Download(ctx http.Context) http.Response {
 	name := ctx.Request().Route("backup")
-	path, url, err := r.backups.Locate(name)
+	url, err := r.backups.Locate(name)
+	if err == nil && url == "" {
+		var stream io.ReadCloser
+		if stream, _, err = r.backups.Open(name); err == nil {
+			r.log(ctx, "admin.backup_downloaded", name)
+			return ctx.Response().
+				Header("Content-Type", "application/zip").
+				Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
+				Header("Cache-Control", "no-store").
+				Stream(http.StatusOK, func(w http.StreamWriter) error {
+					defer stream.Close()
+					_, err := io.Copy(w, stream)
+					return err
+				})
+		}
+	}
 	if err != nil {
 		if !errors.Is(err, services.ErrBackupNotFound) {
-			facades.Log().Error(fmt.Sprintf("locate backup: %v", err))
+			facades.Log().Error(fmt.Sprintf("download backup: %v", err))
 		}
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 	r.log(ctx, "admin.backup_downloaded", name)
-	if url != "" {
-		return ctx.Response().Redirect(http.StatusFound, url)
-	}
 
-	file, err := os.Open(path)
-	if err != nil {
-		return views.RenderError(ctx, http.StatusNotFound)
-	}
-
-	return ctx.Response().
-		Header("Content-Type", "application/gzip").
-		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
-		Header("Cache-Control", "no-store").
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			defer file.Close()
-			buf := make([]byte, 64*1024)
-			for {
-				n, err := file.Read(buf)
-				if n > 0 {
-					if _, werr := w.Write(buf[:n]); werr != nil {
-						return werr
-					}
-				}
-				if err != nil {
-					return nil
-				}
-			}
-		})
+	return ctx.Response().Redirect(http.StatusFound, url)
 }
 
 // Destroy deletes one archive.

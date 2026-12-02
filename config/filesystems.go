@@ -44,6 +44,10 @@ func init() {
 				"url":            config.Env("AWS_URL"),
 				"endpoint":       config.Env("AWS_ENDPOINT"),
 				"use_path_style": config.Env("AWS_USE_PATH_STYLE", true),
+				// Big files (backups) are streamed by the "s3" adapter
+				// (app/services/storage_s3.go); without it they pass through
+				// memory once.
+				"stream": "s3",
 				"via": func() (filesystem.Driver, error) {
 					return s3facades.S3("s3")
 				},

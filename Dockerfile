@@ -10,9 +10,7 @@ RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/server .
 
 # --- Runtime ---------------------------------------------------------------
 FROM alpine:3.22
-# pg_dump / mysqldump for `app:backup` (feature "backup"); pg_dump must be
-# at least the Postgres server's major version (compose runs 17).
-RUN apk add --no-cache ca-certificates tzdata su-exec postgresql17-client mariadb-client \
+RUN apk add --no-cache ca-certificates tzdata su-exec \
 	&& addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
 COPY --from=server /out/server ./server

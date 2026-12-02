@@ -34,5 +34,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.BillingRun{},
 		&commands.RotateKey{},
 		&commands.Backup{},
+		&commands.Restore{},
 	}
 }

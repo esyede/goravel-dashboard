@@ -31,8 +31,9 @@ func (r *M20210101000021AddQueryIndexes) Up() error {
 		{"teams", func(t schema.Blueprint) { t.Index("owner_id"); t.Index("created_at") }},
 		// "activity about this user" on the admin user page; sign-in series
 		{"activity_logs", func(t schema.Blueprint) { t.Index("subject_type", "subject_id"); t.Index("action", "created_at") }},
-		// a user's newest submission (their KYC status) — replaces (user_id)
-		{"kyc_submissions", func(t schema.Blueprint) { t.DropIndex("user_id"); t.Index("user_id", "id") }},
+		// a user's newest submission (their KYC status) — replaces (user_id);
+		// added first: MySQL keeps an index its foreign key needs
+		{"kyc_submissions", func(t schema.Blueprint) { t.Index("user_id", "id"); t.DropIndex("user_id") }},
 		// newest notifications of a user (bell, inbox)
 		{"notifications", func(t schema.Blueprint) { t.Index("user_id", "id") }},
 	}
@@ -60,7 +61,7 @@ func (r *M20210101000021AddQueryIndexes) Down() error {
 			t.DropIndex("subject_type", "subject_id")
 			t.DropIndex("action", "created_at")
 		}},
-		{"kyc_submissions", func(t schema.Blueprint) { t.DropIndex("user_id", "id"); t.Index("user_id") }},
+		{"kyc_submissions", func(t schema.Blueprint) { t.Index("user_id"); t.DropIndex("user_id", "id") }},
 		{"notifications", func(t schema.Blueprint) { t.DropIndex("user_id", "id") }},
 	}
 	for _, step := range steps {
