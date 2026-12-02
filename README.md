@@ -41,11 +41,17 @@ Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` w
 
 ```bash
 printf 'APP_KEY=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)" > .env.docker
-docker compose --env-file .env.docker up -d --build
-docker compose --env-file .env.docker exec app ./server artisan db:seed --force   # optional
+docker compose up -d --build
+docker compose exec app ./server artisan db:seed --force   # optional
 ```
 
 App <http://localhost:3000> · Mailpit <http://localhost:8035>.
+
+The container takes its settings from `docker/app.env` (defaults: production, no debug, `APP_URL`
+`http://localhost:3000`) and `.env.docker` (`APP_KEY`, plus anything you override, e.g. `APP_URL` for
+another host or port). The project's `.env` is for running on the host and is never read for them,
+so the two setups cannot leak into each other. Keep `APP_KEY` in `.env.docker` stable (see "Rotating
+APP_KEY").
 
 ## Develop
 
