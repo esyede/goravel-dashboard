@@ -50,8 +50,11 @@ func init() {
 		"host": config.Env("APP_HOST", "127.0.0.1"),
 		// HTTP Port
 		"port": config.Env("APP_PORT", "3000"),
-		// HTTP Timeout, default is 3 seconds
-		"request_timeout": 3,
+		// HTTP Timeout in seconds. Above the payment gateway's own timeout
+		// (8s, app/services/tripay.go): a slow gateway answer must not turn
+		// into a 408 while the payment is still being created, or the
+		// customer retries and ends up with two live payment codes.
+		"request_timeout": config.Env("HTTP_REQUEST_TIMEOUT", 10),
 		// CSRF protection for session-based (browser) requests. Off by default
 		// only under APP_ENV=testing so suites can post without tokens;
 		// tests/feature/csrf_test.go switches it on.

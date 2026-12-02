@@ -77,7 +77,9 @@ type Tripay struct {
 }
 
 func NewTripay() *Tripay {
-	return &Tripay{http: &nethttp.Client{Timeout: 20 * time.Second}}
+	// Below http.request_timeout (10s): the request fails cleanly with a
+	// gateway error instead of timing out while the call is still running.
+	return &Tripay{http: &nethttp.Client{Timeout: 8 * time.Second}}
 }
 
 func tripayConfig(key string) string {
