@@ -35,5 +35,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.RotateKey{},
 		&commands.Backup{},
 		&commands.Restore{},
+		&commands.Serve{},
 	}
 }

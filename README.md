@@ -20,19 +20,22 @@ source of truth.
 
 ## Requirements
 
-Go 1.26+ · PostgreSQL (or MySQL / SQLite via `DB_CONNECTION`) · Docker for the dev mail
-catcher (`docker compose up -d mailpit` → SMTP `127.0.0.1:1026`, inbox <http://localhost:8035>)
-· optional: [air](https://github.com/air-verse/air) for hot reload.
+Go 1.26+ · no database to install: development runs on SQLite (`go run . artisan serve`);
+production uses PostgreSQL or MySQL via `DB_CONNECTION` · a mail catcher: Docker
+(`docker compose up -d mailpit` → SMTP `127.0.0.1:1026`, inbox <http://localhost:8035>) or the
+[mailpit](https://mailpit.axllent.org) binary (`go install github.com/axllent/mailpit@latest`,
+then `mailpit --smtp-bind-addr 127.0.0.1:1026`) · optional: [air](https://github.com/air-verse/air)
+for hot reload.
 
 ## Run locally
 
 ```bash
-cp .env.example .env                  # set DB_*, APP_URL (with port); SMTP etc. are set in the admin panel
-go run . artisan key:generate         # APP_KEY — encrypts 2FA secrets and KYC files
-go run . artisan migrate
-go run . artisan db:seed              # optional demo data
-./dev.sh                              # http://localhost:3000, hot reload (or: go run .)
+go run . artisan serve                # same command on Linux, macOS and Windows
+go run . artisan db:seed              # optional demo data, once
 ```
+
+`serve` needs no setup: it copies `.env.example` to `.env` (SQLite at `storage/dev.sqlite`),
+sets `APP_KEY` and runs the migrations on every start, then serves on <http://localhost:3000>.
 
 Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
 `admin@saas.test`. Links arrive in your mail catcher.
@@ -140,7 +143,8 @@ changes. Which provider serves which method is set per **payment channel**
 ```
 
 Tests run against `goravel_test` with `-p 1` (one shared database). `DB_CONNECTION=mysql ./qa.sh`
-or `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa.db ./qa.sh` run the same gate on other engines.
+or `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa_test.db ./qa.sh` run the same gate on other engines
+(the name must contain "test": every wipe goes through that guard).
 
 ## Deploy
 
