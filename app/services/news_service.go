@@ -108,10 +108,18 @@ func (r *NewsService) Validate(input NewsInput) map[string]string {
 	return errs
 }
 
+// newsNow is "now" for published_at comparisons, in whole seconds like
+// every stored published_at: SQLite compares the times as RFC 3339 text,
+// where "…16Z" sorts after "…16.9Z" and an article published this second
+// would read as scheduled.
+func newsNow() *carbon.DateTime {
+	return carbon.NewDateTime(carbon.Now().StartOfSecond())
+}
+
 // List is one admin page of articles, newest first, and the total.
 func (r *NewsService) List(filter NewsFilter, limit, offset int) ([]models.News, int64) {
 	query := facades.Orm().Query().Model(&models.News{})
-	now := carbon.NewDateTime(carbon.Now())
+	now := newsNow()
 	switch filter.Status {
 	case NewsDraft:
 		query = query.WhereNull("published_at")
@@ -134,7 +142,7 @@ func (r *NewsService) List(filter NewsFilter, limit, offset int) ([]models.News,
 // Published is one page of what members see: newest publication first.
 func (r *NewsService) Published(limit, offset int) []models.News {
 	var rows []models.News
-	_ = facades.Orm().Query().Where("published_at <= ?", carbon.NewDateTime(carbon.Now())).
+	_ = facades.Orm().Query().Where("published_at <= ?", newsNow()).
 		OrderByDesc("published_at").OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows)
 
 	return rows
@@ -161,7 +169,7 @@ func (r *NewsService) Latest(limit int) []models.News {
 			value.Rows[i].Format = NewsFormatText
 		}
 		var next models.News
-		if err := facades.Orm().Query().Where("published_at > ?", carbon.NewDateTime(carbon.Now())).OrderBy("published_at").First(&next); err == nil && next.ID != 0 && next.PublishedAt != nil {
+		if err := facades.Orm().Query().Where("published_at > ?", newsNow()).OrderBy("published_at").First(&next); err == nil && next.ID != 0 && next.PublishedAt != nil {
 			value.Until = next.PublishedAt.StdTime()
 		}
 
@@ -196,7 +204,7 @@ func DashboardNewsCount() int {
 
 // PublishedCount counts the articles members can see.
 func (r *NewsService) PublishedCount() int64 {
-	count, _ := facades.Orm().Query().Model(&models.News{}).Where("published_at <= ?", carbon.NewDateTime(carbon.Now())).Count()
+	count, _ := facades.Orm().Query().Model(&models.News{}).Where("published_at <= ?", newsNow()).Count()
 
 	return count
 }
@@ -314,7 +322,7 @@ func (r *NewsService) Neighbors(row *models.News) (older, newer *models.News) {
 		older = &before
 	}
 	if err := facades.Orm().Query().Where("(published_at > ? OR (published_at = ? AND id > ?))", row.PublishedAt, row.PublishedAt, row.ID).
-		Where("published_at <= ?", carbon.NewDateTime(carbon.Now())).
+		Where("published_at <= ?", newsNow()).
 		OrderBy("published_at").OrderBy("id").First(&after); err == nil && after.ID != 0 {
 		newer = &after
 	}
@@ -337,7 +345,7 @@ const newsNotifyBatch = 500
 // is off; the article still counts as handled. Returns how many articles
 // were announced and how many notifications were written.
 func (r *NewsService) NotifyDue() (int, int, error) {
-	now := carbon.NewDateTime(carbon.Now())
+	now := newsNow()
 	var due []models.News
 	if err := facades.Orm().Query().Where("published_at <= ?", now).WhereNull("notified_at").OrderBy("published_at").Limit(20).Get(&due); err != nil {
 		return 0, 0, fmt.Errorf("due news: %w", err)
