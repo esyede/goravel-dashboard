@@ -87,15 +87,21 @@ func (r *TestCase) TruncateAllTables() {
 		// One statement so foreign keys cascade and identities restart.
 		exec("TRUNCATE " + strings.Join(names, ", ") + " RESTART IDENTITY CASCADE")
 	case "mysql":
+		// Not every foreign key cascades (subscriptions.plan_id), so the
+		// checks are off while the tables are emptied in any order. The
+		// ALTER resets the AUTO_INCREMENT counter.
+		exec("SET FOREIGN_KEY_CHECKS = 0")
+		defer exec("SET FOREIGN_KEY_CHECKS = 1")
 		for _, name := range names {
-			// ON DELETE CASCADE clears referencing rows, so plain deletes are
-			// safe in any order. The ALTER resets the AUTO_INCREMENT counter.
 			exec("DELETE FROM " + name)
 			exec("ALTER TABLE " + name + " AUTO_INCREMENT = 1")
 		}
 	default:
-		// SQLite and friends: same cascading deletes; the rowid counters live
-		// in sqlite_sequence, so emptying it restarts identities at 1.
+		// SQLite and friends: foreign keys off for the wipe (see MySQL); the
+		// rowid counters live in sqlite_sequence, so emptying it restarts
+		// identities at 1.
+		exec("PRAGMA foreign_keys = OFF")
+		defer exec("PRAGMA foreign_keys = ON")
 		for _, name := range names {
 			exec("DELETE FROM " + name)
 		}
