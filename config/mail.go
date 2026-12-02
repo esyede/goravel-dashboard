@@ -4,7 +4,19 @@ import "github.com/goravel/framework/facades"
 
 func init() {
 	config := facades.Config()
+
+	// Delivery driver: "smtp" sends through the SMTP settings below, "dev"
+	// stores every mail as an HTML file in storage/mail (no mail server to
+	// install; open the file in a browser, links work). Outside production
+	// the default is "dev", in production "smtp".
+	defaultDriver := "smtp"
+	if config.Env("APP_ENV", "production") != "production" {
+		defaultDriver = "dev"
+	}
+
 	config.Add("mail", map[string]any{
+		"driver": config.Env("MAIL_DRIVER", defaultDriver),
+
 		// SMTP Host Address
 		//
 		// Here you may provide the host address of the SMTP server used by your
@@ -15,8 +27,8 @@ func init() {
 		// SMTP Host Port
 		//
 		// This is the SMTP port used by your application to deliver e-mails to
-		// users of the application. The default matches the dev Mailpit
-		// (the `mailpit` binary) and the panel's SMTP port default.
+		// users of the application. The default matches a local SMTP catcher;
+		// production values are set in Admin → Settings → System › Mail.
 		"port": config.Env("MAIL_PORT", 1025),
 
 		// --------------------------------------------------------------------------

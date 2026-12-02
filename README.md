@@ -21,14 +21,13 @@ source of truth.
 ## Requirements
 
 Go 1.26+ · no database to install: development runs on SQLite (`go run . artisan serve`);
-production uses PostgreSQL or MySQL via `DB_CONNECTION` · a mail catcher: the
-[mailpit](https://mailpit.axllent.org) binary (`go install github.com/axllent/mailpit@latest`,
-then run `mailpit`) · optional: [air](https://github.com/air-verse/air) for hot reload.
+production uses PostgreSQL or MySQL via `DB_CONNECTION` · no mail catcher to install:
+development stores every mail as an HTML file in `storage/mail/` (open it in a browser,
+links work) · optional: [air](https://github.com/air-verse/air) for hot reload.
 
 ## Run locally
 
 ```bash
-mailpit                               # mail catcher, inbox <http://localhost:8025> (second terminal)
 go run . artisan serve                # same command on Linux, macOS and Windows
 go run . artisan db:seed              # optional demo data, once
 ```
@@ -37,7 +36,8 @@ go run . artisan db:seed              # optional demo data, once
 sets `APP_KEY` and runs the migrations on every start, then serves on <http://localhost:3000>.
 
 Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
-`admin@saas.test`. Links arrive in your mail catcher.
+`admin@saas.test`. Links arrive as HTML files in `storage/mail/` — open the newest one
+in a browser and click through.
 
 ## Develop
 

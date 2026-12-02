@@ -54,10 +54,21 @@ func (r *SendMail) ShouldRetry(err error, attempt int) (bool, time.Duration) {
 // the services package: Settings › System › Mail, environment wins).
 var BeforeDeliver func()
 
-// Deliver sends a rendered HTML mail over the configured SMTP connection.
+// Deliver hands a rendered HTML mail to the configured driver ("dev" stores
+// it as a file under storage/mail, "smtp" delivers it over SMTP).
 func Deliver(to, subject, html string) error {
 	if BeforeDeliver != nil {
 		BeforeDeliver()
+	}
+
+	if facades.Config().GetString("mail.driver") == "dev" {
+		path, err := StoreDevMail(devMailDir, to, subject, html)
+		if err != nil {
+			return err
+		}
+		facades.Log().Info("dev mail stored: " + path)
+
+		return nil
 	}
 
 	return facades.Mail().

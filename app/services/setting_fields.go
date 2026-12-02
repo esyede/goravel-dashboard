@@ -14,7 +14,7 @@ import (
 // change needs no restart; see ApplyMailSettings).
 var MailSettings = []SettingField{
 	{Key: "mail.host", Kind: KindString, Default: "127.0.0.1", Env: "MAIL_HOST"},
-	{Key: "mail.port", Kind: KindInt, Default: "1025", Min: 1, Max: 65535, Env: "MAIL_PORT"}, // dev Mailpit
+	{Key: "mail.port", Kind: KindInt, Default: "1025", Min: 1, Max: 65535, Env: "MAIL_PORT"}, // local SMTP catcher
 	{Key: "mail.username", Kind: KindString, Env: "MAIL_USERNAME"},
 	{Key: "mail.password", Kind: KindSecret, Env: "MAIL_PASSWORD"},
 	{Key: "mail.from_address", Kind: KindString, Default: "noreply@saas.test", Email: true, Env: "MAIL_FROM_ADDRESS"},

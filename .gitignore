@@ -5,6 +5,7 @@
 !.env.example
 storage/framework
 storage/app
+storage/mail
 storage/*.sqlite*
 bin/
 tests/*/storage
