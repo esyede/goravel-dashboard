@@ -51,7 +51,10 @@
     "channel_deleted": "menghapus channel pembayaran",
     "channels_imported": "mengimpor channel pembayaran",
     "feature_settings_changed": "mengubah pengaturan fitur",
-    "mail_tested": "mengirim email uji"
+    "mail_tested": "mengirim email uji",
+    "backup_started": "menjalankan backup",
+    "backup_downloaded": "mengunduh backup",
+    "backup_deleted": "menghapus backup"
   },
   "auth": {
     "login": "masuk",

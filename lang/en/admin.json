@@ -389,5 +389,32 @@
     "pending_title": "KYC waiting for review",
     "pending_body": "{1} 1 member is waiting for identity approval.|[2,*] :count members are waiting for identity approval.",
     "review_now": "Review now"
+  },
+  "backups": {
+    "title": "Backups",
+    "subtitle": "Database and upload archives on the backup disk.",
+    "run": "Back up now",
+    "started": "Backup started. Refresh this page in a moment to see it in the list.",
+    "running": "A backup is already running.",
+    "running_notice": "A backup is running. Refresh this page in a moment.",
+    "not_found": "Backup not found.",
+    "deleted": "Backup deleted.",
+    "key_title": "Keep APP_KEY apart from the backups",
+    "key_body": "2FA secrets, KYC photos and stored keys in a backup are encrypted with APP_KEY, which is never in the archive. Without the same key a restored backup cannot read them: store it in a password manager, not next to the backups.",
+    "failed_title": "The last backup failed ({at})",
+    "list_title": "Archives",
+    "empty": "No backups yet.",
+    "empty_body": "Click \"Back up now\" or wait for the schedule.",
+    "list_error": "The backup disk cannot be read.",
+    "list_error_body": "Check the {disk} disk settings (see the server log).",
+    "column_file": "File",
+    "column_created": "Created",
+    "column_size": "Size",
+    "download": "Download",
+    "delete": "Delete",
+    "delete_title": "Delete backup",
+    "delete_body": "Delete {file}? This cannot be undone.",
+    "footer": "Disk: {disk} · keeps the newest {keep} · schedule: {schedule}",
+    "local_warning": "on the same server as the app; prefer s3 so a lost server does not take the backups with it"
   }
 }

@@ -1,0 +1,103 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+)
+
+// BackupRow is one archive on the backup disk.
+type BackupRow struct {
+	Name      string
+	Size      int64
+	CreatedAt string
+}
+
+// BackupsData drives Admin › Backups.
+type BackupsData struct {
+	Rows      []BackupRow
+	Disk      string
+	Keep      int
+	Schedule  string
+	Running   bool
+	ListError bool
+	LastError string // the latest run failed (this process)
+	LastAt    string
+}
+
+func backupURL(name, suffix string) string {
+	return "/admin/backups/" + url.PathEscape(name) + suffix
+}
+
+templ AdminBackups(p *Page, d BackupsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, backupActions(p, d))
+		<section class="content">
+			<div class="callout callout-warning" data-backup-key>
+				<h4><i class="fa fa-key"></i> { p.T("admin.backups.key_title") }</h4>
+				<p>{ p.T("admin.backups.key_body") }</p>
+			</div>
+			if d.LastError != "" {
+				<div class="callout callout-danger" data-backup-failed>
+					<h4><i class="fa fa-exclamation-triangle"></i> { p.Tf("admin.backups.failed_title", map[string]string{"at": d.LastAt}) }</h4>
+					<p class="text-mono" style="word-break:break-word">{ d.LastError }</p>
+				</div>
+			}
+			if d.Running {
+				<div class="callout callout-info" data-backup-running>
+					<p><i class="fa fa-refresh fa-spin"></i> { p.T("admin.backups.running_notice") }</p>
+				</div>
+			}
+			@Box(BoxProps{Title: p.T("admin.backups.list_title"), NoPadding: true, Footer: backupFooter(p, d)}) {
+				if d.ListError {
+					@EmptyState("exclamation-triangle", p.T("admin.backups.list_error"), p.Tf("admin.backups.list_error_body", map[string]string{"disk": d.Disk}), nil)
+				} else if len(d.Rows) == 0 {
+					@EmptyState("archive", p.T("admin.backups.empty"), p.T("admin.backups.empty_body"), nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("admin.backups.column_file") }</th>
+									<th>{ p.T("admin.backups.column_created") }</th>
+									<th class="text-right">{ p.T("admin.backups.column_size") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-backup={ row.Name }>
+										<td class="text-mono">{ row.Name }</td>
+										<td>{ row.CreatedAt }</td>
+										<td class="text-right">{ formatSize(row.Size) }</td>
+										<td class="text-right">
+											@RowActions() {
+												<a href={ templ.SafeURL(backupURL(row.Name, "/download")) } class="btn-icon" hx-boost="false" title={ p.T("admin.backups.download") } aria-label={ p.T("admin.backups.download") }><i class="fa fa-download"></i></a>
+												@RowDelete(p.T("admin.backups.delete"), confirmAction("DELETE", backupURL(row.Name, ""), p.T("admin.backups.delete_title"), p.Tf("admin.backups.delete_body", map[string]string{"file": row.Name}), p.T("admin.backups.delete")))
+											}
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ backupActions(p *Page, d BackupsData) {
+	<button type="button" class="btn btn-primary btn-sm" hx-post="/admin/backups" hx-disabled-elt="this" disabled?={ d.Running } data-backup-run>
+		<i class="fa fa-archive"></i> { p.T("admin.backups.run") }
+	</button>
+}
+
+templ backupFooter(p *Page, d BackupsData) {
+	<small class="text-muted" data-backup-disk={ d.Disk }>
+		{ p.Tf("admin.backups.footer", map[string]string{"disk": d.Disk, "keep": fmt.Sprint(d.Keep), "schedule": d.Schedule}) }
+		if d.Disk == "local" {
+			· { p.T("admin.backups.local_warning") }
+		}
+	</small>
+}

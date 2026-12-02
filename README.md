@@ -176,8 +176,35 @@ HTTP_TRUSTED_PROXIES=127.0.0.1        # … only from these proxies
 
 The binary also runs the mail queue worker and the daily scheduler; for extra web replicas set
 `RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. Put a TLS proxy (nginx, Caddy) in front of the
-app port. Health check: `GET /up` (`200` when the database answers, `503` otherwise). Back up
-the database and `storage/app`.
+app port. Health check: `GET /up` (`200` when the database answers, `503` otherwise).
+
+## Backups and restore
+
+Switch on **Backup** in Admin → Settings → Features and choose its disk (`s3` keeps the archives
+off the server; `local` puts them in `storage/app/backups`). The scheduler then runs
+`artisan app:backup` on `BACKUP_SCHEDULE` (default `30 2 * * *`) and keeps the newest archives
+(7 by default); Admin → Backups lists them, runs one now, downloads and deletes. Each
+`backup-YYYYMMDD-HHMMSS.tar.gz` holds `database.sql` (`database.sqlite` on SQLite), the uploads
+under `uploads/` and `manifest.json`. Postgres and MySQL need `pg_dump` / `mysqldump` on the
+server (the Docker image has both; `pg_dump` must be at least the server's major version).
+
+**`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
+it: keep it in a password manager, apart from the backups, and restore with the same key.
+
+```bash
+mkdir restore && tar -xzf backup-20261202-023000.tar.gz -C restore
+# Postgres: the dump drops and recreates every table, so it restores over an existing database
+psql "postgres://USER@HOST:5432/DATABASE" -v ON_ERROR_STOP=1 -f restore/database.sql
+# MySQL:  mysql -h HOST -u USER DATABASE < restore/database.sql
+# SQLite: stop the app, then copy restore/database.sqlite over DB_DATABASE
+# Uploads on the local disk:
+cp -R restore/uploads/. storage/app/
+# Uploads on S3 (add --endpoint-url for R2/MinIO):
+aws s3 cp --recursive restore/uploads/ s3://BUCKET/
+```
+
+Then start the app with the same `APP_KEY` and run `artisan migrate` if the code is newer than
+the backup.
 
 ## License
 

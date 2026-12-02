@@ -25,6 +25,7 @@ func Admin() {
 	newsController := admin.NewNewsController()
 	billingController := admin.NewBillingController()
 	channelController := admin.NewPaymentChannelController()
+	backupController := admin.NewBackupController()
 
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
@@ -64,6 +65,11 @@ func Admin() {
 	logs.Get("/admin/logs/{file}/download", logController.Download)
 	logs.Get("/admin/logs/{file}", logController.Show)
 	logs.Delete("/admin/logs/{file}", logController.Destroy)
+	backups := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureBackup))
+	backups.Get("/admin/backups", backupController.Index)
+	backups.Post("/admin/backups", backupController.Store)
+	backups.Get("/admin/backups/{backup}/download", backupController.Download)
+	backups.Delete("/admin/backups/{backup}", backupController.Destroy)
 	kyc := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureKYC))
 	kyc.Get("/admin/kyc", kycController.Index)
 	kyc.Get("/admin/kyc/{kyc}", kycController.Show)

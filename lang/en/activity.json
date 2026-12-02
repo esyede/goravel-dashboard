@@ -51,7 +51,10 @@
     "channel_deleted": "deleted a payment channel",
     "channels_imported": "imported payment channels",
     "feature_settings_changed": "changed a feature's settings",
-    "mail_tested": "sent a test email"
+    "mail_tested": "sent a test email",
+    "backup_started": "started a backup",
+    "backup_downloaded": "downloaded a backup",
+    "backup_deleted": "deleted a backup"
   },
   "auth": {
     "login": "signed in",

@@ -389,5 +389,32 @@
     "pending_title": "KYC menunggu ditinjau",
     "pending_body": ":count member menunggu persetujuan identitas.",
     "review_now": "Tinjau sekarang"
+  },
+  "backups": {
+    "title": "Backup",
+    "subtitle": "Arsip database dan file upload di disk backup.",
+    "run": "Backup sekarang",
+    "started": "Backup dimulai. Muat ulang halaman ini sebentar lagi untuk melihatnya di daftar.",
+    "running": "Backup sedang berjalan.",
+    "running_notice": "Backup sedang berjalan. Muat ulang halaman ini sebentar lagi.",
+    "not_found": "Backup tidak ditemukan.",
+    "deleted": "Backup dihapus.",
+    "key_title": "Simpan APP_KEY terpisah dari backup",
+    "key_body": "Secret 2FA, foto KYC dan kunci yang tersimpan di backup dienkripsi dengan APP_KEY, yang tidak pernah ikut di arsip. Tanpa kunci yang sama, backup yang dipulihkan tidak bisa membacanya: simpan di password manager, jangan di tempat yang sama dengan backup.",
+    "failed_title": "Backup terakhir gagal ({at})",
+    "list_title": "Arsip",
+    "empty": "Belum ada backup.",
+    "empty_body": "Klik \"Backup sekarang\" atau tunggu jadwalnya.",
+    "list_error": "Disk backup tidak bisa dibaca.",
+    "list_error_body": "Periksa pengaturan disk {disk} (lihat log server).",
+    "column_file": "File",
+    "column_created": "Dibuat",
+    "column_size": "Ukuran",
+    "download": "Unduh",
+    "delete": "Hapus",
+    "delete_title": "Hapus backup",
+    "delete_body": "Hapus {file}? Tindakan ini tidak bisa dibatalkan.",
+    "footer": "Disk: {disk} · menyimpan {keep} terbaru · jadwal: {schedule}",
+    "local_warning": "di server yang sama dengan aplikasi; sebaiknya s3 agar backup tidak ikut hilang bersama servernya"
   }
 }

@@ -88,7 +88,8 @@
     "billing_subscriptions": "Langganan",
     "billing_invoices": "Tagihan",
     "billing_channels": "Channel pembayaran",
-    "logs_group": "Log"
+    "logs_group": "Log",
+    "backups": "Backup"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -163,6 +164,10 @@
       "billing": {
         "name": "Tagihan",
         "description": "Paket berbayar dengan tagihan yang dibayar lewat payment gateway (VA, QRIS, e-wallet, retail). Atur gateway dulu di pengaturan Tagihan."
+      },
+      "backup": {
+        "name": "Backup",
+        "description": "Mengarsipkan database dan file upload sesuai jadwal (BACKUP_SCHEDULE) ke disk yang dipilih di pengaturannya, dan menyimpan arsip terbaru. APP_KEY tidak pernah ikut: simpan di tempat lain."
       }
     },
     "settings": "Pengaturan",
@@ -381,6 +386,18 @@
     "prune_activity_logs_days": {
       "label": "Log aktivitas (hari)",
       "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya (disarankan)."
+    },
+    "backup_disk": {
+      "label": "Disk backup",
+      "help": "Tujuan arsip. Pakai s3 (bucket di luar server) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",
+      "options": {
+        "local": "local (storage/app/backups)",
+        "s3": "s3 (bucket, AWS_* di .env)"
+      }
+    },
+    "backup_keep": {
+      "label": "Jumlah backup disimpan",
+      "help": "Arsip terbaru yang disimpan; yang lebih lama dihapus setiap kali backup berhasil."
     }
   }
 }

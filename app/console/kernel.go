@@ -20,6 +20,8 @@ func (kernel Kernel) Schedule() []schedule.Event {
 		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning(),
 		// Billing heartbeat (D25): renewal invoices, reminders, expiries.
 		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning(),
+		// Backups (feature "backup"); a no-op while the feature is off.
+		facades.Schedule().Command("app:backup").Cron(facades.Config().GetString("backup.schedule", "30 2 * * *")).SkipIfStillRunning(),
 	}
 }
 
@@ -31,5 +33,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.NewsNotify{},
 		&commands.BillingRun{},
 		&commands.RotateKey{},
+		&commands.Backup{},
 	}
 }

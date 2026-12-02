@@ -88,7 +88,8 @@
     "billing_subscriptions": "Subscriptions",
     "billing_invoices": "Invoices",
     "billing_channels": "Payment channels",
-    "logs_group": "Logs"
+    "logs_group": "Logs",
+    "backups": "Backups"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
@@ -163,6 +164,10 @@
       "billing": {
         "name": "Billing",
         "description": "Paid plans with invoices paid through the payment gateways (VA, QRIS, e-wallet, retail). Set a gateway up in Billing settings first."
+      },
+      "backup": {
+        "name": "Backups",
+        "description": "Archives the database and the uploads on a schedule (BACKUP_SCHEDULE) to the disk chosen in its settings, keeping the newest ones. APP_KEY is never included: keep it somewhere else."
       }
     },
     "settings": "Settings",
@@ -381,6 +386,18 @@
     "prune_activity_logs_days": {
       "label": "Activity log (days)",
       "help": "Audit entries older than this are deleted; 0 = keep forever (recommended)."
+    },
+    "backup_disk": {
+      "label": "Backup disk",
+      "help": "Where the archives go. Use s3 (a bucket apart from the server) so a lost server does not take its backups with it; local keeps them in storage/app/backups.",
+      "options": {
+        "local": "local (storage/app/backups)",
+        "s3": "s3 (bucket, AWS_* in .env)"
+      }
+    },
+    "backup_keep": {
+      "label": "Backups to keep",
+      "help": "The newest archives kept; older ones are deleted after each successful backup."
     }
   }
 }

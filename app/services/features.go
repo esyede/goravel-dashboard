@@ -23,6 +23,7 @@ const (
 	FeatureNews            = "news"
 	FeatureBilling         = "billing"
 	FeatureTurnstile       = "turnstile"
+	FeatureBackup          = "backup"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -91,6 +92,12 @@ var Features = []FeatureSpec{
 	}},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
+	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
+	// should not be the only copy of the data (s3 rather than local).
+	{Key: FeatureBackup, Group: "admin", Off: true, Settings: []SettingField{
+		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3"}, Env: "BACKUP_DISK"},
+		{Key: "backup.keep", Kind: KindInt, Default: "7", Min: 1, Max: 365},
+	}},
 }
 
 // FeatureSpecOf returns a registered feature.

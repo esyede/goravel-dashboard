@@ -24,15 +24,22 @@ type FeatureSuite struct {
 	TestCase
 }
 
-var tempUploadDisks int
+var tempDisks int
 
-// TempUploadDisk points uploads at a fresh local disk in a temp dir (never
-// mixing test files with storage/app) and returns its root.
-func (s *FeatureSuite) TempUploadDisk() string {
+// TempDisk registers a fresh local disk in a temp dir (never mixing test
+// files with storage/app) and returns its name and root.
+func (s *FeatureSuite) TempDisk() (string, string) {
 	root := s.T().TempDir()
-	tempUploadDisks++
-	name := fmt.Sprintf("test_uploads_%d", tempUploadDisks)
+	tempDisks++
+	name := fmt.Sprintf("test_disk_%d", tempDisks)
 	facades.Config().Add("filesystems.disks."+name, map[string]any{"driver": "local", "root": root})
+
+	return name, root
+}
+
+// TempUploadDisk points uploads at a TempDisk and returns its root.
+func (s *FeatureSuite) TempUploadDisk() string {
+	name, root := s.TempDisk()
 	services.UploadDisk = name
 
 	return root
