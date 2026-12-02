@@ -5,6 +5,7 @@ import (
 	"github.com/goravel/framework/contracts/console/command"
 
 	"goravel/app/services"
+	"goravel/app/support"
 )
 
 type MailPreview struct {
@@ -31,7 +32,7 @@ func (r *MailPreview) Handle(ctx console.Context) error {
 	}
 
 	err := services.NewMailService().SendNow("auth.magic_link", "en", to, map[string]string{
-		"link": "https://example.com/login/magic/sample",
+		"link": support.Link("/login/magic/", "sample"),
 	})
 	if err != nil {
 		return err
