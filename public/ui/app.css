@@ -26,10 +26,21 @@
 .kpi-progress { height: 34px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .kpi-progress .progress { width: 100%; margin: 0; }
 
-/* Admin → Features: group boxes packed in two columns without gaps. */
-.feature-columns { column-count: 2; column-gap: 20px; }
-.feature-group { break-inside: avoid; }
-@media (max-width: 991px) { .feature-columns { column-count: 1; } }
+/* Two-column masonry of boxes (Features, System settings): the boxes are
+   split so both columns end at about the same height (views/masonry.go,
+   app.js layoutMasonry); one column in reading order on small screens. */
+.masonry { display: flex; gap: 20px; align-items: flex-start; }
+.masonry-column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 991px) {
+  .masonry { flex-direction: column; gap: 0; align-items: stretch; }
+  .masonry-column { display: contents; }
+}
+
+/* Dashboard rows: the last box of every column grows to the row's height,
+   so side-by-side boxes end on one line. */
+.row-stretch { align-items: stretch; }
+.row-stretch > [class*="col-"] { display: flex; flex-direction: column; }
+.row-stretch > [class*="col-"] > .box:last-child { flex: 1 1 auto; }
 .feature-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); }
 .feature-row:first-child { border-top: 0; }
 .feature-row p { margin: 2px 0 0; }

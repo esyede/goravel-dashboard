@@ -22,12 +22,13 @@ const (
 	FeatureBanners         = "banners"
 	FeatureNews            = "news"
 	FeatureBilling         = "billing"
+	FeatureTurnstile       = "turnstile"
 )
 
 // FeatureSpec describes one switchable feature.
 type FeatureSpec struct {
 	Key   string
-	Group string // team | content | integrations | account | admin
+	Group string // team | content | integrations | account | security | admin
 	// Compliance marks features that may be legally required (GDPR); the
 	// admin UI warns before they are switched off.
 	Compliance bool
@@ -81,6 +82,12 @@ var Features = []FeatureSpec{
 		// Signed-in devices per account; 0 = unlimited (the least recently
 		// used device is signed out when a new one goes over).
 		{Key: "limits.devices", Kind: KindInt, Default: "0", Min: 0, Max: 100},
+	}},
+	// Cloudflare Turnstile on the member login form; needs both keys first
+	// (on without them, the login works without a challenge).
+	{Key: FeatureTurnstile, Group: "security", Off: true, Settings: []SettingField{
+		{Key: "turnstile.site_key", Kind: KindString, Env: "TURNSTILE_SITE_KEY"},
+		{Key: "turnstile.secret_key", Kind: KindSecret, Env: "TURNSTILE_SECRET_KEY"},
 	}},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},

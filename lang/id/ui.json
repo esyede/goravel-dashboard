@@ -103,6 +103,7 @@
       "team": "Modul tim",
       "integrations": "Integrasi",
       "account": "Layanan mandiri akun",
+      "security": "Keamanan",
       "admin": "Alat admin",
       "content": "Konten"
     },
@@ -146,6 +147,10 @@
       "devices": {
         "name": "Perangkat",
         "description": "Member melihat di mana akunnya login, bisa mengeluarkan perangkat, dan mendapat email saat ada login dari jenis perangkat baru."
+      },
+      "turnstile": {
+        "name": "Perlindungan bot (Cloudflare Turnstile)",
+        "description": "Pemeriksaan Turnstile di form login member mencegah bot mengirim tautan masuk. Isi kedua kunci di pengaturannya dulu. Login admin tidak pernah diperiksa."
       },
       "banners": {
         "name": "Banner",
@@ -332,6 +337,14 @@
     "limits_devices": {
       "label": "Perangkat per akun",
       "help": "Perangkat yang login per member (0 = tanpa batas); yang paling lama tidak dipakai akan dikeluarkan."
+    },
+    "turnstile_site_key": {
+      "label": "Site key",
+      "help": "Dari dashboard Cloudflare › Turnstile › widget Anda. Hostname widget harus memuat domain aplikasi ini."
+    },
+    "turnstile_secret_key": {
+      "label": "Secret key",
+      "help": "Memeriksa setiap token ke Cloudflare. Disimpan terenkripsi; kosongkan untuk mempertahankan kunci yang ada."
     },
     "mail_host": {
       "label": "Host SMTP",

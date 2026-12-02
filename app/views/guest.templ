@@ -44,6 +44,9 @@ type LoginData struct {
 	Prefix  string
 	Sent    string // success message once the link went out
 	Problem string // error flash
+	// TurnstileSiteKey renders the Cloudflare Turnstile widget (member
+	// login, feature "turnstile"); empty = no challenge.
+	TurnstileSiteKey string
 }
 
 templ Login(p *Page, d LoginData) {
@@ -74,6 +77,9 @@ templ Login(p *Page, d LoginData) {
 							<p class="help-block" id="email-error">{ p.Errors["email"] }</p>
 						}
 					</div>
+					if d.TurnstileSiteKey != "" {
+						<div class="form-group turnstile" data-turnstile={ d.TurnstileSiteKey } data-language={ p.Locale }></div>
+					}
 					<button type="submit" class="btn btn-primary btn-block">{ p.T(d.Prefix + ".submit") }</button>
 				</form>
 			</div>

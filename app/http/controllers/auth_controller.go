@@ -27,7 +27,7 @@ func NewAuthController() *AuthController {
 
 // ShowLogin renders the magic-link login page (D1).
 func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
-	return renderLogin(ctx, "/login/magic-link", "auth.login")
+	return renderLogin(ctx, "/login/magic-link", "auth.login", services.TurnstileSiteKey(ctx))
 }
 
 // MagicLink sends a single-use login link (D1, I5).
@@ -42,6 +42,11 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 
 	if validator.Fails() {
 		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	if err := services.VerifyTurnstile(ctx); err != nil {
+		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
@@ -371,16 +376,17 @@ func (r *AuthController) verifyCode(ctx http.Context, twoFactor *services.TwoFac
 
 // renderLogin shows a magic-link form (member or admin). Flashes render
 // inline: success switches the card to "check your inbox".
-func renderLogin(ctx http.Context, action, prefix string) http.Response {
+func renderLogin(ctx http.Context, action, prefix, turnstileSiteKey string) http.Response {
 	p := views.NewPage(ctx)
 	p.Title = p.T(prefix + ".title")
-	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError}
+	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError, TurnstileSiteKey: turnstileSiteKey}
 	p.FlashSuccess, p.FlashError = "", ""
 
 	return views.Render(ctx, http.StatusOK, views.Login(p, data))
 }
 
-// RenderLogin is renderLogin for other packages (the admin login).
+// RenderLogin is renderLogin for other packages (the admin login, which has
+// no Turnstile: a wrong key must never lock admins out of the panel).
 func RenderLogin(ctx http.Context, action, prefix string) http.Response {
-	return renderLogin(ctx, action, prefix)
+	return renderLogin(ctx, action, prefix, "")
 }

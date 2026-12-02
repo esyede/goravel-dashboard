@@ -131,7 +131,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					})
 				</div>
 			</div>
-			<div class="row">
+			<div class="row row-stretch">
 				<div class="col-lg-8">
 					@Box(BoxProps{Title: p.T("admin.dashboard.chart_title"), Subtitle: p.T("admin.dashboard.chart_subtitle")}) {
 						@statBands([]StatBand{
@@ -196,7 +196,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					}
 				</div>
 			</div>
-			<div class="row">
+			<div class="row row-stretch">
 				<div class="col-md-6">
 					@Box(BoxProps{Title: p.T("admin.dashboard.recent_signups_title"), Subtitle: p.T("admin.dashboard.recent_signups_desc"), Tools: viewAll("/admin/users", p.T("admin.dashboard.view_users"))}) {
 						if len(d.RecentSignups) == 0 {

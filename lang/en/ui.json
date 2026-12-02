@@ -103,6 +103,7 @@
       "team": "Team modules",
       "integrations": "Integrations",
       "account": "Account self-service",
+      "security": "Security",
       "admin": "Admin tools",
       "content": "Content"
     },
@@ -146,6 +147,10 @@
       "devices": {
         "name": "Devices",
         "description": "Members see where they are signed in, sign devices out and get an email on a sign-in from a new kind of device."
+      },
+      "turnstile": {
+        "name": "Bot protection (Cloudflare Turnstile)",
+        "description": "A Turnstile check on the member login form stops bots from mailing sign-in links. Enter both keys in its settings first. The admin login is never challenged."
       },
       "banners": {
         "name": "Banners",
@@ -332,6 +337,14 @@
     "limits_devices": {
       "label": "Devices per account",
       "help": "Signed-in devices per member (0 = unlimited); the least recently used one is signed out."
+    },
+    "turnstile_site_key": {
+      "label": "Site key",
+      "help": "From Cloudflare dashboard › Turnstile › your widget. The widget's hostnames must include this app's domain."
+    },
+    "turnstile_secret_key": {
+      "label": "Secret key",
+      "help": "Checks each token with Cloudflare. Stored encrypted; leave empty to keep the current key."
     },
     "mail_host": {
       "label": "SMTP host",

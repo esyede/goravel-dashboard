@@ -13,53 +13,68 @@ type SettingsForm struct {
 	Retention      []SettingInput // app:prune windows (services.RetentionSettings)
 }
 
+// AdminSettings: the cards are a masonry, split as they measure on a wide
+// screen (app.js re-splits by measured height; data-order is the reading
+// order).
 templ AdminSettings(p *Page, f SettingsForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, settingsActions(p))
 		<section class="content">
 			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data={ settingsState(f) }>
-				<div class="row">
-					<div class="col-md-6">
-						@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc")}) {
-							@FormGroup("name", p.T("admin.settings.field_name"), p.Errors["name"], "") {
-								@Input(InputProps{ID: "name", Value: f.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
+				<div class="masonry" data-masonry>
+					<div class="masonry-column">
+						<div data-order="0" style={ masonryOrder(0) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc")}) {
+								@FormGroup("name", p.T("admin.settings.field_name"), p.Errors["name"], "") {
+									@Input(InputProps{ID: "name", Value: f.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
+								}
+								@FormGroup("support_email", p.T("admin.settings.field_support_email"), p.Errors["support_email"], "") {
+									@Input(InputProps{ID: "support_email", Type: "email", Value: f.SupportEmail, MaxLength: 255, Err: p.Errors["support_email"]})
+								}
+								@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
+									@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
+								}
 							}
-							@FormGroup("support_email", p.T("admin.settings.field_support_email"), p.Errors["support_email"], "") {
-								@Input(InputProps{ID: "support_email", Type: "email", Value: f.SupportEmail, MaxLength: 255, Err: p.Errors["support_email"]})
+						</div>
+						<div data-order="1" style={ masonryOrder(1) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
+								@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
 							}
-							@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
-								@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
+						</div>
+						<div data-order="2" style={ masonryOrder(2) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_maintenance"), Subtitle: p.T("admin.settings.group_maintenance_desc"), Tone: maintenanceTone(f.Maintenance)}) {
+								@settingSwitch(p, "maintenance", "admin.settings.field_maintenance", f.Maintenance, nil)
 							}
-						}
-						@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
-							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
-						}
-						@Box(BoxProps{Title: p.T("admin.settings.group_retention"), Subtitle: p.T("admin.settings.group_retention_desc")}) {
-							@SettingInputs(p, f.Retention)
-						}
-					</div>
-					<div class="col-md-6">
-						@Box(BoxProps{Title: p.T("admin.settings.group_maintenance"), Subtitle: p.T("admin.settings.group_maintenance_desc"), Tone: maintenanceTone(f.Maintenance)}) {
-							@settingSwitch(p, "maintenance", "admin.settings.field_maintenance", f.Maintenance, nil)
-						}
-						@Box(BoxProps{Title: p.T("admin.settings.group_security"), Subtitle: p.T("admin.settings.group_security_desc")}) {
-							@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
-							<hr/>
-							@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
-							if f.TwoFactor {
+						</div>
+						<div data-order="3" style={ masonryOrder(3) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_security"), Subtitle: p.T("admin.settings.group_security_desc")}) {
+								@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
 								<hr/>
-								<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
-								@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
+								@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
+								if f.TwoFactor {
+									<hr/>
+									<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
+									@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
+								}
 							}
-						}
-						@Box(BoxProps{Title: p.T("admin.settings.group_mail"), Subtitle: p.T("admin.settings.group_mail_desc")}) {
-							@SettingInputs(p, f.Mail)
-							<div class="form-group no-margin">
-								<button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> { p.T("admin.settings.mail_test") }</button>
-								<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
-								<div id="mail-test-result" aria-live="polite"></div>
-							</div>
-						}
+						</div>
+						<div data-order="4" style={ masonryOrder(4) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_retention"), Subtitle: p.T("admin.settings.group_retention_desc")}) {
+								@SettingInputs(p, f.Retention)
+							}
+						</div>
+					</div>
+					<div class="masonry-column">
+						<div data-order="5" style={ masonryOrder(5) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_mail"), Subtitle: p.T("admin.settings.group_mail_desc")}) {
+								@SettingInputs(p, f.Mail)
+								<div class="form-group no-margin">
+									<button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> { p.T("admin.settings.mail_test") }</button>
+									<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
+									<div id="mail-test-result" aria-live="polite"></div>
+								</div>
+							}
+						</div>
 					</div>
 				</div>
 				<div class="box">

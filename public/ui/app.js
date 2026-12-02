@@ -192,8 +192,77 @@
     });
   }
 
+  // <div data-turnstile="site key">: Cloudflare Turnstile, rendered
+  // explicitly so it also appears after a boosted navigation (the script's
+  // implicit rendering only scans the first page load). The script is
+  // loaded on the first page that needs it.
+  var turnstileURL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=appTurnstileReady';
+  function initTurnstile(ctx) {
+    var boxes = (ctx || d).querySelectorAll('[data-turnstile]');
+    if (!boxes.length) return;
+    if (!w.turnstile) {
+      if (!d.querySelector('script[data-turnstile-api]')) {
+        w.appTurnstileReady = function () { initTurnstile(); };
+        var s = d.createElement('script');
+        s.src = turnstileURL;
+        s.async = true;
+        s.setAttribute('data-turnstile-api', '');
+        d.head.appendChild(s);
+      }
+      return;
+    }
+    Array.prototype.forEach.call(boxes, function (el) {
+      if (el._turnstile) return;
+      el._turnstile = true;
+      w.turnstile.render(el, {
+        sitekey: el.getAttribute('data-turnstile'),
+        language: el.getAttribute('data-language') || 'auto',
+        theme: d.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
+        action: 'login'
+      });
+    });
+  }
+
+  // [data-masonry] with two .masonry-column children: split the boxes
+  // ([data-order]) by measured height so the taller column is as short as
+  // possible, each column in data-order (same search as views/masonry.go,
+  // which split them by estimate). Skipped while the columns are stacked
+  // (small screens show one column in reading order).
+  function layoutMasonry(ctx) {
+    Array.prototype.forEach.call((ctx || d).querySelectorAll('[data-masonry]'), function (root) {
+      var columns = root.querySelectorAll(':scope > .masonry-column');
+      if (columns.length !== 2 || w.getComputedStyle(columns[0]).display === 'contents') return;
+      var items = Array.prototype.slice.call(root.querySelectorAll(':scope > .masonry-column > [data-order]'));
+      if (items.length < 2 || items.length > 16) return;
+      items.sort(function (a, b) { return a.getAttribute('data-order') - b.getAttribute('data-order'); });
+      var gap = parseFloat(w.getComputedStyle(items[0]).marginBottom) || 0;
+      var heights = items.map(function (item) { return item.offsetHeight + gap; });
+      var best = -1, bestMask = 0;
+      for (var mask = 0; mask < 1 << (items.length - 1); mask++) {
+        var left = 0, right = 0;
+        for (var i = 0; i < items.length; i++) {
+          if (i > 0 && mask & (1 << (i - 1))) right += heights[i]; else left += heights[i];
+        }
+        var taller = Math.max(left, right);
+        if (best < 0 || taller < best - 1) { best = taller; bestMask = mask; }
+      }
+      var target = items.map(function (item, i) { return columns[i > 0 && bestMask & (1 << (i - 1)) ? 1 : 0]; });
+      // Unchanged split: leave the DOM alone (keeps focus in a form).
+      if (items.every(function (item, i) { return item.parentNode === target[i]; })) return;
+      items.forEach(function (item, i) { target[i].appendChild(item); });
+    });
+  }
+  w.addEventListener('load', function () { layoutMasonry(); });
+  var masonryTimer = null;
+  w.addEventListener('resize', function () {
+    clearTimeout(masonryTimer);
+    masonryTimer = setTimeout(function () { layoutMasonry(); }, 150);
+  });
+
   d.addEventListener('htmx:afterSettle', function (e) {
     var el = e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : d.body;
+    layoutMasonry(el);
+    initTurnstile(el);
     initCharts(el);
     initImages(el);
     w.AdminLTE.initForms(el);
@@ -237,7 +306,7 @@
     }
   }, true);
 
-  function boot() { showFlashes(); initImages(); initCharts(); }
+  function boot() { showFlashes(); initImages(); initCharts(); initTurnstile(); layoutMasonry(); }
   // <select data-autosubmit> submits its (boosted GET) form on change —
   // templ refuses inline on* handlers, and this keeps the CSP clean.
   d.addEventListener('change', function (e) {
