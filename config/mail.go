@@ -16,8 +16,8 @@ func init() {
 		//
 		// This is the SMTP port used by your application to deliver e-mails to
 		// users of the application. The default matches the dev Mailpit
-		// (docker compose) and the panel's SMTP port default.
-		"port": config.Env("MAIL_PORT", 1026),
+		// (the `mailpit` binary) and the panel's SMTP port default.
+		"port": config.Env("MAIL_PORT", 1025),
 
 		// --------------------------------------------------------------------------
 		// Global "From" Address

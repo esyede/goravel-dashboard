@@ -15,7 +15,7 @@ import (
 )
 
 // Graceful shutdown budget: HTTP drains first, then cron and queue jobs.
-// Keep the sum below the supervisor's stop timeout (docker-compose: 75s).
+// Keep the sum below the supervisor's stop timeout (75s).
 const (
 	httpShutdownTimeout       = 15 * time.Second
 	backgroundShutdownTimeout = 45 * time.Second
