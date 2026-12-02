@@ -30,5 +30,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.Prune{},
 		&commands.NewsNotify{},
 		&commands.BillingRun{},
+		&commands.RotateKey{},
 	}
 }

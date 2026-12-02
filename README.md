@@ -86,7 +86,21 @@ Plans (prices and what each includes) are managed in Admin → Billing → Plans
 dashboard counts, token lifetime, device limit, KYC photo size, notification retention) are edited in
 its Settings modal on Admin → Settings → Features; SMTP and retention are cards on Settings → System.
 Read order: environment variable (field shown locked) → database → default. Secrets are encrypted
-with `APP_KEY`: changing `APP_KEY` makes them unreadable and they must be entered again.
+with `APP_KEY` (see "Rotating APP_KEY").
+
+**Rotating APP_KEY** (e.g. it leaked): secret settings, 2FA secrets and KYC photos are encrypted with
+it; everything else is hashed and unaffected. Put the new key in `APP_KEY`, then
+
+```bash
+OLD_APP_KEY='<old key>' ./server artisan app:rotate-key --dry-run   # counts only
+OLD_APP_KEY='<old key>' ./server artisan app:rotate-key             # re-encrypts
+```
+
+restart the app and run it once more (it skips what is already rotated and picks up anything written
+with the old key before the restart). It works in batches of 200 rows with a short pause
+(`--batch`, `--pause`), one KYC file at a time, and stops before writing anything when `OLD_APP_KEY`
+is wrong. If the database leaked together with the old key, also replace the TriPay keys and the
+SMTP password at their providers.
 
 **Adding a payment gateway** (Midtrans, Xendit, …): one file in `app/services/` implementing
 `services.PaymentGateway` (channels, create payment, verify + parse callback) that calls

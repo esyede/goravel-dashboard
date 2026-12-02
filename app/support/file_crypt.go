@@ -15,14 +15,24 @@ import (
 // from APP_KEY and a purpose label, so the same APP_KEY never encrypts two
 // kinds of data with one key. Output is nonce || ciphertext.
 
-func fileKey(purpose string) []byte {
-	sum := sha256.Sum256([]byte("file-crypt:" + purpose + ":" + facades.Config().GetString("app.key")))
+func fileKey(appKey, purpose string) []byte {
+	sum := sha256.Sum256([]byte("file-crypt:" + purpose + ":" + appKey))
 	return sum[:]
 }
 
 // EncryptFile seals plain with the purpose's key.
 func EncryptFile(purpose string, plain []byte) ([]byte, error) {
-	block, err := aes.NewCipher(fileKey(purpose))
+	return EncryptFileWithKey(facades.Config().GetString("app.key"), purpose, plain)
+}
+
+// DecryptFile opens data sealed by EncryptFile with the same purpose.
+func DecryptFile(purpose string, data []byte) ([]byte, error) {
+	return DecryptFileWithKey(facades.Config().GetString("app.key"), purpose, data)
+}
+
+// EncryptFileWithKey is EncryptFile under an explicit APP_KEY (rotation).
+func EncryptFileWithKey(appKey, purpose string, plain []byte) ([]byte, error) {
+	block, err := aes.NewCipher(fileKey(appKey, purpose))
 	if err != nil {
 		return nil, fmt.Errorf("file cipher: %w", err)
 	}
@@ -38,9 +48,9 @@ func EncryptFile(purpose string, plain []byte) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, plain, nil), nil
 }
 
-// DecryptFile opens data sealed by EncryptFile with the same purpose.
-func DecryptFile(purpose string, data []byte) ([]byte, error) {
-	block, err := aes.NewCipher(fileKey(purpose))
+// DecryptFileWithKey is DecryptFile under an explicit APP_KEY (rotation).
+func DecryptFileWithKey(appKey, purpose string, data []byte) ([]byte, error) {
+	block, err := aes.NewCipher(fileKey(appKey, purpose))
 	if err != nil {
 		return nil, fmt.Errorf("file cipher: %w", err)
 	}
