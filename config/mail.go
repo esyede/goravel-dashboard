@@ -15,9 +15,9 @@ func init() {
 		// SMTP Host Port
 		//
 		// This is the SMTP port used by your application to deliver e-mails to
-		// users of the application. Like the host we have set this value to
-		// stay compatible with the Mailgun e-mail application by default.
-		"port": config.Env("MAIL_PORT", 2525),
+		// users of the application. The default matches the dev Mailpit
+		// (docker compose) and the panel's SMTP port default.
+		"port": config.Env("MAIL_PORT", 1026),
 
 		// --------------------------------------------------------------------------
 		// Global "From" Address
