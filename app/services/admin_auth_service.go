@@ -52,6 +52,20 @@ func (r *AdminAuthService) RequestMagicLink(email string) (string, error) {
 
 // ConsumeMagicLink marks the token used and returns the admin (D1, I5, I9, M6-2).
 // Admins are never auto-registered (D8): unknown emails are refused at consume.
+// PreviewMagicLink returns the address a still-valid admin link signs in
+// as, without using it (see AuthService.PreviewMagicLink).
+func (r *AdminAuthService) PreviewMagicLink(raw string) (string, bool) {
+	var token models.AdminAuthToken
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
+		return "", false
+	}
+	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || token.AdminID == nil {
+		return "", false
+	}
+
+	return token.Email, true
+}
+
 func (r *AdminAuthService) ConsumeMagicLink(raw string) (models.Admin, error) {
 	var token models.AdminAuthToken
 

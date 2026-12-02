@@ -171,7 +171,7 @@ func (s *FinalQATestSuite) TestSecuritySpotChecks() {
 
 	magic, err := s.auth.RequestMagicLink("budi@example.com")
 	s.Nil(err)
-	consumed := s.mustGet(nil, "/login/magic/"+magic)
+	consumed := s.ConsumeMagic(nil, "/login/magic/"+magic)
 	consumed.AssertFound()
 	s.Contains(s.Content(s.Get(s.session(consumed), "/login")), alerted("danger", "auth.suspended"))
 
@@ -256,7 +256,7 @@ func (s *FinalQATestSuite) adminLogin() *http.Cookie {
 	raw, err := s.admins.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 

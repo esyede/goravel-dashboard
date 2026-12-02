@@ -36,7 +36,7 @@ func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	s.Equal("/admin/dashboard", res.Headers().Get("Location"))
@@ -99,7 +99,7 @@ func (s *AdminAuthFlowTestSuite) TestGuestsAndMembersBlocked() {
 	userAuth := services.NewAuthService()
 	raw, err := userAuth.RequestMagicLink("ayu@example.com")
 	s.Nil(err)
-	login, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	login, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	member := s.session(login)
 
@@ -121,7 +121,7 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	s.Nil(err)
 
 	// Suspension applies immediately: the guard reloads every request (I9).
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	cookie := s.session(res)
 
@@ -138,7 +138,7 @@ func (s *AdminAuthFlowTestSuite) TestSuspendedAdminBlocked() {
 	// And a suspended admin cannot consume a magic link either (I9).
 	second, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
-	consumed, err := s.Http(s.T()).Get("/admin/login/magic/" + second)
+	consumed, err := s.Http(s.T()).Post("/admin/login/magic/"+second, nil)
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/admin/login", consumed.Headers().Get("Location"))
@@ -149,7 +149,7 @@ func (s *AdminAuthFlowTestSuite) TestUnknownEmailIsNotAutoRegistered() {
 	raw, err := s.auth.RequestMagicLink("nobody@saas.test")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	s.Equal("/admin/login", res.Headers().Get("Location"))

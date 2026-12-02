@@ -59,6 +59,19 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 }
 
 // ConsumeMagic logs the admin in through a magic link (D1, I5, M6-2).
+// ShowMagic is the confirm-before-use page of an admin magic link (see
+// controllers.AuthController.ShowMagic).
+func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
+	raw := ctx.Request().Route("token")
+	email, ok := r.auth.PreviewMagicLink(raw)
+	if !ok {
+		support.FlashServiceError(ctx, services.ErrAdminInvalidLink)
+		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
+	}
+
+	return controllers.RenderMagicConfirm(ctx, "/admin/login/magic/"+raw, false, email)
+}
+
 func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	admin, err := r.auth.ConsumeMagicLink(ctx.Request().Route("token"))
 	if err != nil {

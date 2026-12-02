@@ -73,7 +73,7 @@ func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
-	res := s.mustGet(nil, "/admin/login/magic/"+raw)
+	res := s.ConsumeMagic(nil, "/admin/login/magic/"+raw)
 	res.AssertFound()
 	s.Equal("/login/2fa", res.Headers().Get("Location"))
 
@@ -95,7 +95,7 @@ func (s *TwoFactorAdminTestSuite) TestMaintenanceAllowsAdminChallenge() {
 
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)
-	pending := s.session(s.mustGet(nil, "/admin/login/magic/"+raw))
+	pending := s.session(s.ConsumeMagic(nil, "/admin/login/magic/"+raw))
 
 	s.get(pending, "/login/2fa").AssertOk()
 	good := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
@@ -166,7 +166,7 @@ func (s *TwoFactorAdminTestSuite) loginWithCode(email, secret string) *http.Cook
 	raw, err := s.auth.RequestMagicLink(email)
 	s.Nil(err)
 
-	res := s.mustGet(nil, "/admin/login/magic/"+raw)
+	res := s.ConsumeMagic(nil, "/admin/login/magic/"+raw)
 	res.AssertFound()
 	s.Equal("/login/2fa", res.Headers().Get("Location"))
 

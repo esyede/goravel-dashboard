@@ -61,7 +61,7 @@ func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
 	raw, err := s.auth.RequestMagicLink("ayu@example.com")
 	s.Nil(err)
 
-	res, err = s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err = s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 
@@ -74,8 +74,34 @@ func (s *AuthFlowTestSuite) TestMagicLinkFlow() {
 	s.NotNil(user.EmailVerifiedAt)
 }
 
+// Opening a link (GET, as mail scanners do) only shows the confirm page;
+// the link stays usable until the visitor presses Continue (POST).
+func (s *AuthFlowTestSuite) TestOpeningALinkDoesNotUseIt() {
+	s.User("Ayu", "ayu@example.com")
+	raw, err := s.auth.RequestMagicLink("ayu@example.com")
+	s.Nil(err)
+
+	for range 2 {
+		page, err := s.Http(s.T()).Get("/login/magic/" + raw)
+		s.Nil(err)
+		page.AssertOk()
+		body := s.Content(page)
+		s.Contains(body, `data-magic-confirm`)
+		s.Contains(body, "ayu@example.com")
+		s.Contains(body, `action="/login/magic/`+raw+`"`)
+		s.Equal("no-store", page.Headers().Get("Cache-Control"))
+	}
+
+	s.ConsumeMagic(nil, "/login/magic/"+raw).AssertFound()
+
+	used, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	s.Nil(err)
+	used.AssertFound()
+	s.Equal("/login", used.Headers().Get("Location"), "a used link no longer shows the page")
+}
+
 func (s *AuthFlowTestSuite) TestBadLinkFlashesError() {
-	res, err := s.Http(s.T()).Get("/login/magic/deadbeef")
+	res, err := s.Http(s.T()).Post("/login/magic/deadbeef", nil)
 	s.Nil(err)
 	res.AssertFound()
 
@@ -102,7 +128,7 @@ func (s *AuthFlowTestSuite) TestLoginAndLogout() {
 	raw, err := s.auth.RequestMagicLink("budi@example.com")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	cookie := s.SessionCookie(res.Cookies())
@@ -127,7 +153,7 @@ func (s *AuthFlowTestSuite) TestOnboardingFlow() {
 	raw, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	cookie := s.SessionCookie(res.Cookies())

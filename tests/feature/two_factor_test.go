@@ -58,7 +58,7 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	// state travels in the session started by the consume (I16).
 	raw, err := s.auth.RequestMagicLink(budi.Email)
 	s.Nil(err)
-	res := s.mustGet(nil, "/login/magic/"+raw)
+	res := s.ConsumeMagic(nil, "/login/magic/"+raw)
 	res.AssertFound()
 	s.Equal("/login/2fa", res.Headers().Get("Location"))
 
@@ -92,7 +92,7 @@ func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
 
 	raw, err := s.auth.RequestMagicLink(budi.Email)
 	s.Nil(err)
-	pending := s.session(s.mustGet(nil, "/login/magic/"+raw))
+	pending := s.session(s.ConsumeMagic(nil, "/login/magic/"+raw))
 
 	for attempt := 0; attempt < support.TwoFactorMaxAttempts; attempt++ {
 		s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
@@ -123,7 +123,7 @@ func (s *TwoFactorTestSuite) TestRecoveryCodeWorksOnce() {
 	codes, secret := s.enable(budi)
 
 	raw, _ := s.auth.RequestMagicLink(budi.Email)
-	res := s.mustGet(nil, "/login/magic/"+raw)
+	res := s.ConsumeMagic(nil, "/login/magic/"+raw)
 	session := s.session(res)
 
 	form := url.Values{"code": {codes[0]}, "use_recovery": {"1"}}.Encode()
@@ -133,7 +133,7 @@ func (s *TwoFactorTestSuite) TestRecoveryCodeWorksOnce() {
 
 	// Same code again on a fresh login is refused.
 	raw2, _ := s.auth.RequestMagicLink(budi.Email)
-	res2 := s.mustGet(nil, "/login/magic/"+raw2)
+	res2 := s.ConsumeMagic(nil, "/login/magic/"+raw2)
 	session2 := s.session(res2)
 
 	second := s.postWith(session2, "/login/2fa", url.Values{"code": {codes[0]}, "use_recovery": {"1"}}.Encode())
@@ -228,7 +228,7 @@ func (s *TwoFactorTestSuite) loginWithCode(email, secret string) *http.Cookie {
 	raw, err := s.auth.RequestMagicLink(email)
 	s.Nil(err)
 
-	res := s.mustGet(nil, "/login/magic/"+raw)
+	res := s.ConsumeMagic(nil, "/login/magic/"+raw)
 	res.AssertFound()
 
 	challenge := s.postWith(s.session(res), "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())

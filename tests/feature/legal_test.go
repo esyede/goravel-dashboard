@@ -58,7 +58,7 @@ func (s *LegalTestSuite) TestOnboardingRequiresConsent() {
 	raw, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	cookie := s.session(res)

@@ -36,7 +36,7 @@ func (s *AdminHtmxTestSuite) SetupTest() {
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "root@example.com", Locale: "en"}))
 	raw, err := services.NewAdminAuthService().RequestMagicLink("root@example.com")
 	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	for _, cookie := range res.Cookies() {
 		if cookie.Name == facades.Config().GetString("session.cookie") {

@@ -42,7 +42,7 @@ func (s *SettingsEnforcementTestSuite) TestSignupDisabledBlocksNewButNotExisting
 	// New email: magic link consumed → signup refused with lang message.
 	raw, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 	body := s.Content(s.Get(s.session(res), "/login"))
@@ -55,7 +55,7 @@ func (s *SettingsEnforcementTestSuite) TestSignupDisabledBlocksNewButNotExisting
 	// Existing user still logs in.
 	raw2, err := s.auth.RequestMagicLink(existing.Email)
 	s.Nil(err)
-	login, err := s.Http(s.T()).Get("/login/magic/" + raw2)
+	login, err := s.Http(s.T()).Post("/login/magic/"+raw2, nil)
 	s.Nil(err)
 	login.AssertFound()
 	s.Equal("/dashboard", login.Headers().Get("Location"))
@@ -65,7 +65,7 @@ func (s *SettingsEnforcementTestSuite) TestSignupDisabledBlocksNewButNotExisting
 func (s *SettingsEnforcementTestSuite) TestMaintenanceModeBlocksMembersOnly() {
 	s.Admin("Root", "admin@saas.test")
 	adminRaw, _ := services.NewAdminAuthService().RequestMagicLink("admin@saas.test")
-	adminLogin, err := s.Http(s.T()).Get("/admin/login/magic/" + adminRaw)
+	adminLogin, err := s.Http(s.T()).Post("/admin/login/magic/"+adminRaw, nil)
 	s.Nil(err)
 	adminCookie := s.session(adminLogin)
 

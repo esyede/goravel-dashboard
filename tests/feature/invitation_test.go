@@ -64,7 +64,7 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	magic, err := s.auth.RequestMagicLink("budi@example.com")
 	s.Nil(err)
 
-	consumed, err := s.Http(s.T()).WithCookie(guest).Get("/login/magic/" + magic)
+	consumed, err := s.Http(s.T()).WithCookie(guest).Post("/login/magic/"+magic, nil)
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))
@@ -108,7 +108,7 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 	magic, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
 
-	consumed, err := s.Http(s.T()).WithCookie(guest).Get("/login/magic/" + magic)
+	consumed, err := s.Http(s.T()).WithCookie(guest).Post("/login/magic/"+magic, nil)
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/invitations/"+raw, consumed.Headers().Get("Location"))

@@ -58,7 +58,8 @@ func Web() {
 
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), frameworkmiddleware.Throttle("magic-link")).Post("/login/magic-link", authController.MagicLink)
 
-	facades.Route().Get("/login/magic/{token}", authController.ConsumeMagic)
+	facades.Route().Get("/login/magic/{token}", authController.ShowMagic)
+	facades.Route().Post("/login/magic/{token}", authController.ConsumeMagic)
 
 	facades.Route().Get("/login/2fa", authController.ShowTwoFactor)
 	facades.Route().Post("/login/2fa", authController.VerifyTwoFactor)

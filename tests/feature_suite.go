@@ -58,11 +58,23 @@ func (s *FeatureSuite) AdminLogin(email string) *nethttp.Cookie {
 }
 
 func (s *FeatureSuite) consume(uri string) *nethttp.Cookie {
-	res, err := s.Http(s.T()).Get(uri)
-	s.Require().Nil(err)
+	res := s.ConsumeMagic(nil, uri)
 	res.AssertFound()
 
 	return s.SessionCookie(res.Cookies())
+}
+
+// ConsumeMagic uses a magic link the way the confirm page does: a POST to
+// the link (opening it with GET only shows the confirm page).
+func (s *FeatureSuite) ConsumeMagic(cookie *nethttp.Cookie, uri string) testinghttp.Response {
+	request := s.Http(s.T())
+	if cookie != nil {
+		request = request.WithCookie(cookie)
+	}
+	res, err := request.Post(uri, nil)
+	s.Require().Nil(err)
+
+	return res
 }
 
 // SessionCookie picks the session cookie out of a response's cookies.

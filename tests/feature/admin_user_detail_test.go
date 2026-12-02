@@ -105,7 +105,7 @@ func (s *AdminUserDetailTestSuite) TestSuspendRejectsSessionAndMagicLinkImmediat
 	s.Nil(err)
 
 	// Existing member session before the suspension.
-	login, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	login, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	member := s.session(login)
 
@@ -126,7 +126,7 @@ func (s *AdminUserDetailTestSuite) TestSuspendRejectsSessionAndMagicLinkImmediat
 	// And a fresh magic link is refused too.
 	raw2, err := auth.RequestMagicLink("budi@example.com")
 	s.Nil(err)
-	refused, err := s.Http(s.T()).Get("/login/magic/" + raw2)
+	refused, err := s.Http(s.T()).Post("/login/magic/"+raw2, nil)
 	s.Nil(err)
 	refused.AssertFound()
 	s.Contains(s.Content(s.Get(s.session(refused), "/login")), alerted("danger", "auth.suspended"))

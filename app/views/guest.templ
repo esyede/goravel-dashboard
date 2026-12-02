@@ -81,6 +81,28 @@ templ Login(p *Page, d LoginData) {
 	}
 }
 
+// ---- Magic link confirmation -------------------------------------------
+
+// MagicConfirmData drives the page a magic link opens: the link is only
+// used when the visitor presses the button (a POST with CSRF).
+type MagicConfirmData struct {
+	Action string
+	Title  string
+	Body   string
+	Submit string
+}
+
+templ MagicConfirm(p *Page, d MagicConfirmData) {
+	@GuestShell(p, false) {
+		<p class="login-box-msg"><strong>{ d.Title }</strong></p>
+		<p class="text-muted text-center" data-magic-confirm>{ d.Body }</p>
+		<form method="post" action={ templ.SafeURL(d.Action) } hx-boost="false">
+			@CSRFField(p)
+			<button type="submit" class="btn btn-primary btn-block" autofocus>{ d.Submit }</button>
+		</form>
+	}
+}
+
 // ---- 2FA challenge ----------------------------------------------------
 
 templ TwoFactorChallenge(p *Page, problem string) {

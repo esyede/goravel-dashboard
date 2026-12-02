@@ -29,7 +29,8 @@ func Admin() {
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), frameworkmiddleware.Throttle("magic-link")).Post("/admin/login/magic-link", authController.MagicLink)
-	facades.Route().Get("/admin/login/magic/{token}", authController.ConsumeMagic)
+	facades.Route().Get("/admin/login/magic/{token}", authController.ShowMagic)
+	facades.Route().Post("/admin/login/magic/{token}", authController.ConsumeMagic)
 
 	// Panel behind AuthenticateAdmin (§4.3); RequireAdminTwoFactor enforces I16.
 	panel := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor())

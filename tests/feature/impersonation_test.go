@@ -115,7 +115,7 @@ func (s *ImpersonationTestSuite) TestExitWithoutImpersonationIsANoop() {
 	user := s.User("Budi", "budi@example.com")
 	raw, err := services.NewAuthService().RequestMagicLink("budi@example.com")
 	s.Nil(err)
-	login, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	login, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	member := s.session(login)
 

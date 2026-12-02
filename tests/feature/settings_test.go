@@ -92,7 +92,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeEndToEnd() {
 	verified, err := s.auth.RequestEmailChange(&check, "target@example.com")
 	s.Nil(err)
 
-	consumed, err := s.Http(s.T()).WithCookie(cookie).Get("/login/magic/" + verified)
+	consumed, err := s.Http(s.T()).WithCookie(cookie).Post("/login/magic/"+verified, nil)
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/settings/profile", consumed.Headers().Get("Location"))
@@ -113,7 +113,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 	s.Nil(err)
 
 	// Not logged in: the documented error (M5-1).
-	consumed, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	consumed, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	consumed.AssertFound()
 	s.Equal("/login", consumed.Headers().Get("Location"))
@@ -131,7 +131,7 @@ func (s *SettingsFlowTestSuite) TestEmailChangeWrongBrowser() {
 	// A different session is refused too, and the token stays unconsumed.
 	s.User("Budi", "budi@example.com")
 	cookie := s.MemberLogin("budi@example.com")
-	refused, err := s.Http(s.T()).WithCookie(cookie).Get("/login/magic/" + raw)
+	refused, err := s.Http(s.T()).WithCookie(cookie).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	refused.AssertFound()
 

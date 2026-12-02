@@ -123,7 +123,7 @@ func (s *AdminExportTestSuite) loginUser(email string) *http.Cookie {
 	raw, err := s.users.RequestMagicLink(email)
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 
@@ -136,7 +136,7 @@ func (s *AdminExportTestSuite) loginAdmin(email string) *http.Cookie {
 	raw, err := s.admins.RequestMagicLink(email)
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 

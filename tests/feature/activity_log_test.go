@@ -155,7 +155,7 @@ func (s *ActivityLogTestSuite) TestAdminLoginLogged() {
 	raw, err := services.NewAdminAuthService().RequestMagicLink("admin@saas.test")
 	s.Nil(err)
 
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 

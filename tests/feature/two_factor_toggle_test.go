@@ -155,7 +155,7 @@ func (s *TwoFactorToggleTestSuite) assertNotChallenged(asAdmin bool, email, want
 		path += raw
 	}
 
-	res := s.mustGet(nil, path)
+	res := s.ConsumeMagic(nil, path)
 	res.AssertFound()
 	s.Equal(want, res.Headers().Get("Location"))
 }

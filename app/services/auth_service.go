@@ -155,6 +155,23 @@ func (r *AuthService) RequestEmailChange(user *models.User, newEmail string) (st
 	return raw, nil
 }
 
+// PreviewMagicLink reports what a still-valid token would do, without
+// using it: its purpose and the address it signs in as (or changes to).
+// The link page shows this and asks for a click (POST) before consuming,
+// so mail scanners cannot burn links and a link sent to someone else
+// cannot sign them in silently.
+func (r *AuthService) PreviewMagicLink(raw string) (purpose, email string, ok bool) {
+	var token models.AuthToken
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
+		return "", "", false
+	}
+	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) {
+		return "", "", false
+	}
+
+	return token.Purpose, token.Email, true
+}
+
 // Purpose reports a raw token's purpose, empty when unknown (M5-1).
 func (r *AuthService) Purpose(raw string) string {
 	var token models.AuthToken

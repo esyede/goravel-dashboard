@@ -215,7 +215,7 @@ func (s *DevicesTestSuite) activeDevices(user *models.User) int64 {
 func (s *DevicesTestSuite) login(email, ua string) *http.Cookie {
 	raw, err := s.auth.RequestMagicLink(email)
 	s.Nil(err)
-	res, err := s.Http(s.T()).WithHeader("User-Agent", ua).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).WithHeader("User-Agent", ua).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	res.AssertFound()
 
@@ -225,7 +225,7 @@ func (s *DevicesTestSuite) login(email, ua string) *http.Cookie {
 func (s *DevicesTestSuite) adminLogin(email string) *http.Cookie {
 	raw, err := s.adminAuth.RequestMagicLink(email)
 	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 
 	return s.cookieOr(res, nil)

@@ -34,7 +34,7 @@ func (s *MemberPagesTestSuite) login(email string) *http.Cookie {
 	s.Nil(facades.Orm().Query().Create(user))
 	raw, err := services.NewAuthService().RequestMagicLink(email)
 	s.Nil(err)
-	res, err := s.Http(s.T()).Get("/login/magic/" + raw)
+	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)
 	for _, cookie := range res.Cookies() {
 		if cookie.Name == facades.Config().GetString("session.cookie") {

@@ -42,12 +42,12 @@ func (s *FeaturesTestSuite) SetupTest() {
 
 	raw, err := services.NewAuthService().RequestMagicLink(s.owner.Email)
 	s.Nil(err)
-	s.member = s.sessionFrom(s.Http(s.T()).Get("/login/magic/" + raw))
+	s.member = s.sessionFrom(s.Http(s.T()).Post("/login/magic/"+raw, nil))
 
 	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "root@example.com", Locale: "en"}))
 	adminRaw, err := services.NewAdminAuthService().RequestMagicLink("root@example.com")
 	s.Nil(err)
-	s.admin = s.sessionFrom(s.Http(s.T()).Get("/admin/login/magic/" + adminRaw))
+	s.admin = s.sessionFrom(s.Http(s.T()).Post("/admin/login/magic/"+adminRaw, nil))
 
 	s.token, _, err = services.NewApiTokenService().Create(s.owner, s.team, "ci", nil)
 	s.Nil(err)

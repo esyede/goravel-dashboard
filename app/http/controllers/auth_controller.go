@@ -61,6 +61,42 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/login")
 }
 
+// ShowMagic is the page a magic link opens: it shows what the link does
+// and uses it only when the visitor confirms (POST, CSRF-checked). Mail
+// scanners that prefetch links no longer burn them, and a link someone
+// else requested cannot sign a visitor into their account unnoticed.
+func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
+	raw := ctx.Request().Route("token")
+	purpose, email, ok := r.auth.PreviewMagicLink(raw)
+	if !ok {
+		support.FlashServiceError(ctx, services.ErrInvalidLink)
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+
+	return RenderMagicConfirm(ctx, "/login/magic/"+raw, purpose == services.PurposeEmailChange, email)
+}
+
+// RenderMagicConfirm renders the confirm-before-use page of a magic link.
+func RenderMagicConfirm(ctx http.Context, action string, emailChange bool, email string) http.Response {
+	p := views.NewPage(ctx)
+	replace := map[string]string{"email": email}
+	data := views.MagicConfirmData{
+		Action: action,
+		Title:  p.T("auth.magic_confirm.login_title"),
+		Body:   p.Tf("auth.magic_confirm.login_body", replace),
+		Submit: p.T("auth.magic_confirm.submit"),
+	}
+	if emailChange {
+		data.Title = p.T("auth.magic_confirm.email_change_title")
+		data.Body = p.Tf("auth.magic_confirm.email_change_body", replace)
+		data.Submit = p.T("auth.magic_confirm.email_change_submit")
+	}
+	p.Title = data.Title
+	ctx.Response().Header("Cache-Control", "no-store")
+
+	return views.Render(ctx, http.StatusOK, views.MagicConfirm(p, data))
+}
+
 // ConsumeMagic logs the user in through a magic link (D1, I5) or confirms an email change (M5-1).
 func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	raw := ctx.Request().Route("token")

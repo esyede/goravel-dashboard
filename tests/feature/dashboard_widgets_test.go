@@ -40,7 +40,7 @@ func (s *DashboardWidgetsTestSuite) TestAdminDashboardShowsRecentSignupsAndActiv
 
 	raw, err := services.NewAdminAuthService().RequestMagicLink("admin@saas.test")
 	s.Nil(err)
-	login, err := s.Http(s.T()).Get("/admin/login/magic/" + raw)
+	login, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)
 	s.Nil(err)
 	cookie := s.session(login)
 
