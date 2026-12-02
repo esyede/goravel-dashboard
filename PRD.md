@@ -31,11 +31,11 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 |---|---|---|
 | Backend | Goravel v1.18 (Go 1.26) | facades, service providers, migrations, seeders, tests |
 | HTTP | goravel/fiber | existing |
-| DB | PostgreSQL (`127.0.0.1:5432`); MySQL / SQLite via `DB_CONNECTION` | `database/` migrations + seeders |
+| DB | PostgreSQL; MySQL / SQLite via `DB_CONNECTION` (development: SQLite `storage/dev.sqlite` via `artisan serve`) | `database/` migrations + seeders |
 | Views | templ components (`app/views`, `go tool templ`) | generated `*_templ.go` committed |
 | UI | AdminLTE Lite 2.0 + htmx 2 + Alpine.js 3, vendored in `public/ui` | no Node.js, no CSS build; icons are AdminLTE `fa-*` masks |
 | i18n | `facades.Lang(ctx)` only (`lang/{locale}/*.json`) | locales: `en`, `id` |
-| Email | `facades.Mail()` SMTP via `MailService` templates, delivered by the queue (`jobs.SendMail`) | SMTP set in the admin panel; local: Mailpit `127.0.0.1:1026` |
+| Email | `facades.Mail()` SMTP via `MailService` templates, delivered by the queue (`jobs.SendMail`) | SMTP set in the admin panel; development: `mail.driver=dev` stores `storage/mail/*.html` |
 | Background | Goravel queue (database driver) + scheduler, run as goroutines of the app binary | toggles `RUN_QUEUE_WORKER` / `RUN_SCHEDULER` |
 | Auth | Goravel session (cookie) + Bearer tokens for API — **not JWT** | session API: `ctx.Request().Session()` |
 | 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) | only new Go deps allowed |
@@ -70,7 +70,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D16 — Email template system.** Mail copy lives only in the file templates `resources/views/mail/templates/{key}.{locale}.tmpl` (no DB overrides, no in-panel editor); `{{placeholder}}` syntax; **all** mail goes through `MailService.Send` (no direct `facades.Mail()` calls in features).
 
 ### Assumptions
-- Dev mail = Mailpit (the `docker compose` service; inbox `http://localhost:8035`, SMTP `127.0.0.1:1026`, the default of the panel's SMTP settings); prod = SMTP set in Settings › System (`MAIL_*` env only as a fallback). Mail is rendered at request time (template errors fail fast) and delivered by the queue worker (`QUEUE_CONNECTION=database`, 5 attempts with backoff, then `failed_jobs`); tests use `sync`.
+- Dev mail = the `dev` mail driver (default outside production, `MAIL_DRIVER` overrides): every mail is stored as `storage/mail/<time>_<to>_<subject>.html` and opened in a browser (links work; no mail server to install); prod = SMTP (`MAIL_DRIVER=smtp`) set in Settings › System (`MAIL_*` env only as a fallback). Mail is rendered at request time (template errors fail fast) and delivered by the queue worker (`QUEUE_CONNECTION=database`, 5 attempts with backoff, then `failed_jobs`); tests use `sync`.
 - Session driver `file` in dev. DB/cookie session driver is out of scope.
 - One database, team-scoped rows (no schema-per-tenant, no subdomains).
 - Single admin role (no RBAC inside the admin panel).
@@ -772,3 +772,6 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2 (M4 removed 2026-11-30)
 | 2026-12-02 | UI | **Masonry and aligned rows** (user request: empty space beside a tall column): Features and System settings are a two-column masonry (`views/masonry.go` + `app.js` `layoutMasonry`: the split that keeps the taller column shortest, reading order kept per column, one column in reading order on small screens). Dashboard rows (`row-stretch`: admin dashboard, team dashboard) stretch the last box of each column to the row's height. Main/side (8/4) layouts are left as they are. | Done |
 | 2026-12-02 | storage | **Switchable upload storage** (user request: the storage must be changeable, it is a starter kit): uploads and key rotation wrote to fixed `storage/app` folders with `os.WriteFile`, so `FILESYSTEM_DISK` had no effect. They now go through `facades.Storage()` on the uploads disk (I22, `services/storage.go`); `config/filesystems.go` gains an `s3` disk (`goravel/s3`, endpoint and path style for R2/MinIO). Existing local files keep working (same keys). Tests use a temp local disk (`FeatureSuite.TempUploadDisk`). | Done |
 | 2026-12-02 | ops | **Backups** (user request, most urgent after Turnstile): feature `backup` (D26) — `services/backup.go`, `artisan app:backup`, `/admin/backups`, `config/backup.go`; the dump and `artisan app:restore` go through the Goravel schema/query builder/ORM (no `pg_dump`/`mysqldump`), `.zip` archive; streaming is an optional disk capability (S3 adapter). Built on the switchable uploads disk (I22) so a backup reads uploads from S3 as well as from `storage/app`. | Done |
+| 2026-12-03 | dev | **`artisan serve` — the dev server, no Docker** (user request: run on the dev binary + SQLite on every OS). `go run . artisan serve` copies `.env.example` to `.env` (SQLite at `storage/dev.sqlite`), sets `APP_KEY`, migrates and serves; each step re-runs the binary so it boots on the patched `.env` (`dev.sh` is gone). QA runs on SQLite too (`DB_DATABASE` must contain "test"). | Done |
+| 2026-12-03 | ops | **Docker removed** (user decision: unused after the SQLite switch). `Dockerfile`, `docker-compose.yml`, `docker/`, `.dockerignore` and `.env.docker` are gone; production ships `bin/server` + `.env` + `storage/` (`prod.sh`) against PostgreSQL/MySQL. | Done |
+| 2026-12-03 | mail | **Dev mail driver** (user report: an inbox behind the admin login was a chicken-and-egg — the login needs the magic-link mail). `mail.driver=dev` (default outside production, `MAIL_DRIVER` overrides) stores every mail as `storage/mail/<time>_<to>_<subject>.html` instead of SMTP — open in a browser, links work. Replaces Mailpit (SMTP port default 1026 → 1025); SMTP stays for production. | Done |

@@ -44,9 +44,9 @@ cached, cache cleared on save).
 - **Secret** fields: encrypted at rest with `APP_KEY` (`facades.Crypt`),
   write-only in the UI (shows `••••1a2b`), every change in the activity
   log (without the value).
-- Read order: **`.env` if set** (field shown locked, "managed by the
-  environment") → database → default. Existing `.env` deployments keep
-  working unchanged.
+- Read order: **database → `.env` fallback → default** (shipped rule; the
+  plan's "`.env` if set, field locked" was superseded on 2026-12-02 —
+  "database first, env minimal", see the PRD deviation log).
 - "Test connection" where a feature has one (TriPay).
 - Stays in `.env` only: `APP_KEY`, database connection, `JWT_SECRET`.
 - Changing `APP_KEY` makes stored secrets unreadable; they must be entered
@@ -67,8 +67,10 @@ cached, cache cleared on save).
 
 Mail (SMTP) and retention (prune) have no feature switch: they go to
 **Settings › System** (`/admin/settings`) as two new cards, with the same
-rules (SMTP password is a secret; `.env` wins when set; "Send test email"
-button; the mailer is rebuilt on save so no restart is needed).
+rules (SMTP password is a secret; `.env` is only a fallback; "Send test email"
+button; the mailer is rebuilt on save so no restart is needed). Mail delivery
+picks a driver (`mail.driver`): `dev` stores `storage/mail/*.html` (the
+default outside production since 2026-12-03), `smtp` delivers.
 
 ## Sidebar: Logs below Settings (done 2026-12-01)
 
