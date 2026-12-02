@@ -167,9 +167,15 @@
     "settings_saved": "Pengaturan disimpan.",
     "test_connection": "Uji koneksi",
     "test_connection_help": "Memakai kredensial yang tersimpan: simpan dulu setelah mengubahnya.",
-    "test_ok": "Terhubung: TriPay menampilkan :count channel pembayaran.",
-    "test_failed": "TriPay menolak permintaan. Periksa mode, kode merchant, dan API key.",
-    "test_not_configured": "Isi kode merchant, API key, dan private key terlebih dahulu."
+    "test_ok": "Terhubung ke :gateway dengan kredensial yang tersimpan.",
+    "test_failed": ":gateway menolak permintaan. Periksa kredensial dan mode yang tersimpan.",
+    "test_not_configured": "Isi dan simpan kredensialnya terlebih dahulu.",
+    "gateways_title": "Payment gateway",
+    "gateways_help": "Setiap gateway yang terdaftar membawa pengaturannya sendiri; member membayar lewat gateway yang sudah dikonfigurasi.",
+    "gateway_title": "Pengaturan :gateway",
+    "callback_help": "Daftarkan URL ini di dashboard penyedia.",
+    "back": "Kembali",
+    "callback_label": "URL callback"
   },
   "chart": {
     "show_table": "Tampilkan tabel data",
@@ -259,8 +265,8 @@
     "year": "Tahun"
   },
   "settings_fields": {
-    "locked": "Diatur oleh variabel lingkungan :env; ubah di sana.",
-    "env_badge": "Lingkungan",
+    "from_env": "Memakai :env dari environment sampai nilai disimpan di sini.",
+    "env_badge": "Dari env",
     "secret_empty": "Belum diisi",
     "secret_clear": "Hapus nilai yang tersimpan",
     "limits_team_invites": {

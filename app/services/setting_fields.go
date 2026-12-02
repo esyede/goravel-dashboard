@@ -7,14 +7,14 @@ import (
 )
 
 // System settings without a feature switch, shown as cards on Settings ›
-// System. Each field's environment variable wins when it is set, so a
-// deployment configured through .env keeps working unchanged.
+// System. A value saved in the panel wins; a field's environment variable
+// is only the fallback until then (older .env deployments keep working).
 
 // MailSettings is the SMTP connection (applied before every send, so a
 // change needs no restart; see ApplyMailSettings).
 var MailSettings = []SettingField{
 	{Key: "mail.host", Kind: KindString, Default: "127.0.0.1", Env: "MAIL_HOST"},
-	{Key: "mail.port", Kind: KindInt, Default: "2525", Min: 1, Max: 65535, Env: "MAIL_PORT"},
+	{Key: "mail.port", Kind: KindInt, Default: "1026", Min: 1, Max: 65535, Env: "MAIL_PORT"}, // dev Mailpit
 	{Key: "mail.username", Kind: KindString, Env: "MAIL_USERNAME"},
 	{Key: "mail.password", Kind: KindSecret, Env: "MAIL_PASSWORD"},
 	{Key: "mail.from_address", Kind: KindString, Default: "noreply@saas.test", Email: true, Env: "MAIL_FROM_ADDRESS"},

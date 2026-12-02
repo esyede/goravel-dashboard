@@ -26,17 +26,10 @@ services:
       SESSION_DRIVER: file
       SESSION_SECURE: "${SESSION_SECURE:-false}"
       QUEUE_CONNECTION: database
+      # Fallback until SMTP is saved in Admin → Settings → System › Mail:
+      # the bundled Mailpit. Payment gateway credentials are set in the admin.
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
-      MAIL_USERNAME: "${MAIL_USERNAME:-mailpit}"
-      MAIL_PASSWORD: "${MAIL_PASSWORD:-mailpit}"
-      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:-noreply@saas.test}"
-      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-SaaS Starter}"
-      # Billing (feature "billing"): TriPay credentials, set in .env.docker.
-      TRIPAY_MODE: "${TRIPAY_MODE:-sandbox}"
-      TRIPAY_MERCHANT_CODE: "${TRIPAY_MERCHANT_CODE:-}"
-      TRIPAY_API_KEY: "${TRIPAY_API_KEY:-}"
-      TRIPAY_PRIVATE_KEY: "${TRIPAY_PRIVATE_KEY:-}"
     volumes:
       - storage:/app/storage
     depends_on:

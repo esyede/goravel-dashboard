@@ -167,9 +167,15 @@
     "settings_saved": "Settings saved.",
     "test_connection": "Test connection",
     "test_connection_help": "Uses the saved credentials: save first after changing them.",
-    "test_ok": "Connected: TriPay lists :count payment channels.",
-    "test_failed": "TriPay refused the request. Check the mode, merchant code and API key.",
-    "test_not_configured": "Enter the merchant code, API key and private key first."
+    "test_ok": "Connected to :gateway with the saved credentials.",
+    "test_failed": ":gateway refused the request. Check the saved credentials and mode.",
+    "test_not_configured": "Fill in and save the credentials first.",
+    "gateways_title": "Payment gateways",
+    "gateways_help": "Every registered gateway brings its own settings; members pay through the gateways that are configured.",
+    "gateway_title": ":gateway settings",
+    "callback_help": "Register this URL in the provider's dashboard.",
+    "back": "Back",
+    "callback_label": "Callback URL"
   },
   "chart": {
     "show_table": "Show data table",
@@ -259,8 +265,8 @@
     "year": "Year"
   },
   "settings_fields": {
-    "locked": "Set by the environment variable :env; change it there.",
-    "env_badge": "Environment",
+    "from_env": "Using :env from the environment until a value is saved here.",
+    "env_badge": "From env",
     "secret_empty": "Not set",
     "secret_clear": "Remove the stored value",
     "limits_team_invites": {

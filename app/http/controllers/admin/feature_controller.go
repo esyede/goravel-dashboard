@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/a-h/templ"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
@@ -101,17 +102,34 @@ func (r *FeatureController) Settings(ctx http.Context) http.Response {
 
 func (r *FeatureController) renderSettings(ctx http.Context, status int, feature services.FeatureSpec, posted, errs map[string]string) http.Response {
 	p := views.NewAdminPage(ctx)
-	data := views.FeatureSettingsData{
-		Key: feature.Key, Fields: settingInputs(ctx, p, feature.Settings, posted, errs),
-		Test: feature.Key == services.FeatureBilling,
+	data := views.FeatureSettingsData{Key: feature.Key, Fields: settingInputs(ctx, p, feature.Settings, posted, errs)}
+	if feature.Key == services.FeatureBilling {
+		for _, gateway := range services.PaymentGateways() {
+			data.Gateways = append(data.Gateways, gatewayRow(gateway))
+		}
 	}
-	if views.IsHtmx(ctx) {
-		return views.Render(ctx, status, views.FeatureSettingsForm(p, data))
-	}
-	p.Title = p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
-	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.features"), Href: "/admin/features"}, {Label: p.Title}}
+	title := p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
 
-	return views.Render(ctx, status, views.AdminFeatureSettingsPage(p, data))
+	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))
+}
+
+// renderModal answers htmx with the modal's content, a page otherwise.
+func (r *FeatureController) renderModal(ctx http.Context, p *views.Page, status int, title string, form templ.Component) http.Response {
+	if views.IsHtmx(ctx) {
+		return views.Render(ctx, status, form)
+	}
+	p.Title = title
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("ui.admin.features"), Href: "/admin/features"}, {Label: title}}
+
+	return views.Render(ctx, status, views.AdminSettingsModalPage(p, form))
+}
+
+// gatewayRow describes a registered gateway for the admin pages.
+func gatewayRow(gateway services.PaymentGateway) views.GatewayRow {
+	return views.GatewayRow{
+		Name: gateway.Name(), Label: gateway.Label(), Configured: gateway.Configured(), Mode: gateway.Mode(),
+		Callback: services.GatewayCallbackURL(gateway.Name()), HasSettings: len(services.GatewaySettingFields(gateway)) > 0,
+	}
 }
 
 // SaveSettings validates and stores a feature's settings; secrets are
@@ -128,33 +146,85 @@ func (r *FeatureController) SaveSettings(ctx http.Context) http.Response {
 	if errs := r.settings.Update(values); len(errs) > 0 {
 		return r.renderSettings(ctx, http.StatusUnprocessableEntity, feature, values, errs)
 	}
-
-	if err := services.Log(ctx, "admin.feature_settings_changed", "", nil, nil, map[string]any{"feature": feature.Key, "keys": changed}); err != nil {
-		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
-	}
+	r.logSettings(ctx, map[string]any{"feature": feature.Key, "keys": changed})
 
 	support.FlashSuccess(ctx, "ui.features.settings_saved")
 	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
 }
 
-// Test checks a feature's connection with its saved settings (billing:
-// TriPay's channel list, which needs the merchant API key).
-func (r *FeatureController) Test(ctx http.Context) http.Response {
-	key := ctx.Request().Route("feature")
-	if key != services.FeatureBilling {
+func (r *FeatureController) logSettings(ctx http.Context, props map[string]any) {
+	if err := services.Log(ctx, "admin.feature_settings_changed", "", nil, nil, props); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+}
+
+// settingsGateway resolves {gateway} to a registered gateway with fields.
+func (r *FeatureController) settingsGateway(ctx http.Context) (services.PaymentGateway, []services.SettingField, bool) {
+	gateway, ok := services.FindPaymentGateway(ctx.Request().Route("gateway"))
+	if !ok {
+		return nil, nil, false
+	}
+	fields := services.GatewaySettingFields(gateway)
+
+	return gateway, fields, len(fields) > 0
+}
+
+// GatewaySettings shows one payment gateway's settings (from the Billing
+// modal): whatever fields the gateway declares.
+func (r *FeatureController) GatewaySettings(ctx http.Context) http.Response {
+	gateway, fields, ok := r.settingsGateway(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	return r.renderGateway(ctx, http.StatusOK, gateway, fields, nil, nil)
+}
+
+func (r *FeatureController) renderGateway(ctx http.Context, status int, gateway services.PaymentGateway, fields []services.SettingField, posted, errs map[string]string) http.Response {
+	p := views.NewAdminPage(ctx)
+	_, tester := gateway.(services.GatewayTester)
+	data := views.GatewaySettingsData{Gateway: gatewayRow(gateway), Fields: settingInputs(ctx, p, fields, posted, errs), Test: tester}
+	title := p.Tf("ui.features.gateway_title", map[string]string{"gateway": gateway.Label()})
+
+	return r.renderModal(ctx, p, status, title, views.GatewaySettingsForm(p, data))
+}
+
+// SaveGatewaySettings stores a gateway's settings (same rules as a
+// feature's: secrets encrypted, environment wins, logged by key).
+func (r *FeatureController) SaveGatewaySettings(ctx http.Context) http.Response {
+	gateway, fields, ok := r.settingsGateway(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+
+	values := readSettingInputs(ctx, fields)
+	changed := changedSettingKeys(ctx, values)
+	if errs := r.settings.Update(values); len(errs) > 0 {
+		return r.renderGateway(ctx, http.StatusUnprocessableEntity, gateway, fields, values, errs)
+	}
+	r.logSettings(ctx, map[string]any{"feature": services.FeatureBilling, "gateway": gateway.Name(), "keys": changed})
+
+	support.FlashSuccess(ctx, "ui.features.settings_saved")
+	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
+}
+
+// TestGateway checks a gateway's saved credentials (GatewayTester).
+func (r *FeatureController) TestGateway(ctx http.Context) http.Response {
+	gateway, ok := services.FindPaymentGateway(ctx.Request().Route("gateway"))
+	tester, canTest := gateway.(services.GatewayTester)
+	if !ok || !canTest {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
 	p := views.NewAdminPage(ctx)
-	count, err := services.NewTripay().Test()
-	if err != nil {
-		facades.Log().Warning(fmt.Sprintf("tripay connection test: %v", err))
-		message := p.T("ui.features.test_failed")
+	if err := tester.Test(); err != nil {
+		facades.Log().Warning(fmt.Sprintf("%s connection test: %v", gateway.Name(), err))
+		message := p.Tf("ui.features.test_failed", map[string]string{"gateway": gateway.Label()})
 		if errors.Is(err, services.ErrGatewayNotConfigured) {
 			message = p.T("ui.features.test_not_configured")
 		}
 		return views.Render(ctx, http.StatusOK, views.TestResult(false, message))
 	}
 
-	return views.Render(ctx, http.StatusOK, views.TestResult(true, p.Tf("ui.features.test_ok", map[string]string{"count": fmt.Sprint(count)})))
+	return views.Render(ctx, http.StatusOK, views.TestResult(true, p.Tf("ui.features.test_ok", map[string]string{"gateway": gateway.Label()})))
 }

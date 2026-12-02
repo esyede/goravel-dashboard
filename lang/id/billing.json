@@ -227,7 +227,7 @@
     "channel_form_note": "Kode tidak bisa diubah setelah dibuat. Biaya ditampilkan ke member (yang ditagih biaya riil provider); expired kosong = default provider.",
     "search_plan": "Cari nama atau kode…",
     "plan_active": "Dijual",
-    "rules_moved": "Lama trial, masa tenggang, hari perpanjangan, dan kredensial TriPay diatur di Pengaturan › Fitur › Tagihan.",
+    "rules_moved": "Lama trial, masa tenggang, hari perpanjangan, dan pengaturan tiap payment gateway ada di Pengaturan › Fitur › Tagihan.",
     "rules_open": "Pengaturan tagihan"
   }
 }

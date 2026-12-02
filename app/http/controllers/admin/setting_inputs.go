@@ -19,17 +19,13 @@ func settingInputs(ctx http.Context, p *views.Page, fields []services.SettingFie
 	for _, field := range fields {
 		input := views.SettingInput{
 			Key: field.Key, Name: views.SettingFormName(field.Key), Kind: field.Kind,
-			Min: field.Min, Max: field.Max, Email: field.Email,
+			Min: field.Min, Max: field.Max, Email: field.Email, Label: field.Label, Help: field.Help,
 		}
-		if field.Env != "" {
-			if _, set := services.EnvOverride(field.Env); set {
-				input.Env = field.Env
-			}
-		}
+		input.Env = settings.FromEnv(field.Key)
 		switch {
 		case field.Kind == services.KindSecret:
 			input.Hint = settings.SecretHint(ctx, field.Key)
-		case posted != nil && input.Env == "":
+		case posted != nil:
 			input.Value = posted[field.Key]
 		default:
 			input.Value = settings.String(ctx, field.Key)
@@ -56,18 +52,19 @@ func settingErrorText(p *views.Page, field services.SettingField, message string
 	return p.T(message)
 }
 
-// readSettingInputs collects the posted values of fields not locked by the
-// environment. An empty secret keeps the stored one; its "remove" box
-// clears it. A missing bool is false (unchecked boxes are not posted).
+// readSettingInputs collects the posted values. A field left out of the
+// request keeps its stored value; an
+// empty secret keeps the stored one and its "remove" box clears it; a
+// missing bool is false (unchecked boxes are not posted).
 func readSettingInputs(ctx http.Context, fields []services.SettingField) map[string]string {
 	values := map[string]string{}
+	posted := ctx.Request().All()
 	for _, field := range fields {
-		if field.Env != "" {
-			if _, set := services.EnvOverride(field.Env); set {
-				continue
-			}
-		}
 		name := views.SettingFormName(field.Key)
+		_, sent := posted[name]
+		if !sent && field.Kind != services.KindBool && posted[name+"__clear"] == nil {
+			continue
+		}
 		value := ctx.Request().Input(name)
 		switch field.Kind {
 		case services.KindSecret:

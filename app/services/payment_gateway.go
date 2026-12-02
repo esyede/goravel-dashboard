@@ -109,6 +109,31 @@ type PaymentGateway interface {
 	ParseCallback(body []byte, header func(string) string) (*PaymentEvent, error)
 }
 
+// GatewaySettings is implemented by a gateway configured from the admin
+// panel: its fields (credentials, mode, …) show in its own modal under
+// Settings › Features › Billing, stored like every setting (secrets
+// encrypted; an environment variable named in Env wins). Lang keys
+// ui.settings_fields.<key with _ for .>.label/.help, or Label/Help.
+type GatewaySettings interface {
+	Settings() []SettingField
+}
+
+// GatewayTester is implemented by a gateway that can check its saved
+// credentials ("Test connection").
+type GatewayTester interface {
+	Test() error
+}
+
+// GatewaySettingFields returns a gateway's admin fields (none when it is
+// configured some other way).
+func GatewaySettingFields(gateway PaymentGateway) []SettingField {
+	if configurable, ok := gateway.(GatewaySettings); ok {
+		return configurable.Settings()
+	}
+
+	return nil
+}
+
 var (
 	gatewaysMu sync.RWMutex
 	gateways   = map[string]PaymentGateway{}
@@ -119,6 +144,7 @@ func RegisterPaymentGateway(gateway PaymentGateway) {
 	gatewaysMu.Lock()
 	defer gatewaysMu.Unlock()
 	gateways[gateway.Name()] = gateway
+	registerSettingFields("gateway:"+gateway.Name(), GatewaySettingFields(gateway))
 }
 
 // UnregisterPaymentGateway removes a gateway (tests).

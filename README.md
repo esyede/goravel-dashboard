@@ -27,7 +27,7 @@ catcher (`docker compose up -d mailpit` → SMTP `127.0.0.1:1026`, inbox <http:/
 ## Run locally
 
 ```bash
-cp .env.example .env                  # set DB_*, MAIL_*, APP_URL (with port)
+cp .env.example .env                  # set DB_*, APP_URL (with port); SMTP etc. are set in the admin panel
 go run . artisan key:generate         # APP_KEY — encrypts 2FA secrets and KYC files
 go run . artisan migrate
 go run . artisan db:seed              # optional demo data
@@ -77,16 +77,18 @@ return `ok=false` for anything it has no opinion on. The admin's feature switche
 
 **Billing:** switch the `billing` feature on in Admin → Settings → Features after configuring at least one
 payment gateway, and register `APP_URL/api/webhooks/{gateway}` as the callback URL in that provider's
-dashboard. TriPay ships built in: enter its mode, merchant code, API key and private key in
-Admin → Settings → Features → Billing → Settings (keys stored encrypted; "Test connection" checks
-them), or set `TRIPAY_*` in the environment, which wins. Callback `APP_URL/api/webhooks/tripay`.
+dashboard. The Billing settings modal (Admin → Settings → Features → Billing → Settings) lists every
+registered gateway, each with its own settings and "Test connection". TriPay ships built in (mode,
+merchant code, API key, private key; keys stored encrypted). Callback `APP_URL/api/webhooks/tripay`.
 Plans (prices and what each includes) are managed in Admin → Billing → Plans.
 
 **Feature settings:** each feature's own settings (invite limit and expiry, trial/grace/renewal days,
 dashboard counts, token lifetime, device limit, KYC photo size, notification retention) are edited in
 its Settings modal on Admin → Settings → Features; SMTP and retention are cards on Settings → System.
-Read order: environment variable (field shown locked) → database → default. Secrets are encrypted
-with `APP_KEY` (see "Rotating APP_KEY").
+Everything that can live in the database does, so `.env` keeps only infrastructure (`APP_KEY`, `APP_URL`,
+database, queue, session). Read order: value saved in the panel → environment variable (fallback,
+shown as "From env" so older `.env` deployments keep working; saving the field moves it to the
+database) → default. Secrets are encrypted with `APP_KEY` (see "Rotating APP_KEY").
 
 **Rotating APP_KEY** (e.g. it leaked): secret settings, 2FA secrets and KYC photos are encrypted with
 it; everything else is hashed and unaffected. Put the new key in `APP_KEY`, then
@@ -104,8 +106,11 @@ SMTP password at their providers.
 
 **Adding a payment gateway** (Midtrans, Xendit, …): one file in `app/services/` implementing
 `services.PaymentGateway` (channels, create payment, verify + parse callback) that calls
-`services.RegisterPaymentGateway` in `init()` — see `tripay.go`. Every configured gateway is active at
-once; nothing else in billing changes. Which provider serves which method is set per **payment channel**
+`services.RegisterPaymentGateway` in `init()` — see `tripay.go`. To configure it from the admin
+panel, also implement `Settings() []services.SettingField` (its credentials, mode, …: they get their
+own modal in the Billing settings, secrets encrypted, an `Env` variable wins) and optionally
+`Test() error` ("Test connection"). Every configured gateway is active at once; nothing else in billing
+changes. Which provider serves which method is set per **payment channel**
 (Admin → Billing → Payment channels: import from a provider, then edit, re-route or switch channels off).
 
 **Commands**
@@ -152,7 +157,7 @@ APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://your-domain.example   # magic links and email links are built from it
 APP_KEY=…                             # keep stable and backed up: 2FA secrets, KYC files and stored keys/passwords depend on it
-DB_*=…   MAIL_*=…   MAIL_FROM_ADDRESS=…
+DB_*=…                                # SMTP, gateways, limits: Admin → Settings
 SESSION_SECURE=true
 QUEUE_CONNECTION=database
 HTTP_PROXY_HEADER=X-Real-IP           # behind a proxy: real client IP …

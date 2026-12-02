@@ -17,8 +17,10 @@ type SettingInput struct {
 	Max     int
 	Options []Option
 	Email   bool
-	Env     string // set: locked, the value comes from this environment variable
+	Env     string // set: the value shown comes from this environment variable (fallback)
 	Err     string
+	// Label and Help are used when the field has no lang keys.
+	Label, Help string
 }
 
 // SettingFormName is a setting key as a form field (no dots: Goravel reads
@@ -31,6 +33,15 @@ func settingLang(key string) string {
 	return "ui.settings_fields." + strings.ReplaceAll(key, ".", "_")
 }
 
+// langOr is the translation of key, or fallback when there is none.
+func langOr(p *Page, key, fallback string) string {
+	if text := p.T(key); text != key {
+		return text
+	}
+
+	return fallback
+}
+
 // SettingInputs renders the fields in order.
 templ SettingInputs(p *Page, fields []SettingInput) {
 	for _, field := range fields {
@@ -39,41 +50,38 @@ templ SettingInputs(p *Page, fields []SettingInput) {
 }
 
 templ settingInput(p *Page, f SettingInput) {
-	{{ locked := f.Env != "" }}
-	{{ help := p.T(settingLang(f.Key) + ".help") }}
-	if locked {
-		{{ help = p.Tf("ui.settings_fields.locked", map[string]string{"env": f.Env}) }}
+	{{ fromEnv := f.Env != "" }}
+	{{ label := langOr(p, settingLang(f.Key)+".label", orDefault(f.Label, f.Key)) }}
+	{{ help := langOr(p, settingLang(f.Key)+".help", f.Help) }}
+	if fromEnv {
+		{{ help = p.Tf("ui.settings_fields.from_env", map[string]string{"env": f.Env}) }}
 	}
-	<div class={ "form-group", templ.KV("has-error", f.Err != "") } data-setting={ f.Key } data-locked?={ locked }>
+	<div class={ "form-group", templ.KV("has-error", f.Err != "") } data-setting={ f.Key } data-from-env?={ fromEnv }>
 		<label class="control-label" for={ f.Name }>
-			{ p.T(settingLang(f.Key) + ".label") }
-			if locked {
-				<span class="label label-default" title={ f.Env }><i class="fa fa-lock"></i> { p.T("ui.settings_fields.env_badge") }</span>
+			{ label }
+			if fromEnv {
+				<span class="label label-default" title={ f.Env }>{ p.T("ui.settings_fields.env_badge") }</span>
 			}
 		</label>
 		switch f.Kind {
 			case "int":
-				<input type="number" id={ f.Name } name={ f.Name } value={ f.Value } min={ strconv.Itoa(f.Min) } max={ strconv.Itoa(f.Max) } step="1" class="form-control" required disabled?={ locked }/>
+				<input type="number" id={ f.Name } name={ f.Name } value={ f.Value } min={ strconv.Itoa(f.Min) } max={ strconv.Itoa(f.Max) } step="1" class="form-control" required/>
 			case "select":
-				if locked {
-					@Select(f.Name, f.Options, f.Value, templ.Attributes{"disabled": true})
-				} else {
-					@Select(f.Name, f.Options, f.Value, nil)
-				}
+				@Select(f.Name, f.Options, f.Value, nil)
 			case "bool":
-				@Switch(f.Name, f.Value == "true", locked, templ.Attributes{"id": f.Name})
+				@Switch(f.Name, f.Value == "true", false, templ.Attributes{"id": f.Name})
 			case "secret":
-				<input type="password" id={ f.Name } name={ f.Name } class="form-control" autocomplete="new-password" maxlength="2000" disabled?={ locked } placeholder={ orDefault(f.Hint, p.T("ui.settings_fields.secret_empty")) }/>
-				if f.Hint != "" && !locked {
+				<input type="password" id={ f.Name } name={ f.Name } class="form-control" autocomplete="new-password" maxlength="2000" placeholder={ orDefault(f.Hint, p.T("ui.settings_fields.secret_empty")) }/>
+				if f.Hint != "" && !fromEnv {
 					<label class="checkbox-inline" style="margin-top:6px">
 						<input type="checkbox" name={ f.Name + "__clear" } value="1"/> { p.T("ui.settings_fields.secret_clear") }
 					</label>
 				}
 			default:
 				if f.Email {
-					@Input(InputProps{ID: f.Name, Type: "email", Value: f.Value, MaxLength: 255, Disabled: locked, Err: f.Err})
+					@Input(InputProps{ID: f.Name, Type: "email", Value: f.Value, MaxLength: 255, Err: f.Err})
 				} else {
-					@Input(InputProps{ID: f.Name, Value: f.Value, MaxLength: 255, Disabled: locked, Err: f.Err})
+					@Input(InputProps{ID: f.Name, Value: f.Value, MaxLength: 255, Err: f.Err})
 				}
 		}
 		if f.Err != "" {
@@ -88,8 +96,20 @@ templ settingInput(p *Page, f SettingInput) {
 type FeatureSettingsData struct {
 	Key    string
 	Fields []SettingInput
-	// Test: the feature has a connection test (billing → TriPay).
-	Test bool
+	// Gateways (billing): every registered payment gateway, each with its
+	// own settings modal.
+	Gateways []GatewayRow
+}
+
+// GatewaySettingsData is one payment gateway's settings modal.
+type GatewaySettingsData struct {
+	Gateway GatewayRow
+	Fields  []SettingInput
+	Test    bool // the gateway can test its credentials
+}
+
+func gatewayURL(name, suffix string) string {
+	return "/admin/features/billing/gateways/" + name + suffix
 }
 
 // featureModal holds a feature's settings form, loaded over htmx.
@@ -116,12 +136,28 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 		</div>
 		<div class="modal-body">
 			@SettingInputs(p, d.Fields)
-			if d.Test {
-				<div class="form-group no-margin">
-					<button type="button" class="btn btn-default btn-sm" hx-post={ "/admin/features/" + d.Key + "/test" } hx-target="#feature-test-result" hx-swap="innerHTML" hx-disabled-elt="this"><i class="fa fa-link"></i> { p.T("ui.features.test_connection") }</button>
-					<p class="help-block">{ p.T("ui.features.test_connection_help") }</p>
-					<div id="feature-test-result" aria-live="polite"></div>
-				</div>
+			if len(d.Gateways) > 0 {
+				<label class="control-label">{ p.T("ui.features.gateways_title") }</label>
+				<p class="help-block" style="margin-top:0">{ p.T("ui.features.gateways_help") }</p>
+				<ul class="list-group no-margin">
+					for _, gateway := range d.Gateways {
+						<li class="list-group-item gateway-row" data-gateway={ gateway.Name }>
+							<span>
+								<strong>{ gateway.Label }</strong>
+								if gateway.Configured {
+									<span class="label label-success">{ p.T("billing.admin.gateway_ready") }</span>
+								} else {
+									<span class="label label-warning">{ p.T("billing.admin.gateway_not_ready") }</span>
+								}
+							</span>
+							if gateway.HasSettings {
+								<button type="button" class="btn btn-default btn-xs pull-right" hx-get={ gatewayURL(gateway.Name, "") } hx-target="#feature-modal-content" hx-swap="innerHTML" data-gateway-settings={ gateway.Name }>
+									<i class="fa fa-sliders"></i> { p.T("ui.features.settings") }
+								</button>
+							}
+						</li>
+					}
+				</ul>
 			}
 		</div>
 		<div class="modal-footer">
@@ -131,15 +167,48 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 	</form>
 }
 
-// AdminFeatureSettingsPage is the form as a page (no JavaScript / direct link).
-templ AdminFeatureSettingsPage(p *Page, d FeatureSettingsData) {
+// GatewaySettingsForm is one gateway's modal content (opened from the
+// Billing modal; Back returns to it).
+templ GatewaySettingsForm(p *Page, d GatewaySettingsData) {
+	<form id="gateway-settings-form" method="post" action={ templ.SafeURL(gatewayURL(d.Gateway.Name, "")) } hx-patch={ gatewayURL(d.Gateway.Name, "") } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-gateway-settings-form={ d.Gateway.Name }>
+		@CSRFField(p)
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="feature-settings-title">{ p.Tf("ui.features.gateway_title", map[string]string{"gateway": d.Gateway.Label}) }</h4>
+		</div>
+		<div class="modal-body">
+			@SettingInputs(p, d.Fields)
+			<div class="form-group">
+				<label class="control-label">{ p.T("ui.features.callback_label") }</label>
+				<code class="callback-url">{ d.Gateway.Callback }</code>
+				<p class="help-block">{ p.T("ui.features.callback_help") }</p>
+			</div>
+			if d.Test {
+				<div class="form-group no-margin">
+					<button type="button" class="btn btn-default btn-sm" hx-post={ gatewayURL(d.Gateway.Name, "/test") } hx-target="#feature-test-result" hx-swap="innerHTML" hx-disabled-elt="this"><i class="fa fa-link"></i> { p.T("ui.features.test_connection") }</button>
+					<p class="help-block">{ p.T("ui.features.test_connection_help") }</p>
+					<div id="feature-test-result" aria-live="polite"></div>
+				</div>
+			}
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default pull-left" hx-get="/admin/features/billing/settings" hx-target="#feature-modal-content" hx-swap="innerHTML"><i class="fa fa-arrow-left"></i> { p.T("ui.features.back") }</button>
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("ui.features.close") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
+		</div>
+	</form>
+}
+
+// AdminSettingsModalPage shows a modal's form as a page (no JavaScript /
+// direct link).
+templ AdminSettingsModalPage(p *Page, form templ.Component) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-lg-6">
 					<div class="box">
-						@FeatureSettingsForm(p, d)
+						@form
 					</div>
 				</div>
 			</div>

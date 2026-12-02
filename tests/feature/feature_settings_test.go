@@ -51,12 +51,59 @@ func (s *FeatureSettingsTestSuite) TestModalFromTheRegistry() {
 	s.Get(admin, "/admin/features/impersonation/settings").AssertNotFound()
 	s.Get(admin, "/admin/features/nope/settings").AssertNotFound()
 
+	// Billing holds its own rules and lists the gateways; each gateway's
+	// fields live in its own modal.
 	modal := s.Content(s.Get(admin, "/admin/features/billing/settings"))
-	for _, name := range []string{"billing__trial_days", "tripay__mode", "tripay__merchant_code", "tripay__api_key", "tripay__private_key"} {
-		s.Contains(modal, `name="`+name+`"`)
-	}
-	s.Contains(modal, `hx-post="/admin/features/billing/test"`)
+	s.Contains(modal, `name="billing__trial_days"`)
 	s.Contains(modal, `value="14"`, "defaults show")
+	s.NotContains(modal, "tripay__")
+	s.Contains(modal, `data-gateway-settings="tripay"`)
+
+	gateway := s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay"))
+	for _, name := range []string{"tripay__mode", "tripay__merchant_code", "tripay__api_key", "tripay__private_key"} {
+		s.Contains(gateway, `name="`+name+`"`)
+	}
+	s.Contains(gateway, `hx-post="/admin/features/billing/gateways/tripay/test"`)
+	s.Contains(gateway, "/api/webhooks/tripay")
+	s.Get(admin, "/admin/features/billing/gateways/nope").AssertNotFound()
+}
+
+// Any gateway brings its own fields: registering one is enough for it to
+// show in the Billing modal with its settings form.
+func (s *FeatureSettingsTestSuite) TestAnyGatewayBringsItsSettings() {
+	services.RegisterPaymentGateway(&settingsGateway{})
+	defer services.UnregisterPaymentGateway("acmepay")
+	admin := s.AdminLogin("admin@saas.test")
+
+	s.Contains(s.Content(s.Get(admin, "/admin/features/billing/settings")), `data-gateway-settings="acmepay"`)
+	form := s.Content(s.Get(admin, "/admin/features/billing/gateways/acmepay"))
+	s.Contains(form, `name="acmepay__server_key"`)
+	s.Contains(form, "Server key", "label without lang keys")
+	s.NotContains(form, "/gateways/acmepay/test", "no tester, no button")
+
+	s.PatchForm(admin, "/admin/features/billing/gateways/acmepay", "acmepay__server_key=SB-Mid-123").AssertStatus(303)
+	s.Equal("SB-Mid-123", s.settings.String(nil, "acmepay.server_key"))
+	s.True((&settingsGateway{}).Configured())
+}
+
+// settingsGateway is a stand-in provider with one admin field.
+type settingsGateway struct{}
+
+func (g *settingsGateway) Name() string  { return "acmepay" }
+func (g *settingsGateway) Label() string { return "AcmePay" }
+func (g *settingsGateway) Mode() string  { return "sandbox" }
+func (g *settingsGateway) Configured() bool {
+	return services.NewSettingsService().String(nil, "acmepay.server_key") != ""
+}
+func (g *settingsGateway) Settings() []services.SettingField {
+	return []services.SettingField{{Key: "acmepay.server_key", Kind: services.KindSecret, Label: "Server key"}}
+}
+func (g *settingsGateway) Channels() ([]services.GatewayChannel, error) { return nil, nil }
+func (g *settingsGateway) CreatePayment(services.PaymentRequest) (*services.Payment, error) {
+	return nil, services.ErrGatewayRequest
+}
+func (g *settingsGateway) ParseCallback([]byte, func(string) string) (*services.PaymentEvent, error) {
+	return nil, nil
 }
 
 // Ints are bounded, selects take their options only; a rejected save
@@ -64,19 +111,21 @@ func (s *FeatureSettingsTestSuite) TestModalFromTheRegistry() {
 func (s *FeatureSettingsTestSuite) TestValidation() {
 	admin := s.AdminLogin("admin@saas.test")
 	res := s.PatchForm(admin, "/admin/features/billing/settings", url.Values{
-		"billing__trial_days": {"91"}, "billing__grace_days": {"3"}, "billing__renewal_days": {"7"}, "tripay__mode": {"live"},
+		"billing__trial_days": {"91"}, "billing__grace_days": {"3"}, "billing__renewal_days": {"7"},
 	}.Encode())
 	res.AssertStatus(422)
-	body := s.Content(res)
-	s.Contains(body, "from 0 to 90")
-	s.Contains(body, "Invalid value.")
+	s.Contains(s.Content(res), "from 0 to 90")
 	s.Equal(14, s.settings.Int(nil, "billing.trial_days"))
 
+	res = s.PatchForm(admin, "/admin/features/billing/gateways/tripay", url.Values{"tripay__mode": {"live"}}.Encode())
+	res.AssertStatus(422)
+	s.Contains(s.Content(res), "Invalid value.")
+
 	s.patch("/admin/features/billing/settings", url.Values{
-		"billing__trial_days": {"30"}, "billing__grace_days": {"0"}, "billing__renewal_days": {"7"}, "tripay__mode": {"production"},
+		"billing__trial_days": {"30"}, "billing__grace_days": {"0"}, "billing__renewal_days": {"7"},
 	})
-	services.ForgetSettingsCache()
 	s.Equal(30, s.settings.Int(nil, "billing.trial_days"))
+	s.patch("/admin/features/billing/gateways/tripay", url.Values{"tripay__mode": {"production"}})
 	s.Equal("production", services.NewTripay().Mode())
 }
 
@@ -84,8 +133,7 @@ func (s *FeatureSettingsTestSuite) TestValidation() {
 // when the field is left empty, removable, and logged by key only.
 func (s *FeatureSettingsTestSuite) TestSecretsAreWriteOnly() {
 	admin := s.AdminLogin("admin@saas.test")
-	s.patch("/admin/features/billing/settings", url.Values{
-		"billing__trial_days": {"14"}, "billing__grace_days": {"3"}, "billing__renewal_days": {"7"}, "tripay__mode": {"sandbox"},
+	s.patch("/admin/features/billing/gateways/tripay", url.Values{
 		"tripay__merchant_code": {"T1234"}, "tripay__api_key": {"DEV-secret-api-key-9z8y"},
 	})
 
@@ -94,16 +142,16 @@ func (s *FeatureSettingsTestSuite) TestSecretsAreWriteOnly() {
 	s.NotContains(string(row.Value), "DEV-secret", "stored encrypted")
 	s.Equal("DEV-secret-api-key-9z8y", s.settings.String(nil, "tripay.api_key"))
 
-	modal := s.Content(s.Get(admin, "/admin/features/billing/settings"))
+	modal := s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay"))
 	s.NotContains(modal, "DEV-secret")
 	s.Contains(modal, "••••9z8y")
 
 	// Empty keeps it; the remove box clears it.
-	base := url.Values{"billing__trial_days": {"14"}, "billing__grace_days": {"3"}, "billing__renewal_days": {"7"}, "tripay__mode": {"sandbox"}, "tripay__merchant_code": {"T1234"}}
-	s.patch("/admin/features/billing/settings", base)
+	base := url.Values{"tripay__merchant_code": {"T1234"}}
+	s.patch("/admin/features/billing/gateways/tripay", base)
 	s.Equal("DEV-secret-api-key-9z8y", s.settings.String(nil, "tripay.api_key"))
 	base.Set("tripay__api_key__clear", "1")
-	s.patch("/admin/features/billing/settings", base)
+	s.patch("/admin/features/billing/gateways/tripay", base)
 	s.Equal("", s.settings.String(nil, "tripay.api_key"))
 
 	var logs []models.ActivityLog
@@ -115,27 +163,31 @@ func (s *FeatureSettingsTestSuite) TestSecretsAreWriteOnly() {
 	s.Contains(string(logs[0].Properties), "tripay.api_key")
 }
 
-// A field set in the environment wins, shows locked, and a posted value
-// for it is ignored.
-func (s *FeatureSettingsTestSuite) TestEnvironmentWins() {
+// The panel's value wins; the environment variable is only the fallback
+// while nothing is saved (shown "From env", still editable), and clearing
+// the saved value returns to it.
+func (s *FeatureSettingsTestSuite) TestDatabaseFirstEnvironmentFallback() {
 	s.T().Setenv("TRIPAY_MERCHANT_CODE", "ENV-MERCHANT")
+	s.T().Setenv("TRIPAY_API_KEY", "ENV-api-key-1111")
 	admin := s.AdminLogin("admin@saas.test")
 
-	modal := s.Content(s.Get(admin, "/admin/features/billing/settings"))
+	s.Equal("ENV-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
+	modal := s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay"))
 	s.Contains(modal, "TRIPAY_MERCHANT_CODE")
 	s.Contains(modal, `value="ENV-MERCHANT"`)
+	s.NotRegexp(`name="tripay__merchant_code"[^>]*disabled`, modal, "nothing is locked")
 
-	s.patch("/admin/features/billing/settings", url.Values{
-		"billing__trial_days": {"14"}, "billing__grace_days": {"3"}, "billing__renewal_days": {"7"}, "tripay__mode": {"sandbox"},
-		"tripay__merchant_code": {"DB-MERCHANT"},
-	})
-	s.Equal("ENV-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
-	exists, err := facades.Orm().Query().Model(&models.Setting{}).Where("key", "tripay.merchant_code").Exists()
-	s.Nil(err)
-	s.False(exists, "nothing stored for an environment-managed field")
+	s.patch("/admin/features/billing/gateways/tripay", url.Values{"tripay__merchant_code": {"DB-MERCHANT"}, "tripay__api_key": {"DB-api-key-2222"}})
+	s.Equal("DB-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
+	s.Equal("DB-api-key-2222", s.settings.String(nil, "tripay.api_key"))
+	s.NotContains(s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay")), "TRIPAY_MERCHANT_CODE", "no longer from env")
+
+	// Removing the stored secret falls back to the environment again.
+	s.patch("/admin/features/billing/gateways/tripay", url.Values{"tripay__merchant_code": {"DB-MERCHANT"}, "tripay__api_key__clear": {"1"}})
+	s.Equal("ENV-api-key-1111", s.settings.String(nil, "tripay.api_key"))
 
 	os.Unsetenv("TRIPAY_MERCHANT_CODE")
-	s.Equal("", s.settings.String(nil, "tripay.merchant_code"))
+	s.Equal("DB-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
 }
 
 // Saving clears the settings cache: the new value applies at once.
@@ -180,24 +232,14 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 	s.PatchForm(admin, "/admin/settings", form.Encode()).AssertFound()
 	s.Equal(365, s.settings.Int(nil, "prune.activity_logs_days"))
 
-	// Each value reaches the mailer config, unless its environment variable
-	// (e.g. the developer's .env) manages it.
-	services.ApplyMailSettings()
-	config := facades.Config()
-	expect := func(env, posted string) string {
-		if value, set := services.EnvOverride(env); set {
-			return value
-		}
-		return posted
-	}
-	s.Equal(expect("MAIL_HOST", "smtp.example.com"), config.GetString("mail.host"))
-	s.Equal(expect("MAIL_PORT", "587"), config.GetString("mail.port"))
-	s.Equal(expect("MAIL_PASSWORD", "smtp-pass-1234"), config.GetString("mail.password"))
-	s.Equal(expect("MAIL_FROM_ADDRESS", "hello@example.com"), config.GetString("mail.from.address"))
-
+	// The saved values reach the mailer config, over any MAIL_* fallback.
 	s.T().Setenv("MAIL_HOST", "env-smtp.internal")
 	services.ApplyMailSettings()
-	s.Equal("env-smtp.internal", config.GetString("mail.host"))
+	config := facades.Config()
+	s.Equal("smtp.example.com", config.GetString("mail.host"))
+	s.Equal(587, config.GetInt("mail.port"))
+	s.Equal("smtp-pass-1234", config.GetString("mail.password"))
+	s.Equal("hello@example.com", config.GetString("mail.from.address"))
 
 	// An out-of-range value is refused and nothing is stored.
 	form.Set("prune__activity_logs_days", "99999")

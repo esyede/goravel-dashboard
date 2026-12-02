@@ -22,6 +22,9 @@ type GatewayRow struct {
 	Configured bool
 	Mode       string // sandbox | production
 	Callback   string // URL to register in the provider's dashboard
+	// HasSettings: the gateway is configured in the admin panel
+	// (services.GatewaySettings).
+	HasSettings bool
 }
 
 type AdminPlansData struct {
@@ -141,6 +144,9 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 									</div>
 									<small class="text-muted">{ p.T("billing.admin.mode") }: <span class="text-mono">{ gateway.Mode }</span> · { p.T("billing.admin.callback_url") }</small>
 									<code class="callback-url">{ gateway.Callback }</code>
+									if gateway.HasSettings {
+										@LinkButton("/admin/features/billing/gateways/"+gateway.Name, "btn-default btn-xs", "sliders", p.T("ui.features.settings"))
+									}
 								</li>
 							}
 						</ul>

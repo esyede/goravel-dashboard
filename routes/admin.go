@@ -109,7 +109,10 @@ func Admin() {
 	panel.Get("/admin/features/{feature}/settings", featureController.Settings)
 	panel.Patch("/admin/features/{feature}/settings", featureController.SaveSettings)
 	panel.Post("/admin/features/{feature}/settings", featureController.SaveSettings) // no-JS form
-	panel.Post("/admin/features/{feature}/test", featureController.Test)
+	panel.Get("/admin/features/billing/gateways/{gateway}", featureController.GatewaySettings)
+	panel.Patch("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings)
+	panel.Post("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings) // no-JS form
+	panel.Post("/admin/features/billing/gateways/{gateway}/test", featureController.TestGateway)
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
 	panel.Post("/admin/settings/mail/test", settingsController.TestMail)

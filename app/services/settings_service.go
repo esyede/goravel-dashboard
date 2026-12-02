@@ -36,11 +36,15 @@ type SettingField struct {
 	Min, Max int
 	// Options are the values a select accepts.
 	Options []string
-	// Env names the environment variable that wins over the stored value;
-	// the field then shows locked in the admin panel.
+	// Env names an environment variable used as the fallback while the
+	// admin panel has no value for the field (older .env deployments keep
+	// working; saving the field in the panel moves it to the database).
 	Env string
 	// Email: a string that must be an address when set.
 	Email bool
+	// Label and Help are fallbacks when the field has no lang keys (a
+	// third-party gateway adapter, for example).
+	Label, Help string
 }
 
 // Kinds of setting fields.
@@ -160,12 +164,12 @@ func ForgetSettingsCache() {
 	facades.Cache().Forget(settingsStoreKey)
 }
 
-// String returns one setting's effective value: the environment variable
-// when the field has one and it is set, else the stored value (secrets
-// decrypted), else the default.
+// String returns one setting's effective value: the value saved in the
+// admin panel (secrets decrypted), else the field's environment variable,
+// else the default.
 func (r *SettingsService) String(ctx http.Context, key string) string {
 	field, known := settingSpecs[key]
-	if known && field.Env != "" {
+	if known && field.Env != "" && !r.Stored(key) {
 		if value, set := EnvOverride(field.Env); set {
 			return value
 		}
@@ -184,8 +188,27 @@ func (r *SettingsService) String(ctx http.Context, key string) string {
 	return value
 }
 
+// Stored reports whether the admin panel holds a (non-empty) value for key.
+func (r *SettingsService) Stored(key string) bool {
+	return storedSettings()[key] != ""
+}
+
+// FromEnv reports the environment variable a field's value currently comes
+// from ("" when it is stored in the database or has none).
+func (r *SettingsService) FromEnv(key string) string {
+	field, known := settingSpecs[key]
+	if !known || field.Env == "" || r.Stored(key) {
+		return ""
+	}
+	if _, set := EnvOverride(field.Env); set {
+		return field.Env
+	}
+
+	return ""
+}
+
 // EnvOverride reports the value of an environment variable (or .env entry)
-// that overrides a setting; empty counts as not set.
+// a setting falls back to; empty counts as not set.
 func EnvOverride(name string) (string, bool) {
 	raw := facades.Config().Env(name)
 	if raw == nil {
@@ -254,7 +277,7 @@ const ClearSecret = "\x00clear"
 // Update validates and upserts whitelisted settings (I12). It returns one
 // error lang key per rejected field; an empty map means every value was stored.
 // Secrets are stored encrypted with APP_KEY; an empty secret keeps the
-// stored one. Fields set by their environment variable are left alone.
+// stored one.
 func (r *SettingsService) Update(values map[string]string) map[string]string {
 	errors := map[string]string{}
 	safe := map[string]string{}
@@ -264,11 +287,6 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 		if !ok {
 			errors[key] = "admin.settings.errors.unknown_key"
 			continue
-		}
-		if field.Env != "" {
-			if _, set := EnvOverride(field.Env); set {
-				continue
-			}
 		}
 		if field.Kind == KindSecret {
 			switch value {

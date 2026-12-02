@@ -227,7 +227,7 @@
     "channel_form_note": "The code is fixed once created. Fees are shown to members (the provider's real fee is charged); expiry empty = the provider's default.",
     "search_plan": "Search name or code…",
     "plan_active": "On sale",
-    "rules_moved": "Trial, grace and renewal days and the TriPay credentials are set on Settings › Features › Billing.",
+    "rules_moved": "Trial, grace and renewal days and each payment gateway's settings are on Settings › Features › Billing.",
     "rules_open": "Billing settings"
   }
 }

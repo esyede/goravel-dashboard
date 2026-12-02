@@ -152,18 +152,26 @@ func (r *Tripay) Channels() ([]GatewayChannel, error) {
 }
 
 // CreatePayment opens a closed payment (one order line: the plan).
-// Test asks TriPay for the merchant's channels with the current
-// credentials, uncached, and returns how many it lists.
-func (r *Tripay) Test() (int, error) {
+// Settings are TriPay's admin fields (GatewaySettings): Merchant › API &
+// Integration in the TriPay dashboard; TRIPAY_* environment variables win.
+func (r *Tripay) Settings() []SettingField {
+	return []SettingField{
+		{Key: "tripay.mode", Kind: KindSelect, Default: "sandbox", Options: []string{"sandbox", "production"}, Env: "TRIPAY_MODE"},
+		{Key: "tripay.merchant_code", Kind: KindString, Env: "TRIPAY_MERCHANT_CODE"},
+		{Key: "tripay.api_key", Kind: KindSecret, Env: "TRIPAY_API_KEY"},
+		{Key: "tripay.private_key", Kind: KindSecret, Env: "TRIPAY_PRIVATE_KEY"},
+	}
+}
+
+// Test asks TriPay for the merchant's channels with the saved credentials,
+// uncached (GatewayTester; the API key is what this call checks).
+func (r *Tripay) Test() error {
 	if !r.Configured() {
-		return 0, ErrGatewayNotConfigured
+		return ErrGatewayNotConfigured
 	}
 	var channels []TripayChannel
-	if err := r.call(nethttp.MethodGet, "/merchant/payment-channel", nil, &channels); err != nil {
-		return 0, err
-	}
 
-	return len(channels), nil
+	return r.call(nethttp.MethodGet, "/merchant/payment-channel", nil, &channels)
 }
 
 func (r *Tripay) CreatePayment(request PaymentRequest) (*Payment, error) {

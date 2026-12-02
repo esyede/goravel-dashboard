@@ -53,10 +53,8 @@ var Features = []FeatureSpec{
 		{Key: "billing.trial_days", Kind: KindInt, Default: "14", Min: 0, Max: 90},
 		{Key: "billing.grace_days", Kind: KindInt, Default: "3", Min: 0, Max: 30},
 		{Key: "billing.renewal_days", Kind: KindInt, Default: "7", Min: 1, Max: 30},
-		{Key: "tripay.mode", Kind: KindSelect, Default: "sandbox", Options: []string{"sandbox", "production"}, Env: "TRIPAY_MODE"},
-		{Key: "tripay.merchant_code", Kind: KindString, Env: "TRIPAY_MERCHANT_CODE"},
-		{Key: "tripay.api_key", Kind: KindSecret, Env: "TRIPAY_API_KEY"},
-		{Key: "tripay.private_key", Kind: KindSecret, Env: "TRIPAY_PRIVATE_KEY"},
+		// Each payment gateway brings its own fields (GatewaySettings),
+		// listed in the Billing modal.
 	}},
 	{Key: FeatureBanners, Group: "content", Settings: []SettingField{
 		{Key: "banners.dashboard_count", Kind: KindInt, Default: "10", Min: 1, Max: 20},

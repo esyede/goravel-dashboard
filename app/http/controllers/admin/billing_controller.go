@@ -44,10 +44,7 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 	data := views.AdminPlansData{Status: filter.Status, Query: filter.Query,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/plans", Query: url.Values{"status": {filter.Status}, "q": {filter.Query}}}}
 	for _, gateway := range services.PaymentGateways() {
-		data.Gateways = append(data.Gateways, views.GatewayRow{
-			Name: gateway.Name(), Label: gateway.Label(), Configured: gateway.Configured(),
-			Mode: gateway.Mode(), Callback: services.GatewayCallbackURL(gateway.Name()),
-		})
+		data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		data.AnyGateway = data.AnyGateway || gateway.Configured()
 	}
 	for _, plan := range plans {

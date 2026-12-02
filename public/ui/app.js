@@ -204,11 +204,16 @@
     showFlashes(el);
   });
 
-  // A request fired from inside a modal closes it once it succeeds.
+  // A request fired from inside a modal closes it once it succeeds (confirm
+  // dialogs) — unless it swaps content inside that same modal: a settings
+  // modal opening a sub-form, going Back, or showing a test result.
   d.addEventListener('htmx:afterRequest', function (e) {
     if (!e.detail.successful) return;
     var modal = e.detail.elt.closest && e.detail.elt.closest('.modal.in');
-    if (modal) w.AdminLTE.closeModal(modal);
+    if (!modal) return;
+    var target = e.detail.target;
+    if (target && target !== modal && modal.contains(target)) return;
+    w.AdminLTE.closeModal(modal);
   });
 
   d.addEventListener('htmx:responseError', function (e) {
