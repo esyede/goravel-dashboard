@@ -35,7 +35,7 @@ func (r *authenticateAdmin) Handle(ctx http.Context) {
 	}
 
 	var admin models.Admin
-	if err := guard.User(&admin); err != nil {
+	if err := support.LoadGuardAccount(ctx, support.AdminGuard, &admin); err != nil {
 		// The account is gone: drop the stale login.
 		support.LogoutGuard(ctx, support.AdminGuard)
 		ctx.Response().Redirect(http.StatusFound, "/admin/login").Render()

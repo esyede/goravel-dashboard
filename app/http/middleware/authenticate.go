@@ -35,7 +35,7 @@ func (r *authenticate) Handle(ctx http.Context) {
 	}
 
 	var user models.User
-	if err := guard.User(&user); err != nil {
+	if err := support.LoadGuardAccount(ctx, support.UserGuard, &user); err != nil {
 		// The account is gone: drop the stale login.
 		support.LogoutGuard(ctx, support.UserGuard)
 		ctx.Response().Redirect(http.StatusFound, "/login").Render()

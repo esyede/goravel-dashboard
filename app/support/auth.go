@@ -1,6 +1,7 @@
 package support
 
 import (
+	"errors"
 	"strconv"
 
 	contractsauth "github.com/goravel/framework/contracts/auth"
@@ -50,15 +51,27 @@ func GuardID(ctx http.Context, name string) (uint, bool) {
 	return uint(id), true
 }
 
-// SessionUser loads the session's member on routes without the Authenticate middleware (§4.3).
-func SessionUser(ctx http.Context) *models.User {
-	guard := Guard(ctx, UserGuard)
-	if guard == nil {
-		return nil
+// LoadGuardAccount loads the account the named guard holds into dest (a
+// *models.User or *models.Admin). It replaces guard.User: Goravel's guard
+// runs that query with the pooled request context, which database/sql
+// keeps reading from a goroutine after the middleware has handed the
+// context back to the pool (a data race in goravel/fiber v1.18.1). The
+// query here takes no request context.
+func LoadGuardAccount(ctx http.Context, name string, dest any) error {
+	id, ok := GuardID(ctx, name)
+	if !ok {
+		return errNoGuardAccount
 	}
 
+	return facades.Orm().Query().Where("id", id).FirstOrFail(dest)
+}
+
+var errNoGuardAccount = errors.New("auth: no account in session")
+
+// SessionUser loads the session's member on routes without the Authenticate middleware (§4.3).
+func SessionUser(ctx http.Context) *models.User {
 	var user models.User
-	if err := guard.User(&user); err != nil {
+	if err := LoadGuardAccount(ctx, UserGuard, &user); err != nil {
 		return nil
 	}
 
@@ -85,13 +98,8 @@ func Admin(ctx http.Context) *models.Admin {
 
 // SessionAdmin loads the session's admin on routes without the AuthenticateAdmin middleware (§4.3, M6-2).
 func SessionAdmin(ctx http.Context) *models.Admin {
-	guard := Guard(ctx, AdminGuard)
-	if guard == nil {
-		return nil
-	}
-
 	var admin models.Admin
-	if err := guard.User(&admin); err != nil {
+	if err := LoadGuardAccount(ctx, AdminGuard, &admin); err != nil {
 		return nil
 	}
 
