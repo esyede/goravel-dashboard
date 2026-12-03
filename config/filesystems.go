@@ -5,6 +5,8 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/path"
 	s3facades "github.com/goravel/s3/facades"
+
+	"goravel/app/services"
 )
 
 func init() {
@@ -50,6 +52,16 @@ func init() {
 				"stream": "s3",
 				"via": func() (filesystem.Driver, error) {
 					return s3facades.S3("s3")
+				},
+			},
+			// Google Drive through a service account: share one Drive
+			// folder with the account's e-mail and set the credentials in
+			// Settings › Features › Backup (GDRIVE_* env fallback).
+			"gdrive": map[string]any{
+				"driver": "custom",
+				"stream": "gdrive",
+				"via": func() (filesystem.Driver, error) {
+					return services.NewGDrive()
 				},
 			},
 		},

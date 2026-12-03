@@ -93,10 +93,15 @@ var Features = []FeatureSpec{
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
 	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
-	// should not be the only copy of the data (s3 rather than local).
+	// should not be the only copy of the data (s3 or gdrive rather than
+	// local). "gdrive" needs a Google service account that may write the
+	// folder (share the folder with its e-mail).
 	{Key: FeatureBackup, Group: "admin", Off: true, Settings: []SettingField{
-		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3"}, Env: "BACKUP_DISK"},
+		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3", "gdrive"}, Env: "BACKUP_DISK"},
 		{Key: "backup.keep", Kind: KindInt, Default: "7", Min: 1, Max: 365},
+		{Key: "gdrive.client_email", Kind: KindString, Env: "GDRIVE_CLIENT_EMAIL"},
+		{Key: "gdrive.private_key", Kind: KindSecret, Env: "GDRIVE_PRIVATE_KEY"},
+		{Key: "gdrive.folder_id", Kind: KindString, Env: "GDRIVE_FOLDER_ID"},
 	}},
 }
 

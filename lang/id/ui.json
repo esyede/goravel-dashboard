@@ -389,15 +389,28 @@
     },
     "backup_disk": {
       "label": "Disk backup",
-      "help": "Tujuan arsip. Pakai s3 (bucket di luar server) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",
+      "help": "Tujuan arsip. Pakai s3 (bucket di luar server) atau gdrive (Google Drive) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",
       "options": {
         "local": "local (storage/app/backups)",
-        "s3": "s3 (bucket, AWS_* di .env)"
+        "s3": "s3 (bucket, AWS_* di .env)",
+        "gdrive": "gdrive (Google Drive, service account)"
       }
     },
     "backup_keep": {
       "label": "Jumlah backup disimpan",
       "help": "Arsip terbaru yang disimpan; yang lebih lama dihapus setiap kali backup berhasil."
+    },
+    "gdrive_client_email": {
+      "label": "Email service account Google",
+      "help": "Dari JSON key service account (client_email). Bagikan folder backup ke email ini di Google Drive."
+    },
+    "gdrive_private_key": {
+      "label": "Private key service account Google",
+      "help": "private_key dari JSON key (PEM). Disimpan terenkripsi; kosongkan untuk mempertahankan key saat ini."
+    },
+    "gdrive_folder_id": {
+      "label": "ID folder Google Drive",
+      "help": "ID folder tujuan arsip (bagian setelah /folders/ pada URL-nya). Shared Drive juga bisa."
     }
   }
 }

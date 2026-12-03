@@ -26,7 +26,8 @@ type StreamDisk interface {
 
 // StreamAdapters builds the stream side of a disk by its "stream" config.
 var StreamAdapters = map[string]func(disk string) (StreamDisk, error){
-	"s3": newS3Stream,
+	"s3":     newS3Stream,
+	"gdrive": newGDriveStream,
 }
 
 func diskConfig(name, key string) string {
