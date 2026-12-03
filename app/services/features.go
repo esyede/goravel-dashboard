@@ -95,13 +95,15 @@ var Features = []FeatureSpec{
 	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
 	// should not be the only copy of the data (s3 or gdrive rather than
 	// local). "gdrive" connects the admin's Google account (gdrive_oauth.go,
-	// the Google Drive block of the modal); its OAuth client, token and
-	// folder are stored here, never in .env, so they move with the database.
+	// the Google Drive block of the modal); its token and folder are stored
+	// here, never in .env, so they move with the database. The OAuth client
+	// is the developer's own (one per app, GDRIVE_CLIENT_*), or one an
+	// installation saves in the panel.
 	{Key: FeatureBackup, Group: "admin", Off: true, Settings: []SettingField{
 		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3", "gdrive"}, Env: "BACKUP_DISK"},
 		{Key: "backup.keep", Kind: KindInt, Default: "7", Min: 1, Max: 365},
-		{Key: "gdrive.oauth_client_id", Kind: KindString},
-		{Key: "gdrive.oauth_client_secret", Kind: KindSecret},
+		{Key: "gdrive.oauth_client_id", Kind: KindString, Env: "GDRIVE_CLIENT_ID"},
+		{Key: "gdrive.oauth_client_secret", Kind: KindSecret, Env: "GDRIVE_CLIENT_SECRET"},
 		{Key: "gdrive.refresh_token", Kind: KindSecret, Hidden: true},
 		{Key: "gdrive.folder_id", Kind: KindString, Hidden: true},
 	}},

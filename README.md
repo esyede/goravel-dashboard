@@ -183,15 +183,30 @@ the blobs it needs; pruning or deleting an archive deletes the blobs no other ar
 backup still restores on its own, and **Download** builds a self-contained zip with the uploads
 inside.
 
-**Google Drive** (the aaPanel way): once per installation create a Google Cloud OAuth client of
-type **Desktop app** (enable the Google Drive API, set the consent screen to *In production*) and
-paste it under *OAuth client* in the Backup settings — or build it in with
-`-ldflags "-X goravel/app/services.GDriveClientID=… -X goravel/app/services.GDriveClientSecret=…"`.
-Then **Connect Google Drive** opens Google's sign-in in a new tab; pick the account, allow
-access, copy the `http://127.0.0.1/?state=…&code=…` address Google lands on (the page does not
+**Google Drive** (the aaPanel way). Google requires every app that reaches Drive to have its own
+OAuth client, and its name is what Google's sign-in page shows. The starter kit ships none: as
+the developer of your app, make one once (free, about 5 minutes) with the app owner's Google
+account:
+
+1. [Create a project](https://console.cloud.google.com/projectcreate) in the Google Cloud Console.
+2. [Enable the Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+3. [Branding](https://console.cloud.google.com/auth/branding): *Get started*, the app name users
+   will see, a support email, Audience *External*, a contact email, *Create*.
+4. [Audience](https://console.cloud.google.com/auth/audience): *Publish app* so the status is
+   *In production* (in *Testing* the connection drops every 7 days). The `drive.file` scope
+   (only the files the app makes) needs no Google verification.
+5. [Create a client](https://console.cloud.google.com/auth/clients/create) of type **Desktop app**
+   (no redirect URI needed).
+6. Put its Client ID and secret in `.env` as `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` (or
+   build them in with `-ldflags "-X goravel/app/services.GDriveClientID=… -X
+   goravel/app/services.GDriveClientSecret=…"`). An installation can also save its own client in
+   the Backup settings, which shows these same steps.
+
+Every installation of your app then only clicks **Connect Google Drive**: it opens Google's
+sign-in in a new tab; pick the account, allow access, copy the `http://127.0.0.1/?state=…&code=…` address Google lands on (the page does not
 load) and paste it back, then **Confirm**. The app makes a `<app name>_backup` folder in My Drive
-and switches backups on with Google Drive as their disk. Client, token and folder live in the
-settings table (secrets encrypted with `APP_KEY`), so they move with the database.
+and switches backups on with Google Drive as their disk. The token and folder live in the
+settings table (encrypted with `APP_KEY`), so the connection moves with the database.
 
 **`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
 it: keep it in a password manager, apart from the backups, and restore with the same key.

@@ -198,9 +198,16 @@
     "gdrive_not_connected": "Not connected",
     "gdrive_folder": "Backups go to the folder \":folder\" in My Drive (only new or changed uploads are sent each time).",
     "gdrive_done": "Google Drive connected: backups are on and go to the app's folder in My Drive.",
-    "gdrive_client_title": "OAuth client (once per installation)",
-    "gdrive_client_help": "Google Cloud Console → APIs & Services → enable the Google Drive API → Credentials → Create OAuth client ID → Desktop app. Set the OAuth consent screen to \"In production\" (in \"Testing\" the connection expires after 7 days). Paste the client here, save, then open these settings again.",
-    "gdrive_client_missing": "Set the OAuth client below first (save, then open these settings again).",
+    "gdrive_client_title": "Google OAuth client (made once by the app's developer)",
+    "gdrive_client_help": "Google requires every app that reaches Drive to have its own OAuth client; its name is what Google's sign-in page shows. It is made once for this app, free, in about 5 minutes. Sign in with the app owner's Google account, then:",
+    "gdrive_guide_project": "Create a new project in the Google Cloud Console. Any name, e.g. this app's, then Create, and make sure that project is the one selected at the top.",
+    "gdrive_guide_api": "Enable the Google Drive API: on the Google Drive API page click Enable.",
+    "gdrive_guide_branding": "Fill in Branding (Google Auth Platform): click Get started, enter the App name (what users see on Google's sign-in page) and User support email, choose Audience External, enter a contact email, agree to the policy, then Create.",
+    "gdrive_guide_publish": "Under Audience click Publish app, then Confirm, until the status is In production. Do not leave it in Testing: there the connection drops every 7 days. The scope used (drive.file, only the files this app makes) needs no Google verification.",
+    "gdrive_guide_client": "Create the client: Application type Desktop app, any Name, then Create. No redirect URI is needed.",
+    "gdrive_guide_paste": "Copy the Client ID (ends in .apps.googleusercontent.com) and Client secret (starts with GOCSPX-) into the fields below, click Save settings, then open these settings again. Or put them in .env as GDRIVE_CLIENT_ID and GDRIVE_CLIENT_SECRET so every installation of this app can Connect right away.",
+    "gdrive_guide_open": "Open page",
+    "gdrive_client_missing": "First set up the OAuth client below (this button takes you there): save, then open these settings again.",
     "gdrive_url_invalid": "That is not the address Google opened. Copy the whole address from the address bar (it starts with http://127.0.0.1/?state=).",
     "gdrive_denied": "Access was not allowed on Google's page. Open Google's sign-in again and allow access.",
     "gdrive_state_invalid": "That address belongs to another sign-in attempt. Open Google's sign-in again and paste the new address.",
@@ -423,7 +430,7 @@
     },
     "gdrive_oauth_client_id": {
       "label": "Google OAuth client ID",
-      "help": "The Client ID of a \"Desktop app\" OAuth client (see above). Empty: the client built into this build, if it has one."
+      "help": "The Client ID of a \"Desktop app\" OAuth client (steps above). Empty: GDRIVE_CLIENT_ID in .env, if set."
     },
     "gdrive_oauth_client_secret": {
       "label": "Google OAuth client secret",

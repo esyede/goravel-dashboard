@@ -350,6 +350,10 @@ img.img-loading { color: transparent; }
 .gdrive-steps textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
 .gdrive-client > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .gdrive-client[open] > summary { margin-bottom: 6px; }
+.gdrive-guide { padding-left: 20px; margin-bottom: 12px; font-size: 12px; }
+.gdrive-guide > li { margin-bottom: 6px; }
+.gdrive-guide a { white-space: nowrap; }
+.gdrive-client:target { outline: 2px solid var(--primary); outline-offset: 6px; border-radius: 4px; }
 
 /* Every control in a row is the same height (inputs, selects, addons,
    file pickers); no browser-native datalist arrow. */

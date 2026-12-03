@@ -250,9 +250,6 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 	s.Equal(365, s.settings.Int(nil, "prune.activity_logs_days"))
 }
 
-// The Backup modal connects and disconnects Google Drive. The refresh token
-// is a hidden field: no form can set it, only the OAuth callback (whose
-// state must match the session) and the disconnect button touch it.
 // Connect Google Drive the aaPanel way: Google's consent opens with the
 // loopback redirect, the admin pastes the address it lands on, and the app
 // stores the token, makes its folder and switches backups on with Google
@@ -287,8 +284,11 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
 	s.NotContains(modal, "gdrive__refresh_token")
 	s.NotContains(modal, "gdrive__folder_id")
-	s.Contains(modal, `disabled data-gdrive-open`, "no OAuth client yet")
-	s.Contains(modal, `<details class="gdrive-client" open`)
+	s.Contains(modal, `href="#gdrive-client"`, "no OAuth client yet: the button leads to its fields")
+	s.NotContains(modal, `data-gdrive-open`)
+	s.Contains(modal, `<details id="gdrive-client" class="gdrive-client" open`)
+	s.Contains(modal, "data-gdrive-guide", "the steps to make the OAuth client")
+	s.Contains(modal, "https://console.cloud.google.com/auth/clients/create")
 
 	s.PatchForm(admin, "/admin/features/backup/settings",
 		"backup__keep=7&gdrive__refresh_token=planted&gdrive__folder_id=planted&gdrive__oauth_client_id=cid&gdrive__oauth_client_secret=sec").AssertStatus(303)
@@ -331,4 +331,26 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.feature_settings_changed").Count()
 	s.Nil(err)
 	s.Equal(int64(3), count, "the form save, the connect and the disconnect")
+}
+
+// The developer's OAuth client in .env serves every installation: Connect
+// works with nothing saved in the panel, and the client fields fold away.
+func (s *FeatureSettingsTestSuite) TestGoogleDriveClientFromEnvironment() {
+	s.T().Setenv("GDRIVE_CLIENT_ID", "env-cid.apps.googleusercontent.com")
+	s.T().Setenv("GDRIVE_CLIENT_SECRET", "GOCSPX-env")
+	id, secret := services.GDriveClient()
+	s.Equal("env-cid.apps.googleusercontent.com", id)
+	s.Equal("GOCSPX-env", secret)
+
+	admin := s.AdminLogin("admin@saas.test")
+	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, "data-gdrive-open")
+	s.Contains(modal, `<details id="gdrive-client" class="gdrive-client">`)
+	s.Contains(modal, "GDRIVE_CLIENT_ID")
+
+	consent := s.Get(admin, "/admin/settings/gdrive/connect")
+	consent.AssertFound()
+	location, err := url.Parse(consent.Headers().Get("Location"))
+	s.Require().Nil(err)
+	s.Equal("env-cid.apps.googleusercontent.com", location.Query().Get("client_id"))
 }

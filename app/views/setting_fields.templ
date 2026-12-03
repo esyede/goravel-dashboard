@@ -205,7 +205,7 @@ templ gdriveBlock(p *Page, g *GDriveData) {
 					if g.HasClient {
 						<a href="/admin/settings/gdrive/connect" target="_blank" rel="noopener" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
 					} else {
-						<button type="button" class="btn btn-primary btn-sm" disabled data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</button>
+						<a href="#gdrive-client" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-setup><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
 						<p class="help-block text-warning">{ p.T("ui.features.gdrive_client_missing") }</p>
 					}
 				</li>
@@ -220,12 +220,33 @@ templ gdriveBlock(p *Page, g *GDriveData) {
 				</li>
 			</ol>
 		}
-		<details class="gdrive-client" open?={ !g.HasClient }>
+		<details id="gdrive-client" class="gdrive-client" open?={ !g.HasClient }>
 			<summary>{ p.T("ui.features.gdrive_client_title") }</summary>
 			<p class="help-block">{ p.T("ui.features.gdrive_client_help") }</p>
+			<ol class="gdrive-guide" data-gdrive-guide>
+				for _, step := range gdriveGuide {
+					<li>
+						{ p.T("ui.features.gdrive_guide_" + step.Key) }
+						if step.URL != "" {
+							<a href={ templ.SafeURL(step.URL) } target="_blank" rel="noopener" hx-boost="false">{ p.T("ui.features.gdrive_guide_open") } <i class="fa fa-external-link"></i></a>
+						}
+					</li>
+				}
+			</ol>
 			@SettingInputs(p, g.Client)
 		</details>
 	</div>
+}
+
+// gdriveGuide is how a developer makes the app's Google OAuth client, one
+// Google Cloud Console page per step.
+var gdriveGuide = []struct{ Key, URL string }{
+	{"project", "https://console.cloud.google.com/projectcreate"},
+	{"api", "https://console.cloud.google.com/apis/library/drive.googleapis.com"},
+	{"branding", "https://console.cloud.google.com/auth/branding"},
+	{"publish", "https://console.cloud.google.com/auth/audience"},
+	{"client", "https://console.cloud.google.com/auth/clients/create"},
+	{"paste", ""},
 }
 
 // GatewaySettingsForm is one gateway's modal content (opened from the

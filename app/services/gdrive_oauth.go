@@ -21,10 +21,11 @@ import (
 // GDriveRedirect, a loopback address that does not load; the admin pastes
 // that address back into the form and the app trades its code for the
 // refresh token. The OAuth client is a "Desktop app" one, so it needs no
-// redirect URL per domain and one client serves every installation. The
-// client and the token live in the settings table (the secrets encrypted
-// with APP_KEY), so the setup moves with the database. Scope drive.file:
-// only the files the app creates — its backups.
+// redirect URL per domain and one client serves every installation of the
+// app. The client is the developer's (GDRIVE_CLIENT_* or the panel); the
+// token lives in the settings table (encrypted with APP_KEY), so the
+// connection moves with the database. Scope drive.file: only the files the
+// app creates — its backups.
 
 const (
 	gdriveScope = "https://www.googleapis.com/auth/drive.file"
@@ -49,7 +50,8 @@ var (
 	gdriveFolderStrips = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
-// GDriveClient is the OAuth client: the panel's, else the built-in one.
+// GDriveClient is the OAuth client: the panel's, else GDRIVE_CLIENT_*, else
+// the built-in one.
 func GDriveClient() (id, secret string) {
 	settings := NewSettingsService()
 	if id = settings.String(nil, "gdrive.oauth_client_id"); id != "" {
