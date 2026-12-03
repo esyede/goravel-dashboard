@@ -171,7 +171,7 @@ func gdriveTestDisk(t *testing.T) (*gdriveDisk, *gdriveStream, *fakeDrive, *http
 	folder := fake.add("backups", "root", gdriveFolderMime, "")
 	server := fake.serve(t)
 	t.Cleanup(server.Close)
-	creds := gdriveCredentials{ClientEmail: "sa@example.test", PrivateKey: gdriveTestKey(t), FolderID: folder.id}
+	creds := gdriveCredentials{ClientEmail: "sa@example.test", PrivateKey: strings.ReplaceAll(gdriveTestKey(t), "\n", `\n`), FolderID: folder.id} // JSON-style escaped PEM
 	core := newGDriveWith(creds, server.URL+"/token", server.URL+"/api", server.URL+"/upload")
 
 	return &gdriveDisk{core}, &gdriveStream{core}, fake, server

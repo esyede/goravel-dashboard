@@ -131,7 +131,10 @@ func (r gdriveEntry) isFolder() bool {
 
 // assertion signs the service account's JWT grant (RS256, stdlib only).
 func (r *gdriveCore) assertion(creds gdriveCredentials, now time.Time) (string, error) {
-	block, _ := pem.Decode([]byte(creds.PrivateKey))
+	// The JSON key file keeps the PEM on one line with \n escapes; accept
+	// it pasted as-is.
+	raw := strings.ReplaceAll(creds.PrivateKey, `\n`, "\n")
+	block, _ := pem.Decode([]byte(raw))
 	if block == nil {
 		return "", errors.New("gdrive: private key is not PEM")
 	}
