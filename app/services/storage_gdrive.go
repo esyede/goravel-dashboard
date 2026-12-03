@@ -23,21 +23,16 @@ import (
 // Google Drive as a filesystem disk ("gdrive"): the admin's Google account
 // connected once through OAuth ("Connect Google Drive" in Admin → Settings
 // › Features › Backup); the app keeps the refresh token and only touches
-// the files it creates — its backup archives (scope drive.file), in the
-// folder configured as gdrive.folder_id or a "Backups" folder the app
-// makes in My Drive. Drive "folders" only hold names, so every call walks
+// the files it creates — its backups (scope drive.file), in the folder it
+// made in My Drive on connect (GDriveFolderName, its ID kept as
+// gdrive.folder_id). Drive "folders" only hold names, so every call walks
 // the key's segments to resolve IDs first.
 //
 // The core carries the API; gdriveDisk is the filesystem.Driver and
 // gdriveStream the StreamDisk side (their PutFile signatures clash, so one
 // type cannot be both).
 
-const (
-	gdriveFolderMime = "application/vnd.google-apps.folder"
-	// gdriveAppFolder is the folder the app makes in My Drive when
-	// gdrive.folder_id is empty.
-	gdriveAppFolder = "Backups"
-)
+const gdriveFolderMime = "application/vnd.google-apps.folder"
 
 // GDriveTokenURL, GDriveAPIURL and GDriveUploadURL are Google's endpoints;
 // tests point them at a fake server.
@@ -98,24 +93,27 @@ func (r *stallBody) Close() error {
 }
 
 // gdriveCredentials is the OAuth client behind "Connect Google Drive" plus
-// the connected account's refresh token and an optional target folder.
+// the connected account's refresh token and its backup folder.
 type gdriveCredentials struct {
 	ClientID     string
 	ClientSecret string
 	RefreshToken string
 	FolderID     string
+	FolderName   string // made in My Drive while FolderID is empty
 }
 
 // gdriveSettings reads the credentials; they are read per call, so a
 // change needs no restart.
 func gdriveSettings() gdriveCredentials {
 	settings := NewSettingsService()
+	id, secret := GDriveClient()
 
 	return gdriveCredentials{
-		ClientID:     settings.String(nil, "gdrive.oauth_client_id"),
-		ClientSecret: settings.String(nil, "gdrive.oauth_client_secret"),
+		ClientID:     id,
+		ClientSecret: secret,
 		RefreshToken: settings.String(nil, "gdrive.refresh_token"),
 		FolderID:     settings.String(nil, "gdrive.folder_id"),
+		FolderName:   GDriveFolderName(),
 	}
 }
 
@@ -330,21 +328,22 @@ func (r *gdriveCore) find(parent, name string) (gdriveEntry, error) {
 	return list[0], nil
 }
 
-// root is the folder everything lives below: the configured one, else a
-// "Backups" folder the app makes in My Drive (drive.file covers it).
+// root is the folder everything lives below: the one made on connect, else
+// FolderName in My Drive, found or made (drive.file covers it).
 func (r *gdriveCore) root() (string, error) {
 	creds := r.creds()
 	if creds.FolderID != "" {
 		return creds.FolderID, nil
 	}
-	found, err := r.find("root", gdriveAppFolder)
+	name := creds.FolderName
+	found, err := r.find("root", name)
 	if err != nil {
 		return "", err
 	}
 	if found.ID != "" {
 		return found.ID, nil
 	}
-	created, err := r.mkdir("root", gdriveAppFolder)
+	created, err := r.mkdir("root", name)
 
 	return created.ID, err
 }

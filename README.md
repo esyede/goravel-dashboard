@@ -169,14 +169,29 @@ app port. Health check: `GET /up` (`200` when the database answers, `503` otherw
 ## Backups and restore
 
 Switch on **Backup** in Admin → Settings → Features and choose its disk (`s3` keeps the archives
-off the server; `gdrive` sends them to the admin's Google Drive — click **Connect Google Drive**
-in the feature's settings once (an OAuth client in Google Cloud is the only setup); `local` puts
-them in `storage/app/backups`). The scheduler then runs
-`artisan app:backup` on `BACKUP_SCHEDULE` (default `30 2 * * *`) and keeps the newest archives
-(7 by default); Admin → Backups lists them, runs one now, downloads and deletes. Each
-`backup-YYYYMMDD-HHMMSS.zip` holds `database/<table>.jsonl` (every row, read through the
-Goravel query builder: no `pg_dump` / `mysqldump` needed), the uploads under `uploads/` and
-`manifest.json`. Tables are read one after another, so run backups in quiet hours.
+off the server; `gdrive` sends them to a Google Drive; `local` puts them in
+`storage/app/backups`). The scheduler then runs `artisan app:backup` on `BACKUP_SCHEDULE`
+(default `30 2 * * *`) and keeps the newest archives (7 by default); Admin → Backups lists them,
+runs one now, downloads and deletes. Each `backup-YYYYMMDD-HHMMSS.zip` holds
+`database/<table>.jsonl` (every row, read through the Goravel query builder: no `pg_dump` /
+`mysqldump` needed) and `manifest.json`. Tables are read one after another, so run backups in
+quiet hours.
+
+**Uploads are incremental**, on every disk: each file is stored once as `backups/blobs/<sha256>`
+and a run only sends the files no kept backup has yet. `backup-….json` beside each archive lists
+the blobs it needs; pruning or deleting an archive deletes the blobs no other archive needs. Every
+backup still restores on its own, and **Download** builds a self-contained zip with the uploads
+inside.
+
+**Google Drive** (the aaPanel way): once per installation create a Google Cloud OAuth client of
+type **Desktop app** (enable the Google Drive API, set the consent screen to *In production*) and
+paste it under *OAuth client* in the Backup settings — or build it in with
+`-ldflags "-X goravel/app/services.GDriveClientID=… -X goravel/app/services.GDriveClientSecret=…"`.
+Then **Connect Google Drive** opens Google's sign-in in a new tab; pick the account, allow
+access, copy the `http://127.0.0.1/?state=…&code=…` address Google lands on (the page does not
+load) and paste it back, then **Confirm**. The app makes a `<app name>_backup` folder in My Drive
+and switches backups on with Google Drive as their disk. Client, token and folder live in the
+settings table (secrets encrypted with `APP_KEY`), so they move with the database.
 
 **`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
 it: keep it in a password manager, apart from the backups, and restore with the same key.
@@ -188,7 +203,9 @@ it: keep it in a password manager, apart from the backups, and restore with the 
 ```
 
 `app:restore` runs the migrations, then replaces every row in one transaction (a failure leaves
-the database as it was) and writes the uploads back to the uploads disk. Restart the app
+the database as it was) and writes the uploads back to the uploads disk — from the zip when it
+carries them (a download), else from the blobs on the backup disk (checked before anything is
+replaced). Restart the app
 afterwards so every server drops what it cached.
 
 ## License

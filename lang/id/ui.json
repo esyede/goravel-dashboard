@@ -187,13 +187,24 @@
     "back": "Kembali",
     "callback_label": "URL callback",
     "gdrive_title": "Google Drive",
-    "gdrive_help": "Sekali hubungkan dan aplikasi menyimpan folder backup-nya sendiri di Google Drive kamu (tanpa key, tanpa share folder).",
+    "gdrive_help": "Cukup sekali hubungkan: aplikasi membuat folder backup-nya sendiri di Google Drive yang kamu pilih dan backup langsung aktif.",
+    "gdrive_step_open": "Buka halaman login Google, pilih akun Google untuk backup, lalu izinkan aksesnya.",
     "gdrive_connect": "Hubungkan Google Drive",
+    "gdrive_step_copy": "Google lalu membuka halaman http://127.0.0.1 yang tidak bisa dimuat. Itu memang begitu: salin seluruh alamat dari address bar browser.",
+    "gdrive_step_paste": "Tempel alamat itu di sini",
+    "gdrive_url_placeholder": "http://127.0.0.1/?state=…&code=…&scope=…",
+    "gdrive_confirm": "Konfirmasi",
     "gdrive_connected": "Terhubung",
     "gdrive_not_connected": "Belum terhubung",
-    "gdrive_client_missing": "Isi dulu Google OAuth client ID-nya.",
-    "gdrive_state_invalid": "Koneksi Google Drive ditolak. Coba hubungkan lagi.",
-    "gdrive_connect_failed": "Koneksi Google Drive gagal diselesaikan.",
+    "gdrive_folder": "Backup disimpan di folder \":folder\" di My Drive (setiap kali hanya upload yang baru atau berubah yang dikirim).",
+    "gdrive_done": "Google Drive terhubung: backup aktif dan disimpan di folder aplikasi di My Drive.",
+    "gdrive_client_title": "OAuth client (sekali per instalasi)",
+    "gdrive_client_help": "Google Cloud Console → APIs & Services → aktifkan Google Drive API → Credentials → Create OAuth client ID → Desktop app. Set OAuth consent screen ke \"In production\" (dalam mode \"Testing\" koneksinya kedaluwarsa setelah 7 hari). Tempel client-nya di sini, simpan, lalu buka pengaturan ini lagi.",
+    "gdrive_client_missing": "Isi dulu OAuth client di bawah (simpan, lalu buka pengaturan ini lagi).",
+    "gdrive_url_invalid": "Itu bukan alamat yang dibuka Google. Salin seluruh alamat dari address bar (diawali http://127.0.0.1/?state=).",
+    "gdrive_denied": "Akses tidak diizinkan di halaman Google. Buka login Google lagi dan izinkan aksesnya.",
+    "gdrive_state_invalid": "Alamat itu milik percobaan login lain. Buka login Google lagi dan tempel alamat yang baru.",
+    "gdrive_connect_failed": "Google tidak menerima koneksinya (alamatnya mungkin sudah dipakai atau kedaluwarsa). Buka login Google lagi.",
     "gdrive_disconnect": "Putuskan",
     "gdrive_disconnected": "Google Drive diputuskan. Backup ke Google Drive berhenti sampai disambungkan lagi."
   },
@@ -403,7 +414,7 @@
       "options": {
         "local": "local (storage/app/backups)",
         "s3": "s3 (bucket, AWS_* di .env)",
-        "gdrive": "gdrive (Google Drive, service account)"
+        "gdrive": "gdrive (Google Drive)"
       }
     },
     "backup_keep": {
@@ -412,15 +423,11 @@
     },
     "gdrive_oauth_client_id": {
       "label": "Google OAuth client ID",
-      "help": "Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application). Tambahkan URL callback aplikasi ini ke authorized redirect URIs."
+      "help": "Client ID dari OAuth client tipe \"Desktop app\" (lihat di atas). Kosong: client bawaan build ini, bila ada."
     },
     "gdrive_oauth_client_secret": {
       "label": "Google OAuth client secret",
       "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
-    },
-    "gdrive_folder_id": {
-      "label": "ID folder Google Drive",
-      "help": "Opsional: folder tujuan arsip (bagian setelah /folders/ pada URL-nya). Kosong = folder Backups yang dibuat aplikasi di My Drive."
     }
   }
 }

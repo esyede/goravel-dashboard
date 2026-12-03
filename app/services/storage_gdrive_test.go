@@ -240,11 +240,11 @@ func TestGDriveStream(t *testing.T) {
 	assert.ErrorIs(t, err, errUploadMissing)
 }
 
-// Without a configured folder the archives go to a "Backups" folder the
-// app creates in My Drive.
+// Before connect stored its folder the archives go to FolderName, which
+// the app creates in My Drive once.
 func TestGDriveAppFolder(t *testing.T) {
 	_, _, fake, server := gdriveTestDisk(t)
-	core := newGDriveWith(gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1"},
+	core := newGDriveWith(gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1", FolderName: "saas_starter_backup"},
 		server.URL+"/token", server.URL+"/api", server.URL+"/upload")
 	disk := &gdriveDisk{core}
 
@@ -252,11 +252,14 @@ func TestGDriveAppFolder(t *testing.T) {
 	content, err := disk.GetBytes("x.zip")
 	assert.NoError(t, err)
 	assert.Equal(t, "v", string(content))
-	found := false
+	assert.NoError(t, disk.Put("y.zip", "w"))
+	folders := 0
 	for _, file := range fake.children("root") {
-		found = found || (file.name == "Backups" && file.mime == gdriveFolderMime)
+		if file.name == "saas_starter_backup" && file.mime == gdriveFolderMime {
+			folders++
+		}
 	}
-	assert.True(t, found)
+	assert.Equal(t, 1, folders)
 }
 
 // A failed upload keeps the file it would have replaced.

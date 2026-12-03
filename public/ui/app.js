@@ -275,13 +275,15 @@
 
   // A request fired from inside a modal closes it once it succeeds (confirm
   // dialogs) — unless it swaps content inside that same modal: a settings
-  // modal opening a sub-form, going Back, or showing a test result.
+  // modal opening a sub-form, going Back, showing a test result, or a form
+  // coming back with its errors (422). An outerHTML swap detaches the old
+  // target, so its replacement is found by id.
   d.addEventListener('htmx:afterRequest', function (e) {
-    if (!e.detail.successful) return;
+    if (!e.detail.successful || (e.detail.xhr && e.detail.xhr.status === 422)) return;
     var modal = e.detail.elt.closest && e.detail.elt.closest('.modal.in');
     if (!modal) return;
     var target = e.detail.target;
-    if (target && target !== modal && modal.contains(target)) return;
+    if (target && target !== modal && (modal.contains(target) || (target.id && modal.querySelector('#' + CSS.escape(target.id))))) return;
     w.AdminLTE.closeModal(modal);
   });
 

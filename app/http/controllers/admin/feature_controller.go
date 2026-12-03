@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/goravel/framework/contracts/http"
@@ -101,19 +102,61 @@ func (r *FeatureController) Settings(ctx http.Context) http.Response {
 }
 
 func (r *FeatureController) renderSettings(ctx http.Context, status int, feature services.FeatureSpec, posted, errs map[string]string) http.Response {
+	return r.renderSettingsWith(ctx, status, feature, posted, errs, nil)
+}
+
+// renderBackupSettings shows the Backup modal after a failed Google Drive
+// connect: the pasted address stays, with the reason.
+func (r *FeatureController) renderBackupSettings(ctx http.Context, status int, pasted, reason string) http.Response {
+	feature, _ := services.FeatureSpecOf(services.FeatureBackup)
+
+	return r.renderSettingsWith(ctx, status, feature, nil, nil, func(data *views.GDriveData) {
+		data.URL, data.Err = pasted, reason
+	})
+}
+
+func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, feature services.FeatureSpec, posted, errs map[string]string, gdrive func(*views.GDriveData)) http.Response {
 	p := views.NewAdminPage(ctx)
-	data := views.FeatureSettingsData{Key: feature.Key, Fields: settingInputs(ctx, p, feature.Settings, posted, errs)}
+	fields := feature.Settings
+	data := views.FeatureSettingsData{Key: feature.Key}
 	if feature.Key == services.FeatureBilling {
 		for _, gateway := range services.PaymentGateways() {
 			data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		}
 	}
 	if feature.Key == services.FeatureBackup {
-		data.GDriveConnected = services.NewSettingsService().String(ctx, "gdrive.refresh_token") != ""
+		var client []services.SettingField
+		fields, client = splitGDriveFields(fields)
+		settings := services.NewSettingsService()
+		id, _ := services.GDriveClient()
+		data.GDrive = &views.GDriveData{
+			Connected: settings.String(ctx, "gdrive.refresh_token") != "",
+			Folder:    services.GDriveFolderName(),
+			HasClient: id != "",
+			Client:    settingInputs(ctx, p, client, posted, errs),
+		}
+		if gdrive != nil {
+			gdrive(data.GDrive)
+		}
 	}
+	data.Fields = settingInputs(ctx, p, fields, posted, errs)
 	title := p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
 
 	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))
+}
+
+// splitGDriveFields takes the Google Drive OAuth client fields out of the
+// Backup ones (they render inside the Google Drive block).
+func splitGDriveFields(fields []services.SettingField) (rest, client []services.SettingField) {
+	for _, field := range fields {
+		if strings.HasPrefix(field.Key, "gdrive.") {
+			client = append(client, field)
+		} else {
+			rest = append(rest, field)
+		}
+	}
+
+	return rest, client
 }
 
 // renderModal answers htmx with the modal's content, a page otherwise.

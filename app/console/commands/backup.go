@@ -46,8 +46,8 @@ func (r *Backup) Handle(ctx console.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx.Info(fmt.Sprintf("%s/%s on disk %q: %d bytes, %d uploads (%d missing), %d old backups deleted",
-		services.BackupFolder, result.Name, services.BackupDiskName(), result.Size, result.Uploads, result.Missing, result.Pruned))
+	ctx.Info(fmt.Sprintf("%s/%s on disk %q: %d bytes, %d uploads (%d new, %d missing), %d old backups deleted",
+		services.BackupFolder, result.Name, services.BackupDiskName(), result.Size, result.Uploads, result.Stored, result.Missing, result.Pruned))
 
 	return nil
 }

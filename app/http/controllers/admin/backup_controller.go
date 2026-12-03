@@ -3,7 +3,6 @@ package admin
 import (
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -62,27 +61,11 @@ func (r *BackupController) Store(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, "/admin/backups")
 }
 
-// Download redirects to a short-lived URL of the bucket when the disk has
-// one, else streams the archive through the app.
+// Download streams a self-contained zip of the backup (its uploads put
+// back inside), built through the app whatever the disk.
 func (r *BackupController) Download(ctx http.Context) http.Response {
 	name := ctx.Request().Route("backup")
-	url, err := r.backups.Locate(name)
-	if err == nil && url == "" {
-		var stream io.ReadCloser
-		if stream, _, err = r.backups.Open(name); err == nil {
-			r.log(ctx, "admin.backup_downloaded", name)
-			return ctx.Response().
-				Header("Content-Type", "application/zip").
-				Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
-				Header("Cache-Control", "no-store").
-				Stream(http.StatusOK, func(w http.StreamWriter) error {
-					defer stream.Close()
-					_, err := io.Copy(w, stream)
-					return err
-				})
-		}
-	}
-	if err != nil {
+	if err := r.backups.Has(name); err != nil {
 		if !errors.Is(err, services.ErrBackupNotFound) {
 			facades.Log().Error(fmt.Sprintf("download backup: %v", err))
 		}
@@ -90,7 +73,17 @@ func (r *BackupController) Download(ctx http.Context) http.Response {
 	}
 	r.log(ctx, "admin.backup_downloaded", name)
 
-	return ctx.Response().Redirect(http.StatusFound, url)
+	return ctx.Response().
+		Header("Content-Type", "application/zip").
+		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
+		Header("Cache-Control", "no-store").
+		Stream(http.StatusOK, func(w http.StreamWriter) error {
+			if err := r.backups.Export(name, w); err != nil {
+				facades.Log().Error(fmt.Sprintf("download backup %s: %v", name, err))
+				return err
+			}
+			return nil
+		})
 }
 
 // Destroy deletes one archive.

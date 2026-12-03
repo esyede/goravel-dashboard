@@ -341,6 +341,16 @@ img.img-loading { color: transparent; }
 .modal .row { margin-left: -8px; margin-right: -8px; }
 .modal .row > [class*="col-"] { padding-left: 8px; padding-right: 8px; }
 
+/* Google Drive connect steps (Backup settings). */
+.gdrive-connect { padding-top: 10px; border-top: 1px solid var(--border); }
+.gdrive-connect > .control-label .label { margin-left: 6px; vertical-align: middle; }
+.gdrive-steps { margin: 6px 0 10px; padding-left: 20px; }
+.gdrive-steps > li { margin-bottom: 10px; font-size: 12px; }
+.gdrive-steps > li > p { margin-bottom: 5px; }
+.gdrive-steps textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.gdrive-client > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.gdrive-client[open] > summary { margin-bottom: 6px; }
+
 /* Every control in a row is the same height (inputs, selects, addons,
    file pickers); no browser-native datalist arrow. */
 input.form-control[list]::-webkit-calendar-picker-indicator { display: none !important; }

@@ -55,8 +55,8 @@ func init() {
 				},
 			},
 			// Google Drive: the admin's account, connected with "Connect
-			// Google Drive" in Settings › Features › Backup (OAuth client
-			// there, GDRIVE_* env fallback).
+			// Google Drive" in Settings › Features › Backup (client, token
+			// and folder in the settings table).
 			"gdrive": map[string]any{
 				"driver": "custom",
 				"stream": "gdrive",

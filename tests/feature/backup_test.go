@@ -3,6 +3,7 @@ package feature
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -66,9 +67,10 @@ func (s *BackupTestSuite) TestOffByDefault() {
 	s.True(spec.Off)
 }
 
-// One archive holds the dump, every upload the database refers to (read
-// from the uploads disk) and a manifest; a file the disk lost is listed as
-// missing instead of failing the run.
+// One archive holds the dump and a manifest naming every upload the
+// database refers to; each upload is stored once as a blob of its content
+// (the banner and the news image are the same picture: one blob). A file
+// the disk lost is listed as missing instead of failing the run.
 func (s *BackupTestSuite) TestArchivesTheDatabaseAndTheUploads() {
 	user := s.User("Budi", "budi@example.com")
 	kyc, err := services.NewKYCService().Submit(user, services.KYCInput{Document: pngBytes(), Selfie: pngBytes()})
@@ -85,19 +87,26 @@ func (s *BackupTestSuite) TestArchivesTheDatabaseAndTheUploads() {
 	result, err := services.NewBackupService().Run()
 	s.Require().Nil(err)
 	s.Equal(4, result.Uploads)
+	s.Equal(3, result.Stored)
 	s.Equal(1, result.Missing)
 
 	entries := s.readArchive(filepath.Join(s.backups, services.BackupFolder, result.Name))
-	for _, name := range []string{
-		"manifest.json", "uploads/kyc/" + kyc.DocumentFile, "uploads/kyc/" + kyc.SelfieFile,
-		"uploads/banners/" + banner.ImageFile, "uploads/news-images/" + filepath.Base(image),
-	} {
-		s.Contains(entries, name)
+	s.Contains(entries, "manifest.json")
+	for name := range entries {
+		s.False(strings.HasPrefix(name, "uploads/"), "uploads live in blobs, not in each archive: %s", name)
 	}
-	s.Equal(pngBytes(), entries["uploads/banners/"+banner.ImageFile])
 
 	var manifest map[string]any
 	s.Nil(json.Unmarshal(entries["manifest.json"], &manifest))
+	files := manifest["files"].(map[string]any)
+	for _, key := range []string{"kyc/" + kyc.DocumentFile, "kyc/" + kyc.SelfieFile, "banners/" + banner.ImageFile, "news-images/" + filepath.Base(image)} {
+		s.Contains(files, key)
+	}
+	s.Equal(files["banners/"+banner.ImageFile], files["news-images/"+filepath.Base(image)])
+	blob, err := os.ReadFile(filepath.Join(s.backups, services.BackupBlobFolder, files["banners/"+banner.ImageFile].(string)))
+	s.Nil(err)
+	s.Equal(pngBytes(), blob)
+	s.FileExists(filepath.Join(s.backups, services.BackupFolder, strings.TrimSuffix(result.Name, ".zip")+".json"))
 	s.Equal(facades.Orm().Query().Driver(), manifest["database"])
 	s.Equal([]any{"banners/" + gone.ImageFile}, manifest["missing_uploads"])
 	s.Equal(float64(1), manifest["tables"].(map[string]any)["users"])
@@ -107,6 +116,98 @@ func (s *BackupTestSuite) TestArchivesTheDatabaseAndTheUploads() {
 	s.Contains(lines[0], `"columns":[`)
 	s.Contains(lines[1], `"budi@example.com"`)
 	s.NotContains(string(entries["manifest.json"]), facades.Config().GetString("app.key"))
+}
+
+// A run only sends the uploads no kept backup has yet.
+func (s *BackupTestSuite) TestUploadsAreIncremental() {
+	_, err := services.NewBannerService().Create(services.BannerInput{Title: "One", Image: pngBytes()})
+	s.Require().Nil(err)
+	first, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Equal(1, first.Stored)
+
+	second, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Equal(1, second.Uploads)
+	s.Equal(0, second.Stored)
+
+	kyc, err := services.NewKYCService().Submit(s.User("Budi", "budi@example.com"), services.KYCInput{Document: pngBytes(), Selfie: pngBytes()})
+	s.Require().Nil(err)
+	s.NotEmpty(kyc.DocumentFile)
+	third, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Equal(3, third.Uploads)
+	s.Equal(2, third.Stored)
+}
+
+// Blobs go when no kept archive needs them any more (prune or delete);
+// shared ones stay.
+func (s *BackupTestSuite) TestUnneededBlobsAreDeleted() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"backup.keep": "1"}))
+	banners := services.NewBannerService()
+	kept, err := banners.Create(services.BannerInput{Title: "Kept", Image: pngBytes()})
+	s.Require().Nil(err)
+	kyc, err := services.NewKYCService().Submit(s.User("Budi", "budi@example.com"), services.KYCInput{Document: pngBytes(), Selfie: pngBytes()})
+	s.Require().Nil(err)
+	first, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	blobs := s.blobs()
+	s.Len(blobs, 3)
+
+	_, err = facades.Orm().Query().Where("id", kyc.ID).Delete(&models.KycSubmission{})
+	s.Require().Nil(err)
+	second, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Equal(1, second.Pruned)
+	s.NoFileExists(filepath.Join(s.backups, services.BackupFolder, strings.TrimSuffix(first.Name, ".zip")+".json"))
+	left := s.blobs()
+	s.Len(left, 1, "only the banner is still needed")
+
+	s.Nil(services.NewBackupService().Delete(second.Name))
+	s.Empty(s.blobs())
+	s.NotEmpty(kept.ImageFile)
+}
+
+// A downloaded backup carries its uploads and restores even when the
+// backup disk lost every blob.
+func (s *BackupTestSuite) TestDownloadRestoresOnItsOwn() {
+	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	s.Require().Nil(err)
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	path := filepath.Join(s.T().TempDir(), result.Name)
+	file, err := os.Create(path)
+	s.Require().Nil(err)
+	s.Require().Nil(services.NewBackupService().Export(result.Name, file))
+	s.Nil(file.Close())
+	s.Equal(pngBytes(), s.readArchive(path)["uploads/banners/"+banner.ImageFile])
+
+	s.Nil(os.RemoveAll(filepath.Join(s.backups, services.BackupBlobFolder)))
+	_, err = services.NewBackupService().Restore(filepath.Join(s.backups, services.BackupFolder, result.Name))
+	s.Require().Error(err, "the archive alone needs its blobs")
+	s.Contains(err.Error(), "downloaded zip")
+
+	s.Nil(os.Remove(filepath.Join(s.uploads, services.BannerFolder, banner.ImageFile)))
+	restored, err := services.NewBackupService().Restore(path)
+	s.Require().Nil(err)
+	s.Equal(1, restored.Uploads)
+	data, err := os.ReadFile(filepath.Join(s.uploads, services.BannerFolder, banner.ImageFile))
+	s.Nil(err)
+	s.Equal(pngBytes(), data)
+}
+
+func (s *BackupTestSuite) blobs() []string {
+	entries, err := os.ReadDir(filepath.Join(s.backups, services.BackupBlobFolder))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	s.Require().Nil(err)
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	return names
 }
 
 // After a run only the newest backup.keep archives are left.
@@ -164,9 +265,11 @@ func (s *BackupTestSuite) TestAdminManagesBackups() {
 	download := s.Get(admin, "/admin/backups/"+name+"/download")
 	download.AssertOk()
 	download.AssertHeader("Content-Type", "application/zip")
-	saved, err := os.ReadFile(filepath.Join(s.backups, services.BackupFolder, name))
+	body := []byte(s.Content(download))
+	archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	s.Require().Nil(err)
+	_, err = archive.Open("manifest.json")
 	s.Nil(err)
-	s.Equal(string(saved), s.Content(download))
 	s.Get(admin, "/admin/backups/..%2F..%2Fsecret/download").AssertNotFound()
 
 	res, err := s.Http(s.T()).WithCookie(admin).WithHeader("Content-Type", "application/x-www-form-urlencoded").Delete("/admin/backups/"+name, strings.NewReader(""))

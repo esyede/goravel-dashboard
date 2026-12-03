@@ -1,11 +1,14 @@
 package feature
 
 import (
+	nethttp "net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 
+	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
@@ -250,23 +253,82 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 // The Backup modal connects and disconnects Google Drive. The refresh token
 // is a hidden field: no form can set it, only the OAuth callback (whose
 // state must match the session) and the disconnect button touch it.
+// Connect Google Drive the aaPanel way: Google's consent opens with the
+// loopback redirect, the admin pastes the address it lands on, and the app
+// stores the token, makes its folder and switches backups on with Google
+// Drive. Only an address with this session's state is taken; the token and
+// folder can never be posted through the form.
 func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
+	google := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			_ = r.ParseForm()
+			if r.Form.Get("grant_type") == "authorization_code" {
+				s.Equal(services.GDriveRedirect, r.Form.Get("redirect_uri"))
+				s.Equal("4/code", r.Form.Get("code"))
+			}
+			_, _ = w.Write([]byte(`{"access_token":"at","expires_in":3600,"refresh_token":"rt-1"}`))
+		case r.Method == nethttp.MethodGet && r.URL.Path == "/api/files":
+			s.Contains(r.URL.Query().Get("q"), "name = 'saas_starter_backup'")
+			_, _ = w.Write([]byte(`{"files":[]}`))
+		case r.Method == nethttp.MethodPost && r.URL.Path == "/api/files":
+			_, _ = w.Write([]byte(`{"id":"folder-1","name":"saas_starter_backup"}`))
+		default:
+			w.WriteHeader(nethttp.StatusNotFound)
+		}
+	}))
+	defer google.Close()
+	token, api, upload := services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL
+	services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL = google.URL+"/token", google.URL+"/api", google.URL+"/upload"
+	defer func() { services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL = token, api, upload }()
+	s.Empty(s.settings.Update(map[string]string{"app.name": "SaaS Starter"}))
+
 	admin := s.AdminLogin("admin@saas.test")
 	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
 	s.NotContains(modal, "gdrive__refresh_token")
-	s.NotContains(modal, "data-gdrive-disconnect")
+	s.NotContains(modal, "gdrive__folder_id")
+	s.Contains(modal, `disabled data-gdrive-open`, "no OAuth client yet")
+	s.Contains(modal, `<details class="gdrive-client" open`)
 
-	s.PatchForm(admin, "/admin/features/backup/settings", "backup__keep=7&gdrive__refresh_token=planted").AssertStatus(303)
+	s.PatchForm(admin, "/admin/features/backup/settings",
+		"backup__keep=7&gdrive__refresh_token=planted&gdrive__folder_id=planted&gdrive__oauth_client_id=cid&gdrive__oauth_client_secret=sec").AssertStatus(303)
+	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+	s.Empty(s.settings.String(nil, "gdrive.folder_id"))
+	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, `href="/admin/settings/gdrive/connect" target="_blank"`)
+
+	consent := s.Get(admin, "/admin/settings/gdrive/connect")
+	consent.AssertFound()
+	location, err := url.Parse(consent.Headers().Get("Location"))
+	s.Require().Nil(err)
+	s.Equal("accounts.google.com", location.Host)
+	s.Equal(services.GDriveRedirect, location.Query().Get("redirect_uri"))
+	state := location.Query().Get("state")
+	s.NotEmpty(state)
+
+	verify := func(pasted string) testinghttp.Response {
+		return s.PostForm(admin, "/admin/settings/gdrive/verify", url.Values{"gdrive_url": {pasted}}.Encode())
+	}
+	res := verify("http://127.0.0.1/?state=forged&code=4/code")
+	res.AssertStatus(422)
+	s.Contains(s.Content(res), "data-gdrive-error")
+	verify("not an address").AssertStatus(422)
 	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
 
-	s.Get(admin, "/admin/settings/gdrive/callback?state=forged&code=x").AssertStatus(303)
-	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code&scope=https://www.googleapis.com/auth/drive.file").AssertFound()
+	s.Equal("rt-1", s.settings.String(nil, "gdrive.refresh_token"))
+	s.Equal("folder-1", s.settings.String(nil, "gdrive.folder_id"))
+	s.Equal("gdrive", s.settings.String(nil, "backup.disk"))
+	s.True(services.FeatureEnabled(nil, services.FeatureBackup))
+	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code").AssertStatus(422) // a state is used once
 
-	s.Empty(s.settings.Update(map[string]string{"gdrive.refresh_token": "rt-1"}))
-	s.Contains(s.Content(s.Get(admin, "/admin/features/backup/settings")), "data-gdrive-disconnect")
+	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, "data-gdrive-connected")
+	s.Contains(modal, "saas_starter_backup")
 	s.PostForm(admin, "/admin/settings/gdrive/disconnect", "").AssertFound()
 	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+	s.Empty(s.settings.String(nil, "gdrive.folder_id"))
 	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.feature_settings_changed").Count()
 	s.Nil(err)
-	s.Equal(int64(2), count, "the form save and the disconnect")
+	s.Equal(int64(3), count, "the form save, the connect and the disconnect")
 }

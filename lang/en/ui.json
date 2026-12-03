@@ -187,13 +187,24 @@
     "back": "Back",
     "callback_label": "Callback URL",
     "gdrive_title": "Google Drive",
-    "gdrive_help": "Connect once and the app keeps its own backup folder in your Google Drive (no keys to paste, no folder to share).",
+    "gdrive_help": "Connect once: the app makes its own backup folder in the Google Drive you pick and backups switch on right away.",
+    "gdrive_step_open": "Open Google's sign-in, choose the Google account for the backups and allow access.",
     "gdrive_connect": "Connect Google Drive",
+    "gdrive_step_copy": "Google then opens a page at http://127.0.0.1 that does not load. That is expected: copy the whole address from the browser's address bar.",
+    "gdrive_step_paste": "Paste that address here",
+    "gdrive_url_placeholder": "http://127.0.0.1/?state=…&code=…&scope=…",
+    "gdrive_confirm": "Confirm",
     "gdrive_connected": "Connected",
     "gdrive_not_connected": "Not connected",
-    "gdrive_client_missing": "Fill in the Google OAuth client ID first.",
-    "gdrive_state_invalid": "Google Drive connection was rejected. Try connecting again.",
-    "gdrive_connect_failed": "Could not complete the Google Drive connection.",
+    "gdrive_folder": "Backups go to the folder \":folder\" in My Drive (only new or changed uploads are sent each time).",
+    "gdrive_done": "Google Drive connected: backups are on and go to the app's folder in My Drive.",
+    "gdrive_client_title": "OAuth client (once per installation)",
+    "gdrive_client_help": "Google Cloud Console → APIs & Services → enable the Google Drive API → Credentials → Create OAuth client ID → Desktop app. Set the OAuth consent screen to \"In production\" (in \"Testing\" the connection expires after 7 days). Paste the client here, save, then open these settings again.",
+    "gdrive_client_missing": "Set the OAuth client below first (save, then open these settings again).",
+    "gdrive_url_invalid": "That is not the address Google opened. Copy the whole address from the address bar (it starts with http://127.0.0.1/?state=).",
+    "gdrive_denied": "Access was not allowed on Google's page. Open Google's sign-in again and allow access.",
+    "gdrive_state_invalid": "That address belongs to another sign-in attempt. Open Google's sign-in again and paste the new address.",
+    "gdrive_connect_failed": "Google did not accept the connection (the address may be used already or expired). Open Google's sign-in again.",
     "gdrive_disconnect": "Disconnect",
     "gdrive_disconnected": "Google Drive disconnected. Backups to Google Drive stop until you connect again."
   },
@@ -403,7 +414,7 @@
       "options": {
         "local": "local (storage/app/backups)",
         "s3": "s3 (bucket, AWS_* in .env)",
-        "gdrive": "gdrive (Google Drive, service account)"
+        "gdrive": "gdrive (Google Drive)"
       }
     },
     "backup_keep": {
@@ -412,15 +423,11 @@
     },
     "gdrive_oauth_client_id": {
       "label": "Google OAuth client ID",
-      "help": "Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application). Add this app's callback URL to its authorized redirect URIs."
+      "help": "The Client ID of a \"Desktop app\" OAuth client (see above). Empty: the client built into this build, if it has one."
     },
     "gdrive_oauth_client_secret": {
       "label": "Google OAuth client secret",
       "help": "Stored encrypted; leave empty to keep the current secret."
-    },
-    "gdrive_folder_id": {
-      "label": "Google Drive folder ID",
-      "help": "Optional: the folder the archives go to (the part after /folders/ in its URL). Empty = a Backups folder the app creates in My Drive."
     }
   }
 }

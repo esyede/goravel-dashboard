@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -255,19 +256,15 @@ func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Resp
 	return ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor")
 }
 
-// gdriveRedirect is where Google sends the admin back after consent.
-func gdriveRedirect() string {
-	return support.Link("/admin/settings/gdrive/callback", "")
-}
-
-// GDriveConnect sends the admin to Google's consent screen ("Connect Google
-// Drive" in the Backup settings); the callback stores the refresh token.
+// GDriveConnect opens Google's consent screen (step 1 of "Connect Google
+// Drive", in a new tab); the state and PKCE verifier wait in the session
+// for the address the admin pastes back (GDriveVerify).
 func (r *SettingsController) GDriveConnect(ctx http.Context) http.Response {
-	clientID := services.NewSettingsService().String(ctx, "gdrive.oauth_client_id")
+	clientID, _ := services.GDriveClient()
 	if clientID == "" {
-		support.FlashError(ctx, "ui.features.gdrive_client_missing")
+		support.FlashError(ctx, services.ErrGDriveNoClient.Error())
 
-		return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features/backup/settings")
+		return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
 	}
 	verifier, challenge := services.GDrivePKCE()
 	state := services.GDriveState()
@@ -275,59 +272,62 @@ func (r *SettingsController) GDriveConnect(ctx http.Context) http.Response {
 	session.Put("gdrive_state", state)
 	session.Put("gdrive_verifier", verifier)
 
-	return ctx.Response().Redirect(http.StatusFound, services.GDriveAuthURL(clientID, gdriveRedirect(), state, challenge))
+	return ctx.Response().Redirect(http.StatusFound, services.GDriveAuthURL(clientID, state, challenge))
 }
 
-// GDriveCallback is Google's redirect target; it stores the refresh token
-// only when the state matches the session (OAuth CSRF).
-func (r *SettingsController) GDriveCallback(ctx http.Context) http.Response {
-	fail := func(key string) http.Response {
-		support.FlashError(ctx, key)
+// GDriveVerify takes the pasted address (step 3): only with the state of
+// this session (OAuth CSRF) it connects the account, makes the backup
+// folder and switches backups on. A failure re-renders the modal.
+func (r *SettingsController) GDriveVerify(ctx http.Context) http.Response {
+	pasted := ctx.Request().Input("gdrive_url")
+	fail := func(err error) http.Response {
+		reason := services.ErrGDriveExchange.Error()
+		for _, known := range []error{services.ErrGDriveNoClient, services.ErrGDriveBadURL, services.ErrGDriveDenied, services.ErrGDriveState, services.ErrGDriveExchange} {
+			if errors.Is(err, known) {
+				reason = known.Error()
+			}
+		}
+		p := views.NewAdminPage(ctx)
 
-		return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features/backup/settings")
+		return NewFeatureController().renderBackupSettings(ctx, http.StatusUnprocessableEntity, pasted, p.T(reason))
+	}
+	code, state, err := services.GDriveParseRedirect(pasted)
+	if err != nil {
+		return fail(err)
 	}
 	session := ctx.Request().Session()
-	state, _ := session.Get("gdrive_state").(string)
+	expected, _ := session.Get("gdrive_state").(string)
 	verifier, _ := session.Get("gdrive_verifier").(string)
+	if expected == "" || state != expected {
+		return fail(services.ErrGDriveState)
+	}
 	_ = session.Forget("gdrive_state")
 	_ = session.Forget("gdrive_verifier")
-	if state == "" || ctx.Request().Query("state") != state || ctx.Request().Query("code") == "" {
-		return fail("ui.features.gdrive_state_invalid")
+	if _, err := services.GDriveConnect(code, verifier); err != nil {
+		return fail(err)
 	}
-	settings := services.NewSettingsService()
-	refresh, err := services.GDriveExchange(
-		settings.String(ctx, "gdrive.oauth_client_id"),
-		settings.String(ctx, "gdrive.oauth_client_secret"),
-		gdriveRedirect(), ctx.Request().Query("code"), verifier)
-	if err != nil {
-		facades.Log().Error(fmt.Sprintf("gdrive connect: %v", err))
+	logGDrive(ctx, "gdrive.refresh_token", "gdrive.folder_id", "backup.disk", services.FeatureSettingKey(services.FeatureBackup))
+	support.FlashSuccess(ctx, "ui.features.gdrive_done")
 
-		return fail("ui.features.gdrive_connect_failed")
-	}
-	if errs := settings.Update(map[string]string{"gdrive.refresh_token": refresh}); len(errs) > 0 {
-		return fail("app.errors.server")
-	}
-	logGDrive(ctx)
-	support.FlashSuccess(ctx, "ui.features.gdrive_connected")
-
-	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features/backup/settings")
+	return views.Redirect(ctx, "/admin/features")
 }
 
-// GDriveDisconnect forgets the connected account (the refresh token); the
-// grant itself is revoked in the Google account's third-party access.
+// GDriveDisconnect forgets the connected account and its folder; the grant
+// itself is revoked in the Google account's third-party access.
 func (r *SettingsController) GDriveDisconnect(ctx http.Context) http.Response {
-	if errs := services.NewSettingsService().Update(map[string]string{"gdrive.refresh_token": services.ClearSecret}); len(errs) > 0 {
+	if err := services.GDriveDisconnect(); err != nil {
+		facades.Log().Error(err.Error())
 		support.FlashError(ctx, "app.errors.server")
 	} else {
-		logGDrive(ctx)
+		logGDrive(ctx, "gdrive.refresh_token", "gdrive.folder_id")
 		support.FlashSuccess(ctx, "ui.features.gdrive_disconnected")
 	}
 
 	return views.Redirect(ctx, "/admin/features")
 }
 
-func logGDrive(ctx http.Context) {
-	props := map[string]any{"feature": services.FeatureBackup, "keys": []string{"gdrive.refresh_token"}}
+func logGDrive(ctx http.Context, keys ...string) {
+	props := map[string]any{"feature": services.FeatureBackup, "keys": keys}
 	if err := services.Log(ctx, "admin.feature_settings_changed", "", nil, nil, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}

@@ -96,12 +96,20 @@ templ settingInput(p *Page, f SettingInput) {
 type FeatureSettingsData struct {
 	Key    string
 	Fields []SettingInput
-	// GDriveConnected: the Backup modal shows the Google Drive connect
-	// button and whether an account is connected.
-	GDriveConnected bool
+	// GDrive (backup): the Google Drive connect steps.
+	GDrive *GDriveData
 	// Gateways (billing): every registered payment gateway, each with its
 	// own settings modal.
 	Gateways []GatewayRow
+}
+
+// GDriveData is the Google Drive block of the Backup modal.
+type GDriveData struct {
+	Connected bool
+	Folder    string // the backup folder in My Drive
+	HasClient bool   // an OAuth client is set (the panel's or built in)
+	Client    []SettingInput
+	URL, Err  string // the pasted address and why it failed
 }
 
 // GatewaySettingsData is one payment gateway's settings modal.
@@ -139,18 +147,8 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 		</div>
 		<div class="modal-body">
 			@SettingInputs(p, d.Fields)
-			if d.Key == "backup" {
-				<div class="form-group">
-					<label class="control-label">{ p.T("ui.features.gdrive_title") }</label>
-					<p class="help-block" style="margin-top:0">{ p.T("ui.features.gdrive_help") }</p>
-					<a href="/admin/settings/gdrive/connect" class="btn btn-default btn-sm"><i class="fa fa-link"></i> { p.T("ui.features.gdrive_connect") }</a>
-					if d.GDriveConnected {
-						<span class="label label-success">{ p.T("ui.features.gdrive_connected") }</span>
-						<button type="button" class="btn btn-link btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect>{ p.T("ui.features.gdrive_disconnect") }</button>
-					} else {
-						<span class="label label-warning">{ p.T("ui.features.gdrive_not_connected") }</span>
-					}
-				</div>
+			if d.GDrive != nil {
+				@gdriveBlock(p, d.GDrive)
 			}
 			if len(d.Gateways) > 0 {
 				<label class="control-label">{ p.T("ui.features.gateways_title") }</label>
@@ -181,6 +179,53 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
 		</div>
 	</form>
+}
+
+// gdriveBlock connects Google Drive the aaPanel way: open Google's consent
+// screen in a new tab, pick the account, paste the address Google lands on
+// back here, confirm. The OAuth client fields fold away once one is set.
+templ gdriveBlock(p *Page, g *GDriveData) {
+	<div class="gdrive-connect" data-gdrive>
+		<label class="control-label">
+			{ p.T("ui.features.gdrive_title") }
+			if g.Connected {
+				<span class="label label-success" data-gdrive-connected>{ p.T("ui.features.gdrive_connected") }</span>
+			} else {
+				<span class="label label-warning">{ p.T("ui.features.gdrive_not_connected") }</span>
+			}
+		</label>
+		if g.Connected {
+			<p class="help-block" style="margin-top:0">{ p.Tf("ui.features.gdrive_folder", map[string]string{"folder": g.Folder}) }</p>
+			<button type="button" class="btn btn-default btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect><i class="fa fa-times-circle"></i> { p.T("ui.features.gdrive_disconnect") }</button>
+		} else {
+			<p class="help-block" style="margin-top:0">{ p.T("ui.features.gdrive_help") }</p>
+			<ol class="gdrive-steps">
+				<li>
+					<p>{ p.T("ui.features.gdrive_step_open") }</p>
+					if g.HasClient {
+						<a href="/admin/settings/gdrive/connect" target="_blank" rel="noopener" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
+					} else {
+						<button type="button" class="btn btn-primary btn-sm" disabled data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</button>
+						<p class="help-block text-warning">{ p.T("ui.features.gdrive_client_missing") }</p>
+					}
+				</li>
+				<li><p>{ p.T("ui.features.gdrive_step_copy") }</p></li>
+				<li class={ templ.KV("has-error", g.Err != "") }>
+					<label class="control-label" for="gdrive-url">{ p.T("ui.features.gdrive_step_paste") }</label>
+					<textarea id="gdrive-url" name="gdrive_url" class="form-control" rows="3" spellcheck="false" autocomplete="off" placeholder={ p.T("ui.features.gdrive_url_placeholder") } aria-describedby="gdrive-url-error">{ g.URL }</textarea>
+					if g.Err != "" {
+						<p class="help-block" id="gdrive-url-error" data-gdrive-error>{ g.Err }</p>
+					}
+					<button type="button" class="btn btn-success btn-sm" style="margin-top:8px" hx-post="/admin/settings/gdrive/verify" hx-include="#gdrive-url" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-verify><i class="fa fa-check"></i> { p.T("ui.features.gdrive_confirm") }</button>
+				</li>
+			</ol>
+		}
+		<details class="gdrive-client" open?={ !g.HasClient }>
+			<summary>{ p.T("ui.features.gdrive_client_title") }</summary>
+			<p class="help-block">{ p.T("ui.features.gdrive_client_help") }</p>
+			@SettingInputs(p, g.Client)
+		</details>
+	</div>
 }
 
 // GatewaySettingsForm is one gateway's modal content (opened from the
