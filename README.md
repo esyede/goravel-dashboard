@@ -191,7 +191,8 @@ account:
 1. [Create a project](https://console.cloud.google.com/projectcreate) in the Google Cloud Console.
 2. [Enable the Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
 3. [Branding](https://console.cloud.google.com/auth/branding): *Get started*, the app name users
-   will see, a support email, Audience *External*, a contact email, *Create*.
+   will see, a support email, Audience *External*, a contact email, *Create*. Leave *App domain*
+   and *Authorized domains* empty (localhost is refused there and none is needed).
 4. [Audience](https://console.cloud.google.com/auth/audience): *Publish app* so the status is
    *In production* (in *Testing* the connection drops every 7 days). The `drive.file` scope
    (only the files the app makes) needs no Google verification.
