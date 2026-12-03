@@ -133,6 +133,7 @@ func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, fea
 			data.BackupDisk = posted["backup.disk"]
 		}
 		data.S3 = settingInputs(ctx, p, s3, posted, errs)
+		data.S3Ready = services.BackupS3Ready()
 		id, _ := services.GDriveClient()
 		data.GDrive = &views.GDriveData{
 			Connected: settings.String(ctx, "gdrive.refresh_token") != "",
@@ -267,6 +268,42 @@ func (r *FeatureController) SaveGatewaySettings(ctx http.Context) http.Response 
 
 	support.FlashSuccess(ctx, "ui.features.settings_saved")
 	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
+}
+
+// TestBackupDisk tries the Backup modal's s3 bucket (as filled in, saved
+// or not) or the connected Google Drive.
+func (r *FeatureController) TestBackupDisk(ctx http.Context) http.Response {
+	disk := ctx.Request().Route("disk")
+	if disk != "s3" && disk != "gdrive" {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	var s3 map[string]string
+	if disk == "s3" {
+		feature, _ := services.FeatureSpecOf(services.FeatureBackup)
+		_, fields, _ := splitBackupFields(feature.Settings)
+		s3 = readSettingInputs(ctx, fields)
+	}
+
+	p := views.NewAdminPage(ctx)
+	if err := services.TestBackupDisk(disk, s3); err != nil {
+		if errors.Is(err, services.ErrBackupTestNotSet) {
+			return views.Render(ctx, http.StatusOK, views.TestResult(false, p.T("ui.features.backup_test_not_set_"+disk)))
+		}
+		facades.Log().Warning(fmt.Sprintf("backup %s connection test: %v", disk, err))
+		return views.Render(ctx, http.StatusOK, views.TestResult(false, p.Tf("ui.features.backup_test_failed", map[string]string{"reason": testReason(err)})))
+	}
+
+	return views.Render(ctx, http.StatusOK, views.TestResult(true, p.T("ui.features.backup_test_ok_"+disk)))
+}
+
+// testReason is an error short enough to show under a test button.
+func testReason(err error) string {
+	reason := []rune(strings.Join(strings.Fields(err.Error()), " "))
+	if len(reason) > 240 {
+		return string(reason[:240]) + "…"
+	}
+
+	return string(reason)
 }
 
 // TestGateway checks a gateway's saved credentials (GatewayTester).

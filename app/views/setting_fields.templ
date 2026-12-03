@@ -100,6 +100,7 @@ type FeatureSettingsData struct {
 	// connect steps; only the chosen disk's part shows.
 	BackupDisk string
 	S3         []SettingInput
+	S3Ready    bool // the saved bucket has a name and a key pair
 	GDrive     *GDriveData
 	// Gateways (billing): every registered payment gateway, each with its
 	// own settings modal.
@@ -187,17 +188,41 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 // backupDisks is each backup disk's part of the Backup modal; app.js shows
 // the one the disk select names.
 templ backupDisks(p *Page, d FeatureSettingsData) {
-	<div class="backup-disk" data-backup-disk="local" hidden?={ d.BackupDisk != "local" }>
-		<p class="help-block"><i class="fa fa-info-circle"></i> { p.T("ui.features.backup_local_help") }</p>
-	</div>
-	<div class="backup-disk" data-backup-disk="s3" hidden?={ d.BackupDisk != "s3" }>
-		<label class="control-label">{ p.T("ui.features.backup_s3_title") }</label>
-		<p class="help-block" style="margin-top:0">{ p.T("ui.features.backup_s3_help") }</p>
-		@SettingInputs(p, d.S3)
-	</div>
-	<div class="backup-disk" data-backup-disk="gdrive" hidden?={ d.BackupDisk != "gdrive" }>
+	<section class="backup-disk" data-backup-disk="local" hidden?={ d.BackupDisk != "local" }>
+		<header class="backup-disk-head">
+			<i class="fa fa-server" aria-hidden="true"></i>
+			<strong>{ p.T("ui.features.backup_local_title") }</strong>
+		</header>
+		<p class="help-block no-margin">{ p.T("ui.features.backup_local_help") }</p>
+	</section>
+	<section class="backup-disk" data-backup-disk="s3" hidden?={ d.BackupDisk != "s3" }>
+		<header class="backup-disk-head">
+			<i class="fa fa-cloud" aria-hidden="true"></i>
+			<strong>{ p.T("ui.features.backup_s3_title") }</strong>
+			if d.S3Ready {
+				<span class="label label-success">{ p.T("ui.features.backup_s3_ready") }</span>
+			} else {
+				<span class="label label-warning">{ p.T("ui.features.backup_s3_not_ready") }</span>
+			}
+		</header>
+		<p class="help-block">{ p.T("ui.features.backup_s3_help") }</p>
+		<div class="backup-s3-grid">
+			@SettingInputs(p, d.S3)
+		</div>
+		@backupTest(p, "s3")
+	</section>
+	<section class="backup-disk" data-backup-disk="gdrive" hidden?={ d.BackupDisk != "gdrive" }>
 		@gdriveBlock(p, d.GDrive)
+	</section>
+}
+
+// backupTest tries a backup disk: a small file written, found and deleted.
+templ backupTest(p *Page, disk string) {
+	<div class="backup-disk-test">
+		<button type="button" class="btn btn-default btn-sm" hx-post={ "/admin/features/backup/test/" + disk } hx-target={ "#backup-test-" + disk } hx-swap="innerHTML" hx-disabled-elt="this" data-backup-test={ disk }><i class="fa fa-link"></i> { p.T("ui.features.test_connection") }</button>
+		<div class="backup-test-result" id={ "backup-test-" + disk } aria-live="polite"></div>
 	</div>
+	<p class="help-block no-margin">{ p.T("ui.features.backup_test_help_" + disk) }</p>
 }
 
 // gdriveBlock connects Google Drive the aaPanel way: open Google's consent
@@ -205,19 +230,23 @@ templ backupDisks(p *Page, d FeatureSettingsData) {
 // back here, confirm. The OAuth client fields fold away once one is set.
 templ gdriveBlock(p *Page, g *GDriveData) {
 	<div class="gdrive-connect" data-gdrive>
-		<label class="control-label">
-			{ p.T("ui.features.gdrive_title") }
+		<header class="backup-disk-head">
+			<i class="fa fa-folder" aria-hidden="true"></i>
+			<strong>{ p.T("ui.features.gdrive_title") }</strong>
 			if g.Connected {
 				<span class="label label-success" data-gdrive-connected>{ p.T("ui.features.gdrive_connected") }</span>
 			} else {
 				<span class="label label-warning">{ p.T("ui.features.gdrive_not_connected") }</span>
 			}
-		</label>
+		</header>
 		if g.Connected {
-			<p class="help-block" style="margin-top:0">{ p.Tf("ui.features.gdrive_folder", map[string]string{"folder": g.Folder}) }</p>
-			<button type="button" class="btn btn-default btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect><i class="fa fa-times-circle"></i> { p.T("ui.features.gdrive_disconnect") }</button>
+			<p class="help-block">{ p.Tf("ui.features.gdrive_folder", map[string]string{"folder": g.Folder}) }</p>
+			@backupTest(p, "gdrive")
+			<div class="backup-disk-actions">
+				<button type="button" class="btn btn-default btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect><i class="fa fa-times-circle"></i> { p.T("ui.features.gdrive_disconnect") }</button>
+			</div>
 		} else {
-			<p class="help-block" style="margin-top:0">{ p.T("ui.features.gdrive_help") }</p>
+			<p class="help-block">{ p.T("ui.features.gdrive_help") }</p>
 			<ol class="gdrive-steps">
 				<li>
 					<p>{ p.T("ui.features.gdrive_step_open") }</p>

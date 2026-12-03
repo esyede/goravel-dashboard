@@ -1,11 +1,13 @@
 package feature
 
 import (
+	"io"
 	nethttp "net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
@@ -325,6 +327,7 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
 	s.Contains(modal, "data-gdrive-connected")
 	s.Contains(modal, "saas_starter_backup")
+	s.Contains(modal, `data-backup-test="gdrive"`)
 	s.PostForm(admin, "/admin/settings/gdrive/disconnect", "").AssertFound()
 	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
 	s.Empty(s.settings.String(nil, "gdrive.folder_id"))
@@ -371,6 +374,66 @@ func (s *FeatureSettingsTestSuite) TestBackupDiskSettings() {
 	s.Equal("local", s.settings.String(nil, "backup.disk"))
 	s.Equal("app-backups", s.settings.String(nil, "backup.s3_bucket"))
 	s.Equal("false", s.settings.String(nil, "backup.s3_path_style"))
+}
+
+// Test connection writes, finds and deletes a file on the bucket the form
+// describes (saving nothing), and says why when the bucket refuses.
+func (s *FeatureSettingsTestSuite) TestBackupDiskConnectionTest() {
+	for _, name := range []string{"AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY_SECRET", "AWS_REGION", "AWS_BUCKET", "AWS_ENDPOINT", "AWS_USE_PATH_STYLE"} {
+		s.T().Setenv(name, "")
+	}
+	var mu sync.Mutex
+	objects, written := map[string]bool{}, []string{}
+	bucket := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/denied") {
+			w.WriteHeader(nethttp.StatusForbidden)
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`))
+			return
+		}
+		key := strings.TrimPrefix(r.URL.Path, "/app-backups/")
+		switch {
+		case r.Method == nethttp.MethodPut:
+			objects[key] = true
+			written = append(written, key)
+		case r.Method == nethttp.MethodHead && !objects[key]:
+			w.WriteHeader(nethttp.StatusNotFound)
+		case r.Method == nethttp.MethodPost && r.URL.Query().Has("delete"):
+			body, _ := io.ReadAll(r.Body)
+			for k := range objects {
+				if strings.Contains(string(body), "<Key>"+k+"</Key>") {
+					delete(objects, k)
+				}
+			}
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><DeleteResult></DeleteResult>`))
+		}
+	}))
+	defer bucket.Close()
+	admin := s.AdminLogin("admin@saas.test")
+	test := func(disk string, form url.Values) string {
+		res := s.PostForm(admin, "/admin/features/backup/test/"+disk, form.Encode())
+		res.AssertOk()
+		return s.Content(res)
+	}
+
+	s.Contains(test("s3", url.Values{}), `data-test-result="fail"`, "nothing to test yet")
+	form := url.Values{
+		"backup__s3_key": {"AKIA1"}, "backup__s3_secret": {"s3-secret-1"}, "backup__s3_region": {"us-east-1"},
+		"backup__s3_bucket": {"app-backups"}, "backup__s3_endpoint": {bucket.URL}, "backup__s3_path_style": {"true"},
+	}
+	s.Contains(test("s3", form), `data-test-result="ok"`)
+	s.Contains(written, "backups/.connection-test")
+	s.False(objects["backups/.connection-test"], "the test file is deleted")
+	s.Empty(s.settings.String(nil, "backup.s3_bucket"), "a test saves nothing")
+
+	form.Set("backup__s3_bucket", "denied")
+	failed := test("s3", form)
+	s.Contains(failed, `data-test-result="fail"`)
+	s.Contains(failed, "AccessDenied")
+
+	s.Contains(test("gdrive", url.Values{}), `data-test-result="fail"`, "Google Drive is not connected")
+	s.PostForm(admin, "/admin/features/backup/test/local", "").AssertNotFound()
 }
 
 // The developer's OAuth client in .env serves every installation: Connect
