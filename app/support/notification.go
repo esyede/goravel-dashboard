@@ -56,24 +56,6 @@ func NotificationBell(user *models.User, limit int) ([]models.Notification, int6
 	return out, rows[0].Unread
 }
 
-// NotificationRow shapes one notification for the frontend (M11-2).
-func NotificationRow(row models.Notification) map[string]any {
-	created := ""
-	if row.CreatedAt != nil {
-		created = row.CreatedAt.ToDateTimeString()
-	}
-
-	return map[string]any{
-		"id":        row.ID,
-		"type":      row.Type,
-		"title":     row.Title,
-		"body":      row.Body,
-		"data":      NotificationData(row.Data),
-		"read":      row.ReadAt != nil,
-		"createdAt": created,
-	}
-}
-
 // NotificationData parses the data column back into an object for the client.
 func NotificationData(raw models.JSON) map[string]any {
 	data := map[string]any{}

@@ -1,14 +1,12 @@
 package api
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
-	"goravel/app/services"
 	"goravel/app/support"
 )
 
@@ -57,18 +55,6 @@ func tokenTeam(ctx http.Context) (*models.Team, bool) {
 	}
 
 	return &team, true
-}
-
-// mapError translates service errors into §4.7 error envelopes.
-func mapError(ctx http.Context, err error) http.Response {
-	switch {
-	case errors.Is(err, services.ErrTeamForbidden):
-		return errorResponse(ctx, http.StatusForbidden, "forbidden", nil)
-	case errors.Is(err, services.ErrTokenInvalid):
-		return errorResponse(ctx, http.StatusNotFound, "not_found", nil)
-	}
-
-	return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)
 }
 
 // page reads the ?page= query parameter (§4.7 lists).

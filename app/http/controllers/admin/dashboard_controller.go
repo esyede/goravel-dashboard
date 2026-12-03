@@ -76,12 +76,6 @@ func (r *DashboardController) aggregates() views.AdminDashboardData {
 	return data
 }
 
-// ForgetDashboardCache drops the cached aggregates (tests, admin actions that
-// should show at once).
-func ForgetDashboardCache() {
-	facades.Cache().Forget(dashboardCacheKey)
-}
-
 // topTeams ranks the 5 biggest teams by members (the owner included):
 // count per team over the team_id index first, then fetch just 5 names.
 func (r *DashboardController) topTeams() []views.TopTeam {

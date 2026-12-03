@@ -275,20 +275,6 @@ func (s *FinalQATestSuite) session(res testinghttp.Response) *http.Cookie {
 	return nil
 }
 
-func (s *FinalQATestSuite) mustGet(cookie *http.Cookie, uri string) testinghttp.Response {
-	if cookie == nil {
-		res, err := s.Http(s.T()).Get(uri)
-		s.Nil(err)
-
-		return res
-	}
-
-	res, err := s.Http(s.T()).WithCookie(cookie).Get(uri)
-	s.Nil(err)
-
-	return res
-}
-
 func (s *FinalQATestSuite) post(cookie *http.Cookie, uri, form string) testinghttp.Response {
 	return s.send(cookie, "POST", uri, form)
 }

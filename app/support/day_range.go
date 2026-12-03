@@ -48,16 +48,3 @@ func (r DayRange) Clauses(column string) ([]string, []any) {
 
 	return clauses, args
 }
-
-// Contains reports whether day (YYYY-MM-DD) falls in the range; an empty
-// day only matches an unset range.
-func (r DayRange) Contains(day string) bool {
-	if r.From == "" && r.To == "" {
-		return true
-	}
-	if day == "" {
-		return false
-	}
-
-	return (r.From == "" || day >= r.From) && (r.To == "" || day <= r.To)
-}
