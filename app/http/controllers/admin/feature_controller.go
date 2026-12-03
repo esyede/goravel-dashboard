@@ -108,6 +108,9 @@ func (r *FeatureController) renderSettings(ctx http.Context, status int, feature
 			data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		}
 	}
+	if feature.Key == services.FeatureBackup {
+		data.GDriveConnected = services.NewSettingsService().String(ctx, "gdrive.refresh_token") != ""
+	}
 	title := p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
 
 	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))

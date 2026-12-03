@@ -185,7 +185,15 @@
     "gateway_title": "Pengaturan :gateway",
     "callback_help": "Daftarkan URL ini di dashboard penyedia.",
     "back": "Kembali",
-    "callback_label": "URL callback"
+    "callback_label": "URL callback",
+    "gdrive_title": "Google Drive",
+    "gdrive_help": "Sekali hubungkan dan aplikasi menyimpan folder backup-nya sendiri di Google Drive kamu (tanpa key, tanpa share folder).",
+    "gdrive_connect": "Hubungkan Google Drive",
+    "gdrive_connected": "Terhubung",
+    "gdrive_not_connected": "Belum terhubung",
+    "gdrive_client_missing": "Isi dulu Google OAuth client ID-nya.",
+    "gdrive_state_invalid": "Koneksi Google Drive ditolak. Coba hubungkan lagi.",
+    "gdrive_connect_failed": "Koneksi Google Drive gagal diselesaikan."
   },
   "chart": {
     "show_table": "Tampilkan tabel data",
@@ -400,17 +408,17 @@
       "label": "Jumlah backup disimpan",
       "help": "Arsip terbaru yang disimpan; yang lebih lama dihapus setiap kali backup berhasil."
     },
-    "gdrive_client_email": {
-      "label": "Email service account Google",
-      "help": "Dari JSON key service account (client_email). Bagikan folder backup ke email ini di Google Drive."
+    "gdrive_oauth_client_id": {
+      "label": "Google OAuth client ID",
+      "help": "Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application). Tambahkan URL callback aplikasi ini ke authorized redirect URIs."
     },
-    "gdrive_private_key": {
-      "label": "Private key service account Google",
-      "help": "private_key dari JSON key (PEM). Disimpan terenkripsi; kosongkan untuk mempertahankan key saat ini."
+    "gdrive_oauth_client_secret": {
+      "label": "Google OAuth client secret",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
     },
     "gdrive_folder_id": {
       "label": "ID folder Google Drive",
-      "help": "ID folder tujuan arsip (bagian setelah /folders/ pada URL-nya). Shared Drive juga bisa."
+      "help": "Opsional: folder tujuan arsip (bagian setelah /folders/ pada URL-nya). Kosong = folder Backups yang dibuat aplikasi di My Drive."
     }
   }
 }

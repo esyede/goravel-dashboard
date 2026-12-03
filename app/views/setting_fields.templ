@@ -96,6 +96,9 @@ templ settingInput(p *Page, f SettingInput) {
 type FeatureSettingsData struct {
 	Key    string
 	Fields []SettingInput
+	// GDriveConnected: the Backup modal shows the Google Drive connect
+	// button and whether an account is connected.
+	GDriveConnected bool
 	// Gateways (billing): every registered payment gateway, each with its
 	// own settings modal.
 	Gateways []GatewayRow
@@ -136,6 +139,18 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 		</div>
 		<div class="modal-body">
 			@SettingInputs(p, d.Fields)
+			if d.Key == "backup" {
+				<div class="form-group">
+					<label class="control-label">{ p.T("ui.features.gdrive_title") }</label>
+					<p class="help-block" style="margin-top:0">{ p.T("ui.features.gdrive_help") }</p>
+					<a href="/admin/settings/gdrive/connect" class="btn btn-default btn-sm"><i class="fa fa-link"></i> { p.T("ui.features.gdrive_connect") }</a>
+					if d.GDriveConnected {
+						<span class="label label-success">{ p.T("ui.features.gdrive_connected") }</span>
+					} else {
+						<span class="label label-warning">{ p.T("ui.features.gdrive_not_connected") }</span>
+					}
+				</div>
+			}
 			if len(d.Gateways) > 0 {
 				<label class="control-label">{ p.T("ui.features.gateways_title") }</label>
 				<p class="help-block" style="margin-top:0">{ p.T("ui.features.gateways_help") }</p>

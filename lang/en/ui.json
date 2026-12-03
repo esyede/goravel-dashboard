@@ -185,7 +185,15 @@
     "gateway_title": ":gateway settings",
     "callback_help": "Register this URL in the provider's dashboard.",
     "back": "Back",
-    "callback_label": "Callback URL"
+    "callback_label": "Callback URL",
+    "gdrive_title": "Google Drive",
+    "gdrive_help": "Connect once and the app keeps its own backup folder in your Google Drive (no keys to paste, no folder to share).",
+    "gdrive_connect": "Connect Google Drive",
+    "gdrive_connected": "Connected",
+    "gdrive_not_connected": "Not connected",
+    "gdrive_client_missing": "Fill in the Google OAuth client ID first.",
+    "gdrive_state_invalid": "Google Drive connection was rejected. Try connecting again.",
+    "gdrive_connect_failed": "Could not complete the Google Drive connection."
   },
   "chart": {
     "show_table": "Show data table",
@@ -400,17 +408,17 @@
       "label": "Backups to keep",
       "help": "The newest archives kept; older ones are deleted after each successful backup."
     },
-    "gdrive_client_email": {
-      "label": "Google service account e-mail",
-      "help": "From the service account's JSON key (client_email). Share the backup folder with this e-mail in Google Drive."
+    "gdrive_oauth_client_id": {
+      "label": "Google OAuth client ID",
+      "help": "Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application). Add this app's callback URL to its authorized redirect URIs."
     },
-    "gdrive_private_key": {
-      "label": "Google service account key",
-      "help": "The private_key from the JSON key (PEM). Stored encrypted; leave empty to keep the current key."
+    "gdrive_oauth_client_secret": {
+      "label": "Google OAuth client secret",
+      "help": "Stored encrypted; leave empty to keep the current secret."
     },
     "gdrive_folder_id": {
       "label": "Google Drive folder ID",
-      "help": "The ID of the folder the archives go to (the part after /folders/ in its URL). Shared Drives work too."
+      "help": "Optional: the folder the archives go to (the part after /folders/ in its URL). Empty = a Backups folder the app creates in My Drive."
     }
   }
 }

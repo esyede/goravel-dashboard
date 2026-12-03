@@ -42,6 +42,8 @@ type SettingField struct {
 	Env string
 	// Email: a string that must be an address when set.
 	Email bool
+	// Hidden fields are saved by code (an OAuth token), never rendered.
+	Hidden bool
 	// Label and Help are fallbacks when the field has no lang keys (a
 	// third-party gateway adapter, for example).
 	Label, Help string

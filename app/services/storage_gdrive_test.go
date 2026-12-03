@@ -1,11 +1,7 @@
 package services
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -66,7 +62,8 @@ func (f *fakeDrive) serve(t *testing.T) *httptest.Server {
 		switch {
 		case r.URL.Path == "/token":
 			_ = r.ParseForm()
-			assert.Len(t, strings.Split(r.Form.Get("assertion"), "."), 3) // a signed JWT
+			assert.Equal(t, "refresh_token", r.Form.Get("grant_type"))
+			assert.Equal(t, "rt-1", r.Form.Get("refresh_token"))
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok", "expires_in": 3600})
 		case r.URL.Path == "/api/files":
 			f.listOrCreate(w, r)
@@ -157,21 +154,12 @@ func (f *fakeDrive) one(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// gdriveTestKey is a fresh RSA key for the fake account.
-func gdriveTestKey(t *testing.T) string {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	assert.NoError(t, err)
-	raw := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-
-	return string(raw)
-}
-
 func gdriveTestDisk(t *testing.T) (*gdriveDisk, *gdriveStream, *fakeDrive, *httptest.Server) {
 	fake := &fakeDrive{files: map[string]*fakeDriveFile{}}
 	folder := fake.add("backups", "root", gdriveFolderMime, "")
 	server := fake.serve(t)
 	t.Cleanup(server.Close)
-	creds := gdriveCredentials{ClientEmail: "sa@example.test", PrivateKey: strings.ReplaceAll(gdriveTestKey(t), "\n", `\n`), FolderID: folder.id} // JSON-style escaped PEM
+	creds := gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1", FolderID: folder.id}
 	core := newGDriveWith(creds, server.URL+"/token", server.URL+"/api", server.URL+"/upload")
 
 	return &gdriveDisk{core}, &gdriveStream{core}, fake, server
@@ -224,4 +212,23 @@ func TestGDriveStream(t *testing.T) {
 
 	_, _, err = stream.Open("backups/missing.zip")
 	assert.ErrorIs(t, err, errUploadMissing)
+}
+
+// Without a configured folder the archives go to a "Backups" folder the
+// app creates in My Drive.
+func TestGDriveAppFolder(t *testing.T) {
+	_, _, fake, server := gdriveTestDisk(t)
+	core := newGDriveWith(gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1"},
+		server.URL+"/token", server.URL+"/api", server.URL+"/upload")
+	disk := &gdriveDisk{core}
+
+	assert.NoError(t, disk.Put("x.zip", "v"))
+	content, err := disk.GetBytes("x.zip")
+	assert.NoError(t, err)
+	assert.Equal(t, "v", string(content))
+	found := false
+	for _, file := range fake.children("root") {
+		found = found || (file.name == "Backups" && file.mime == gdriveFolderMime)
+	}
+	assert.True(t, found)
 }

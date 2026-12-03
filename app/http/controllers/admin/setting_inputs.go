@@ -17,6 +17,9 @@ func settingInputs(ctx http.Context, p *views.Page, fields []services.SettingFie
 	settings := services.NewSettingsService()
 	out := make([]views.SettingInput, 0, len(fields))
 	for _, field := range fields {
+		if field.Hidden {
+			continue
+		}
 		input := views.SettingInput{
 			Key: field.Key, Name: views.SettingFormName(field.Key), Kind: field.Kind,
 			Min: field.Min, Max: field.Max, Email: field.Email, Label: field.Label, Help: field.Help,

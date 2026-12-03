@@ -3,14 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
-	"crypto"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -27,18 +20,24 @@ import (
 	"github.com/goravel/framework/contracts/filesystem"
 )
 
-// Google Drive as a filesystem disk ("gdrive"): a Google service account
-// that may write one Drive folder — share the folder with the service
-// account's e-mail in Google Drive (a Shared Drive works too). The
-// credentials come from Settings › Features › Backup (GDRIVE_* environment
-// variables as the fallback). Drive "folders" only hold names, so every
-// call walks the key's segments to resolve IDs first.
+// Google Drive as a filesystem disk ("gdrive"): the admin's Google account
+// connected once through OAuth ("Connect Google Drive" in Admin → Settings
+// › Features › Backup); the app keeps the refresh token and only touches
+// the files it creates — its backup archives (scope drive.file), in the
+// folder configured as gdrive.folder_id or a "Backups" folder the app
+// makes in My Drive. Drive "folders" only hold names, so every call walks
+// the key's segments to resolve IDs first.
 //
 // The core carries the API; gdriveDisk is the filesystem.Driver and
 // gdriveStream the StreamDisk side (their PutFile signatures clash, so one
 // type cannot be both).
 
-const gdriveFolderMime = "application/vnd.google-apps.folder"
+const (
+	gdriveFolderMime = "application/vnd.google-apps.folder"
+	// gdriveAppFolder is the folder the app makes in My Drive when
+	// gdrive.folder_id is empty.
+	gdriveAppFolder = "Backups"
+)
 
 // GDriveTokenURL, GDriveAPIURL and GDriveUploadURL are Google's endpoints;
 // tests point them at a fake server.
@@ -49,12 +48,13 @@ var (
 	gdriveHTTP      = &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Second}}
 )
 
-// gdriveCredentials is one Google service account (its JSON key file's
-// client_email and private_key) plus the folder the archives go to.
+// gdriveCredentials is the OAuth client behind "Connect Google Drive" plus
+// the connected account's refresh token and an optional target folder.
 type gdriveCredentials struct {
-	ClientEmail string
-	PrivateKey  string
-	FolderID    string
+	ClientID     string
+	ClientSecret string
+	RefreshToken string
+	FolderID     string
 }
 
 // gdriveSettings reads the credentials; they are read per call, so a
@@ -63,9 +63,10 @@ func gdriveSettings() gdriveCredentials {
 	settings := NewSettingsService()
 
 	return gdriveCredentials{
-		ClientEmail: settings.String(nil, "gdrive.client_email"),
-		PrivateKey:  settings.String(nil, "gdrive.private_key"),
-		FolderID:    settings.String(nil, "gdrive.folder_id"),
+		ClientID:     settings.String(nil, "gdrive.oauth_client_id"),
+		ClientSecret: settings.String(nil, "gdrive.oauth_client_secret"),
+		RefreshToken: settings.String(nil, "gdrive.refresh_token"),
+		FolderID:     settings.String(nil, "gdrive.folder_id"),
 	}
 }
 
@@ -129,59 +130,23 @@ func (r gdriveEntry) isFolder() bool {
 	return r.MimeType == gdriveFolderMime
 }
 
-// assertion signs the service account's JWT grant (RS256, stdlib only).
-func (r *gdriveCore) assertion(creds gdriveCredentials, now time.Time) (string, error) {
-	// The JSON key file keeps the PEM on one line with \n escapes; accept
-	// it pasted as-is.
-	raw := strings.ReplaceAll(creds.PrivateKey, `\n`, "\n")
-	block, _ := pem.Decode([]byte(raw))
-	if block == nil {
-		return "", errors.New("gdrive: private key is not PEM")
-	}
-	key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
-	if err != nil {
-		parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-		if err != nil {
-			return "", fmt.Errorf("gdrive: private key: %w", err)
-		}
-		var ok bool
-		if key, ok = parsed.(*rsa.PrivateKey); !ok {
-			return "", errors.New("gdrive: private key is not RSA")
-		}
-	}
-	encode := func(v any) string {
-		raw, _ := json.Marshal(v)
-
-		return base64.RawURLEncoding.EncodeToString(raw)
-	}
-	unsigned := encode(map[string]string{"alg": "RS256", "typ": "JWT"}) + "." + encode(map[string]any{
-		"iss":   creds.ClientEmail,
-		"scope": "https://www.googleapis.com/auth/drive",
-		"aud":   r.token,
-		"iat":   now.Unix(),
-		"exp":   now.Add(time.Hour).Unix(),
-	})
-	sum := sha256.Sum256([]byte(unsigned))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
-	if err != nil {
-		return "", err
-	}
-
-	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
-}
-
-// accessToken exchanges the JWT for a bearer token, cached until expiry.
+// accessToken exchanges the stored refresh token for a bearer token,
+// cached until expiry.
 func (r *gdriveCore) accessToken(creds gdriveCredentials) (string, error) {
 	r.auth.mu.Lock()
 	defer r.auth.mu.Unlock()
 	if r.auth.token != "" && time.Now().Before(r.auth.expiry.Add(-time.Minute)) {
 		return r.auth.token, nil
 	}
-	assertion, err := r.assertion(creds, time.Now())
-	if err != nil {
-		return "", err
+	if creds.RefreshToken == "" {
+		return "", errors.New("gdrive: not connected — connect Google Drive in Admin → Settings → Features → Backup")
 	}
-	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {assertion}}
+	form := url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {creds.ClientID},
+		"client_secret": {creds.ClientSecret},
+		"refresh_token": {creds.RefreshToken},
+	}
 	req, err := http.NewRequestWithContext(r.ctx, http.MethodPost, r.token, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
@@ -307,14 +272,23 @@ func (r *gdriveCore) find(parent, name string) (gdriveEntry, error) {
 	return gdriveEntry{}, nil
 }
 
-// root is the configured folder; everything lives below it.
+// root is the folder everything lives below: the configured one, else a
+// "Backups" folder the app makes in My Drive (drive.file covers it).
 func (r *gdriveCore) root() (string, error) {
 	creds := r.creds()
-	if creds.FolderID == "" {
-		return "", errors.New("gdrive: no folder configured")
+	if creds.FolderID != "" {
+		return creds.FolderID, nil
 	}
+	found, err := r.find("root", gdriveAppFolder)
+	if err != nil {
+		return "", err
+	}
+	if found.ID != "" {
+		return found.ID, nil
+	}
+	created, err := r.mkdir("root", gdriveAppFolder)
 
-	return creds.FolderID, nil
+	return created.ID, err
 }
 
 // resolve walks a key from the root folder: the entry plus its parent

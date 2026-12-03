@@ -121,6 +121,8 @@ func Admin() {
 	panel.Post("/admin/features/billing/gateways/{gateway}/test", featureController.TestGateway)
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
+	panel.Get("/admin/settings/gdrive/connect", settingsController.GDriveConnect)
+	panel.Get("/admin/settings/gdrive/callback", settingsController.GDriveCallback)
 	panel.Post("/admin/settings/mail/test", settingsController.TestMail)
 	panel.Get("/admin/settings/two-factor", settingsController.ShowTwoFactor)
 	panelTwoFactor := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), frameworkmiddleware.Throttle("two-factor"))
