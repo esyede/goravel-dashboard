@@ -21,6 +21,19 @@ func (receiver *AppServiceProvider) Register(app foundation.Application) {
 
 func (receiver *AppServiceProvider) Boot(app foundation.Application) {
 	preloadTranslations()
+	warnDevMail()
+}
+
+// warnDevMail flags the "dev" mail driver outside local development: it is
+// the default whenever APP_ENV is not production, so a staging server
+// would store every mail in storage/mail instead of sending it.
+func warnDevMail() {
+	env := facades.Config().GetString("app.env")
+	if facades.Config().GetString("mail.driver") != "dev" || env == "local" || env == "testing" {
+		return
+	}
+	facades.Log().Warning("mail: MAIL_DRIVER is \"dev\" on APP_ENV=" + env +
+		": mails are stored in storage/mail, not sent. Set MAIL_DRIVER=smtp to deliver them.")
 }
 
 // preloadTranslations loads every lang/{locale}/{group}.json once at boot.

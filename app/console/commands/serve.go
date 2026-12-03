@@ -15,9 +15,10 @@ import (
 // DevDatabase is the SQLite file every serve run points .env at.
 const DevDatabase = "storage/dev.sqlite"
 
-// Serve is the development server without Docker: it points .env at the
-// SQLite development database (storage/dev.sqlite), runs the migrations and
-// serves. The same command runs on Linux, macOS and Windows (`go run .
+// Serve is the development server without Docker: a missing .env is copied
+// from .env.example and pointed at the SQLite development database
+// (storage/dev.sqlite); an existing .env is used as it is (its database is
+// never rewritten). It then runs the migrations and serves. The same command runs on Linux, macOS and Windows (`go run .
 // artisan serve`, or `bin/server artisan serve` for a built binary).
 type Serve struct {
 }
@@ -27,7 +28,7 @@ func (r *Serve) Signature() string {
 }
 
 func (r *Serve) Description() string {
-	return "Development server without Docker: SQLite (" + DevDatabase + "), migrate and serve"
+	return "Development server without Docker: migrate and serve (a new .env uses SQLite, " + DevDatabase + ")"
 }
 
 func (r *Serve) Extend() command.Extend {
@@ -44,31 +45,32 @@ func (r *Serve) Handle(ctx console.Context) error {
 		}
 		created = true
 	}
-	patched := DevEnvFile(string(content))
-	if created || patched != string(content) {
-		if err := os.WriteFile(".env", []byte(patched), 0644); err != nil {
+	env := string(content)
+	if created {
+		env = DevEnvFile(env)
+		if err := os.WriteFile(".env", []byte(env), 0644); err != nil {
 			return err
 		}
-	}
-	if created {
-		ctx.Info("Created .env from .env.example")
+		ctx.Info("Created .env from .env.example (SQLite at " + DevDatabase + ")")
 	}
 
-	// The runs below start this binary again: the current process booted on
-	// the .env from before the patch, so its database config is stale.
-	if !HasAppKey(patched) {
+	// The runs below start this binary again: the current process booted
+	// before .env existed or had its key, so its config may be stale.
+	if !HasAppKey(env) {
 		if err := runSelf("artisan", "key:generate"); err != nil {
 			return err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(DevDatabase), 0o755); err != nil {
-		return err
+	if EnvValue(env, "DB_CONNECTION") == "sqlite" {
+		if err := os.MkdirAll(filepath.Dir(EnvValue(env, "DB_DATABASE")), 0o755); err != nil {
+			return err
+		}
 	}
 	if err := runSelf("artisan", "migrate"); err != nil {
 		return err
 	}
 
-	ctx.Info("Database: " + DevDatabase + " (SQLite)")
+	ctx.Info("Database: " + EnvValue(env, "DB_CONNECTION") + " " + EnvValue(env, "DB_DATABASE") + " (from .env)")
 	ctx.Info("App: http://localhost:" + facades.Config().EnvString("APP_PORT", "3000") + "  (Ctrl+C to stop)")
 	if err := runSelf(); err != nil {
 		var exitErr *exec.ExitError
@@ -107,13 +109,18 @@ func DevEnvFile(content string) string {
 
 // HasAppKey reports whether env content holds a non-empty APP_KEY.
 func HasAppKey(content string) bool {
-	for _, line := range strings.Split(content, "\n") {
-		if value, ok := strings.CutPrefix(line, "APP_KEY="); ok {
-			return strings.TrimSpace(value) != ""
+	return EnvValue(content, "APP_KEY") != ""
+}
+
+// EnvValue is key's value in env content, unquoted; "" when absent.
+func EnvValue(content, key string) string {
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		if value, ok := strings.CutPrefix(line, key+"="); ok {
+			return strings.Trim(strings.TrimSpace(value), `"'`)
 		}
 	}
 
-	return false
+	return ""
 }
 
 // runSelf runs this binary again with args and waits: "artisan …" for a

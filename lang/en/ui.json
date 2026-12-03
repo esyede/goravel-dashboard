@@ -193,7 +193,9 @@
     "gdrive_not_connected": "Not connected",
     "gdrive_client_missing": "Fill in the Google OAuth client ID first.",
     "gdrive_state_invalid": "Google Drive connection was rejected. Try connecting again.",
-    "gdrive_connect_failed": "Could not complete the Google Drive connection."
+    "gdrive_connect_failed": "Could not complete the Google Drive connection.",
+    "gdrive_disconnect": "Disconnect",
+    "gdrive_disconnected": "Google Drive disconnected. Backups to Google Drive stop until you connect again."
   },
   "chart": {
     "show_table": "Show data table",

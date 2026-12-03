@@ -246,3 +246,27 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 	s.PatchForm(admin, "/admin/settings", form.Encode()).AssertFound()
 	s.Equal(365, s.settings.Int(nil, "prune.activity_logs_days"))
 }
+
+// The Backup modal connects and disconnects Google Drive. The refresh token
+// is a hidden field: no form can set it, only the OAuth callback (whose
+// state must match the session) and the disconnect button touch it.
+func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
+	admin := s.AdminLogin("admin@saas.test")
+	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.NotContains(modal, "gdrive__refresh_token")
+	s.NotContains(modal, "data-gdrive-disconnect")
+
+	s.PatchForm(admin, "/admin/features/backup/settings", "backup__keep=7&gdrive__refresh_token=planted").AssertStatus(303)
+	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+
+	s.Get(admin, "/admin/settings/gdrive/callback?state=forged&code=x").AssertStatus(303)
+	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+
+	s.Empty(s.settings.Update(map[string]string{"gdrive.refresh_token": "rt-1"}))
+	s.Contains(s.Content(s.Get(admin, "/admin/features/backup/settings")), "data-gdrive-disconnect")
+	s.PostForm(admin, "/admin/settings/gdrive/disconnect", "").AssertFound()
+	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))
+	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.feature_settings_changed").Count()
+	s.Nil(err)
+	s.Equal(int64(2), count, "the form save and the disconnect")
+}

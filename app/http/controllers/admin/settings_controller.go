@@ -307,7 +307,28 @@ func (r *SettingsController) GDriveCallback(ctx http.Context) http.Response {
 	if errs := settings.Update(map[string]string{"gdrive.refresh_token": refresh}); len(errs) > 0 {
 		return fail("app.errors.server")
 	}
+	logGDrive(ctx)
 	support.FlashSuccess(ctx, "ui.features.gdrive_connected")
 
 	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features/backup/settings")
+}
+
+// GDriveDisconnect forgets the connected account (the refresh token); the
+// grant itself is revoked in the Google account's third-party access.
+func (r *SettingsController) GDriveDisconnect(ctx http.Context) http.Response {
+	if errs := services.NewSettingsService().Update(map[string]string{"gdrive.refresh_token": services.ClearSecret}); len(errs) > 0 {
+		support.FlashError(ctx, "app.errors.server")
+	} else {
+		logGDrive(ctx)
+		support.FlashSuccess(ctx, "ui.features.gdrive_disconnected")
+	}
+
+	return views.Redirect(ctx, "/admin/features")
+}
+
+func logGDrive(ctx http.Context) {
+	props := map[string]any{"feature": services.FeatureBackup, "keys": []string{"gdrive.refresh_token"}}
+	if err := services.Log(ctx, "admin.feature_settings_changed", "", nil, nil, props); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
 }

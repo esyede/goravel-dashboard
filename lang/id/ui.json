@@ -193,7 +193,9 @@
     "gdrive_not_connected": "Belum terhubung",
     "gdrive_client_missing": "Isi dulu Google OAuth client ID-nya.",
     "gdrive_state_invalid": "Koneksi Google Drive ditolak. Coba hubungkan lagi.",
-    "gdrive_connect_failed": "Koneksi Google Drive gagal diselesaikan."
+    "gdrive_connect_failed": "Koneksi Google Drive gagal diselesaikan.",
+    "gdrive_disconnect": "Putuskan",
+    "gdrive_disconnected": "Google Drive diputuskan. Backup ke Google Drive berhenti sampai disambungkan lagi."
   },
   "chart": {
     "show_table": "Tampilkan tabel data",

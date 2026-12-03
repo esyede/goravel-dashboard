@@ -146,6 +146,7 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 					<a href="/admin/settings/gdrive/connect" class="btn btn-default btn-sm"><i class="fa fa-link"></i> { p.T("ui.features.gdrive_connect") }</a>
 					if d.GDriveConnected {
 						<span class="label label-success">{ p.T("ui.features.gdrive_connected") }</span>
+						<button type="button" class="btn btn-link btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect>{ p.T("ui.features.gdrive_disconnect") }</button>
 					} else {
 						<span class="label label-warning">{ p.T("ui.features.gdrive_not_connected") }</span>
 					}

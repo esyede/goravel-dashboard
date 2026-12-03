@@ -28,6 +28,10 @@ type fakeDrive struct {
 	t     *testing.T
 	files map[string]*fakeDriveFile
 	next  int
+	// failUploads makes every upload answer 500.
+	failUploads bool
+	refresh     string // the refresh token the token endpoint accepts
+	tokens      int    // token requests served
 }
 
 func (f *fakeDrive) add(name, parent, mime, content string) *fakeDriveFile {
@@ -63,10 +67,17 @@ func (f *fakeDrive) serve(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/token":
 			_ = r.ParseForm()
 			assert.Equal(t, "refresh_token", r.Form.Get("grant_type"))
-			assert.Equal(t, "rt-1", r.Form.Get("refresh_token"))
-			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok", "expires_in": 3600})
+			refresh := f.refresh
+			if refresh == "" {
+				refresh = "rt-1"
+			}
+			assert.Equal(t, refresh, r.Form.Get("refresh_token"))
+			f.tokens++
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-" + refresh, "expires_in": 3600})
 		case r.URL.Path == "/api/files":
 			f.listOrCreate(w, r)
+		case r.URL.Path == "/upload/files" && f.failUploads:
+			http.Error(w, "backend error", http.StatusInternalServerError)
 		case r.URL.Path == "/upload/files":
 			f.upload(w, r)
 		case strings.HasPrefix(r.URL.Path, "/upload/session/"):
@@ -100,8 +111,12 @@ func (f *fakeDrive) listOrCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query().Get("q")
 	parent := regexp.MustCompile(`'([^']+)' in parents`).FindStringSubmatch(query)[1]
+	name := regexp.MustCompile(`name = '((?:[^'\\]|\\.)*)'`).FindStringSubmatch(query)
 	files := []map[string]any{}
 	for _, file := range f.children(parent) {
+		if name != nil && file.name != strings.NewReplacer(`\'`, `'`, `\\`, `\`).Replace(name[1]) {
+			continue
+		}
 		files = append(files, f.entry(file))
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"files": files})
@@ -149,7 +164,18 @@ func (f *fakeDrive) one(w http.ResponseWriter, r *http.Request) {
 		delete(f.files, id)
 	case http.MethodGet:
 		_, _ = io.WriteString(w, file.content)
-	default: // PATCH (move) is not exercised
+	case http.MethodPatch:
+		var meta struct {
+			Name string `json:"name"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &meta)
+		file.name = meta.Name
+		if parent := r.URL.Query().Get("addParents"); parent != "" {
+			file.parent = parent
+		}
+		_ = json.NewEncoder(w).Encode(f.entry(file))
+	default:
 		http.NotFound(w, r)
 	}
 }
@@ -231,4 +257,88 @@ func TestGDriveAppFolder(t *testing.T) {
 		found = found || (file.name == "Backups" && file.mime == gdriveFolderMime)
 	}
 	assert.True(t, found)
+}
+
+// A failed upload keeps the file it would have replaced.
+func TestGDriveFailedPutKeepsTheOldFile(t *testing.T) {
+	disk, _, fake, _ := gdriveTestDisk(t)
+	assert.NoError(t, disk.Put("backups/a.zip", "one"))
+
+	fake.failUploads = true
+	assert.Error(t, disk.Put("backups/a.zip", "two"))
+	content, err := disk.GetBytes("backups/a.zip")
+	assert.NoError(t, err)
+	assert.Equal(t, "one", string(content))
+}
+
+// Moving onto a taken name replaces that file: Drive would keep both.
+func TestGDriveMoveReplaces(t *testing.T) {
+	disk, _, fake, _ := gdriveTestDisk(t)
+	assert.NoError(t, disk.Put("kyc/a.png", "old"))
+	assert.NoError(t, disk.Put("kyc/.a.png.rotate", "new"))
+
+	assert.NoError(t, disk.Move("kyc/.a.png.rotate", "kyc/a.png"))
+	content, err := disk.GetBytes("kyc/a.png")
+	assert.NoError(t, err)
+	assert.Equal(t, "new", string(content))
+	named := 0
+	for _, file := range fake.files {
+		if file.name == "a.png" {
+			named++
+		}
+	}
+	assert.Equal(t, 1, named)
+	assert.False(t, disk.Exists("kyc/.a.png.rotate"))
+}
+
+// A reconnect (new refresh token) drops the cached access token of the
+// account before it.
+func TestGDriveReconnectDropsTheToken(t *testing.T) {
+	fake := &fakeDrive{files: map[string]*fakeDriveFile{}}
+	folder := fake.add("backups", "root", gdriveFolderMime, "")
+	server := fake.serve(t)
+	t.Cleanup(server.Close)
+	creds := gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1", FolderID: folder.id}
+	core := newGDriveWith(creds, server.URL+"/token", server.URL+"/api", server.URL+"/upload")
+	core.creds = func() gdriveCredentials { return creds }
+
+	token, err := core.accessToken(core.creds())
+	assert.NoError(t, err)
+	assert.Equal(t, "tok-rt-1", token)
+	_, _ = core.accessToken(core.creds())
+	assert.Equal(t, 1, fake.tokens, "cached while the account stays")
+
+	creds.RefreshToken, fake.refresh = "rt-2", "rt-2"
+	token, err = core.accessToken(core.creds())
+	assert.NoError(t, err)
+	assert.Equal(t, "tok-rt-2", token)
+}
+
+// A response that stops sending is cut after gdriveStall.
+func TestGDriveStalledDownloadFails(t *testing.T) {
+	stall := gdriveStall
+	gdriveStall = 50 * time.Millisecond
+	t.Cleanup(func() { gdriveStall = stall })
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "part")
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); server.Close() })
+
+	req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
+	resp, err := gdriveDo(req)
+	assert.NoError(t, err)
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	assert.Error(t, err)
+}
+
+// Names are quoted for Drive queries.
+func TestGDriveQuote(t *testing.T) {
+	assert.Equal(t, `'it\'s a \\ name'`, gdriveQuote(`it's a \ name`))
 }

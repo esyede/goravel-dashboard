@@ -58,11 +58,15 @@ func settingErrorText(p *views.Page, field services.SettingField, message string
 // readSettingInputs collects the posted values. A field left out of the
 // request keeps its stored value; an
 // empty secret keeps the stored one and its "remove" box clears it; a
-// missing bool is false (unchecked boxes are not posted).
+// missing bool is false (unchecked boxes are not posted). Hidden fields
+// are written by code only, never from a form.
 func readSettingInputs(ctx http.Context, fields []services.SettingField) map[string]string {
 	values := map[string]string{}
 	posted := ctx.Request().All()
 	for _, field := range fields {
+		if field.Hidden {
+			continue
+		}
 		name := views.SettingFormName(field.Key)
 		_, sent := posted[name]
 		if !sent && field.Kind != services.KindBool && posted[name+"__clear"] == nil {

@@ -45,8 +45,57 @@ var (
 	GDriveTokenURL  = "https://oauth2.googleapis.com/token"
 	GDriveAPIURL    = "https://www.googleapis.com/drive/v3"
 	GDriveUploadURL = "https://www.googleapis.com/upload/drive/v3"
-	gdriveHTTP      = &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Second}}
+	gdriveHTTP      = &http.Client{Transport: gdriveTransport()}
 )
+
+// gdriveStall aborts a response that sends nothing for this long: a stalled
+// download would otherwise hold the backup lock for hours.
+var gdriveStall = 2 * time.Minute
+
+func gdriveTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone() // keeps HTTPS_PROXY
+	transport.ResponseHeaderTimeout = 30 * time.Second
+
+	return transport
+}
+
+// gdriveDo runs req; the response body is cancelled once it stalls for
+// gdriveStall (the header wait is the transport's ResponseHeaderTimeout, so
+// a long upload body is never cut).
+func gdriveDo(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(req.Context())
+	resp, err := gdriveHTTP.Do(req.WithContext(ctx))
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	resp.Body = &stallBody{ReadCloser: resp.Body, cancel: cancel, timer: time.AfterFunc(gdriveStall, cancel)}
+
+	return resp, nil
+}
+
+type stallBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	timer  *time.Timer
+}
+
+func (r *stallBody) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	if n > 0 {
+		r.timer.Reset(gdriveStall)
+	}
+
+	return n, err
+}
+
+func (r *stallBody) Close() error {
+	r.timer.Stop()
+	err := r.ReadCloser.Close()
+	r.cancel()
+
+	return err
+}
 
 // gdriveCredentials is the OAuth client behind "Connect Google Drive" plus
 // the connected account's refresh token and an optional target folder.
@@ -70,11 +119,13 @@ func gdriveSettings() gdriveCredentials {
 	}
 }
 
-// gdriveAuth caches the bearer token across the clones of one disk.
+// gdriveAuth caches the bearer token across the clones of one disk, for
+// the refresh token it came from (a reconnect to another account drops it).
 type gdriveAuth struct {
-	mu     sync.Mutex
-	token  string
-	expiry time.Time
+	mu      sync.Mutex
+	refresh string
+	token   string
+	expiry  time.Time
 }
 
 type gdriveCore struct {
@@ -135,6 +186,9 @@ func (r gdriveEntry) isFolder() bool {
 func (r *gdriveCore) accessToken(creds gdriveCredentials) (string, error) {
 	r.auth.mu.Lock()
 	defer r.auth.mu.Unlock()
+	if r.auth.refresh != creds.RefreshToken {
+		r.auth.token = ""
+	}
 	if r.auth.token != "" && time.Now().Before(r.auth.expiry.Add(-time.Minute)) {
 		return r.auth.token, nil
 	}
@@ -152,7 +206,7 @@ func (r *gdriveCore) accessToken(creds gdriveCredentials) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := gdriveHTTP.Do(req) // plain request: send() would re-enter the token lock
+	resp, err := gdriveDo(req) // plain request: send() would re-enter the token lock
 	if err != nil {
 		return "", fmt.Errorf("gdrive: token: %w", err)
 	}
@@ -173,7 +227,7 @@ func (r *gdriveCore) accessToken(creds gdriveCredentials) (string, error) {
 	if out.AccessToken == "" {
 		return "", errors.New("gdrive: token response has no access_token")
 	}
-	r.auth.token = out.AccessToken
+	r.auth.refresh, r.auth.token = creds.RefreshToken, out.AccessToken
 	r.auth.expiry = time.Now().Add(time.Duration(out.ExpiresIn) * time.Second)
 
 	return r.auth.token, nil
@@ -198,7 +252,7 @@ func (r *gdriveCore) send(method, url string, body io.ReadSeeker, contentType st
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := gdriveHTTP.Do(req)
+	resp, err := gdriveDo(req)
 	if err != nil {
 		return nil, fmt.Errorf("gdrive: %s: %w", method, err)
 	}
@@ -232,9 +286,17 @@ func (r *gdriveCore) call(method, url string, body io.ReadSeeker, contentType st
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// gdriveQuote quotes a value for a Drive search query.
+func gdriveQuote(value string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value) + "'"
+}
+
 // children lists one folder's direct children.
 func (r *gdriveCore) children(parent string) ([]gdriveEntry, error) {
-	query := fmt.Sprintf("'%s' in parents and trashed = false", strings.ReplaceAll(parent, "'", "\\'"))
+	return r.list(gdriveQuote(parent) + " in parents and trashed = false")
+}
+
+func (r *gdriveCore) list(query string) ([]gdriveEntry, error) {
 	out := []gdriveEntry{}
 	for page := ""; ; {
 		target := r.api + "/files?q=" + url.QueryEscape(query) +
@@ -257,19 +319,15 @@ func (r *gdriveCore) children(parent string) ([]gdriveEntry, error) {
 	}
 }
 
-// find is one child by name; the zero entry when it is not there.
+// find is one child by name (asked of Drive, not filtered from a listing);
+// the zero entry when it is not there.
 func (r *gdriveCore) find(parent, name string) (gdriveEntry, error) {
-	list, err := r.children(parent)
-	if err != nil {
+	list, err := r.list(gdriveQuote(parent) + " in parents and name = " + gdriveQuote(name) + " and trashed = false")
+	if err != nil || len(list) == 0 {
 		return gdriveEntry{}, err
 	}
-	for _, entry := range list {
-		if entry.Name == name {
-			return entry, nil
-		}
-	}
 
-	return gdriveEntry{}, nil
+	return list[0], nil
 }
 
 // root is the folder everything lives below: the configured one, else a
@@ -412,7 +470,7 @@ func (r *gdriveCore) putStream(parent, name string, file *os.File, size int64) e
 	}
 	req.ContentLength = size
 	req.Header.Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", size-1, size))
-	answer, err := gdriveHTTP.Do(req)
+	answer, err := gdriveDo(req)
 	if err != nil {
 		return fmt.Errorf("gdrive: upload: %w", err)
 	}
@@ -426,7 +484,8 @@ func (r *gdriveCore) putStream(parent, name string, file *os.File, size int64) e
 	return nil
 }
 
-// put stores content under key, replacing an earlier file of that name.
+// put stores content under key, replacing an earlier file of that name
+// once the new one is up (a failed upload keeps the old file).
 func (r *gdriveCore) put(key, content string, file *os.File, size int64) error {
 	parent, name, err := r.resolveParent(key, true)
 	if err != nil {
@@ -436,16 +495,16 @@ func (r *gdriveCore) put(key, content string, file *os.File, size int64) error {
 	if err != nil {
 		return err
 	}
-	if old.ID != "" {
-		if err := r.deleteID(old.ID); err != nil {
-			return err
-		}
-	}
 	if file != nil {
-		return r.putStream(parent, name, file, size)
+		err = r.putStream(parent, name, file, size)
+	} else {
+		err = r.putMultipart(parent, name, content)
+	}
+	if err != nil || old.ID == "" {
+		return err
 	}
 
-	return r.putMultipart(parent, name, content)
+	return r.deleteID(old.ID)
 }
 
 func (r *gdriveCore) deleteID(id string) error {
@@ -676,13 +735,24 @@ func (r *gdriveDisk) Move(oldFile, newFile string) error {
 	if err != nil {
 		return err
 	}
+	existing, err := r.find(parent, name)
+	if err != nil {
+		return err
+	}
 	meta, _ := json.Marshal(map[string]any{"name": name})
 	target := r.api + "/files/" + entry.ID + "?supportsAllDrives=true"
 	if parent != oldParent {
 		target += "&addParents=" + url.QueryEscape(parent) + "&removeParents=" + url.QueryEscape(oldParent)
 	}
+	if err := r.call(http.MethodPatch, target, bytes.NewReader(meta), "application/json; charset=UTF-8", nil); err != nil {
+		return err
+	}
+	// Drive keeps two files of one name; the replaced one goes.
+	if existing.ID != "" && existing.ID != entry.ID {
+		return r.deleteID(existing.ID)
+	}
 
-	return r.call(http.MethodPatch, target, bytes.NewReader(meta), "application/json; charset=UTF-8", nil)
+	return nil
 }
 
 // Path is the key: Drive has no local path.
@@ -722,8 +792,8 @@ func (r *gdriveDisk) Size(file string) (int64, error) {
 	return entry.size(), nil
 }
 
-// TemporaryUrl is not supported: a service account's files are not shared
-// with the admin's browser, so the app streams the download instead.
+// TemporaryUrl is not supported: Drive links need the owner's Google
+// session, so the app streams the download instead.
 func (r *gdriveDisk) TemporaryUrl(string, time.Time) (string, error) {
 	return "", errors.New("gdrive: no temporary URLs")
 }

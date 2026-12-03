@@ -54,9 +54,9 @@ func init() {
 					return s3facades.S3("s3")
 				},
 			},
-			// Google Drive through a service account: share one Drive
-			// folder with the account's e-mail and set the credentials in
-			// Settings › Features › Backup (GDRIVE_* env fallback).
+			// Google Drive: the admin's account, connected with "Connect
+			// Google Drive" in Settings › Features › Backup (OAuth client
+			// there, GDRIVE_* env fallback).
 			"gdrive": map[string]any{
 				"driver": "custom",
 				"stream": "gdrive",

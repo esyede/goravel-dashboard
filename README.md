@@ -32,8 +32,9 @@ go run . artisan serve                # same command on Linux, macOS and Windows
 go run . artisan db:seed              # optional demo data, once
 ```
 
-`serve` needs no setup: it copies `.env.example` to `.env` (SQLite at `storage/dev.sqlite`),
-sets `APP_KEY` and runs the migrations on every start, then serves on <http://localhost:3000>.
+`serve` needs no setup: without a `.env` it copies `.env.example` to `.env` (SQLite at
+`storage/dev.sqlite`); an existing `.env` is used as it is, database included. It sets `APP_KEY`
+when missing and runs the migrations on every start, then serves on <http://localhost:3000>.
 
 Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
 `admin@saas.test`. Links arrive as HTML files in `storage/mail/` — open the newest one
