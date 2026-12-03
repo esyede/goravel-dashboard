@@ -308,6 +308,109 @@
     }
   }, true);
 
+  // Passkeys (WebAuthn). The server sends the options as JSON with binary
+  // fields in base64url; the browser wants ArrayBuffers, and its answer goes
+  // back base64url-encoded in one form field (credential). Every answer is
+  // {redirect} (the next page shows the flash) or {error} (shown as a toast).
+  function fromB64url(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = w.atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function toB64url(buf) {
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return w.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function passkeyPost(url, fields) {
+    var body = new URLSearchParams();
+    Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin', body: body,
+      headers: { 'X-CSRF-TOKEN': meta('csrf-token'), Accept: 'application/json' }
+    }).then(function (r) {
+      return r.json().catch(function () { return { error: message('error') }; });
+    });
+  }
+  function passkeyCredential(cred) {
+    var r = cred.response;
+    var out = {
+      id: cred.id, rawId: toB64url(cred.rawId), type: cred.type,
+      clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+      response: { clientDataJSON: toB64url(r.clientDataJSON) }
+    };
+    if (cred.authenticatorAttachment) out.authenticatorAttachment = cred.authenticatorAttachment;
+    if (r.attestationObject) {
+      out.response.attestationObject = toB64url(r.attestationObject);
+      if (r.getTransports) out.response.transports = r.getTransports();
+    } else {
+      out.response.authenticatorData = toB64url(r.authenticatorData);
+      out.response.signature = toB64url(r.signature);
+      if (r.userHandle) out.response.userHandle = toB64url(r.userHandle);
+    }
+    return JSON.stringify(out);
+  }
+  function passkeyFail(el, err, buttons) {
+    clearBusy(buttons);
+    var cancelled = err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
+    var text = (err && err.message && err.serverSide) ? err.message
+      : el.getAttribute(cancelled ? 'data-msg-cancelled' : 'data-msg-unsupported') || message('error');
+    w.AdminLTE.toast({ type: cancelled ? 'warning' : 'danger', message: text });
+  }
+  function serverError(text) {
+    var err = new Error(text);
+    err.serverSide = true;
+    return err;
+  }
+  function passkeyOptions(json) {
+    if (json.error) throw serverError(json.error);
+    var pk = json.options.publicKey;
+    pk.challenge = fromB64url(pk.challenge);
+    if (pk.user) pk.user.id = fromB64url(pk.user.id);
+    (pk.excludeCredentials || pk.allowCredentials || []).forEach(function (c) { c.id = fromB64url(c.id); });
+    return pk;
+  }
+  function supportsPasskeys() {
+    return !!(w.PublicKeyCredential && navigator.credentials && w.isSecureContext);
+  }
+
+  d.addEventListener('submit', function (e) {
+    var form = e.target;
+    var base = form && form.getAttribute && form.getAttribute('data-passkey-register');
+    if (!base) return;
+    e.preventDefault();
+    var buttons = busyButtons(form, e);
+    if (!supportsPasskeys()) { passkeyFail(form, null, buttons); return; }
+    markBusy(buttons);
+    passkeyPost(base + '/options', { code: form.elements.code.value })
+      .then(function (json) { return navigator.credentials.create({ publicKey: passkeyOptions(json) }); })
+      .then(function (cred) { return passkeyPost(base, { credential: passkeyCredential(cred), name: form.elements.name.value }); })
+      .then(function (json) {
+        if (json.error) throw serverError(json.error);
+        w.location.assign(json.redirect);
+      })
+      .catch(function (err) { passkeyFail(form, err, buttons); });
+  });
+
+  d.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest && e.target.closest('[data-passkey-login]');
+    if (!btn) return;
+    e.preventDefault();
+    if (!supportsPasskeys()) { passkeyFail(btn, null, [btn]); return; }
+    var url = btn.getAttribute('data-passkey-login');
+    markBusy([btn]);
+    passkeyPost(url + '/options', {})
+      .then(function (json) { return navigator.credentials.get({ publicKey: passkeyOptions(json) }); })
+      .then(function (cred) { return passkeyPost(url, { credential: passkeyCredential(cred) }); })
+      .then(function (json) {
+        if (json.error) throw serverError(json.error);
+        w.location.assign(json.redirect);
+      })
+      .catch(function (err) { passkeyFail(btn, err, [btn]); });
+  });
+
   function boot() { showFlashes(); initImages(); initCharts(); initTurnstile(); layoutMasonry(); }
   // <select data-autosubmit> submits its (boosted GET) form on change —
   // templ refuses inline on* handlers, and this keeps the CSP clean.

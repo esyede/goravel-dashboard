@@ -135,7 +135,28 @@ func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
 	p.Subtitle = p.T("settings.two_factor.subtitle")
 	p.Crumbs = []views.Crumb{{Label: p.T("settings.profile.title"), Href: "/settings/profile"}, {Label: p.Title}}
 
-	return views.Render(ctx, http.StatusOK, views.MemberTwoFactor(p, support.User(ctx).TOTPConfirmedAt != nil))
+	user := support.User(ctx)
+
+	return views.Render(ctx, http.StatusOK, views.MemberTwoFactor(p, user.TOTPConfirmedAt != nil, PasskeyPanel(ctx, user, "/settings/two-factor")))
+}
+
+// PasskeyOptions starts adding a passkey (JSON for the browser).
+func (r *SettingsController) PasskeyOptions(ctx http.Context) http.Response {
+	return PasskeyOptions(ctx, support.User(ctx))
+}
+
+// StorePasskey finishes adding a passkey.
+func (r *SettingsController) StorePasskey(ctx http.Context) http.Response {
+	user := support.User(ctx)
+
+	return PasskeyStore(ctx, user, "user", user.ID, "/settings/two-factor")
+}
+
+// DestroyPasskey removes one passkey.
+func (r *SettingsController) DestroyPasskey(ctx http.Context) http.Response {
+	user := support.User(ctx)
+
+	return PasskeyDestroy(ctx, user, "user", user.ID, "/settings/two-factor")
 }
 
 // EnableTwoFactor starts the setup (no code) or confirms it (with code) — the

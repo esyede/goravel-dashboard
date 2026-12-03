@@ -9,6 +9,7 @@ type SettingsForm struct {
 	Maintenance    bool
 	TwoFactor      bool
 	RequireAdmin2F bool
+	Passkey        bool
 	Mail           []SettingInput // SMTP (services.MailSettings)
 	Retention      []SettingInput // app:prune windows (services.RetentionSettings)
 }
@@ -51,6 +52,8 @@ templ AdminSettings(p *Page, f SettingsForm) {
 								@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
 								<hr/>
 								@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
+								<hr/>
+								@settingSwitch(p, "passkey_enabled", "admin.settings.field_passkey_enabled", f.Passkey, templ.Attributes{"x-model": "passkey", "x-bind:disabled": "!twoFactor"})
 								if f.TwoFactor {
 									<hr/>
 									<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
@@ -98,7 +101,7 @@ func maintenanceTone(on bool) string {
 // settingsState seeds Alpine: requiring admin 2FA is meaningless (and
 // cleared) while 2FA itself is off.
 func settingsState(f SettingsForm) string {
-	return "{ twoFactor: " + boolJS(f.TwoFactor) + ", require2fa: " + boolJS(f.RequireAdmin2F) + " }"
+	return "{ twoFactor: " + boolJS(f.TwoFactor) + ", require2fa: " + boolJS(f.RequireAdmin2F) + ", passkey: " + boolJS(f.Passkey) + " }"
 }
 
 func boolJS(value bool) string {
@@ -136,9 +139,23 @@ func mergeAttrs(base, extra templ.Attributes) templ.Attributes {
 	return base
 }
 
+// PasskeyPanel is the passkey part of the 2FA page; Enabled allows adding.
+type PasskeyPanel struct {
+	Base    string
+	Enabled bool
+	Items   []PasskeyItem
+}
+
+type PasskeyItem struct {
+	ID         uint
+	Name       string
+	CreatedAt  string
+	LastUsedAt string
+}
+
 // TwoFactorManage is the 2FA management body shared by the admin panel and
 // the member area; base is the endpoint prefix.
-templ TwoFactorManage(p *Page, base string, confirmed bool) {
+templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPanel) {
 	if len(p.RecoveryCodes) > 0 {
 		@Box(BoxProps{Title: p.T("settings.two_factor.recovery_title"), Subtitle: p.T("settings.two_factor.recovery_warning"), Tone: "warning"}) {
 			<ul class="plain-list text-mono row" data-recovery-codes>
@@ -176,6 +193,7 @@ templ TwoFactorManage(p *Page, base string, confirmed bool) {
 				<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-refresh"></i> { p.T("settings.two_factor.regenerate") }</button>
 			</form>
 		}
+		@passkeyBox(p, passkeys)
 		@Box(BoxProps{Title: p.T("settings.two_factor.disable"), Tone: "danger"}) {
 			<form hx-post={ base + "/disable" } hx-disabled-elt="find button[type=submit]">
 				@FormGroup("disable-code", p.T("settings.two_factor.disable_label"), "", p.T("settings.two_factor.disable_hint")) {
@@ -194,13 +212,64 @@ templ TwoFactorManage(p *Page, base string, confirmed bool) {
 	}
 }
 
-templ AdminTwoFactor(p *Page, confirmed bool) {
+// passkeyBox lists the passkeys and, while the feature is on, adds one:
+// app.js runs the browser ceremony (data-passkey-register) after the
+// server checked the current app code.
+templ passkeyBox(p *Page, k PasskeyPanel) {
+	if k.Enabled || len(k.Items) > 0 {
+		@Box(BoxProps{Title: p.T("settings.two_factor.passkeys_title"), Subtitle: p.T("settings.two_factor.passkeys_hint")}) {
+			if len(k.Items) == 0 {
+				<p class="text-muted" data-passkeys="0">{ p.T("settings.two_factor.passkeys_empty") }</p>
+			} else {
+				<ul class="plain-list passkey-list" data-passkeys={ itoa(int64(len(k.Items))) }>
+					for _, item := range k.Items {
+						<li class="passkey-item">
+							<span class="passkey-icon" aria-hidden="true"><i class="fa fa-key"></i></span>
+							<div class="passkey-meta">
+								<strong>{ item.Name }</strong>
+								<small class="text-muted">
+									{ p.Tf("settings.two_factor.passkey_added_at", map[string]string{"date": item.CreatedAt}) }
+									if item.LastUsedAt != "" {
+										· { p.Tf("settings.two_factor.passkey_used_at", map[string]string{"date": item.LastUsedAt}) }
+									}
+								</small>
+							</div>
+							<form hx-post={ k.Base + "/passkeys/" + itoa(int64(item.ID)) + "/delete" } hx-confirm={ p.Tf("settings.two_factor.passkey_remove_confirm", map[string]string{"name": item.Name}) } hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
+								<button type="submit" class="btn btn-default btn-xs"><i class="fa fa-trash"></i> { p.T("settings.two_factor.passkey_remove") }</button>
+							</form>
+						</li>
+					}
+				</ul>
+			}
+			if k.Enabled {
+				<hr/>
+				<form class="passkey-add" hx-boost="false" data-passkey-register={ k.Base + "/passkeys" } data-msg-unsupported={ p.T("settings.two_factor.passkey_unsupported") } data-msg-cancelled={ p.T("settings.two_factor.passkey_cancelled") } novalidate>
+					<div class="row">
+						<div class="col-sm-6">
+							@FormGroup("passkey-name", p.T("settings.two_factor.passkey_name"), "", p.T("settings.two_factor.passkey_name_hint")) {
+								<input id="passkey-name" name="name" class="form-control" maxlength="100" autocomplete="off" placeholder={ p.T("settings.two_factor.passkey_name_placeholder") }/>
+							}
+						</div>
+						<div class="col-sm-6">
+							@FormGroup("passkey-code", p.T("settings.two_factor.disable_label"), "", p.T("settings.two_factor.passkey_code_hint")) {
+								<input id="passkey-code" name="code" class="form-control" autocomplete="one-time-code" inputmode="numeric" required/>
+							}
+						</div>
+					</div>
+					<button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> { p.T("settings.two_factor.passkey_add") }</button>
+				</form>
+			}
+		}
+	}
+}
+
+templ AdminTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-md-8">
-					@TwoFactorManage(p, "/admin/settings/two-factor", confirmed)
+					@TwoFactorManage(p, "/admin/settings/two-factor", confirmed, passkeys)
 				</div>
 			</div>
 		</section>

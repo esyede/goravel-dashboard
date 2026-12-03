@@ -111,7 +111,9 @@ templ MagicConfirm(p *Page, d MagicConfirmData) {
 
 // ---- 2FA challenge ----------------------------------------------------
 
-templ TwoFactorChallenge(p *Page, problem string) {
+// TwoFactorChallenge: with a passkey on the account, the passkey button
+// comes first (app.js, data-passkey-login) and the app code stays below.
+templ TwoFactorChallenge(p *Page, problem string, passkey bool) {
 	@GuestShell(p, false) {
 		<div x-data="{ recovery: false }">
 			<p class="login-box-msg">
@@ -121,6 +123,14 @@ templ TwoFactorChallenge(p *Page, problem string) {
 				<small class="text-muted" x-show="recovery" x-cloak>{ p.T("auth.two_factor.recovery_hint") }</small>
 			</p>
 			@guestAlert("danger", problem)
+			if passkey {
+				<div class="passkey-login" x-show="!recovery">
+					<button type="button" class="btn btn-default btn-block" data-passkey-login="/login/2fa/passkey" data-msg-unsupported={ p.T("settings.two_factor.passkey_unsupported") } data-msg-cancelled={ p.T("settings.two_factor.passkey_cancelled") }>
+						<i class="fa fa-key"></i> { p.T("auth.two_factor.use_passkey") }
+					</button>
+					<p class="passkey-or text-muted"><span>{ p.T("auth.two_factor.or_code") }</span></p>
+				</div>
+			}
 			<form method="post" action="/login/2fa" hx-boost="false" novalidate>
 				@CSRFField(p)
 				<div class="form-group">

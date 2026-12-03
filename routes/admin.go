@@ -132,4 +132,7 @@ func Admin() {
 	panelTwoFactor.Post("/admin/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	panelTwoFactor.Post("/admin/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	panelTwoFactor.Post("/admin/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
+	panelTwoFactor.Post("/admin/settings/two-factor/passkeys/options", settingsController.PasskeyOptions)
+	panelTwoFactor.Post("/admin/settings/two-factor/passkeys", settingsController.StorePasskey)
+	panel.Post("/admin/settings/two-factor/passkeys/{id}/delete", settingsController.DestroyPasskey)
 }

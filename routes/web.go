@@ -63,6 +63,8 @@ func Web() {
 
 	facades.Route().Get("/login/2fa", authController.ShowTwoFactor)
 	facades.Route().Post("/login/2fa", authController.VerifyTwoFactor)
+	facades.Route().Post("/login/2fa/passkey/options", authController.PasskeyChallengeOptions)
+	facades.Route().Post("/login/2fa/passkey", authController.VerifyPasskey)
 
 	authenticated := facades.Route().Middleware(middleware.Authenticate())
 
@@ -105,6 +107,9 @@ func Web() {
 	twoFactor.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	twoFactor.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	twoFactor.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
+	twoFactor.Post("/settings/two-factor/passkeys/options", settingsController.PasskeyOptions)
+	twoFactor.Post("/settings/two-factor/passkeys", settingsController.StorePasskey)
+	member.Post("/settings/two-factor/passkeys/{id}/delete", settingsController.DestroyPasskey)
 
 	devices := memberFeature(services.FeatureDevices)
 	devices.Get("/settings/devices", deviceController.Index)

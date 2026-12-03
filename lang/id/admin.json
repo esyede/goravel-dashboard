@@ -47,7 +47,9 @@
     "mail_test_sent": "Email uji dikirim ke :email.",
     "mail_test_failed": "Pengiriman gagal: :error",
     "group_retention": "Retensi",
-    "group_retention_desc": "Berapa lama app:prune menyimpan data lama (berjalan setiap hari)."
+    "group_retention_desc": "Berapa lama app:prune menyimpan data lama (berjalan setiap hari).",
+    "field_passkey_enabled": "Passkey tersedia",
+    "field_passkey_enabled_hint": "Nonaktif secara default: akun yang sudah memakai 2FA bisa menambahkan passkey (sidik jari, wajah, PIN perangkat) sebagai pengganti kode aplikasi. Passkey terikat ke domain APP_URL."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

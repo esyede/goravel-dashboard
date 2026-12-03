@@ -496,3 +496,13 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .news-article-preview .news-meta { margin-bottom: 14px; padding-bottom: 12px; }
 .news-article-preview .news-body { max-height: 70vh; overflow-y: auto; font-size: 14px; }
 .news-article-preview .news-body > p:first-child { font-size: 15px; }
+
+/* Passkeys: the list on the 2FA page and the button on the challenge. */
+.passkey-list { margin: 0; }
+.passkey-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.passkey-item:last-child { border-bottom: 0; }
+.passkey-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface-2); color: var(--muted); flex-shrink: 0; }
+.passkey-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.passkey-meta strong { overflow-wrap: anywhere; }
+.passkey-or { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 12px; }
+.passkey-or::before, .passkey-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }

@@ -38,7 +38,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 | Email | `facades.Mail()` SMTP via `MailService` templates, delivered by the queue (`jobs.SendMail`) | SMTP set in the admin panel; development: `mail.driver=dev` stores `storage/mail/*.html` |
 | Background | Goravel queue (database driver) + scheduler, run as goroutines of the app binary | toggles `RUN_QUEUE_WORKER` / `RUN_SCHEDULER` |
 | Auth | Goravel session (cookie) + Bearer tokens for API — **not JWT** | session API: `ctx.Request().Session()` |
-| 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) | only new Go deps allowed |
+| 2FA | TOTP (`github.com/pquerna/otp`) + QR (`github.com/skip2/go-qrcode`) + passkeys (`github.com/go-webauthn/webauthn`) | only new Go deps allowed |
 | Tests | Go `tests/` + `./qa.sh` | templ output up to date + `gofmt` + `go vet` + `go test` |
 
 ### Decisions (fixed — do not change)
@@ -55,7 +55,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 - **D11 — Per-member roles.** The **head user** (= team owner, `teams.owner_id`, role `owner`) gives each member one role — at invite time or later: `admin` (all capabilities), `editor` (no capability yet — reserved for future team content modules; today it equals `viewer`), `viewer` (read-only). Capabilities (`manage_members`, `manage_settings`) are derived from the role in `team_permission.go`. Only the owner assigns `admin`; admins may invite/remove editors and viewers only. The owner role is never assignable or editable.
 - **D12 — In-app notifications for users only.** Bell + inbox page; delivered on events (§M11); no websockets/polling — counts and lists load with the page. Admins rely on the activity log, not an inbox.
 - **D13 — Public API is versioned REST `/api/v1` with Bearer tokens.** Token = the creator's *current* effective permissions within one team. No scopes/abilities field in v1. JSON in/out, token rate limited.
-- **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS, no WebAuthn (future work). The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
+- **D14 — 2FA = TOTP authenticator + recovery codes.** Optional per account; admins can be forced via `security.require_admin_2fa` setting. No SMS. Passkeys (WebAuthn, `github.com/go-webauthn/webauthn`) are an optional stand-in for the app code at the challenge, behind `security.passkey_enabled` (default **false**, only with 2FA on): added from the 2FA page with a current app code, only while TOTP is armed, removed with it; recovery codes stay the fallback. The whole feature ships behind `security.two_factor_enabled` (default **false**): while off, the 2FA pages/actions 404, the login challenge is skipped even for armed accounts, the entry links are hidden and `require_admin_2fa` is inert.
 - **D15 — Compliance is self-service.** Users download their own data (JSON) and delete their own account; admins can export/delete for a user; terms & privacy pages are public and consent is recorded at onboarding (`terms_accepted_at`). Terms version history is out of scope.
 - **D17 — Admin feature switches (global).** Optional modules are registered in `app/services/features.go` (`invitations`, `banners`, `news`, `api`, `notifications`, `email_change`, `data_export`, `account_deletion`, `kyc`, `devices`, `impersonation`, `log_viewer`, `backup`, `billing` and `turnstile`, the last three off by default) and stored as `features.<key>` settings (default on). Switching one off closes its routes with `middleware.Feature` (web 404, API §4.7 `not_found`), hides its menus/actions and stops side effects (no notifications stored while `notifications` is off); data is never deleted. Core flows (auth, teams, admin panel, settings) are not switchable. No per-team overrides.
 - **D18 — CSRF.** Every session-backed state-changing request (POST/PUT/PATCH/DELETE) must carry the session token (`X-CSRF-TOKEN` from htmx, read from `<meta name="csrf-token">`, or the `_token` form field); mismatch → 419. The Bearer API has no session and is exempt. Disabled only under `APP_ENV=testing` (`http.csrf`), with a dedicated suite that enables it.
@@ -84,7 +84,7 @@ Code a beginner can read (small files, clear names, Goravel idioms, almost no co
 
 **In — platform** — public REST API `/api/v1` with team-scoped tokens · transactional email template system (file templates) · terms & privacy pages · GDPR export/delete flows.
 
-**Out** — billing extras (proration, coupons, tax invoices, per-seat pricing; billing itself is the optional D25 module), OAuth/2FA-password/SMS/WebAuthn, API scopes + webhooks, admin RBAC levels, user-defined background jobs beyond mail + housekeeping, subdomains, file uploads other than the two KYC photos, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
+**Out** — billing extras (proration, coupons, tax invoices, per-seat pricing; billing itself is the optional D25 module), OAuth/2FA-password/SMS, passkey-only sign-in (passkeys answer the 2FA challenge only), API scopes + webhooks, admin RBAC levels, user-defined background jobs beyond mail + housekeeping, subdomains, file uploads other than the two KYC photos, real-time/websockets, email digests, terms version history, team ownership transfer UI (future work).
 
 ## 4. Architecture & conventions
 
@@ -163,6 +163,7 @@ kyc_submissions    id, user_id → users, status (pending|approved|rejected), do
 user_devices       id, user_id → users, browser, os, fingerprint ("browser|os"), user_agent, ip,
                    revoke_token_hash (nullable), last_seen_at, revoked_at (nullable),
                    trusted_until (nullable, reserved), timestamps   index (user_id), index (revoke_token_hash)
+passkeys           id, user_id → users (nullable), admin_id → admins (nullable; exactly one is set), name,
                    credential_id (base64url, unique), credential (JSON credential record: public key,
                    sign count, flags), last_used_at (nullable), timestamps   index (user_id), index (admin_id)
 banners            id, title, link_url (nullable), image_file, image_mime, sort_order (default 0),
@@ -199,11 +200,11 @@ settings           id, key (unique), value (jsonb), group, timestamps
 ```
 
 - Roles → capabilities: `admin` = both flags, `editor` = none (reserved), `viewer` = none. Default for a new invite: `editor`. Owner rows store `owner`.
-- Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations → teams; auth_tokens, notifications, api_tokens, kyc_submissions, user_devices → users; admin_auth_tokens → admins).
+- Foreign keys that represent ownership get `ON DELETE CASCADE` (team_user, team_invitations → teams; auth_tokens, notifications, api_tokens, kyc_submissions, user_devices, passkeys → users; admin_auth_tokens, passkeys → admins).
 - The `projects` table of the removed example module is dropped by migration `20210101000019` (the create migration `…000007` stays as history).
 - `activity_logs` indexes: `(actor_type, actor_id)`, `(action)`, `(team_id)`, `(created_at)`. Append-only (no updates).
 - A user without a team (new signup, left/removed, team deleted) is sent to `/teams/create`; they can also join a team through an invitation.
-- Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.two_factor_enabled`, `security.require_admin_2fa`, `limits.team_invites` (int 1–1000, default 5), `limits.devices` (int 0–100, default 0 = unlimited), and one `features.<key>` bool per D17 feature (default true).
+- Settings whitelist (I12): `app.name`, `app.support_email`, `app.default_locale`, `auth.signup_enabled`, `app.maintenance`, `security.two_factor_enabled`, `security.require_admin_2fa`, `security.passkey_enabled`, `limits.team_invites` (int 1–1000, default 5), `limits.devices` (int 0–100, default 0 = unlimited), and one `features.<key>` bool per D17 feature (default true).
 
 Capabilities per role (team-level; unrelated to platform admins):
 
@@ -252,6 +253,7 @@ Public (guest):
 | POST | `/login/magic-link` | send magic link (rate limited) |
 | GET | `/login/magic/{token}` | consume link → 2FA challenge (if enabled) → `/onboarding` or `/dashboard` |
 | GET/POST | `/login/2fa` | TOTP/recovery-code challenge (I16) |
+| POST | `/login/2fa/passkey/options` · `/login/2fa/passkey` | passkey answer to the same challenge (JSON; a failure counts as a wrong code) |
 | GET | `/invitations/{token}` | invitation landing page (works logged-out) |
 | GET | `/terms` · GET `/privacy` | legal pages (M13) |
 | GET/POST | `/devices/revoke/{token}` | "this wasn't me" link from the new-device email: confirmation page / sign that device out (D21, feature `devices`) |
@@ -276,7 +278,7 @@ Member app (`Authenticate`):
 | GET | `/teams/{team}/activity` | team audit trail: date range, member and category filters, pagination (25) |
 | GET | `/notifications` · POST `/notifications/{notification}/read` · POST `/notifications/read-all` | inbox (M11) |
 | GET | `/settings/profile` · PATCH `/settings/profile` · POST `/settings/email` | account settings + email change request |
-| GET | `/settings/two-factor` · POST `/settings/two-factor/enable` · POST `/settings/two-factor/disable` · POST `/settings/two-factor/recovery-codes` | 2FA management (M12) |
+| GET | `/settings/two-factor` · POST `/settings/two-factor/enable` · POST `/settings/two-factor/disable` · POST `/settings/two-factor/recovery-codes` · POST `/settings/two-factor/passkeys/options` · POST `/settings/two-factor/passkeys` · POST `/settings/two-factor/passkeys/{id}/delete` | 2FA management (M12) + passkeys |
 | GET | `/settings/export` · DELETE `/settings/profile` | GDPR export / delete account (M13) |
 | GET | `/settings/kyc` · POST `/settings/kyc` | KYC status + upload (multipart: `document`, `selfie`) (D20, feature `kyc`) |
 | GET | `/settings/devices` · DELETE `/settings/devices/{device}` · POST `/settings/devices/sign-out-others` | devices (D21, feature `devices`) |
@@ -315,7 +317,7 @@ Admin panel (`AuthenticateAdmin` unless noted):
 | GET | `/admin/billing/channels` · GET `/admin/billing/channels/create` · POST `/admin/billing/channels` · POST `/admin/billing/channels/import` · GET `/admin/billing/channels/{channel}/edit` · PATCH `/admin/billing/channels/{channel}` · PATCH `/admin/billing/channels/{channel}/toggle` · DELETE `/admin/billing/channels/{channel}` | payment channels: list (provider/status/group/code/name filters) / form (modal over htmx, page otherwise; multipart with `icon`) / import from a gateway (`provider`) / on-off (D25) |
 | GET | `/admin/billing/subscriptions` · POST `/admin/billing/teams/{team}/grant` · POST `/admin/billing/teams/{team}/end` · GET `/admin/billing/invoices` | subscriptions (give a plan for `days`, end now) / all invoices (D25) |
 | GET | `/admin/features` · PATCH `/admin/features/{feature}` | feature switches (D17); PATCH answers the swapped row over htmx |
-| GET | `/admin/settings/two-factor` · POST `/admin/settings/two-factor/{enable,disable,recovery-codes}` | admin 2FA (M12) |
+| GET | `/admin/settings/two-factor` · POST `/admin/settings/two-factor/{enable,disable,recovery-codes}` · POST `/admin/settings/two-factor/passkeys{/options,,/{id}/delete}` | admin 2FA (M12) + passkeys |
 
 Public API (`AuthenticateToken`, JSON — §4.7):
 | Method | Path | Purpose |
@@ -784,3 +786,4 @@ Dependencies: M1 ← M0; M2 ← M1; M3 ← M2; M4 ← M2 (M4 removed 2026-11-30)
 | 2026-12-03 | backup | **Backup disk connection test + tidier modal** (user request). `POST /admin/features/backup/test/{s3|gdrive}` writes, finds and deletes `backups/.connection-test`: s3 with the form's bucket fields over the saved ones (an empty secret keeps the saved one, other empty fields fall back to `AWS_*`, nothing is saved), gdrive with the connected account; the result (or the store's reason, e.g. AccessDenied) shows under the button. Each disk's part is a card with a header and status (s3 Set / Not set, Google Drive Connected / Not connected); the S3 fields sit in two columns. | Done |
 | 2026-12-03 | backup | **Backup modal as a stepper** (user request). The Backup settings are a four-step wizard in one form: pick the disk (cards for local, s3, gdrive), its settings, Test connection, then the archives to keep and Save. Back/Next and the step list only show and hide (Alpine), so a save or a 422 works as in any feature modal; a 422 opens on the first step with an error, a failed Google Drive paste on the settings step. Test connection now covers `local` as well. The old `app.js` select toggle is gone. | Done |
 | 2026-12-03 | backup | **Google Drive OAuth client always visible** (user feedback: the folded `<details>` hid it). The Google Drive settings are two numbered parts: 1. the OAuth client (Set / Not set, fields, the Cloud Console guide open until a client exists, then behind "How to make the OAuth client"), with **Save client** (`POST /admin/features/backup/gdrive-client`: saves only the client and returns the wizard on the Google Drive settings, the rest as filled in), 2. connect a Google account. | Done |
+| 2026-12-03 | security | **Passkeys as a second factor** (user request, off by default). New whitelisted setting `security.passkey_enabled` (bool, default `false`; Settings → System → Security, cleared with 2FA). Accounts with armed TOTP add passkeys on their 2FA page (`…/two-factor/passkeys/options` needs a current app code, so a session alone cannot add a factor; then `…/two-factor/passkeys` stores the verified credential; max 10, named, removable). `/login/2fa` shows "Use a passkey" when the account has one; `/login/2fa/passkey` verifies the signed challenge (WebAuthn via `github.com/go-webauthn/webauthn`, relying party = `APP_URL` host, sign-count clone check), counts failures like wrong codes and completes the login through the same path as the code. Turning 2FA off deletes the passkeys. New table `passkeys` (migration `20210101000030`); logs `2fa.passkey_added` / `2fa.passkey_removed`. Tests use a software authenticator (P-256, "none" attestation). | Done |

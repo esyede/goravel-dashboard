@@ -47,7 +47,9 @@
     "mail_test_sent": "Test email sent to :email.",
     "mail_test_failed": "Sending failed: :error",
     "group_retention": "Retention",
-    "group_retention_desc": "How long app:prune keeps old rows (runs daily)."
+    "group_retention_desc": "How long app:prune keeps old rows (runs daily).",
+    "field_passkey_enabled": "Passkeys available",
+    "field_passkey_enabled_hint": "Off by default: lets accounts with 2FA add a passkey (fingerprint, face, device PIN) to use instead of the app code. Passkeys are bound to the APP_URL domain."
   },
   "two_factor": {
     "required": "Set up two-factor authentication to continue using the admin panel."

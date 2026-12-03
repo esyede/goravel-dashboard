@@ -196,6 +196,17 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		})
 	}
 
+	// Metadata only, like the tokens: the public key stays in the database.
+	passkeyRows := make([]map[string]any, 0)
+	for _, passkey := range NewPasskeyService().List(user) {
+		passkeyRows = append(passkeyRows, map[string]any{
+			"id":           passkey.ID,
+			"name":         passkey.Name,
+			"last_used_at": passkey.LastUsedAt,
+			"created_at":   passkey.CreatedAt,
+		})
+	}
+
 	var activity []models.ActivityLog
 	if err := facades.Orm().Query().Where("actor_type", "user").Where("actor_id", user.ID).OrderByDesc("id").Get(&activity); err != nil {
 		return nil, fmt.Errorf("export activity rows: %w", err)
@@ -234,6 +245,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		"invitations":   inviteRows,
 		"notifications": notificationRows,
 		"api_tokens":    tokenRows,
+		"passkeys":      passkeyRows,
 		"activity_logs": activityRows,
 	}, nil
 }

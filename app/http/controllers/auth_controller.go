@@ -287,7 +287,12 @@ func (r *AuthController) sendMagicLinkMail(email, raw string) error {
 
 // ShowTwoFactor renders the shared TOTP challenge for users and admins (§6, I16).
 func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
-	if _, _, ok := support.TwoFactorChallenge(ctx); !ok {
+	accountType, id, ok := support.TwoFactorChallenge(ctx)
+	if !ok {
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	account, ok := challengeAccount(accountType, id)
+	if !ok {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
@@ -295,83 +300,126 @@ func (r *AuthController) ShowTwoFactor(ctx http.Context) http.Response {
 	p.Title = p.T("auth.two_factor.title")
 	problem := p.FlashError
 	p.FlashError = ""
+	ctx.Response().Header("Cache-Control", "no-store")
 
-	return views.Render(ctx, http.StatusOK, views.TwoFactorChallenge(p, problem))
+	return views.Render(ctx, http.StatusOK, views.TwoFactorChallenge(p, problem, services.NewPasskeyService().Count(account) > 0))
 }
 
 // VerifyTwoFactor completes the pending login after a valid code (I16, M12-3).
 func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
+	twoFactor := services.NewTwoFactorService()
+	code := ctx.Request().Input("code")
+	recovery := ctx.Request().Input("use_recovery") != ""
+
+	return ctx.Response().Redirect(http.StatusFound, r.completeChallenge(ctx, "auth.two_factor.invalid_code", func(account services.TwoFactorAccount) error {
+		if recovery {
+			return twoFactor.VerifyRecovery(account, code)
+		}
+
+		return twoFactor.Verify(account, code)
+	}))
+}
+
+// PasskeyChallengeOptions hands the browser the passkey challenge of the
+// pending login.
+func (r *AuthController) PasskeyChallengeOptions(ctx http.Context) http.Response {
 	accountType, id, ok := support.TwoFactorChallenge(ctx)
 	if !ok {
-		return ctx.Response().Redirect(http.StatusFound, "/login")
+		return passkeyJSONError(ctx, http.StatusUnauthorized, "auth.two_factor.too_many_attempts")
+	}
+	account, ok := challengeAccount(accountType, id)
+	if !ok {
+		return passkeyJSONError(ctx, http.StatusUnauthorized, "auth.two_factor.too_many_attempts")
 	}
 
-	code := ctx.Request().Input("code")
-	twoFactor := services.NewTwoFactorService()
+	options, state, err := services.NewPasskeyService().BeginLogin(account)
+	if err != nil {
+		return passkeyJSONError(ctx, http.StatusUnprocessableEntity, passkeyErrorKey(err))
+	}
+	ctx.Request().Session().Put(passkeyLoginKey, state)
 
-	if accountType == "admin" {
-		var admin models.Admin
-		if facades.Orm().Query().Where("id", id).FirstOrFail(&admin) != nil {
-			return ctx.Response().Redirect(http.StatusFound, "/login")
+	return passkeyOptionsResponse(ctx, options)
+}
+
+// VerifyPasskey completes the pending login with a signed passkey challenge;
+// a failure counts like a wrong code.
+func (r *AuthController) VerifyPasskey(ctx http.Context) http.Response {
+	session := ctx.Request().Session()
+	state, _ := session.Get(passkeyLoginKey).(string)
+	session.Forget(passkeyLoginKey)
+	response := []byte(ctx.Request().Input("credential"))
+
+	location := r.completeChallenge(ctx, services.ErrPasskeyFailed.Error(), func(account services.TwoFactorAccount) error {
+		return services.NewPasskeyService().FinishLogin(account, state, response)
+	})
+
+	return ctx.Response().Json(http.StatusOK, http.Json{"redirect": location})
+}
+
+// completeChallenge runs a second-factor check for the pending login and
+// returns where to go: the signed-in landing page, the challenge again
+// (flashing failKey), or /login once the challenge is gone or burnt.
+func (r *AuthController) completeChallenge(ctx http.Context, failKey string, verify func(services.TwoFactorAccount) error) string {
+	accountType, id, ok := support.TwoFactorChallenge(ctx)
+	if !ok {
+		return "/login"
+	}
+	account, ok := challengeAccount(accountType, id)
+	if !ok {
+		return "/login"
+	}
+
+	if err := verify(account); err != nil {
+		if support.RecordTwoFactorFailure(ctx) {
+			support.FlashError(ctx, "auth.two_factor.too_many_attempts")
+		} else {
+			support.FlashError(ctx, failKey)
 		}
 
-		if err := r.verifyCode(ctx, twoFactor, &admin, code); err != nil {
-			return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
-		}
+		return "/login/2fa"
+	}
+	support.ClearTwoFactorChallenge(ctx)
 
+	if admin, ok := account.(*models.Admin); ok {
 		support.LoginAdmin(ctx, admin.ID)
 		if err := services.Log(ctx, "admin.login", "admin", &admin.ID, nil, nil); err != nil {
 			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 		}
 
-		return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")
+		return "/admin/dashboard"
 	}
 
-	var user models.User
-	if facades.Orm().Query().Where("id", id).FirstOrFail(&user) != nil {
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-
-	if err := r.verifyCode(ctx, twoFactor, &user, code); err != nil {
-		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
-	}
-
+	user := account.(*models.User)
 	support.LoginUser(ctx, user.ID)
-	r.registerDevice(ctx, &user)
+	r.registerDevice(ctx, user)
 	if err := services.Log(ctx, "auth.login", "user", &user.ID, nil, nil); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
 	if intent := loginIntent(ctx); intent != "" {
-		return ctx.Response().Redirect(http.StatusFound, intent)
+		return intent
 	}
 
-	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+	return "/dashboard"
 }
 
-// verifyCode runs the TOTP or recovery-code check and clears the challenge on
-// success; failures flash and bounce back to the challenge page.
-func (r *AuthController) verifyCode(ctx http.Context, twoFactor *services.TwoFactorService, account services.TwoFactorAccount, code string) error {
-	var err error
-	if ctx.Request().Input("use_recovery") != "" {
-		err = twoFactor.VerifyRecovery(account, code)
-	} else {
-		err = twoFactor.Verify(account, code)
-	}
-
-	if err != nil {
-		if support.RecordTwoFactorFailure(ctx) {
-			support.FlashError(ctx, "auth.two_factor.too_many_attempts")
-		} else {
-			support.FlashError(ctx, "auth.two_factor.invalid_code")
+// challengeAccount loads the account behind the pending 2FA challenge.
+func challengeAccount(accountType string, id uint) (services.TwoFactorAccount, bool) {
+	if accountType == "admin" {
+		var admin models.Admin
+		if facades.Orm().Query().Where("id", id).FirstOrFail(&admin) != nil {
+			return nil, false
 		}
 
-		return err
+		return &admin, true
 	}
 
-	support.ClearTwoFactorChallenge(ctx)
+	var user models.User
+	if facades.Orm().Query().Where("id", id).FirstOrFail(&user) != nil {
+		return nil, false
+	}
 
-	return nil
+	return &user, true
 }
 
 // renderLogin shows a magic-link form (member or admin). Flashes render

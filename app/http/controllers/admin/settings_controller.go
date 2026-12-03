@@ -8,6 +8,7 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/http/controllers"
 	"goravel/app/services"
 	"goravel/app/support"
 	"goravel/app/views"
@@ -22,6 +23,7 @@ var settingsForm = map[string]string{
 	"maintenance":        "app.maintenance",
 	"two_factor_enabled": "security.two_factor_enabled",
 	"require_admin_2fa":  "security.require_admin_2fa",
+	"passkey_enabled":    "security.passkey_enabled",
 }
 
 type SettingsController struct {
@@ -36,7 +38,7 @@ func NewSettingsController() *SettingsController {
 
 // settingsBools are switches: an unchecked box is not posted, so a missing
 // value means "false".
-var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa"}
+var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa", "passkey_enabled"}
 
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
@@ -47,6 +49,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
+		Passkey:   all["security.passkey_enabled"] == "true",
 		Mail:      settingInputs(ctx, p, services.MailSettings, nil, nil),
 		Retention: settingInputs(ctx, p, services.RetentionSettings, nil, nil),
 	}))
@@ -93,6 +96,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	// off (the middleware no-ops) — never store that combination.
 	if values["security.two_factor_enabled"] != "true" {
 		values["security.require_admin_2fa"] = "false"
+		values["security.passkey_enabled"] = "false"
 	}
 
 	if errors := r.settings.Update(values); len(errors) > 0 {
@@ -111,6 +115,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
+				Passkey:   values["security.passkey_enabled"] == "true",
 				Mail:      settingInputs(ctx, p, services.MailSettings, values, errors),
 				Retention: settingInputs(ctx, p, services.RetentionSettings, values, errors),
 			}))
@@ -164,7 +169,28 @@ func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
 		{Label: p.Title},
 	}
 
-	return views.Render(ctx, http.StatusOK, views.AdminTwoFactor(p, support.Admin(ctx).TOTPConfirmedAt != nil))
+	admin := support.Admin(ctx)
+
+	return views.Render(ctx, http.StatusOK, views.AdminTwoFactor(p, admin.TOTPConfirmedAt != nil, controllers.PasskeyPanel(ctx, admin, "/admin/settings/two-factor")))
+}
+
+// PasskeyOptions starts adding a passkey (JSON for the browser).
+func (r *SettingsController) PasskeyOptions(ctx http.Context) http.Response {
+	return controllers.PasskeyOptions(ctx, support.Admin(ctx))
+}
+
+// StorePasskey finishes adding a passkey.
+func (r *SettingsController) StorePasskey(ctx http.Context) http.Response {
+	admin := support.Admin(ctx)
+
+	return controllers.PasskeyStore(ctx, admin, "admin", admin.ID, "/admin/settings/two-factor")
+}
+
+// DestroyPasskey removes one passkey.
+func (r *SettingsController) DestroyPasskey(ctx http.Context) http.Response {
+	admin := support.Admin(ctx)
+
+	return controllers.PasskeyDestroy(ctx, admin, "admin", admin.ID, "/admin/settings/two-factor")
 }
 
 // EnableTwoFactor starts the setup (no code) or confirms it (with code) — the

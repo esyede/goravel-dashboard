@@ -253,13 +253,13 @@ templ deleteAccountModal(p *Page) {
 
 // ---- Two-factor (member) ----------------------------------------------
 
-templ MemberTwoFactor(p *Page, confirmed bool) {
+templ MemberTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-md-8">
-					@TwoFactorManage(p, "/settings/two-factor", confirmed)
+					@TwoFactorManage(p, "/settings/two-factor", confirmed, passkeys)
 				</div>
 			</div>
 		</section>

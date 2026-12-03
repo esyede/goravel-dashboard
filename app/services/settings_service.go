@@ -68,6 +68,7 @@ var settingSpecs = map[string]SettingField{
 	"app.maintenance":             {Kind: KindBool, Group: "maintenance", Default: "false"},
 	"security.two_factor_enabled": {Kind: KindBool, Group: "security", Default: "false"},
 	"security.require_admin_2fa":  {Kind: KindBool, Group: "security", Default: "false"},
+	"security.passkey_enabled":    {Kind: KindBool, Group: "security", Default: "false"},
 }
 
 // registerSettingFields adds fields to the whitelist (group = where they

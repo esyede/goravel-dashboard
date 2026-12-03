@@ -301,6 +301,10 @@ func (r *TwoFactorService) Disable(account TwoFactorAccount, code string) error 
 	if err := r.save(account, "", nil, ""); err != nil {
 		return err
 	}
+	// Passkeys stand in for the app code only while 2FA is armed.
+	if err := NewPasskeyService().DeleteAll(account); err != nil {
+		return err
+	}
 
 	// M12-3: the account holder hears about it (M11 catalog).
 	if user, ok := account.(*models.User); ok {

@@ -6,6 +6,7 @@ Alpine), **no Node.js** — the whole app ships as one binary.
 **Features**
 
 - **Auth** — passwordless magic links (users + admins), optional 2FA (TOTP + recovery codes)
+  with optional passkeys (WebAuthn) in place of the app code; both off by default
 - **Teams** — one team per user, roles (`admin` / `editor` / `viewer`), email + link invitations
 - **Content** — dashboard banner carousel and news (drafts, scheduling, reader counts)
 - **Account** — profile, EN/ID, email change, notifications, devices (sign out, new-device
@@ -83,6 +84,13 @@ database, queue, session). Read order: value saved in the panel → environment 
 shown as "From env" so older `.env` deployments keep working; saving the field moves it to the
 database) → default. Secrets are encrypted with `APP_KEY` (see "Rotating APP_KEY").
 
+**2FA and passkeys** are switched on in Admin → Settings → System → Security (both off by default).
+Once an account has 2FA, it can add passkeys (Touch ID, Windows Hello, a phone or a security key)
+on its 2FA page with a current app code; the login challenge then offers "Use a passkey" before
+the code. Recovery codes stay the fallback, and turning 2FA off removes the passkeys. Browsers
+only allow passkeys over HTTPS (or `localhost`), and a passkey only works on the `APP_URL` domain
+it was created for: moving the app to another domain means adding passkeys again.
+
 **Rotating APP_KEY** (e.g. it leaked): secret settings, 2FA secrets and KYC photos are encrypted with
 it; everything else is hashed and unaffected. Put the new key in `APP_KEY`, then
 
@@ -153,7 +161,7 @@ Production `.env` essentials:
 ```ini
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://your-domain.example   # magic links and email links are built from it
+APP_URL=https://your-domain.example   # magic links and email links are built from it; passkeys are bound to its domain
 APP_KEY=…                             # keep stable and backed up: 2FA secrets, KYC files and stored keys/passwords depend on it
 DB_*=…                                # SMTP, gateways, limits: Admin → Settings
 SESSION_SECURE=true

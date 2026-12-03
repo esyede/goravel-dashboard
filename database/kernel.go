@@ -40,6 +40,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000027AddNewsFormat{},
 		&migrations.M20210101000028AddActivityTeamIndexes{},
 		&migrations.M20210101000029AddUsersTrialUsedAt{},
+		&migrations.M20210101000030CreatePasskeysTable{},
 	}
 }
 
