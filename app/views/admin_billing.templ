@@ -128,7 +128,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 				</div>
 				<div class="col-lg-4">
 					@Box(BoxProps{Title: p.T("billing.admin.rules_title"), Subtitle: p.T("billing.admin.rules_moved")}) {
-						@LinkButton("/admin/features/billing/settings", "btn-default btn-sm", "sliders", p.T("billing.admin.rules_open"))
+					<a href="/admin/features/billing/settings" class="btn btn-default btn-sm" hx-get="/admin/features/billing/settings" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')"><i class="fa fa-sliders"></i> { p.T("billing.admin.rules_open") }</a>
 					}
 					@Box(BoxProps{Title: p.T("billing.admin.gateway_title"), Subtitle: p.T("billing.admin.gateway_desc"), NoPadding: true}) {
 						<ul class="list-group no-margin">
@@ -145,7 +145,9 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 									<small class="text-muted">{ p.T("billing.admin.mode") }: <span class="text-mono">{ gateway.Mode }</span> · { p.T("billing.admin.callback_url") }</small>
 									<code class="callback-url">{ gateway.Callback }</code>
 									if gateway.HasSettings {
-										@LinkButton("/admin/features/billing/gateways/"+gateway.Name, "btn-default btn-xs", "sliders", p.T("ui.features.settings"))
+										<a href={ templ.SafeURL(gatewayURL(gateway.Name, "")) } class="btn btn-default btn-xs" hx-get={ gatewayURL(gateway.Name, "") } hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-gateway-settings={ gateway.Name }>
+										<i class="fa fa-sliders"></i> { p.T("ui.features.settings") }
+									</a>
 									}
 								</li>
 							}
@@ -154,6 +156,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 				</div>
 			</div>
 		</section>
+		@featureModal(p)
 	}
 }
 

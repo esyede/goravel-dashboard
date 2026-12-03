@@ -447,6 +447,10 @@ func (s *BillingTestSuite) TestAnyGatewayPlugsIn() {
 	plans := s.Content(s.Get(s.AdminLogin("admin@saas.test"), "/admin/billing/plans"))
 	s.Contains(plans, `data-gateway="manualpay"`)
 	s.Contains(plans, `data-gateway="tripay"`)
+	// Settings buttons open the shared settings modal instead of a page.
+	s.Contains(plans, `id="feature-modal"`)
+	s.Contains(plans, `hx-get="/admin/features/billing/settings"`)
+	s.Contains(plans, `hx-get="/admin/features/billing/gateways/tripay"`)
 }
 
 // A channel can move to another provider (members keep paying "BRIVA")
