@@ -1,6 +1,8 @@
 package views
 
 import (
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -96,24 +98,30 @@ templ settingInput(p *Page, f SettingInput) {
 type FeatureSettingsData struct {
 	Key    string
 	Fields []SettingInput
-	// Backup: the chosen disk, the S3 bucket's fields and the Google Drive
-	// connect steps; only the chosen disk's part shows.
-	BackupDisk string
-	S3         []SettingInput
-	S3Ready    bool // the saved bucket has a name and a key pair
-	GDrive     *GDriveData
 	// Gateways (billing): every registered payment gateway, each with its
 	// own settings modal.
 	Gateways []GatewayRow
+}
+
+// BackupSettingsData is the Backup modal, a four-step wizard: the disk,
+// its settings, a connection test, then how many to keep and save.
+type BackupSettingsData struct {
+	Disk    SettingInput   // backup.disk, its options the choices
+	Keep    []SettingInput // the fields every disk shares (backup.keep)
+	S3      []SettingInput
+	S3Ready bool // the saved bucket has a name and a key pair
+	GDrive  *GDriveData
+	Step    int // the step shown first, 1-4
 }
 
 // GDriveData is the Google Drive block of the Backup modal.
 type GDriveData struct {
 	Connected bool
 	Folder    string // the backup folder in My Drive
-	HasClient bool   // an OAuth client is set (the panel's or built in)
-	Client    []SettingInput
-	URL, Err  string // the pasted address and why it failed
+	HasClient   bool // an OAuth client is set (the panel's or built in)
+	ClientSaved bool // the client was just saved
+	Client      []SettingInput
+	URL, Err    string // the pasted address and why it failed
 }
 
 // GatewaySettingsData is one payment gateway's settings modal.
@@ -151,9 +159,6 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 		</div>
 		<div class="modal-body">
 			@SettingInputs(p, d.Fields)
-			if d.GDrive != nil {
-				@backupDisks(p, d)
-			}
 			if len(d.Gateways) > 0 {
 				<label class="control-label">{ p.T("ui.features.gateways_title") }</label>
 				<p class="help-block" style="margin-top:0">{ p.T("ui.features.gateways_help") }</p>
@@ -185,49 +190,144 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 	</form>
 }
 
-// backupDisks is each backup disk's part of the Backup modal; app.js shows
-// the one the disk select names.
-templ backupDisks(p *Page, d FeatureSettingsData) {
-	<section class="backup-disk" data-backup-disk="local" hidden?={ d.BackupDisk != "local" }>
-		<header class="backup-disk-head">
-			<i class="fa fa-server" aria-hidden="true"></i>
-			<strong>{ p.T("ui.features.backup_local_title") }</strong>
-		</header>
-		<p class="help-block no-margin">{ p.T("ui.features.backup_local_help") }</p>
-	</section>
-	<section class="backup-disk" data-backup-disk="s3" hidden?={ d.BackupDisk != "s3" }>
-		<header class="backup-disk-head">
-			<i class="fa fa-cloud" aria-hidden="true"></i>
-			<strong>{ p.T("ui.features.backup_s3_title") }</strong>
-			if d.S3Ready {
-				<span class="label label-success">{ p.T("ui.features.backup_s3_ready") }</span>
-			} else {
-				<span class="label label-warning">{ p.T("ui.features.backup_s3_not_ready") }</span>
-			}
-		</header>
-		<p class="help-block">{ p.T("ui.features.backup_s3_help") }</p>
-		<div class="backup-s3-grid">
-			@SettingInputs(p, d.S3)
+// backupSteps are the Backup wizard's steps, in order.
+var backupSteps = []string{"disk", "config", "test", "save"}
+
+// backupDiskIcons are the disk choices' icons.
+var backupDiskIcons = map[string]string{"local": "fa-server", "s3": "fa-cloud", "gdrive": "fa-folder"}
+
+// backupWizardState is the wizard's Alpine state: the step and the disk.
+func backupWizardState(d BackupSettingsData) string {
+	disk, _ := json.Marshal(d.Disk.Value)
+
+	return fmt.Sprintf("{ step: %d, disk: %s }", d.Step, disk)
+}
+
+// BackupSettingsForm is the Backup modal: pick the disk, set it up, test
+// it, then save. Every step is one form (Back and Next only show and hide),
+// so a save or a 422 works as in any feature modal; only the chosen disk's
+// part shows (the server leaves the other disks' fields out of a save).
+templ BackupSettingsForm(p *Page, d BackupSettingsData) {
+	<form id="feature-settings-form" class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data={ backupWizardState(d) }>
+		@CSRFField(p)
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="feature-settings-title">{ p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items.backup.name")}) }</h4>
 		</div>
-		@backupTest(p, "s3")
+		<div class="modal-body">
+			<ol class="wizard-steps">
+				for i, key := range backupSteps {
+					<li class={ "wizard-step", templ.KV("is-current", i+1 == d.Step), templ.KV("is-done", i+1 < d.Step) } x-bind:class={ fmt.Sprintf("{ 'is-current': step === %d, 'is-done': step > %d }", i+1, i+1) }>
+						<button type="button" x-on:click={ fmt.Sprintf("step = %d", i+1) } data-wizard-step={ key }>
+							<span class="wizard-step-num"><span class="wizard-step-n">{ strconv.Itoa(i + 1) }</span><i class="fa fa-check" aria-hidden="true"></i></span>
+							<span class="wizard-step-label">{ p.T("ui.features.backup_step_" + key) }</span>
+						</button>
+					</li>
+				}
+			</ol>
+			@wizardPanel(1, d.Step) {
+				<p class="help-block">{ p.T("ui.features.backup_disk_intro") }</p>
+				<div class="disk-choices" role="radiogroup">
+					for _, option := range d.Disk.Options {
+						<label class={ "disk-choice", templ.KV("is-active", option.Value == d.Disk.Value) } x-bind:class={ "{ 'is-active': disk === '" + option.Value + "' }" } data-disk-choice={ option.Value }>
+							<input type="radio" name={ d.Disk.Name } value={ option.Value } checked?={ option.Value == d.Disk.Value } x-model="disk"/>
+							<i class={ "fa", backupDiskIcons[option.Value] } aria-hidden="true"></i>
+							<strong>{ p.T("ui.features.backup_disk_" + option.Value + "_title") }</strong>
+							<span>{ p.T("ui.features.backup_disk_" + option.Value + "_desc") }</span>
+						</label>
+					}
+				</div>
+			}
+			@wizardPanel(2, d.Step) {
+				@backupDiskPart(d.Disk.Value, "local") {
+					<header class="backup-disk-head">
+						<i class="fa fa-server" aria-hidden="true"></i>
+						<strong>{ p.T("ui.features.backup_local_title") }</strong>
+					</header>
+					<p class="help-block no-margin">{ p.T("ui.features.backup_local_help") }</p>
+				}
+				@backupDiskPart(d.Disk.Value, "s3") {
+					@backupS3(p, d)
+				}
+				@backupDiskPart(d.Disk.Value, "gdrive") {
+					@gdriveBlock(p, d.GDrive)
+				}
+			}
+			@wizardPanel(3, d.Step) {
+				for _, disk := range []string{"local", "s3", "gdrive"} {
+					@backupDiskPart(d.Disk.Value, disk) {
+						@backupTest(p, disk)
+					}
+				}
+			}
+			@wizardPanel(4, d.Step) {
+				<p class="backup-summary">
+					{ p.T("ui.features.backup_summary") }
+					for _, option := range d.Disk.Options {
+						<strong hidden?={ option.Value != d.Disk.Value } x-bind:hidden={ "disk !== '" + option.Value + "'" }>{ p.T("ui.features.backup_disk_" + option.Value + "_title") }</strong>
+					}
+				</p>
+				@SettingInputs(p, d.Keep)
+			}
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default pull-left" data-dismiss="modal">{ p.T("ui.features.close") }</button>
+			<button type="button" class="btn btn-default" hidden?={ d.Step == 1 } x-bind:hidden="step === 1" x-on:click="step--" data-wizard-back><i class="fa fa-angle-left"></i> { p.T("ui.features.backup_back") }</button>
+			<button type="button" class="btn btn-primary" hidden?={ d.Step == len(backupSteps) } x-bind:hidden={ fmt.Sprintf("step === %d", len(backupSteps)) } x-on:click="step++" data-wizard-next>{ p.T("ui.features.backup_next") } <i class="fa fa-angle-right"></i></button>
+			<button type="submit" class="btn btn-primary" hidden?={ d.Step != len(backupSteps) } x-bind:hidden={ fmt.Sprintf("step !== %d", len(backupSteps)) }><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
+		</div>
+	</form>
+}
+
+// wizardPanel is one step of the Backup wizard.
+templ wizardPanel(n, current int) {
+	<div class="wizard-panel" data-wizard-panel={ strconv.Itoa(n) } hidden?={ n != current } x-bind:hidden={ fmt.Sprintf("step !== %d", n) }>
+		{ children... }
+	</div>
+}
+
+// backupDiskPart is the part of a step for one disk, shown while it is the
+// chosen one.
+templ backupDiskPart(chosen, disk string) {
+	<section class="backup-disk" data-backup-disk={ disk } hidden?={ chosen != disk } x-bind:hidden={ "disk !== '" + disk + "'" }>
+		{ children... }
 	</section>
-	<section class="backup-disk" data-backup-disk="gdrive" hidden?={ d.BackupDisk != "gdrive" }>
-		@gdriveBlock(p, d.GDrive)
-	</section>
+}
+
+// backupS3 is the S3 bucket's settings.
+templ backupS3(p *Page, d BackupSettingsData) {
+	<header class="backup-disk-head">
+		<i class="fa fa-cloud" aria-hidden="true"></i>
+		<strong>{ p.T("ui.features.backup_s3_title") }</strong>
+		if d.S3Ready {
+			<span class="label label-success">{ p.T("ui.features.backup_s3_ready") }</span>
+		} else {
+			<span class="label label-warning">{ p.T("ui.features.backup_s3_not_ready") }</span>
+		}
+	</header>
+	<p class="help-block">{ p.T("ui.features.backup_s3_help") }</p>
+	<div class="backup-s3-grid">
+		@SettingInputs(p, d.S3)
+	</div>
 }
 
 // backupTest tries a backup disk: a small file written, found and deleted.
 templ backupTest(p *Page, disk string) {
+	<header class="backup-disk-head">
+		<i class={ "fa", backupDiskIcons[disk] } aria-hidden="true"></i>
+		<strong>{ p.T("ui.features.backup_disk_" + disk + "_title") }</strong>
+	</header>
+	<p class="help-block">{ p.T("ui.features.backup_test_help_" + disk) }</p>
 	<div class="backup-disk-test">
 		<button type="button" class="btn btn-default btn-sm" hx-post={ "/admin/features/backup/test/" + disk } hx-target={ "#backup-test-" + disk } hx-swap="innerHTML" hx-disabled-elt="this" data-backup-test={ disk }><i class="fa fa-link"></i> { p.T("ui.features.test_connection") }</button>
 		<div class="backup-test-result" id={ "backup-test-" + disk } aria-live="polite"></div>
 	</div>
-	<p class="help-block no-margin">{ p.T("ui.features.backup_test_help_" + disk) }</p>
 }
 
-// gdriveBlock connects Google Drive the aaPanel way: open Google's consent
-// screen in a new tab, pick the account, paste the address Google lands on
-// back here, confirm. The OAuth client fields fold away once one is set.
+// gdriveBlock connects Google Drive the aaPanel way, in two parts: the
+// app's OAuth client (saved on its own, so Connect works before the wizard's
+// last step), then open Google's consent screen in a new tab, pick the
+// account, paste the address Google lands on back here, confirm.
 templ gdriveBlock(p *Page, g *GDriveData) {
 	<div class="gdrive-connect" data-gdrive>
 		<header class="backup-disk-head">
@@ -241,37 +341,28 @@ templ gdriveBlock(p *Page, g *GDriveData) {
 		</header>
 		if g.Connected {
 			<p class="help-block">{ p.Tf("ui.features.gdrive_folder", map[string]string{"folder": g.Folder}) }</p>
-			@backupTest(p, "gdrive")
 			<div class="backup-disk-actions">
 				<button type="button" class="btn btn-default btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect><i class="fa fa-times-circle"></i> { p.T("ui.features.gdrive_disconnect") }</button>
 			</div>
 		} else {
 			<p class="help-block">{ p.T("ui.features.gdrive_help") }</p>
-			<ol class="gdrive-steps">
-				<li>
-					<p>{ p.T("ui.features.gdrive_step_open") }</p>
-					if g.HasClient {
-						<a href="/admin/settings/gdrive/connect" target="_blank" rel="noopener" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
-					} else {
-						<a href="#gdrive-client" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-setup><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
-						<p class="help-block text-warning">{ p.T("ui.features.gdrive_client_missing") }</p>
-					}
-				</li>
-				<li><p>{ p.T("ui.features.gdrive_step_copy") }</p></li>
-				<li class={ templ.KV("has-error", g.Err != "") }>
-					<label class="control-label" for="gdrive-url">{ p.T("ui.features.gdrive_step_paste") }</label>
-					<textarea id="gdrive-url" name="gdrive_url" class="form-control" rows="3" spellcheck="false" autocomplete="off" placeholder={ p.T("ui.features.gdrive_url_placeholder") } aria-describedby="gdrive-url-error">{ g.URL }</textarea>
-					if g.Err != "" {
-						<p class="help-block" id="gdrive-url-error" data-gdrive-error>{ g.Err }</p>
-					}
-					<button type="button" class="btn btn-success btn-sm" style="margin-top:8px" hx-post="/admin/settings/gdrive/verify" hx-include="#gdrive-url" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-verify><i class="fa fa-check"></i> { p.T("ui.features.gdrive_confirm") }</button>
-				</li>
-			</ol>
 		}
-		<details id="gdrive-client" class="gdrive-client" open?={ !g.HasClient }>
-			<summary>{ p.T("ui.features.gdrive_client_title") }</summary>
+		<section id="gdrive-client" class="gdrive-part" x-data={ fmt.Sprintf("{ guide: %t }", !g.HasClient) }>
+			<h5 class="gdrive-part-head">
+				<span class="gdrive-part-num">1</span>
+				{ p.T("ui.features.gdrive_client_title") }
+				if g.HasClient {
+					<span class="label label-success" data-gdrive-client-set>{ p.T("ui.features.gdrive_client_set") }</span>
+				} else {
+					<span class="label label-warning">{ p.T("ui.features.gdrive_client_not_set") }</span>
+				}
+			</h5>
 			<p class="help-block">{ p.T("ui.features.gdrive_client_help") }</p>
-			<ol class="gdrive-guide" data-gdrive-guide>
+			<button type="button" class="btn btn-link btn-xs gdrive-guide-toggle" x-on:click="guide = !guide" x-bind:aria-expanded="guide" aria-controls="gdrive-guide">
+				<i class="fa fa-info-circle"></i>
+				<span x-text={ fmt.Sprintf("guide ? %s : %s", jsString(p.T("ui.features.gdrive_guide_hide")), jsString(p.T("ui.features.gdrive_guide_show"))) }>{ p.T("ui.features.gdrive_guide_show") }</span>
+			</button>
+			<ol id="gdrive-guide" class="gdrive-guide" data-gdrive-guide hidden?={ g.HasClient } x-bind:hidden="!guide">
 				for _, step := range gdriveGuide {
 					<li>
 						{ p.T("ui.features.gdrive_guide_" + step.Key) }
@@ -281,8 +372,44 @@ templ gdriveBlock(p *Page, g *GDriveData) {
 					</li>
 				}
 			</ol>
-			@SettingInputs(p, g.Client)
-		</details>
+			<div class="backup-s3-grid">
+				@SettingInputs(p, g.Client)
+			</div>
+			<div class="backup-disk-actions">
+				if g.ClientSaved {
+					<span class="text-success" data-gdrive-client-saved><i class="fa fa-check-circle"></i> { p.T("ui.features.gdrive_client_saved") }</span>
+				}
+				<button type="button" class="btn btn-default btn-sm" hx-post="/admin/features/backup/gdrive-client" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-client-save><i class="fa fa-save"></i> { p.T("ui.features.gdrive_client_save") }</button>
+			</div>
+		</section>
+		if !g.Connected {
+			<section class="gdrive-part">
+				<h5 class="gdrive-part-head">
+					<span class="gdrive-part-num">2</span>
+					{ p.T("ui.features.gdrive_connect_title") }
+				</h5>
+				<ol class="gdrive-steps">
+					<li>
+						<p>{ p.T("ui.features.gdrive_step_open") }</p>
+						if g.HasClient {
+							<a href="/admin/settings/gdrive/connect" target="_blank" rel="noopener" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-open><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
+						} else {
+							<a href="#gdrive-client" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-setup><i class="fa fa-external-link"></i> { p.T("ui.features.gdrive_connect") }</a>
+							<p class="help-block text-warning">{ p.T("ui.features.gdrive_client_missing") }</p>
+						}
+					</li>
+					<li><p>{ p.T("ui.features.gdrive_step_copy") }</p></li>
+					<li class={ templ.KV("has-error", g.Err != "") }>
+						<label class="control-label" for="gdrive-url">{ p.T("ui.features.gdrive_step_paste") }</label>
+						<textarea id="gdrive-url" name="gdrive_url" class="form-control" rows="3" spellcheck="false" autocomplete="off" placeholder={ p.T("ui.features.gdrive_url_placeholder") } aria-describedby="gdrive-url-error">{ g.URL }</textarea>
+						if g.Err != "" {
+							<p class="help-block" id="gdrive-url-error" data-gdrive-error>{ g.Err }</p>
+						}
+						<button type="button" class="btn btn-success btn-sm" style="margin-top:8px" hx-post="/admin/settings/gdrive/verify" hx-include="#gdrive-url" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-verify><i class="fa fa-check"></i> { p.T("ui.features.gdrive_confirm") }</button>
+					</li>
+				</ol>
+			</section>
+		}
 	</div>
 }
 

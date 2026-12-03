@@ -315,16 +315,6 @@
     var el = e.target;
     if (el && el.hasAttribute && el.hasAttribute('data-autosubmit') && el.form) el.form.requestSubmit();
   });
-
-  // The Backup modal shows only the chosen disk's settings.
-  d.addEventListener('change', function (e) {
-    var el = e.target;
-    if (!el || el.name !== 'backup__disk' || !el.form) return;
-    Array.prototype.forEach.call(el.form.querySelectorAll('[data-backup-disk]'), function (part) {
-      part.hidden = part.getAttribute('data-backup-disk') !== el.value;
-    });
-  });
-
   // Filter bars submit only the filters that are set: empty fields are
   // disabled for the moment htmx (or the browser) reads the form, so URLs
   // stay short (?status=active, not ?q=&status=active&team=…). Capture phase

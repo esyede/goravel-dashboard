@@ -86,12 +86,15 @@ func backupS3Usable(cfg map[string]string) bool {
 var ErrBackupTestNotSet = errors.New("ui.features.backup_test_not_set")
 
 // TestBackupDisk writes, finds and deletes a small file in the backup
-// folder: "s3" with s3 (the form's bucket fields) over the saved ones,
-// "gdrive" with the connected account. It proves the archives can go there.
+// folder: "local" on this server, "s3" with s3 (the form's bucket fields)
+// over the saved ones, "gdrive" with the connected account. It proves the
+// archives can go there.
 func TestBackupDisk(disk string, s3 map[string]string) error {
 	var driver filesystem.Driver
 	var err error
 	switch disk {
+	case "local":
+		driver, err = Disk("local")
 	case "s3":
 		cfg := backupS3Config(s3)
 		if !backupS3Usable(cfg) {

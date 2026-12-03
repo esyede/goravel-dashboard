@@ -342,6 +342,34 @@ img.img-loading { color: transparent; }
 .modal .row > [class*="col-"] { padding-left: 8px; padding-right: 8px; }
 
 /* Google Drive connect steps (Backup settings). */
+.backup-wizard [hidden] { display: none !important; }
+.wizard-steps { display: flex; gap: 4px; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: none; }
+.wizard-step { flex: 1 1 0; min-width: 0; position: relative; }
+.wizard-step::after { content: ""; position: absolute; top: 13px; left: calc(50% + 18px); right: calc(-50% + 18px); height: 2px; background: var(--border); }
+.wizard-step:last-child::after { display: none; }
+.wizard-step.is-done::after { background: var(--primary); }
+.wizard-step > button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.wizard-step-num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border-strong, var(--border)); background: var(--surface); font-weight: 600; font-size: 12px; position: relative; z-index: 1; }
+.wizard-step-num .fa { display: none; }
+.wizard-step.is-current > button { color: var(--text); font-weight: 600; }
+.wizard-step.is-current .wizard-step-num { border-color: var(--primary); color: var(--primary); }
+.wizard-step.is-done .wizard-step-num { border-color: var(--primary); background: var(--primary); color: #fff; }
+.wizard-step.is-done .wizard-step-n { display: none; }
+.wizard-step.is-done .wizard-step-num .fa { display: inline; }
+.wizard-step-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 575px) { .disk-choices { grid-template-columns: 1fr; } }
+.disk-choice { position: relative; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm, 7px); background: var(--surface-2); cursor: pointer; font-weight: 400; transition: border-color .15s, background .15s; }
+.disk-choice:hover { border-color: var(--border-strong, var(--border)); }
+.disk-choice > input { position: absolute; opacity: 0; pointer-events: none; }
+.disk-choice > .fa { font-size: 18px; color: var(--muted); margin-bottom: 2px; }
+.disk-choice > strong { font-size: 13px; }
+.disk-choice > span { font-size: 11.5px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.disk-choice.is-active { border-color: var(--primary); background: var(--primary-soft); }
+.disk-choice.is-active > .fa { color: var(--primary); }
+.disk-choice:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.backup-summary { margin-bottom: 14px; font-size: 13px; }
+.backup-wizard .modal-footer .pull-left { margin-right: auto; }
 .backup-disk { margin-top: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm, 7px); background: var(--surface-2); }
 .backup-disk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; }
 .backup-disk-head > .fa { color: var(--muted); width: 16px; text-align: center; }
@@ -354,20 +382,20 @@ img.img-loading { color: transparent; }
 @media (max-width: 575px) { .backup-s3-grid { grid-template-columns: 1fr; } }
 .backup-disk-test { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .backup-test-result { flex: 1 1 200px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
-.backup-disk-actions { margin-top: 12px; }
+.backup-disk-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; font-size: 12px; }
+.gdrive-part { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.gdrive-part-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.gdrive-part-head > .label { margin-left: auto; }
+.gdrive-part-num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 11px; }
+.gdrive-guide-toggle { padding-left: 0; margin-bottom: 6px; }
+.gdrive-part:target { outline: 2px solid var(--primary); outline-offset: 2px; }
 .gdrive-steps { margin: 6px 0 10px; padding-left: 20px; }
 .gdrive-steps > li { margin-bottom: 10px; font-size: 12px; }
 .gdrive-steps > li > p { margin-bottom: 5px; }
 .gdrive-steps textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
-.gdrive-client { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.gdrive-client > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-.gdrive-client[open] > summary { margin-bottom: 6px; }
-.backup-disk[hidden] { display: none !important; }
 .gdrive-guide { padding-left: 20px; margin-bottom: 12px; font-size: 12px; }
 .gdrive-guide > li { margin-bottom: 6px; }
 .gdrive-guide a { white-space: nowrap; }
-.gdrive-client:target { outline: 2px solid var(--primary); outline-offset: 6px; border-radius: 4px; }
-
 /* Every control in a row is the same height (inputs, selects, addons,
    file pickers); no browser-native datalist arrow. */
 input.form-control[list]::-webkit-calendar-picker-indicator { display: none !important; }

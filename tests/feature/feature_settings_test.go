@@ -288,7 +288,8 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	s.NotContains(modal, "gdrive__folder_id")
 	s.Contains(modal, `href="#gdrive-client"`, "no OAuth client yet: the button leads to its fields")
 	s.NotContains(modal, `data-gdrive-open`)
-	s.Contains(modal, `<details id="gdrive-client" class="gdrive-client" open`)
+	s.Contains(modal, `id="gdrive-client" class="gdrive-part"`)
+	s.NotContains(modal, `data-gdrive-guide hidden`, "no client yet: the guide is open")
 	s.Contains(modal, "data-gdrive-guide", "the steps to make the OAuth client")
 	s.Contains(modal, "https://console.cloud.google.com/auth/clients/create")
 
@@ -345,10 +346,20 @@ func (s *FeatureSettingsTestSuite) TestBackupDiskSettings() {
 	}
 	admin := s.AdminLogin("admin@saas.test")
 	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
-	s.Contains(modal, `data-backup-disk="local">`, "local is the default disk")
+	s.Contains(modal, `class="backup-wizard"`)
+	s.Contains(modal, `x-data="{ step: 1, disk: &#34;local&#34; }"`, "the wizard opens on the disk step")
+	for _, step := range []string{"disk", "config", "test", "save"} {
+		s.Contains(modal, `data-wizard-step="`+step+`"`)
+	}
+	s.Contains(modal, `value="local" checked`, "local is the default disk")
+	s.Contains(modal, `data-backup-disk="local" x-bind:hidden`)
 	s.Contains(modal, `data-backup-disk="s3" hidden`)
 	s.Contains(modal, `data-backup-disk="gdrive" hidden`)
 	s.Contains(modal, "backup__s3_bucket")
+	s.Contains(modal, `data-backup-test="local"`)
+
+	errs := s.Content(s.PatchForm(admin, "/admin/features/backup/settings", "backup__disk=local&backup__keep=0").AssertStatus(422))
+	s.Contains(errs, `step: 4`, "a bad keep opens the save step")
 
 	_, err := services.Disk(services.BackupS3Disk)
 	s.Error(err, "no bucket yet")
@@ -367,7 +378,7 @@ func (s *FeatureSettingsTestSuite) TestBackupDiskSettings() {
 	s.NoError(err, "the saved bucket applies without a restart")
 
 	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
-	s.Contains(modal, `data-backup-disk="s3">`)
+	s.Contains(modal, `data-backup-disk="s3" x-bind:hidden`)
 	s.Contains(modal, `data-backup-disk="local" hidden`)
 
 	s.PatchForm(admin, "/admin/features/backup/settings", "backup__disk=local&backup__keep=7").AssertStatus(303)
@@ -433,11 +444,12 @@ func (s *FeatureSettingsTestSuite) TestBackupDiskConnectionTest() {
 	s.Contains(failed, "AccessDenied")
 
 	s.Contains(test("gdrive", url.Values{}), `data-test-result="fail"`, "Google Drive is not connected")
-	s.PostForm(admin, "/admin/features/backup/test/local", "").AssertNotFound()
+	s.Contains(test("local", url.Values{}), `data-test-result="ok"`)
+	s.PostForm(admin, "/admin/features/backup/test/ftp", "").AssertNotFound()
 }
 
 // The developer's OAuth client in .env serves every installation: Connect
-// works with nothing saved in the panel, and the client fields fold away.
+// works with nothing saved in the panel, and the client's guide folds away.
 func (s *FeatureSettingsTestSuite) TestGoogleDriveClientFromEnvironment() {
 	s.T().Setenv("GDRIVE_CLIENT_ID", "env-cid.apps.googleusercontent.com")
 	s.T().Setenv("GDRIVE_CLIENT_SECRET", "GOCSPX-env")
@@ -448,7 +460,8 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveClientFromEnvironment() {
 	admin := s.AdminLogin("admin@saas.test")
 	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
 	s.Contains(modal, "data-gdrive-open")
-	s.Contains(modal, `<details id="gdrive-client" class="gdrive-client">`)
+	s.Contains(modal, "data-gdrive-client-set")
+	s.Contains(modal, `data-gdrive-guide hidden`)
 	s.Contains(modal, "GDRIVE_CLIENT_ID")
 
 	consent := s.Get(admin, "/admin/settings/gdrive/connect")
@@ -456,4 +469,30 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveClientFromEnvironment() {
 	location, err := url.Parse(consent.Headers().Get("Location"))
 	s.Require().Nil(err)
 	s.Equal("env-cid.apps.googleusercontent.com", location.Query().Get("client_id"))
+}
+
+// Save client in the wizard stores only the OAuth client and keeps the
+// wizard open on the Google Drive settings, so Connect works right away.
+func (s *FeatureSettingsTestSuite) TestGoogleDriveClientSavedFromWizard() {
+	s.T().Setenv("GDRIVE_CLIENT_ID", "")
+	s.T().Setenv("GDRIVE_CLIENT_SECRET", "")
+	admin := s.AdminLogin("admin@saas.test")
+	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, `id="gdrive-client" class="gdrive-part"`, "the client is shown, not folded")
+	s.Contains(modal, "data-gdrive-setup")
+
+	form := url.Values{
+		"backup__disk": {"gdrive"}, "backup__keep": {"9"},
+		"gdrive__oauth_client_id": {"wiz.apps.googleusercontent.com"}, "gdrive__oauth_client_secret": {"GOCSPX-wiz"},
+	}
+	res := s.PostForm(admin, "/admin/features/backup/gdrive-client", form.Encode())
+	res.AssertOk()
+	body := s.Content(res)
+	s.Contains(body, "data-gdrive-client-saved")
+	s.Contains(body, "data-gdrive-open", "Connect is live")
+	s.Contains(body, `step: 2, disk: &#34;gdrive&#34;`)
+	s.Contains(body, `value="9"`, "the rest of the form stays as filled in")
+	s.Equal("wiz.apps.googleusercontent.com", s.settings.String(nil, "gdrive.oauth_client_id"))
+	s.NotEqual("gdrive", s.settings.String(nil, "backup.disk"), "only the client is saved")
+	s.NotEqual("9", s.settings.String(nil, "backup.keep"))
 }

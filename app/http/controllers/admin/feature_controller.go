@@ -110,45 +110,78 @@ func (r *FeatureController) renderSettings(ctx http.Context, status int, feature
 func (r *FeatureController) renderBackupSettings(ctx http.Context, status int, pasted, reason string) http.Response {
 	feature, _ := services.FeatureSpecOf(services.FeatureBackup)
 
-	return r.renderSettingsWith(ctx, status, feature, nil, nil, func(data *views.GDriveData) {
-		data.URL, data.Err = pasted, reason
+	return r.renderSettingsWith(ctx, status, feature, nil, nil, func(data *views.BackupSettingsData) {
+		data.GDrive.URL, data.GDrive.Err = pasted, reason
+		data.Disk.Value, data.Step = "gdrive", 2
 	})
 }
 
-func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, feature services.FeatureSpec, posted, errs map[string]string, gdrive func(*views.GDriveData)) http.Response {
+func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, feature services.FeatureSpec, posted, errs map[string]string, backup func(*views.BackupSettingsData)) http.Response {
 	p := views.NewAdminPage(ctx)
-	fields := feature.Settings
-	data := views.FeatureSettingsData{Key: feature.Key}
+	title := p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
+	if feature.Key == services.FeatureBackup {
+		data := backupSettingsData(ctx, p, feature, posted, errs)
+		if backup != nil {
+			backup(&data)
+		}
+		return r.renderModal(ctx, p, status, title, views.BackupSettingsForm(p, data))
+	}
+
+	data := views.FeatureSettingsData{Key: feature.Key, Fields: settingInputs(ctx, p, feature.Settings, posted, errs)}
 	if feature.Key == services.FeatureBilling {
 		for _, gateway := range services.PaymentGateways() {
 			data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		}
 	}
-	if feature.Key == services.FeatureBackup {
-		var s3, client []services.SettingField
-		fields, s3, client = splitBackupFields(fields)
-		settings := services.NewSettingsService()
-		data.BackupDisk = settings.String(ctx, "backup.disk")
-		if posted != nil {
-			data.BackupDisk = posted["backup.disk"]
+
+	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))
+}
+
+// backupSettingsData fills the Backup wizard. It opens on the first step,
+// or after a 422 on the first step with an error.
+func backupSettingsData(ctx http.Context, p *views.Page, feature services.FeatureSpec, posted, errs map[string]string) views.BackupSettingsData {
+	rest, s3, client := splitBackupFields(feature.Settings)
+	var disk, keep []services.SettingField
+	for _, field := range rest {
+		if field.Key == "backup.disk" {
+			disk = append(disk, field)
+		} else {
+			keep = append(keep, field)
 		}
-		data.S3 = settingInputs(ctx, p, s3, posted, errs)
-		data.S3Ready = services.BackupS3Ready()
-		id, _ := services.GDriveClient()
-		data.GDrive = &views.GDriveData{
+	}
+	settings := services.NewSettingsService()
+	id, _ := services.GDriveClient()
+	data := views.BackupSettingsData{
+		Disk:    settingInputs(ctx, p, disk, posted, errs)[0],
+		Keep:    settingInputs(ctx, p, keep, posted, errs),
+		S3:      settingInputs(ctx, p, s3, posted, errs),
+		S3Ready: services.BackupS3Ready(),
+		GDrive: &views.GDriveData{
 			Connected: settings.String(ctx, "gdrive.refresh_token") != "",
 			Folder:    services.GDriveFolderName(),
 			HasClient: id != "",
 			Client:    settingInputs(ctx, p, client, posted, errs),
-		}
-		if gdrive != nil {
-			gdrive(data.GDrive)
+		},
+		Step: 1,
+	}
+	for step, fields := range [][]services.SettingField{disk, append(s3, client...), nil, keep} {
+		if hasError(fields, errs) {
+			data.Step = step + 1
+			break
 		}
 	}
-	data.Fields = settingInputs(ctx, p, fields, posted, errs)
-	title := p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("ui.features.items." + feature.Key + ".name")})
 
-	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))
+	return data
+}
+
+func hasError(fields []services.SettingField, errs map[string]string) bool {
+	for _, field := range fields {
+		if _, failed := errs[field.Key]; failed {
+			return true
+		}
+	}
+
+	return false
 }
 
 // splitBackupFields sorts the Backup fields into the ones every disk uses,
@@ -214,6 +247,32 @@ func (r *FeatureController) SaveSettings(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
 }
 
+// SaveGDriveClient saves only the Google OAuth client from the Backup
+// wizard and shows the wizard again on the Google Drive settings, the rest
+// of the form as filled in, so Connect works before the last step.
+func (r *FeatureController) SaveGDriveClient(ctx http.Context) http.Response {
+	feature, _ := services.FeatureSpecOf(services.FeatureBackup)
+	_, _, client := splitBackupFields(feature.Settings)
+	values := readSettingInputs(ctx, client)
+	posted := readSettingInputs(ctx, feature.Settings)
+	for key, value := range values {
+		posted[key] = value
+	}
+	status := http.StatusOK
+	changed := changedSettingKeys(ctx, values)
+	errs := r.settings.Update(values)
+	if len(errs) > 0 {
+		status = http.StatusUnprocessableEntity
+	} else {
+		r.logSettings(ctx, map[string]any{"feature": feature.Key, "keys": changed})
+	}
+
+	return r.renderSettingsWith(ctx, status, feature, posted, errs, func(data *views.BackupSettingsData) {
+		data.Disk.Value, data.Step = "gdrive", 2
+		data.GDrive.ClientSaved = len(errs) == 0
+	})
+}
+
 func (r *FeatureController) logSettings(ctx http.Context, props map[string]any) {
 	if err := services.Log(ctx, "admin.feature_settings_changed", "", nil, nil, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
@@ -270,11 +329,11 @@ func (r *FeatureController) SaveGatewaySettings(ctx http.Context) http.Response 
 	return ctx.Response().Redirect(http.StatusSeeOther, "/admin/features")
 }
 
-// TestBackupDisk tries the Backup modal's s3 bucket (as filled in, saved
-// or not) or the connected Google Drive.
+// TestBackupDisk tries a backup disk: this server's, the Backup modal's s3
+// bucket (as filled in, saved or not) or the connected Google Drive.
 func (r *FeatureController) TestBackupDisk(ctx http.Context) http.Response {
 	disk := ctx.Request().Route("disk")
-	if disk != "s3" && disk != "gdrive" {
+	if disk != "local" && disk != "s3" && disk != "gdrive" {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 	var s3 map[string]string

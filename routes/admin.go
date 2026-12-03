@@ -116,6 +116,7 @@ func Admin() {
 	panel.Patch("/admin/features/{feature}/settings", featureController.SaveSettings)
 	panel.Post("/admin/features/{feature}/settings", featureController.SaveSettings) // no-JS form
 	panel.Post("/admin/features/backup/test/{disk}", featureController.TestBackupDisk)
+	panel.Post("/admin/features/backup/gdrive-client", featureController.SaveGDriveClient)
 	panel.Get("/admin/features/billing/gateways/{gateway}", featureController.GatewaySettings)
 	panel.Patch("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings)
 	panel.Post("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings) // no-JS form
