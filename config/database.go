@@ -35,7 +35,10 @@ func init() {
 				// parity with Postgres/MySQL) and the busy timeout stays on.
 				// WAL lets readers run while a write is in progress (device
 				// touches, activity logs) instead of queueing behind it.
-				"dsn":      "file:" + config.EnvString("DB_DATABASE", "forge") + "?_pragma=busy_timeout(60000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
+				// Transactions start IMMEDIATE (SQLite ignores FOR UPDATE):
+				// read-then-write transactions queue on the write lock (busy
+				// timeout) instead of failing with SQLITE_BUSY at the write.
+				"dsn":      "file:" + config.EnvString("DB_DATABASE", "forge") + "?_txlock=immediate&_pragma=busy_timeout(60000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
 				"prefix":   "",
 				"singular": false,
 				"via": func() (driver.Driver, error) {
@@ -96,6 +99,16 @@ func init() {
 		// Sets the threshold for slow queries in milliseconds, the slow query will be logged.
 		// Unit: Millisecond
 		"slow_threshold": 200,
+
+		// Redis connections (CACHE_STORE / SESSION_DRIVER / QUEUE_CONNECTION=redis).
+		"redis": map[string]any{
+			"default": map[string]any{
+				"host":     config.Env("REDIS_HOST", "127.0.0.1"),
+				"password": config.Env("REDIS_PASSWORD", ""),
+				"port":     config.Env("REDIS_PORT", 6379),
+				"database": config.Env("REDIS_DB", 0),
+			},
+		},
 
 		// Migration Repository Table
 		//

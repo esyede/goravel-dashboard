@@ -105,16 +105,24 @@ func kindOf(column driver.Column) columnKind {
 }
 
 // dumpTables is every table of the default connection but the migrations
-// log (a restore runs the migrations of the code it runs on).
+// log (a restore runs the migrations of the code it runs on) and the
+// running instance's own state: queued and failed jobs (a restore would
+// send old mails again), and cache, lock and session tables of the
+// database drivers. A restore leaves those tables alone.
 func dumpTables() ([]string, error) {
 	tables, err := facades.Schema().GetTables()
 	if err != nil {
 		return nil, fmt.Errorf("list tables: %w", err)
 	}
-	migrations := facades.Config().GetString("database.migrations.table", "migrations")
+	config := facades.Config()
+	skip := map[string]bool{
+		config.GetString("database.migrations.table", "migrations"): true,
+		config.GetString("queue.failed.table", "failed_jobs"):       true,
+		"jobs": true, "failed_jobs": true, "cache": true, "cache_locks": true, "sessions": true,
+	}
 	names := []string{}
 	for _, table := range tables {
-		if table.Name != migrations && !strings.HasPrefix(table.Name, "sqlite_") {
+		if !skip[table.Name] && !strings.HasPrefix(table.Name, "sqlite_") {
 			names = append(names, table.Name)
 		}
 	}

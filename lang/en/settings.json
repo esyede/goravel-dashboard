@@ -39,7 +39,8 @@
     "passkey_not_found": "That passkey no longer exists.",
     "passkey_limit": "You have reached the maximum number of passkeys. Remove one first.",
     "passkey_unsupported": "This browser cannot use passkeys here. Use a current browser over HTTPS (or localhost).",
-    "passkey_cancelled": "The passkey prompt was closed or timed out."
+    "passkey_cancelled": "The passkey prompt was closed or timed out.",
+    "impersonating": "Two-factor sign-in and passkeys cannot be changed while viewing as this user."
   },
   "profile": {
     "title": "Account settings",

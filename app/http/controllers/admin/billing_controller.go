@@ -151,9 +151,9 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 	data := views.AdminSubscriptionsData{Query: query, Plans: r.grantablePlans(),
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/subscriptions", Query: url.Values{"q": {query}}, PerPage: perPage}}
 	for _, row := range rows {
-		team := &models.Team{}
-		team.ID = row.TeamID
-		state := r.billing.Status(team).State
+		state := services.SubscriptionState(&models.Subscription{
+			Period: row.Period, EndsAt: row.EndsAt, CancelAtPeriodEnd: row.Cancel, CanceledAt: row.Canceled,
+		})
 		data.Rows = append(data.Rows, views.AdminSubscriptionRow{
 			TeamID: row.TeamID, Team: row.TeamName, Plan: row.PlanName, Period: row.Period, State: state,
 			EndsAt: appsupport.FormatTime(row.EndsAt, "d-m-Y"), Cancel: row.Cancel,

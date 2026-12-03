@@ -11,17 +11,21 @@ import (
 type Kernel struct {
 }
 
+// Schedule runs on every instance with RUN_SCHEDULER on. OnOneServer takes a
+// cache lock per run, so with a shared cache store (redis) one instance
+// runs each job; on the per-process memory store it guards nothing, and
+// the jobs below stay safe anyway (each is idempotent or claims its rows).
 func (kernel Kernel) Schedule() []schedule.Event {
 	return []schedule.Event{
 		// Housekeeping; idempotent, so overlapping instances are harmless.
-		facades.Schedule().Command("app:prune").Cron(facades.Config().GetString("prune.schedule", "0 3 * * *")).SkipIfStillRunning(),
+		facades.Schedule().Command("app:prune").Cron(facades.Config().GetString("prune.schedule", "0 3 * * *")).SkipIfStillRunning().OnOneServer(),
 		// Announce news whose publication time has come (D23); each article
 		// is claimed atomically, so several instances never notify twice.
-		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning(),
+		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning().OnOneServer(),
 		// Billing heartbeat (D25): renewal invoices, reminders, expiries.
-		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning(),
+		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Backups (feature "backup"); a no-op while the feature is off.
-		facades.Schedule().Command("app:backup").Cron(facades.Config().GetString("backup.schedule", "30 2 * * *")).SkipIfStillRunning(),
+		facades.Schedule().Command("app:backup").Cron(facades.Config().GetString("backup.schedule", "30 2 * * *")).SkipIfStillRunning().OnOneServer(),
 	}
 }
 

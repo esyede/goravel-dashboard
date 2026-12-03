@@ -141,8 +141,10 @@ func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 		return false
 	}
 	if row.LastSeenAt == nil || row.LastSeenAt.Lt(carbon.Now().SubSeconds(deviceSeenEvery)) {
-		_, _ = facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
-			Update(map[string]any{"last_seen_at": carbon.NewDateTime(carbon.Now()), "ip": ctx.Request().Ip()})
+		if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
+			Update(map[string]any{"last_seen_at": carbon.NewDateTime(carbon.Now()), "ip": ctx.Request().Ip()}); err != nil {
+			facades.Log().Warning(fmt.Sprintf("device %d last seen: %v", row.ID, err))
+		}
 	}
 
 	return true

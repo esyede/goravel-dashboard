@@ -87,12 +87,17 @@ func (r *BillingService) Run() BillingRunResult {
 	now := carbon.Now()
 	grace := billingDays("grace_days")
 
-	// Renewal invoices.
+	// Renewal invoices. Teams with an open invoice are skipped in the query
+	// (issueRenewal checks again under the lock), not one by one.
 	var due []models.Subscription
-	_ = facades.Orm().Query().WhereIn("period", []any{models.PeriodMonthly, models.PeriodYearly}).
+	if err := facades.Orm().Query().WhereIn("period", []any{models.PeriodMonthly, models.PeriodYearly}).
 		WhereNull("canceled_at").Where("cancel_at_period_end", false).
 		Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(billingDays("renewal_days")))).
-		Where("ends_at > ?", carbon.NewDateTime(now.Copy().SubDays(grace))).Get(&due)
+		Where("ends_at > ?", carbon.NewDateTime(now.Copy().SubDays(grace))).
+		Where("NOT EXISTS (SELECT 1 FROM invoices i WHERE i.team_id = subscriptions.team_id AND i.status = ?)", models.InvoiceUnpaid).
+		Get(&due); err != nil {
+		facades.Log().Error(fmt.Sprintf("billing run: due renewals: %v", err))
+	}
 	for i := range due {
 		if r.issueRenewal(&due[i], grace) {
 			result.Renewals++
@@ -101,8 +106,10 @@ func (r *BillingService) Run() BillingRunResult {
 
 	// Reminders: 7, 3 and 1 day(s) before the end.
 	var ending []models.Subscription
-	_ = facades.Orm().Query().WhereNull("canceled_at").Where("cancel_at_period_end", false).
-		Where("ends_at > ?", carbon.NewDateTime(now)).Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(7))).Get(&ending)
+	if err := facades.Orm().Query().WhereNull("canceled_at").Where("cancel_at_period_end", false).
+		Where("ends_at > ?", carbon.NewDateTime(now)).Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(7))).Get(&ending); err != nil {
+		facades.Log().Error(fmt.Sprintf("billing run: reminders: %v", err))
+	}
 	for i := range ending {
 		if r.remind(&ending[i]) {
 			result.Reminders++
@@ -110,16 +117,20 @@ func (r *BillingService) Run() BillingRunResult {
 	}
 
 	// Overdue invoices.
-	expired, _ := facades.Orm().Query().Model(&models.Invoice{}).Where("status", models.InvoiceUnpaid).
+	expired, err := facades.Orm().Query().Model(&models.Invoice{}).Where("status", models.InvoiceUnpaid).
 		Where("due_at < ?", carbon.NewDateTime(now)).Update("status", models.InvoiceExpired)
-	if expired != nil {
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("billing run: expire invoices: %v", err))
+	} else {
 		result.Expired = int(expired.RowsAffected)
 	}
 
 	// Plans that ended (trial over, or grace over).
 	var lapsed []models.Subscription
-	_ = facades.Orm().Query().WhereNull("canceled_at").WhereNull("ended_notified_at").
-		Where("ends_at <= ?", carbon.NewDateTime(now)).Get(&lapsed)
+	if err := facades.Orm().Query().WhereNull("canceled_at").WhereNull("ended_notified_at").
+		Where("ends_at <= ?", carbon.NewDateTime(now)).Get(&lapsed); err != nil {
+		facades.Log().Error(fmt.Sprintf("billing run: lapsed plans: %v", err))
+	}
 	for i := range lapsed {
 		if subscriptionState(&lapsed[i]) != BillingFree {
 			continue // still in grace

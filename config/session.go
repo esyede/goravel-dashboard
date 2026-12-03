@@ -7,6 +7,7 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/path"
 	"github.com/goravel/framework/support/str"
+	redisfacades "github.com/goravel/redis/facades"
 
 	"goravel/app/support"
 )
@@ -34,6 +35,14 @@ func init() {
 			},
 			"framework_file": map[string]any{
 				"driver": "file",
+			},
+			// Shared by every instance (no sticky sessions or shared volume).
+			"redis": map[string]any{
+				"driver":     "custom",
+				"connection": "default",
+				"via": func() (session.Driver, error) {
+					return redisfacades.Session("redis")
+				},
 			},
 		},
 

@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
@@ -98,35 +100,43 @@ func NewSettingsService() *SettingsService {
 }
 
 // All returns every whitelisted setting merged with defaults (I12), cached per
-// request and, for settings.cache_ttl seconds, in the cache store.
+// request and, for settings.cache_ttl seconds, in the cache store. The map is
+// shared between requests: callers must not modify it.
 func (r *SettingsService) All(ctx http.Context) map[string]string {
+	return currentSettings(ctx).all
+}
+
+// settingsSnapshot is one decoded copy of the settings rows. It is shared
+// between requests and goroutines, so it is never modified once built.
+type settingsSnapshot struct {
+	raw    string            // the cached JSON it was decoded from
+	stored map[string]string // the rows (key → decoded value)
+	all    map[string]string // every whitelisted key, defaults filled in
+}
+
+// lastSettings is the last snapshot built: while the cache store returns the
+// same JSON, no request decodes it again.
+var lastSettings atomic.Pointer[settingsSnapshot]
+
+// currentSettings is the request's snapshot (built once per request; ctx may
+// be nil outside one).
+func currentSettings(ctx http.Context) *settingsSnapshot {
 	if ctx != nil {
-		if cached, ok := ctx.Value(settingsCacheKey).(map[string]string); ok {
+		if cached, ok := ctx.Value(settingsCacheKey).(*settingsSnapshot); ok {
 			return cached
 		}
 	}
 
-	values := map[string]string{}
-	for key := range settingSpecs {
-		values[key] = r.Default(key)
-	}
-
-	for key, value := range storedSettings() {
-		if _, ok := settingSpecs[key]; !ok {
-			continue // unknown rows never surface (I12)
-		}
-		values[key] = value
-	}
-
+	snapshot := loadSettings()
 	if ctx != nil {
-		ctx.WithValue(settingsCacheKey, values)
+		ctx.WithValue(settingsCacheKey, snapshot)
 	}
 
-	return values
+	return snapshot
 }
 
-// storedSettings reads the settings rows (key → decoded value) through the cache.
-func storedSettings() map[string]string {
+// loadSettings reads the settings rows through the cache store.
+func loadSettings() *settingsSnapshot {
 	load := func() (map[string]string, error) {
 		var rows []models.Setting
 		if err := facades.Orm().Query().Get(&rows); err != nil {
@@ -143,22 +153,49 @@ func storedSettings() map[string]string {
 
 	ttl := facades.Config().GetInt("settings.cache_ttl", 30)
 	if ttl <= 0 {
-		stored, _ := load()
-		return stored
+		stored, err := load()
+		if err != nil {
+			facades.Log().Error("load settings: " + err.Error())
+		}
+		return newSettingsSnapshot("", stored)
 	}
 
-	// Through rememberJSON: a JSON string survives any cache store (redis,
-	// file), where a raw map would come back as something else and every
-	// setting would silently fall back to its default.
-	var stored map[string]string
-	if err := rememberJSON(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
+	// Cached as JSON text: a string survives any cache store (redis, file),
+	// where a raw map would come back as something else and every setting
+	// would silently fall back to its default.
+	raw, err := rememberRaw(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
 		return load()
-	}, &stored); err != nil {
+	})
+	if err != nil {
 		facades.Log().Error("load settings: " + err.Error())
-		return nil
+		return newSettingsSnapshot("", nil)
+	}
+	if last := lastSettings.Load(); last != nil && last.raw == raw {
+		return last
 	}
 
-	return stored
+	var stored map[string]string
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+		facades.Log().Error("decode settings: " + err.Error())
+	}
+	snapshot := newSettingsSnapshot(raw, stored)
+	lastSettings.Store(snapshot)
+
+	return snapshot
+}
+
+func newSettingsSnapshot(raw string, stored map[string]string) *settingsSnapshot {
+	all := make(map[string]string, len(settingSpecs))
+	for key := range settingSpecs {
+		all[key] = defaultSetting(key)
+	}
+	for key, value := range stored {
+		if _, ok := settingSpecs[key]; ok { // unknown rows never surface (I12)
+			all[key] = value
+		}
+	}
+
+	return &settingsSnapshot{raw: raw, stored: stored, all: all}
 }
 
 // ForgetSettingsCache drops the cached settings rows; call it after writing
@@ -171,13 +208,14 @@ func ForgetSettingsCache() {
 // admin panel (secrets decrypted), else the field's environment variable,
 // else the default.
 func (r *SettingsService) String(ctx http.Context, key string) string {
+	settings := currentSettings(ctx)
 	field, known := settingSpecs[key]
-	if known && field.Env != "" && !r.Stored(key) {
+	if known && field.Env != "" && settings.stored[key] == "" {
 		if value, set := EnvOverride(field.Env); set {
 			return value
 		}
 	}
-	value := r.All(ctx)[key]
+	value := settings.all[key]
 	if known && field.Kind == KindSecret && value != "" {
 		plain, err := facades.Crypt().DecryptString(value)
 		if err != nil {
@@ -193,7 +231,7 @@ func (r *SettingsService) String(ctx http.Context, key string) string {
 
 // Stored reports whether the admin panel holds a (non-empty) value for key.
 func (r *SettingsService) Stored(key string) bool {
-	return storedSettings()[key] != ""
+	return loadSettings().stored[key] != ""
 }
 
 // FromEnv reports the environment variable a field's value currently comes
@@ -261,6 +299,10 @@ func (r *SettingsService) Bool(ctx http.Context, key string) bool {
 
 // Default resolves the fallback used when the row is missing (D10).
 func (r *SettingsService) Default(key string) string {
+	return defaultSetting(key)
+}
+
+func defaultSetting(key string) string {
 	switch key {
 	case "app.name":
 		return facades.Config().GetString("app.name")
@@ -322,27 +364,30 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 		return errors
 	}
 
+	// One transaction: a form saves all of its fields or none of them.
 	defer ForgetSettingsCache()
-	for key, value := range safe {
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			errors[key] = "app.errors.server"
-			continue
-		}
-
-		var row models.Setting
-		if err := facades.Orm().Query().Where("key", key).FirstOrFail(&row); err == nil {
-			row.Value = models.JSON(encoded)
-			if err := facades.Orm().Query().Save(&row); err != nil {
-				errors[key] = "app.errors.server"
+	failed := ""
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		for key, value := range safe {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				failed = key
+				return err
 			}
-			continue
+
+			var row models.Setting
+			if err := tx.UpdateOrCreate(&row, models.Setting{Key: key},
+				models.Setting{Value: models.JSON(encoded), Group: settingSpecs[key].Group}); err != nil {
+				failed = key
+				return err
+			}
 		}
 
-		row = models.Setting{Key: key, Value: models.JSON(encoded), Group: settingSpecs[key].Group}
-		if err := facades.Orm().Query().Create(&row); err != nil {
-			errors[key] = "app.errors.server"
-		}
+		return nil
+	})
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("save setting %s: %v", failed, err))
+		errors[failed] = "app.errors.server"
 	}
 
 	return errors

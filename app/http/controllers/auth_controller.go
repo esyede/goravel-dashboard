@@ -168,7 +168,7 @@ func loginIntent(ctx http.Context) string {
 	}
 
 	intent, _ := session.Get("login.intent").(string)
-	if strings.HasPrefix(intent, "/") && !strings.HasPrefix(intent, "//") {
+	if support.LocalPath(intent) {
 		return intent
 	}
 

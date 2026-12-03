@@ -89,6 +89,30 @@ func (s *ImpersonationTestSuite) TestWritesDuringImpersonationLoggedAsAdmin() {
 	s.Contains(string(row.Properties), "/teams")
 }
 
+// The user's sign-in factors stay theirs: an impersonating admin cannot
+// enrol their own authenticator (and so read the recovery codes) or touch
+// the user's passkeys.
+func (s *ImpersonationTestSuite) TestImpersonationCannotChangeSignInFactors() {
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Post(fmt.Sprintf("/admin/users/%d/impersonate", user.ID), nil)
+	s.Nil(err)
+	cookie = s.session(res)
+
+	for _, path := range []string{"/settings/two-factor/enable", "/settings/two-factor/recovery-codes", "/settings/two-factor/passkeys/1/delete"} {
+		blocked, err := s.Http(s.T()).WithCookie(cookie).Post(path, nil)
+		s.Nil(err)
+		blocked.AssertFound()
+		s.Equal("/settings/two-factor", blocked.Headers().Get("Location"), path)
+	}
+
+	var reloaded models.User
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&reloaded))
+	s.Nil(reloaded.TOTPConfirmedAt)
+}
+
 func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
 	s.Admin("Root", "admin@saas.test")
 	cookie := s.AdminLogin("admin@saas.test")

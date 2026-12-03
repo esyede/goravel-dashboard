@@ -127,10 +127,29 @@ func (r *KYCService) Submit(user *models.User, input KYCInput) (*models.KycSubmi
 		DocumentFile: documentFile, DocumentMime: documentMime,
 		SelfieFile: selfieFile, SelfieMime: selfieMime,
 	}
-	if err := facades.Orm().Query().Create(&row); err != nil {
+	// Checked again under the user row lock: a double submit stores one
+	// pending submission, not two.
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().FirstOrFail(&locked); err != nil {
+			return err
+		}
+		var latest models.KycSubmission
+		if err := tx.Where("user_id", user.ID).OrderByDesc("id").First(&latest); err != nil {
+			return err
+		}
+		if latest.ID != 0 && latest.Status != models.KYCRejected {
+			return ErrKYCAlreadyActive
+		}
+		if err := tx.Create(&row); err != nil {
+			return fmt.Errorf("create kyc submission: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
 		r.removeFile(documentFile)
 		r.removeFile(selfieFile)
-		return nil, fmt.Errorf("create kyc submission: %w", err)
+		return nil, err
 	}
 
 	return &row, nil

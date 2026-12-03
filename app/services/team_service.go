@@ -44,20 +44,22 @@ func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 		return nil, ""
 	}
 
-	var membership models.TeamUser
-	if err := facades.Orm().Query().Where("user_id", user.ID).FirstOrFail(&membership); err != nil {
+	// One query (it runs on every member page outside /teams/{team}).
+	var rows []struct {
+		models.Team
+		MemberRole string
+	}
+	if err := facades.Orm().Query().Table("teams").Select("teams.*", "team_user.role AS member_role").
+		Join("JOIN team_user ON team_user.team_id = teams.id").
+		Where("team_user.user_id = ?", user.ID).Limit(1).Get(&rows); err != nil || len(rows) == 0 {
 		return nil, ""
 	}
-
-	var team models.Team
-	if err := facades.Orm().Query().Where("id", membership.TeamID).FirstOrFail(&team); err != nil {
-		return nil, ""
-	}
+	team := rows[0].Team
 	if IsOwner(&team, user) {
 		return &team, RoleOwner
 	}
 
-	return &team, membership.Role
+	return &team, rows[0].MemberRole
 }
 
 // HasTeam reports whether the user already owns or belongs to a team.
@@ -108,17 +110,16 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: RoleOwner}); err != nil {
 			return ErrAlreadyInTeam
 		}
+		if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
+			return fmt.Errorf("set current team: %w", err)
+		}
 
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-
 	user.CurrentTeamID = team.ID
-	if err := facades.Orm().Query().Save(user); err != nil {
-		return nil, fmt.Errorf("set current team: %w", err)
-	}
 
 	// Becoming a team head voids any pending invitations (D3): they can never
 	// be accepted now, so drop them and let the inviter know.
@@ -148,8 +149,10 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	}
 
 	// Members are collected first: team_user rows cascade with the team (M11-1).
-	var memberships []models.TeamUser
-	_ = facades.Orm().Query().Where("team_id", team.ID).Get(&memberships)
+	var members []models.User
+	if err := facades.Orm().Query().Where("id IN (SELECT user_id FROM team_user WHERE team_id = ?)", team.ID).Get(&members); err != nil {
+		facades.Log().Error(fmt.Sprintf("team %d members: %v", team.ID, err))
+	}
 
 	// One transaction: a token created meanwhile, or any failure, leaves
 	// the team intact instead of a team without its tokens.
@@ -176,10 +179,8 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	}
 	user.CurrentTeamID = 0
 
-	for _, membership := range memberships {
-		if member := userByID(membership.UserID); member != nil {
-			notify(member, "team.deleted", map[string]string{"team": team.Name}, nil)
-		}
+	for i := range members {
+		notify(&members[i], "team.deleted", map[string]string{"team": team.Name}, nil)
 	}
 
 	return nil
@@ -292,7 +293,8 @@ func (r *TeamService) dropMembership(team *models.Team, member *models.User) err
 
 	if member.CurrentTeamID == team.ID {
 		member.CurrentTeamID = 0
-		if err := facades.Orm().Query().Save(member); err != nil {
+		if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", member.ID).Where("current_team_id", team.ID).
+			Update("current_team_id", 0); err != nil {
 			return fmt.Errorf("reset current team: %w", err)
 		}
 	}

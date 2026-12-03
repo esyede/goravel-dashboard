@@ -106,7 +106,11 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 	} else {
 		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 		user.LastLoginAt = carbon.NewDateTime(carbon.Now())
-		if err := facades.Orm().Query().Save(&user); err != nil {
+		// Only these columns: a full Save of this row could undo a
+		// suspension or 2FA change made since it was read.
+		if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
+			"email_verified_at": user.EmailVerifiedAt, "last_login_at": user.LastLoginAt,
+		}); err != nil {
 			return models.User{}, false, fmt.Errorf("update user on login: %w", err)
 		}
 	}

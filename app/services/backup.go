@@ -179,6 +179,13 @@ func (r *BackupService) Start() error {
 	}
 	work := func() {
 		defer lock.Release()
+		// Outside any request, so no recover middleware: a panic here would
+		// take the whole server down.
+		defer func() {
+			if v := recover(); v != nil {
+				facades.Log().Error(fmt.Sprintf("backup panic: %v", v))
+			}
+		}()
 		if _, err := r.run(); err != nil {
 			facades.Log().Error(fmt.Sprintf("backup: %v", err))
 		}
@@ -299,7 +306,11 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 func hashUploads(diskName string) (map[string]string, []string, error) {
 	files := map[string]string{}
 	var missing []string
-	for _, key := range backupUploadKeys() {
+	keys, err := backupUploadKeys()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, key := range keys {
 		hash, err := hashUpload(diskName, key)
 		if errors.Is(err, errUploadMissing) {
 			missing = append(missing, key)
@@ -411,7 +422,7 @@ var newsImageRef = regexp.MustCompile(regexp.QuoteMeta(NewsImagePath) + `([a-f0-
 
 // backupUploadKeys lists the uploads the database refers to (the bucket is
 // not listed: S3 listings are paged and would also pick up strays).
-func backupUploadKeys() []string {
+func backupUploadKeys() ([]string, error) {
 	seen := map[string]bool{}
 	keys := []string{}
 	add := func(folder, name string) {
@@ -425,18 +436,24 @@ func backupUploadKeys() []string {
 	}
 
 	var kyc []struct{ DocumentFile, SelfieFile string }
-	_ = facades.Orm().Query().Table("kyc_submissions").Select("document_file", "selfie_file").Scan(&kyc)
+	if err := facades.Orm().Query().Table("kyc_submissions").Select("document_file", "selfie_file").Scan(&kyc); err != nil {
+		return nil, fmt.Errorf("list kyc uploads: %w", err)
+	}
 	for _, row := range kyc {
 		add(KYCFolder, row.DocumentFile)
 		add(KYCFolder, row.SelfieFile)
 	}
 	var banners []models.Banner
-	_ = facades.Orm().Query().Select("image_file").Get(&banners)
+	if err := facades.Orm().Query().Select("image_file").Get(&banners); err != nil {
+		return nil, fmt.Errorf("list banner uploads: %w", err)
+	}
 	for _, row := range banners {
 		add(BannerFolder, row.ImageFile)
 	}
 	var news []struct{ Body string }
-	_ = facades.Orm().Query().Table("news").Select("body").Where("format", NewsFormatHTML).Scan(&news)
+	if err := facades.Orm().Query().Table("news").Select("body").Where("format", NewsFormatHTML).Scan(&news); err != nil {
+		return nil, fmt.Errorf("list news uploads: %w", err)
+	}
 	for _, row := range news {
 		for _, match := range newsImageRef.FindAllStringSubmatch(row.Body, -1) {
 			add(NewsImageFolder, match[1])
@@ -444,7 +461,7 @@ func backupUploadKeys() []string {
 	}
 	sort.Strings(keys)
 
-	return keys
+	return keys, nil
 }
 
 // List is every archive on the backup disk, newest first.

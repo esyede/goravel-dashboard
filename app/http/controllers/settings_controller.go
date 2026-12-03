@@ -261,13 +261,11 @@ func (r *SettingsController) Export(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
 
+	// Data, not Stream: goravel/fiber v1.18.1's StreamResponse races on its
+	// error (goravel/goravel#1039), and the payload is in memory anyway.
 	return ctx.Response().
-		Header("Content-Type", "application/json; charset=utf-8").
 		Header("Content-Disposition", `attachment; filename="user-data.json"`).
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			_, err := w.Write(payload)
-			return err
-		})
+		Data(http.StatusOK, "application/json; charset=utf-8", payload)
 }
 
 // Destroy deletes the account on the user's own request (I17, D15, M13-2).

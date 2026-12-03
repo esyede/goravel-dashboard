@@ -65,14 +65,6 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		}
 	}
 
-	if r.hasPending(team, email) {
-		return "", ErrInvitationPending
-	}
-
-	if r.SlotsUsed(team) >= int64(TeamLimit(team, LimitTeamInvites)) {
-		return "", ErrTeamMemberLimit
-	}
-
 	raw, hash, err := support.GenerateToken()
 	if err != nil {
 		return "", err
@@ -87,8 +79,26 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		ExpiresAt: carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL().Hours()))),
 	}
 
-	if err := facades.Orm().Query().Create(&invitation); err != nil {
-		return "", fmt.Errorf("create invitation: %w", err)
+	// Checked and created under the team row lock: two invites at once can
+	// neither both pass the seat cap nor invite the same address twice (I3, I4).
+	limit := int64(TeamLimit(team, LimitTeamInvites))
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := lockTeam(tx, team.ID); err != nil {
+			return err
+		}
+		if hasPendingIn(tx, team, email) {
+			return ErrInvitationPending
+		}
+		if slotsUsedIn(tx, team) >= limit {
+			return ErrTeamMemberLimit
+		}
+		if err := tx.Create(&invitation); err != nil {
+			return fmt.Errorf("create invitation: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 
 	// M11-1: existing users get the invite in their inbox too.
@@ -315,7 +325,13 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 		role = DefaultRole
 	}
 
+	limit := int64(TeamLimit(&team, LimitTeamInvites))
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// The team row lock serialises accepts and invites, so the seat
+		// count below cannot be raced past the cap (I4).
+		if err := lockTeam(tx, team.ID); err != nil {
+			return err
+		}
 		// Claim the invitation atomically so a link can never be used twice (I3, I5).
 		result, err := tx.Table("team_invitations").
 			Where("id = ? AND accepted_at IS NULL", invitation.ID).
@@ -327,12 +343,11 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 			return ErrInvitationUsed
 		}
 
-		// Seats are checked again: removing members can't be raced past the cap (I4).
 		seated, err := tx.Model(&models.TeamUser{}).Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()
 		if err != nil {
 			return fmt.Errorf("count members: %w", err)
 		}
-		if seated >= int64(TeamLimit(&team, LimitTeamInvites)) {
+		if seated >= limit {
 			return ErrTeamMemberLimit
 		}
 
@@ -348,7 +363,7 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 	}
 
 	user.CurrentTeamID = team.ID
-	if err := facades.Orm().Query().Save(user); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
 		return nil, fmt.Errorf("set current team: %w", err)
 	}
 
@@ -387,13 +402,17 @@ func (r *InvitationService) PendingCount(team *models.Team) int64 {
 // SlotsUsed counts invited seats — accepted non-owner members + live
 // invitations — against TeamLimit(team, LimitTeamInvites) (I4, D24).
 func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
-	members, err := facades.Orm().Query().Model(&models.TeamUser{}).
+	return slotsUsedIn(facades.Orm().Query(), team)
+}
+
+func slotsUsedIn(tx orm.Query, team *models.Team) int64 {
+	members, err := tx.Model(&models.TeamUser{}).
 		Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()
 	if err != nil {
 		members = 0
 	}
 
-	pending, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
+	pending, err := tx.Model(&models.TeamInvitation{}).
 		Where("team_id", team.ID).
 		WhereNull("accepted_at").
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
@@ -406,8 +425,8 @@ func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
 }
 
 // hasPending reports whether a live invitation already exists for the email (I3).
-func (r *InvitationService) hasPending(team *models.Team, email string) bool {
-	total, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
+func hasPendingIn(tx orm.Query, team *models.Team, email string) bool {
+	total, err := tx.Model(&models.TeamInvitation{}).
 		Where("team_id", team.ID).
 		Where("email", email).
 		WhereNull("accepted_at").

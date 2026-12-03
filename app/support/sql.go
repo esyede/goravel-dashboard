@@ -33,6 +33,12 @@ func FormatTime(at *carbon.DateTime, layout string) string {
 	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).Format(layout)
 }
 
+// LocalPath reports whether target is a path on this site, safe to redirect
+// to: "//host" and "/\host" are other sites to a browser.
+func LocalPath(target string) bool {
+	return strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") && !strings.HasPrefix(target, `/\`)
+}
+
 // EscapeLike neutralizes LIKE wildcards in user input; queries pair it with
 // ESCAPE '!'.
 func EscapeLike(value string) string {

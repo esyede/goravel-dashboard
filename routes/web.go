@@ -100,16 +100,20 @@ func Web() {
 	memberFeature(services.FeatureAccountDeletion).Delete("/settings/profile", settingsController.Destroy)
 	memberFeature(services.FeatureDataExport).Get("/settings/export", settingsController.Export)
 	// Every request mails the target address: same limits as the login link.
-	memberFeature(services.FeatureEmailChange, frameworkmiddleware.Throttle("magic-link")).
+	// The 2FA code it may ask for is capped per session too (the email
+	// bucket is the new address, which the requester picks).
+	memberFeature(services.FeatureEmailChange, frameworkmiddleware.Throttle("magic-link"), frameworkmiddleware.Throttle("two-factor")).
 		Post("/settings/email", settingsController.RequestEmailChange)
 	member.Get("/settings/two-factor", settingsController.ShowTwoFactor)
-	twoFactor := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), frameworkmiddleware.Throttle("two-factor"))
+	ownFactors := middleware.NotImpersonating("/settings/two-factor", "settings.two_factor.impersonating")
+	twoFactor := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), ownFactors, frameworkmiddleware.Throttle("two-factor"))
 	twoFactor.Post("/settings/two-factor/enable", settingsController.EnableTwoFactor)
 	twoFactor.Post("/settings/two-factor/disable", settingsController.DisableTwoFactor)
 	twoFactor.Post("/settings/two-factor/recovery-codes", settingsController.RegenerateRecoveryCodes)
 	twoFactor.Post("/settings/two-factor/passkeys/options", settingsController.PasskeyOptions)
 	twoFactor.Post("/settings/two-factor/passkeys", settingsController.StorePasskey)
-	member.Post("/settings/two-factor/passkeys/{id}/delete", settingsController.DestroyPasskey)
+	facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), ownFactors).
+		Post("/settings/two-factor/passkeys/{id}/delete", settingsController.DestroyPasskey)
 
 	devices := memberFeature(services.FeatureDevices)
 	devices.Get("/settings/devices", deviceController.Index)

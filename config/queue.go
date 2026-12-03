@@ -1,7 +1,9 @@
 package config
 
 import (
+	"github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
+	redisfacades "github.com/goravel/redis/facades"
 )
 
 func init() {
@@ -32,6 +34,15 @@ func init() {
 				"connection": config.Env("DB_CONNECTION", "postgres"),
 				"queue":      "default",
 				"concurrent": config.Env("QUEUE_CONCURRENCY", 2),
+			},
+			"redis": map[string]any{
+				"driver":     "custom",
+				"connection": "default",
+				"queue":      "default",
+				"concurrent": config.Env("QUEUE_CONCURRENCY", 2),
+				"via": func() (queue.Driver, error) {
+					return redisfacades.Queue("redis")
+				},
 			},
 		},
 

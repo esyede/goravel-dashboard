@@ -1,8 +1,6 @@
 package services
 
 import (
-	"github.com/goravel/framework/facades"
-
 	"goravel/app/jobs"
 )
 
@@ -10,8 +8,8 @@ import (
 // System. A value saved in the panel wins; a field's environment variable
 // is only the fallback until then (older .env deployments keep working).
 
-// MailSettings is the SMTP connection (applied before every send, so a
-// change needs no restart; see ApplyMailSettings).
+// MailSettings is the SMTP connection (read on every send, so a change
+// needs no restart; see MailSMTP).
 var MailSettings = []SettingField{
 	{Key: "mail.host", Kind: KindString, Default: "127.0.0.1", Env: "MAIL_HOST"},
 	{Key: "mail.port", Kind: KindInt, Default: "1025", Min: 1, Max: 65535, Env: "MAIL_PORT"}, // local SMTP catcher
@@ -30,20 +28,21 @@ var RetentionSettings = []SettingField{
 }
 
 func init() {
-	jobs.BeforeDeliver = ApplyMailSettings
+	jobs.SMTPSettings = MailSMTP
 }
 
-// ApplyMailSettings copies the effective SMTP settings into the framework's
-// mail config, which it reads on every send: a change saved in the admin
+// MailSMTP is the effective SMTP connection: a change saved in the admin
 // panel applies to the next mail, in the web process and the queue worker
 // alike (settings are cached for settings.cache_ttl).
-func ApplyMailSettings() {
+func MailSMTP() jobs.SMTP {
 	settings := NewSettingsService()
-	config := facades.Config()
-	config.Add("mail.host", settings.String(nil, "mail.host"))
-	config.Add("mail.port", settings.Int(nil, "mail.port"))
-	config.Add("mail.username", settings.String(nil, "mail.username"))
-	config.Add("mail.password", settings.String(nil, "mail.password"))
-	config.Add("mail.from.address", settings.String(nil, "mail.from_address"))
-	config.Add("mail.from.name", settings.String(nil, "mail.from_name"))
+
+	return jobs.SMTP{
+		Host:        settings.String(nil, "mail.host"),
+		Port:        settings.Int(nil, "mail.port"),
+		Username:    settings.String(nil, "mail.username"),
+		Password:    settings.String(nil, "mail.password"),
+		FromAddress: settings.String(nil, "mail.from_address"),
+		FromName:    settings.String(nil, "mail.from_name"),
+	}
 }

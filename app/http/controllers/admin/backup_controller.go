@@ -73,17 +73,15 @@ func (r *BackupController) Download(ctx http.Context) http.Response {
 	}
 	r.log(ctx, "admin.backup_downloaded", name)
 
-	return ctx.Response().
+	ctx.Response().
 		Header("Content-Type", "application/zip").
 		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
-		Header("Cache-Control", "no-store").
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			if err := r.backups.Export(name, w); err != nil {
-				facades.Log().Error(fmt.Sprintf("download backup %s: %v", name, err))
-				return err
-			}
-			return nil
-		})
+		Header("Cache-Control", "no-store")
+
+	backups := r.backups
+	return support.Stream(ctx, http.StatusOK, "backup "+name, func(w http.StreamWriter) error {
+		return backups.Export(name, w)
+	})
 }
 
 // Destroy deletes one archive.

@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	contractshttp "github.com/goravel/framework/contracts/http"
@@ -101,7 +100,7 @@ func (r *NotificationController) Read(ctx contractshttp.Context) contractshttp.R
 		return views.MemberErrorPage(ctx, contractshttp.StatusNotFound)
 	}
 
-	if url, ok := support.NotificationData(row.Data)["url"].(string); ok && strings.HasPrefix(url, "/") {
+	if url, ok := support.NotificationData(row.Data)["url"].(string); ok && support.LocalPath(url) {
 		return ctx.Response().Redirect(contractshttp.StatusFound, url)
 	}
 

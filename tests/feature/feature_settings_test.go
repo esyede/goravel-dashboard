@@ -237,14 +237,13 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 	s.PatchForm(admin, "/admin/settings", form.Encode()).AssertFound()
 	s.Equal(365, s.settings.Int(nil, "prune.activity_logs_days"))
 
-	// The saved values reach the mailer config, over any MAIL_* fallback.
+	// The saved values reach the mailer, over any MAIL_* fallback.
 	s.T().Setenv("MAIL_HOST", "env-smtp.internal")
-	services.ApplyMailSettings()
-	config := facades.Config()
-	s.Equal("smtp.example.com", config.GetString("mail.host"))
-	s.Equal(587, config.GetInt("mail.port"))
-	s.Equal("smtp-pass-1234", config.GetString("mail.password"))
-	s.Equal("hello@example.com", config.GetString("mail.from.address"))
+	smtp := services.MailSMTP()
+	s.Equal("smtp.example.com", smtp.Host)
+	s.Equal(587, smtp.Port)
+	s.Equal("smtp-pass-1234", smtp.Password)
+	s.Equal("hello@example.com", smtp.FromAddress)
 
 	// An out-of-range value is refused and nothing is stored.
 	form.Set("prune__activity_logs_days", "99999")

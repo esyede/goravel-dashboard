@@ -39,7 +39,8 @@
     "passkey_not_found": "Passkey tersebut sudah tidak ada.",
     "passkey_limit": "Jumlah passkey sudah maksimal. Hapus salah satu terlebih dahulu.",
     "passkey_unsupported": "Browser ini tidak dapat memakai passkey di sini. Gunakan browser terbaru lewat HTTPS (atau localhost).",
-    "passkey_cancelled": "Dialog passkey ditutup atau waktunya habis."
+    "passkey_cancelled": "Dialog passkey ditutup atau waktunya habis.",
+    "impersonating": "Verifikasi dua langkah dan passkey tidak dapat diubah saat melihat sebagai pengguna ini."
   },
   "profile": {
     "title": "Pengaturan akun",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
@@ -269,13 +270,23 @@ func (r *UserService) anonymizeActivity(tx orm.Query, user *models.User) error {
 		return fmt.Errorf("load activity rows: %w", err)
 	}
 
+	// One UPDATE per distinct result and batch of ids, not per row: most
+	// rows share their properties (none at all, typically).
+	groups := map[models.JSON][]any{}
 	for _, log := range logs {
-		if _, err := tx.Table("activity_logs").Where("id = ?", log.ID).Update(map[string]any{
-			"actor_id":   nil,
-			"actor_type": "system",
-			"properties": anonymizedProperties(log.Properties),
-		}); err != nil {
-			return fmt.Errorf("anonymize activity rows: %w", err)
+		properties := anonymizedProperties(log.Properties)
+		groups[properties] = append(groups[properties], log.ID)
+	}
+	const batch = 500
+	for properties, ids := range groups {
+		for chunk := range slices.Chunk(ids, batch) {
+			if _, err := tx.Table("activity_logs").WhereIn("id", chunk).Update(map[string]any{
+				"actor_id":   nil,
+				"actor_type": "system",
+				"properties": properties,
+			}); err != nil {
+				return fmt.Errorf("anonymize activity rows: %w", err)
+			}
 		}
 	}
 

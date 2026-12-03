@@ -142,40 +142,41 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
 
-	return ctx.Response().
+	ctx.Response().
 		Header("Content-Type", "text/csv; charset=utf-8").
-		Header("Content-Disposition", `attachment; filename="users.csv"`).
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			writer := csv.NewWriter(w)
-			defer writer.Flush()
+		Header("Content-Disposition", `attachment; filename="users.csv"`)
 
-			if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at", "created_at"}); err != nil {
-				return err
-			}
-			// Walk the users by id in batches: the whole table is never held
-			// in memory, however many users there are.
-			const batch = 1000
-			lastID := uint(0)
-			for {
-				rows := r.rows(where+" AND u.id > ?", append(slices.Clone(args), lastID), batch, 0)
-				for _, row := range rows {
-					if err := writer.Write([]string{
-						strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
-						strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
-					}); err != nil {
-						return err
-					}
-				}
-				if len(rows) < batch {
-					return nil
-				}
-				lastID = rows[len(rows)-1].ID
-				writer.Flush()
-				if err := writer.Error(); err != nil {
+	return support.Stream(ctx, http.StatusOK, "users.csv", func(w http.StreamWriter) error {
+		writer := csv.NewWriter(w)
+		defer writer.Flush()
+
+		if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at", "created_at"}); err != nil {
+			return err
+		}
+		// Walk the users by id in batches: the whole table is never held
+		// in memory, however many users there are.
+		const batch = 1000
+		lastID := uint(0)
+		for {
+			rows := r.rows(where+" AND u.id > ?", append(slices.Clone(args), lastID), batch, 0)
+			for _, row := range rows {
+				if err := writer.Write([]string{
+					strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
+					strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
+				}); err != nil {
 					return err
 				}
 			}
-		})
+			if len(rows) < batch {
+				return nil
+			}
+			lastID = rows[len(rows)-1].ID
+			writer.Flush()
+			if err := writer.Error(); err != nil {
+				return err
+			}
+		}
+	})
 }
 
 // ExportData downloads the user's data bundle as a file attachment (I17, D15, M13-3).
@@ -202,12 +203,8 @@ func (r *UserController) ExportData(ctx http.Context) http.Response {
 	}
 
 	return ctx.Response().
-		Header("Content-Type", "application/json; charset=utf-8").
 		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="user-%d-data.json"`, user.ID)).
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			_, err := w.Write(payload)
-			return err
-		})
+		Data(http.StatusOK, "application/json; charset=utf-8", payload)
 }
 
 // rows queries the user list with teams count; limit 0 returns all rows (M7-1).

@@ -8,10 +8,12 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
 	"goravel/app/services"
+	appsupport "goravel/app/support"
 	"goravel/tests"
 )
 
@@ -69,6 +71,32 @@ func (s *DashboardWidgetsTestSuite) TestTeamFeedShowsOnlyCurrentTeamRows() {
 
 	// 2 team.create rows exist; only 1 lands in this team's feed.
 	s.Equal(1, strings.Count(body, `data-action="team.create"`))
+}
+
+// Daily buckets follow app.timezone on every engine: a row at 00:30 local
+// time is today's, even where the database would see 17:30 UTC yesterday.
+func (s *DashboardWidgetsTestSuite) TestDailyCountsUseAppTimezone() {
+	carbon.SetTimezone("Asia/Jakarta")
+	defer carbon.SetTimezone(carbon.UTC)
+	today := carbon.Now().StartOfDay()
+	carbon.SetTestNow(today.Copy().AddHours(10))
+	defer carbon.ClearTestNow()
+
+	for email, at := range map[string]*carbon.Carbon{
+		"early@example.com": today.Copy().AddMinutes(30),
+		"late@example.com":  today.Copy().SubMinutes(30),
+	} {
+		user := s.User("", email)
+		_, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("created_at", carbon.NewDateTime(at))
+		s.Nil(err)
+	}
+
+	counts := appsupport.DailyCounts("users", "created_at", "", 3)
+	s.Equal([]appsupport.DayCount{
+		{Day: today.Copy().SubDays(2).ToDateString(), Count: 0},
+		{Day: today.Copy().SubDays(1).ToDateString(), Count: 1},
+		{Day: today.ToDateString(), Count: 1},
+	}, counts)
 }
 
 func (s *DashboardWidgetsTestSuite) log(action string, teamID uint) {

@@ -28,6 +28,7 @@ import (
 	"github.com/goravel/framework/validation"
 	"github.com/goravel/mysql"
 	"github.com/goravel/postgres"
+	"github.com/goravel/redis"
 	"github.com/goravel/s3"
 	"github.com/goravel/sqlite"
 
@@ -114,6 +115,8 @@ func init() {
 			&mysql.ServiceProvider{},
 			&database.ServiceProvider{},
 			&cache.ServiceProvider{},
+			// Redis stores for cache, session and queue (opt-in, connects on first use).
+			&redis.ServiceProvider{},
 			&http.ServiceProvider{},
 			&route.ServiceProvider{},
 			&schedule.ServiceProvider{},

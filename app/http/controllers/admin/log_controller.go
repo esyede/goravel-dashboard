@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -97,24 +98,15 @@ func (r *LogController) Download(ctx http.Context) http.Response {
 		return r.notFound(ctx)
 	}
 
-	return ctx.Response().
+	ctx.Response().
 		Header("Content-Type", "text/plain; charset=utf-8").
-		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name)).
-		Stream(http.StatusOK, func(w http.StreamWriter) error {
-			defer file.Close()
-			buf := make([]byte, 32*1024)
-			for {
-				n, err := file.Read(buf)
-				if n > 0 {
-					if _, werr := w.Write(buf[:n]); werr != nil {
-						return werr
-					}
-				}
-				if err != nil {
-					return nil
-				}
-			}
-		})
+		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
+
+	return support.Stream(ctx, http.StatusOK, "log "+name, func(w http.StreamWriter) error {
+		defer file.Close()
+		_, err := io.Copy(w, file)
+		return err
+	})
 }
 
 // Destroy deletes a log file and records it (M8-1, M8-3).

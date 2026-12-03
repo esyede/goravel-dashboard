@@ -100,7 +100,7 @@ func (s *AdminDashboardTestSuite) TestSignupChartBuckets() {
 }
 
 func (s *AdminDashboardTestSuite) loggedInAt(user *models.User, daysAgo int) {
-	stamp := carbon.Now().AddDays(daysAgo).ToDateTimeString()
+	stamp := carbon.NewDateTime(carbon.Now().AddDays(daysAgo))
 	_, err := facades.Orm().Query().Table("users").Where("id = ?", user.ID).Update("last_login_at", stamp)
 	s.Nil(err)
 }
@@ -110,7 +110,7 @@ func (s *AdminDashboardTestSuite) userAt(name, email string, daysAgo int) *model
 	s.Nil(facades.Orm().Query().Create(user))
 
 	if daysAgo != 0 {
-		stamp := carbon.Now().AddDays(daysAgo).ToDateTimeString()
+		stamp := carbon.NewDateTime(carbon.Now().AddDays(daysAgo))
 		_, err := facades.Orm().Query().Table("users").Where("id = ?", user.ID).Update("created_at", stamp)
 		s.Nil(err)
 	}

@@ -27,6 +27,16 @@ const (
 // rememberJSON returns key's cached value decoded into out, or runs load,
 // caches its result for ttl and decodes that.
 func rememberJSON(key string, ttl time.Duration, load func() (any, error), out any) error {
+	text, err := rememberRaw(key, ttl, load)
+	if err != nil {
+		return err
+	}
+
+	return json.Unmarshal([]byte(text), out)
+}
+
+// rememberRaw is rememberJSON without the decode: the cached JSON text.
+func rememberRaw(key string, ttl time.Duration, load func() (any, error)) (string, error) {
 	raw, err := facades.Cache().Remember(key, ttl, func() (any, error) {
 		// Concurrent misses of one key share a single load (the cache
 		// store has no stampede protection of its own).
@@ -43,11 +53,11 @@ func rememberJSON(key string, ttl time.Duration, load func() (any, error), out a
 		return text, err
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	text, _ := raw.(string)
 
-	return json.Unmarshal([]byte(text), out)
+	return text, nil
 }
 
 var rememberFlight singleflight.Group

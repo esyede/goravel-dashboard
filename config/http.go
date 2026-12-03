@@ -34,7 +34,10 @@ func init() {
 				// log) from this header, but only for requests coming from
 				// HTTP_TRUSTED_PROXIES (comma-separated IPs/CIDRs). Unset = use
 				// the socket address; the header is never trusted from others.
-				"proxy_header":               config.Env("HTTP_PROXY_HEADER", ""),
+				// Without trusted proxies Fiber would take the header from any
+				// client (a spoofed IP per request defeats every rate limit),
+				// so it is only read when HTTP_TRUSTED_PROXIES is set.
+				"proxy_header":               proxyHeader(config.EnvString("HTTP_PROXY_HEADER", ""), trustedProxies),
 				"enable_trusted_proxy_check": len(trustedProxies) > 0,
 				"trusted_proxies":            trustedProxies,
 				"route": func() (route.Route, error) {
@@ -83,4 +86,12 @@ func init() {
 			"idle_conn_timeout":       config.GetDuration("HTTP_CLIENT_IDLE_CONN_TIMEOUT"),
 		},
 	})
+}
+
+func proxyHeader(header string, trustedProxies []string) string {
+	if len(trustedProxies) == 0 {
+		return ""
+	}
+
+	return header
 }
