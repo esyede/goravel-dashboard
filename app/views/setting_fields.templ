@@ -96,8 +96,11 @@ templ settingInput(p *Page, f SettingInput) {
 type FeatureSettingsData struct {
 	Key    string
 	Fields []SettingInput
-	// GDrive (backup): the Google Drive connect steps.
-	GDrive *GDriveData
+	// Backup: the chosen disk, the S3 bucket's fields and the Google Drive
+	// connect steps; only the chosen disk's part shows.
+	BackupDisk string
+	S3         []SettingInput
+	GDrive     *GDriveData
 	// Gateways (billing): every registered payment gateway, each with its
 	// own settings modal.
 	Gateways []GatewayRow
@@ -148,7 +151,7 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 		<div class="modal-body">
 			@SettingInputs(p, d.Fields)
 			if d.GDrive != nil {
-				@gdriveBlock(p, d.GDrive)
+				@backupDisks(p, d)
 			}
 			if len(d.Gateways) > 0 {
 				<label class="control-label">{ p.T("ui.features.gateways_title") }</label>
@@ -179,6 +182,22 @@ templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
 			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
 		</div>
 	</form>
+}
+
+// backupDisks is each backup disk's part of the Backup modal; app.js shows
+// the one the disk select names.
+templ backupDisks(p *Page, d FeatureSettingsData) {
+	<div class="backup-disk" data-backup-disk="local" hidden?={ d.BackupDisk != "local" }>
+		<p class="help-block"><i class="fa fa-info-circle"></i> { p.T("ui.features.backup_local_help") }</p>
+	</div>
+	<div class="backup-disk" data-backup-disk="s3" hidden?={ d.BackupDisk != "s3" }>
+		<label class="control-label">{ p.T("ui.features.backup_s3_title") }</label>
+		<p class="help-block" style="margin-top:0">{ p.T("ui.features.backup_s3_help") }</p>
+		@SettingInputs(p, d.S3)
+	</div>
+	<div class="backup-disk" data-backup-disk="gdrive" hidden?={ d.BackupDisk != "gdrive" }>
+		@gdriveBlock(p, d.GDrive)
+	</div>
 }
 
 // gdriveBlock connects Google Drive the aaPanel way: open Google's consent

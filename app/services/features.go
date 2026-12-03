@@ -94,7 +94,8 @@ var Features = []FeatureSpec{
 	{Key: FeatureLogViewer, Group: "admin"},
 	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
 	// should not be the only copy of the data (s3 or gdrive rather than
-	// local). "gdrive" connects the admin's Google account (gdrive_oauth.go,
+	// local). "s3" is its own bucket (storage_backup_s3.go; the uploads'
+	// AWS_* the fallback). "gdrive" connects the admin's Google account (gdrive_oauth.go,
 	// the Google Drive block of the modal); its token and folder are stored
 	// here, never in .env, so they move with the database. The OAuth client
 	// is the developer's own (one per app, GDRIVE_CLIENT_*), or one an
@@ -102,6 +103,12 @@ var Features = []FeatureSpec{
 	{Key: FeatureBackup, Group: "admin", Off: true, Settings: []SettingField{
 		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3", "gdrive"}, Env: "BACKUP_DISK"},
 		{Key: "backup.keep", Kind: KindInt, Default: "7", Min: 1, Max: 365},
+		{Key: "backup.s3_key", Kind: KindString, Env: "AWS_ACCESS_KEY_ID"},
+		{Key: "backup.s3_secret", Kind: KindSecret, Env: "AWS_ACCESS_KEY_SECRET"},
+		{Key: "backup.s3_region", Kind: KindString, Env: "AWS_REGION"},
+		{Key: "backup.s3_bucket", Kind: KindString, Env: "AWS_BUCKET"},
+		{Key: "backup.s3_endpoint", Kind: KindString, Env: "AWS_ENDPOINT"},
+		{Key: "backup.s3_path_style", Kind: KindBool, Default: "true", Env: "AWS_USE_PATH_STYLE"},
 		{Key: "gdrive.oauth_client_id", Kind: KindString, Env: "GDRIVE_CLIENT_ID"},
 		{Key: "gdrive.oauth_client_secret", Kind: KindSecret, Env: "GDRIVE_CLIENT_SECRET"},
 		{Key: "gdrive.refresh_token", Kind: KindSecret, Hidden: true},

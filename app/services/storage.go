@@ -35,9 +35,24 @@ func UploadDiskName() string {
 	return facades.Config().GetString("filesystems.default", "local")
 }
 
+// freshDisks are built from the settings on every use instead of through
+// the storage facade, which keeps a disk for the life of the process.
+var freshDisks = map[string]struct {
+	open   func() (filesystem.Driver, error)
+	stream func() (StreamDisk, error)
+}{
+	BackupS3Disk: {newBackupS3, newBackupS3Stream},
+}
+
 // Disk opens a filesystem disk; a misconfigured disk is an error, not a
 // panic.
 func Disk(name string) (driver filesystem.Driver, err error) {
+	if fresh, ok := freshDisks[name]; ok {
+		if driver, err = fresh.open(); err != nil {
+			return nil, fmt.Errorf("disk %q: %w", name, err)
+		}
+		return driver, nil
+	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			driver, err = nil, fmt.Errorf("disk %q: %v", name, recovered)

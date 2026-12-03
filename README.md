@@ -170,7 +170,10 @@ app port. Health check: `GET /up` (`200` when the database answers, `503` otherw
 
 Switch on **Backup** in Admin → Settings → Features and choose its disk (`s3` keeps the archives
 off the server; `gdrive` sends them to a Google Drive; `local` puts them in
-`storage/app/backups`). The scheduler then runs `artisan app:backup` on `BACKUP_SCHEDULE`
+`storage/app/backups`); the modal shows only that disk's settings. The `s3` bucket (AWS S3, R2,
+MinIO, …: access key, secret, region, bucket, endpoint) is set there and stored in the database,
+the uploads' `AWS_*` values the fallback for empty fields; a bucket of its own keeps the backups
+apart from the uploads. The scheduler then runs `artisan app:backup` on `BACKUP_SCHEDULE`
 (default `30 2 * * *`) and keeps the newest archives (7 by default); Admin → Backups lists them,
 runs one now, downloads and deletes. Each `backup-YYYYMMDD-HHMMSS.zip` holds
 `database/<table>.jsonl` (every row, read through the Goravel query builder: no `pg_dump` /

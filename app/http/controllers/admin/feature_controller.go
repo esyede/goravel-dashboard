@@ -125,9 +125,14 @@ func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, fea
 		}
 	}
 	if feature.Key == services.FeatureBackup {
-		var client []services.SettingField
-		fields, client = splitGDriveFields(fields)
+		var s3, client []services.SettingField
+		fields, s3, client = splitBackupFields(fields)
 		settings := services.NewSettingsService()
+		data.BackupDisk = settings.String(ctx, "backup.disk")
+		if posted != nil {
+			data.BackupDisk = posted["backup.disk"]
+		}
+		data.S3 = settingInputs(ctx, p, s3, posted, errs)
 		id, _ := services.GDriveClient()
 		data.GDrive = &views.GDriveData{
 			Connected: settings.String(ctx, "gdrive.refresh_token") != "",
@@ -145,18 +150,22 @@ func (r *FeatureController) renderSettingsWith(ctx http.Context, status int, fea
 	return r.renderModal(ctx, p, status, title, views.FeatureSettingsForm(p, data))
 }
 
-// splitGDriveFields takes the Google Drive OAuth client fields out of the
-// Backup ones (they render inside the Google Drive block).
-func splitGDriveFields(fields []services.SettingField) (rest, client []services.SettingField) {
+// splitBackupFields sorts the Backup fields into the ones every disk uses,
+// the S3 bucket's and the Google Drive OAuth client's (each shown only
+// while its disk is chosen).
+func splitBackupFields(fields []services.SettingField) (rest, s3, client []services.SettingField) {
 	for _, field := range fields {
-		if strings.HasPrefix(field.Key, "gdrive.") {
+		switch {
+		case strings.HasPrefix(field.Key, "backup.s3_"):
+			s3 = append(s3, field)
+		case strings.HasPrefix(field.Key, "gdrive."):
 			client = append(client, field)
-		} else {
+		default:
 			rest = append(rest, field)
 		}
 	}
 
-	return rest, client
+	return rest, s3, client
 }
 
 // renderModal answers htmx with the modal's content, a page otherwise.
@@ -187,7 +196,13 @@ func (r *FeatureController) SaveSettings(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	values := readSettingInputs(ctx, feature.Settings)
+	fields := feature.Settings
+	if feature.Key == services.FeatureBackup && ctx.Request().Input(views.SettingFormName("backup.disk")) != "s3" {
+		// The S3 fields are hidden then; an unposted switch would read as off.
+		rest, _, client := splitBackupFields(fields)
+		fields = append(rest, client...)
+	}
+	values := readSettingInputs(ctx, fields)
 	changed := changedSettingKeys(ctx, values)
 	if errs := r.settings.Update(values); len(errs) > 0 {
 		return r.renderSettings(ctx, http.StatusUnprocessableEntity, feature, values, errs)

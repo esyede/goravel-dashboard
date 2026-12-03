@@ -149,6 +149,16 @@ func BackupDiskName() string {
 	return NewSettingsService().String(nil, "backup.disk")
 }
 
+// backupStorage is the disk behind BackupDiskName: "s3" is the bucket of
+// the Backup settings, not the uploads one.
+func backupStorage() string {
+	if name := BackupDiskName(); name != "s3" {
+		return name
+	}
+
+	return BackupS3Disk
+}
+
 // Run makes a backup now; ErrBackupRunning while another run holds the lock.
 func (r *BackupService) Run() (*BackupResult, error) {
 	lock := facades.Cache().Lock(backupLockKey, backupLockTTL)
@@ -216,7 +226,7 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 		}
 	}()
 
-	diskName := BackupDiskName()
+	diskName := backupStorage()
 	disk, err := Disk(diskName)
 	if err != nil {
 		return nil, err
@@ -439,7 +449,7 @@ func backupUploadKeys() []string {
 
 // List is every archive on the backup disk, newest first.
 func (r *BackupService) List() ([]Backup, error) {
-	disk, err := Disk(BackupDiskName())
+	disk, err := Disk(backupStorage())
 	if err != nil {
 		return nil, err
 	}
@@ -562,7 +572,7 @@ func (r *BackupService) collect(disk filesystem.Driver) {
 
 // Has reports ErrBackupNotFound unless the archive is on the backup disk.
 func (r *BackupService) Has(name string) error {
-	disk, err := Disk(BackupDiskName())
+	disk, err := Disk(backupStorage())
 	if err != nil {
 		return err
 	}
@@ -602,7 +612,7 @@ func (r *BackupService) Export(name string, w io.Writer) error {
 			return err
 		}
 	}
-	diskName := BackupDiskName()
+	diskName := backupStorage()
 	for _, key := range sortedKeys(manifest.Files) {
 		if err := exportBlob(out, diskName, key, manifest.Files[key], manifest.CreatedAt); err != nil {
 			return fmt.Errorf("export %s: %w", key, err)
@@ -644,7 +654,7 @@ func (r *BackupService) Open(name string) (io.ReadCloser, int64, error) {
 	if !backupNamePattern.MatchString(name) {
 		return nil, 0, ErrBackupNotFound
 	}
-	stream, size, err := openStream(BackupDiskName(), BackupFolder+"/"+name)
+	stream, size, err := openStream(backupStorage(), BackupFolder+"/"+name)
 	if errors.Is(err, errUploadMissing) {
 		return nil, 0, ErrBackupNotFound
 	}
@@ -769,7 +779,7 @@ func carriesUploads(archive *zip.Reader) bool {
 // checkBlobs fails before anything is replaced when the backup disk lacks
 // a blob the archive needs.
 func checkBlobs(files map[string]string) error {
-	disk, err := Disk(BackupDiskName())
+	disk, err := Disk(backupStorage())
 	if err != nil {
 		return err
 	}
@@ -790,7 +800,7 @@ func restoreBlobs(files map[string]string) (int, error) {
 		return 0, err
 	}
 	defer os.RemoveAll(work)
-	backupDisk, uploads := BackupDiskName(), UploadDiskName()
+	backupDisk, uploads := backupStorage(), UploadDiskName()
 	temp := filepath.Join(work, "upload")
 
 	count := 0
@@ -867,7 +877,7 @@ func restoreUpload(file *zip.File, diskName, key, temp string) error {
 
 // Delete removes one archive and the blobs only it needed.
 func (r *BackupService) Delete(name string) error {
-	disk, err := Disk(BackupDiskName())
+	disk, err := Disk(backupStorage())
 	if err != nil {
 		return err
 	}

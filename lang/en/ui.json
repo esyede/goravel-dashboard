@@ -186,6 +186,9 @@
     "callback_help": "Register this URL in the provider's dashboard.",
     "back": "Back",
     "callback_label": "Callback URL",
+    "backup_local_help": "Archives are kept on this server in storage/app/backups; nothing else to set. They are lost with the server, so copy them elsewhere or pick s3 or gdrive.",
+    "backup_s3_title": "S3 bucket",
+    "backup_s3_help": "Any S3-compatible storage: AWS S3, Cloudflare R2, MinIO, Wasabi… Best a bucket of its own, private, apart from the uploads. Empty fields use the uploads' AWS_* values from .env.",
     "gdrive_title": "Google Drive",
     "gdrive_help": "Connect once: the app makes its own backup folder in the Google Drive you pick and backups switch on right away.",
     "gdrive_step_open": "Open Google's sign-in, choose the Google account for the backups and allow access.",
@@ -420,13 +423,37 @@
       "help": "Where the archives go. Use s3 (a bucket apart from the server) or gdrive (Google Drive) so a lost server does not take its backups with it; local keeps them in storage/app/backups.",
       "options": {
         "local": "local (storage/app/backups)",
-        "s3": "s3 (bucket, AWS_* in .env)",
+        "s3": "s3 (AWS S3, R2, MinIO…)",
         "gdrive": "gdrive (Google Drive)"
       }
     },
     "backup_keep": {
       "label": "Backups to keep",
       "help": "The newest archives kept; older ones are deleted after each successful backup."
+    },
+    "backup_s3_key": {
+      "label": "Access key ID",
+      "help": "A key allowed to read, write and delete in this bucket only."
+    },
+    "backup_s3_secret": {
+      "label": "Secret access key",
+      "help": "Stored encrypted; leave empty to keep the current secret."
+    },
+    "backup_s3_region": {
+      "label": "Region",
+      "help": "E.g. ap-southeast-1. Cloudflare R2: auto."
+    },
+    "backup_s3_bucket": {
+      "label": "Bucket",
+      "help": "An existing bucket. Archives go to its backups/ folder."
+    },
+    "backup_s3_endpoint": {
+      "label": "Endpoint",
+      "help": "Empty for AWS S3. R2: https://<account-id>.r2.cloudflarestorage.com, MinIO: http://minio:9000."
+    },
+    "backup_s3_path_style": {
+      "label": "Path-style URLs",
+      "help": "On for MinIO and most S3-compatible services; AWS S3 and R2 work either way."
     },
     "gdrive_oauth_client_id": {
       "label": "Google OAuth client ID",

@@ -36,6 +36,9 @@ func diskConfig(name, key string) string {
 
 // streamDisk is the streaming side of the named disk.
 func streamDisk(name string) (StreamDisk, error) {
+	if fresh, ok := freshDisks[name]; ok {
+		return fresh.stream()
+	}
 	if adapter := StreamAdapters[diskConfig(name, "stream")]; adapter != nil {
 		return adapter(name)
 	}

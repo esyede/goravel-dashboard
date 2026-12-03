@@ -11,7 +11,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/goravel/framework/facades"
 )
 
 // The "s3" stream adapter: S3 and S3-compatible disks (R2, MinIO, ...)
@@ -26,14 +25,18 @@ type s3Stream struct {
 }
 
 func newS3Stream(name string) (StreamDisk, error) {
-	cfg := func(key string) string { return diskConfig(name, key) }
+	return newS3StreamWith(name, func(key string) string { return diskConfig(name, key) })
+}
+
+// newS3StreamWith streams the bucket cfg describes (the disk's config keys).
+func newS3StreamWith(name string, cfg func(key string) string) (StreamDisk, error) {
 	if cfg("bucket") == "" {
 		return nil, fmt.Errorf("disk %q: stream s3 needs a bucket", name)
 	}
 	options := s3.Options{
 		Region:       cfg("region"),
 		Credentials:  aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(cfg("key"), cfg("secret"), cfg("token"))),
-		UsePathStyle: facades.Config().GetBool("filesystems.disks."+name+".use_path_style", true),
+		UsePathStyle: cfg("use_path_style") != "false",
 	}
 	if endpoint := cfg("endpoint"); endpoint != "" {
 		options.BaseEndpoint = aws.String(endpoint)

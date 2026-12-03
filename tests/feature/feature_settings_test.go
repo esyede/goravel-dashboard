@@ -333,6 +333,46 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	s.Equal(int64(3), count, "the form save, the connect and the disconnect")
 }
 
+// The Backup modal shows only the chosen disk's part. The S3 bucket is set
+// there (AWS_* the fallback) and applies at once: the disk is built from the
+// settings on each use. Saving another disk leaves the bucket's fields be.
+func (s *FeatureSettingsTestSuite) TestBackupDiskSettings() {
+	for _, name := range []string{"AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY_SECRET", "AWS_REGION", "AWS_BUCKET", "AWS_ENDPOINT", "AWS_USE_PATH_STYLE"} {
+		s.T().Setenv(name, "")
+	}
+	admin := s.AdminLogin("admin@saas.test")
+	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, `data-backup-disk="local">`, "local is the default disk")
+	s.Contains(modal, `data-backup-disk="s3" hidden`)
+	s.Contains(modal, `data-backup-disk="gdrive" hidden`)
+	s.Contains(modal, "backup__s3_bucket")
+
+	_, err := services.Disk(services.BackupS3Disk)
+	s.Error(err, "no bucket yet")
+
+	form := url.Values{
+		"backup__disk": {"s3"}, "backup__keep": {"7"},
+		"backup__s3_key": {"AKIA1"}, "backup__s3_secret": {"s3-secret-1"}, "backup__s3_region": {"auto"},
+		"backup__s3_bucket": {"app-backups"}, "backup__s3_endpoint": {"https://acc.r2.cloudflarestorage.com/"},
+	}
+	s.PatchForm(admin, "/admin/features/backup/settings", form.Encode()).AssertStatus(303)
+	s.Equal("s3", s.settings.String(nil, "backup.disk"))
+	s.Equal("app-backups", s.settings.String(nil, "backup.s3_bucket"))
+	s.Equal("s3-secret-1", s.settings.String(nil, "backup.s3_secret"))
+	s.Equal("false", s.settings.String(nil, "backup.s3_path_style"), "the switch was left off")
+	_, err = services.Disk(services.BackupS3Disk)
+	s.NoError(err, "the saved bucket applies without a restart")
+
+	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
+	s.Contains(modal, `data-backup-disk="s3">`)
+	s.Contains(modal, `data-backup-disk="local" hidden`)
+
+	s.PatchForm(admin, "/admin/features/backup/settings", "backup__disk=local&backup__keep=7").AssertStatus(303)
+	s.Equal("local", s.settings.String(nil, "backup.disk"))
+	s.Equal("app-backups", s.settings.String(nil, "backup.s3_bucket"))
+	s.Equal("false", s.settings.String(nil, "backup.s3_path_style"))
+}
+
 // The developer's OAuth client in .env serves every installation: Connect
 // works with nothing saved in the panel, and the client fields fold away.
 func (s *FeatureSettingsTestSuite) TestGoogleDriveClientFromEnvironment() {

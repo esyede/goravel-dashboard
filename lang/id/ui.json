@@ -186,6 +186,9 @@
     "callback_help": "Daftarkan URL ini di dashboard penyedia.",
     "back": "Kembali",
     "callback_label": "URL callback",
+    "backup_local_help": "Arsip disimpan di server ini di storage/app/backups; tidak ada yang perlu diatur. Arsip ikut hilang bila servernya hilang, jadi salin ke tempat lain atau pilih s3 atau gdrive.",
+    "backup_s3_title": "Bucket S3",
+    "backup_s3_help": "Penyimpanan apa pun yang kompatibel S3: AWS S3, Cloudflare R2, MinIO, Wasabi… Sebaiknya bucket tersendiri yang privat, terpisah dari upload. Kolom yang kosong memakai nilai AWS_* milik upload di .env.",
     "gdrive_title": "Google Drive",
     "gdrive_help": "Cukup sekali hubungkan: aplikasi membuat folder backup-nya sendiri di Google Drive yang kamu pilih dan backup langsung aktif.",
     "gdrive_step_open": "Buka halaman login Google, pilih akun Google untuk backup, lalu izinkan aksesnya.",
@@ -420,13 +423,37 @@
       "help": "Tujuan arsip. Pakai s3 (bucket di luar server) atau gdrive (Google Drive) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",
       "options": {
         "local": "local (storage/app/backups)",
-        "s3": "s3 (bucket, AWS_* di .env)",
+        "s3": "s3 (AWS S3, R2, MinIO…)",
         "gdrive": "gdrive (Google Drive)"
       }
     },
     "backup_keep": {
       "label": "Jumlah backup disimpan",
       "help": "Arsip terbaru yang disimpan; yang lebih lama dihapus setiap kali backup berhasil."
+    },
+    "backup_s3_key": {
+      "label": "Access key ID",
+      "help": "Kunci akses dengan izin baca, tulis dan hapus pada bucket ini saja."
+    },
+    "backup_s3_secret": {
+      "label": "Secret access key",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
+    },
+    "backup_s3_region": {
+      "label": "Region",
+      "help": "Misalnya ap-southeast-1. Cloudflare R2: auto."
+    },
+    "backup_s3_bucket": {
+      "label": "Bucket",
+      "help": "Nama bucket yang sudah ada. Arsip masuk ke folder backups/ di dalamnya."
+    },
+    "backup_s3_endpoint": {
+      "label": "Endpoint",
+      "help": "Kosongkan untuk AWS S3. R2: https://<account-id>.r2.cloudflarestorage.com, MinIO: http://minio:9000."
+    },
+    "backup_s3_path_style": {
+      "label": "Path-style URL",
+      "help": "Nyalakan untuk MinIO dan sebagian besar layanan kompatibel S3; AWS S3 dan R2 berjalan dengan keduanya."
     },
     "gdrive_oauth_client_id": {
       "label": "Google OAuth client ID",
