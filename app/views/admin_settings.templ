@@ -19,7 +19,7 @@ type SettingsForm struct {
 // order).
 templ AdminSettings(p *Page, f SettingsForm) {
 	@AdminShell(p) {
-		@ContentHeader(p, settingsActions(p))
+		@ContentHeader(p, nil)
 		<section class="content">
 			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data={ settingsState(f) }>
 				<div class="masonry" data-masonry>
@@ -110,10 +110,6 @@ func boolJS(value bool) string {
 	}
 
 	return "false"
-}
-
-templ settingsActions(p *Page) {
-	<button type="submit" form="settings-form" class="btn btn-primary btn-sm"><i class="fa fa-save"></i> { p.T("admin.settings.save") }</button>
 }
 
 // settingSwitch is a labelled switch row; unchecked boxes are not posted
