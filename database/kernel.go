@@ -43,6 +43,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000030CreatePasskeysTable{},
 		&migrations.M20210101000031AddLookupIndexes{},
 		&migrations.M20210101000032CreateLocksTable{},
+		&migrations.M20210101000033AddActivityCategory{},
 	}
 }
 

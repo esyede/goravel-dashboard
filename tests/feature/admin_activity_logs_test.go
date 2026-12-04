@@ -160,6 +160,51 @@ func (s *AdminActivityLogsTestSuite) TestPagination() {
 	s.Equal(10, strings.Count(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=7")), `data-action="bulk.event"`), "unknown sizes fall back")
 }
 
+// A text search without dates covers the last 30 days, shown in the date
+// field; naming dates widens it.
+func (s *AdminActivityLogsTestSuite) TestSearchIsBoundedToRecentDays() {
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+
+	s.log("system", nil, "team.create", "", nil, nil, map[string]any{"name": "Zebra recent"})
+	s.log("system", nil, "team.create", "", nil, nil, map[string]any{"name": "Zebra old"})
+	var old models.ActivityLog
+	s.Nil(facades.Orm().Query().Order("id desc").First(&old))
+	_, err := facades.Orm().Query().Table("activity_logs").Where("id", old.ID).
+		Update("created_at", carbon.NewDateTime(carbon.Now().SubDays(90)))
+	s.Nil(err)
+
+	recent := s.Content(s.Get(cookie, "/admin/activity-logs?q=zebra"))
+	s.Contains(recent, `data-total="1"`)
+	s.Contains(recent, `value="`+carbon.Now().SubDays(29).ToDateString()+`"`)
+
+	wide := s.Content(s.Get(cookie, "/admin/activity-logs?q=zebra&from="+carbon.Now().SubDays(120).ToDateString()))
+	s.Contains(wide, `data-total="2"`)
+}
+
+// Pages are cut over the ids first (deferred join): each page holds the
+// right rows, newest first, also under a date range.
+func (s *AdminActivityLogsTestSuite) TestPagesHoldTheRightRows() {
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	for i := 0; i < 15; i++ {
+		s.log("system", nil, "bulk.e"+strconv.Itoa(i), "", nil, nil, nil)
+	}
+
+	for _, uri := range []string{"/admin/activity-logs?category=bulk&page=2", "/admin/activity-logs?category=bulk&page=2&from=" + carbon.Now().SubDays(1).ToDateString()} {
+		second := s.Content(s.Get(cookie, uri))
+		s.Contains(second, `data-total="15"`, uri)
+		for i := 0; i < 15; i++ {
+			if i < 5 {
+				s.Contains(second, `data-action="bulk.e`+strconv.Itoa(i)+`"`, uri)
+			} else {
+				s.NotContains(second, `data-action="bulk.e`+strconv.Itoa(i)+`"`, uri)
+			}
+		}
+		s.Less(strings.Index(second, `data-action="bulk.e4"`), strings.Index(second, `data-action="bulk.e0"`), "newest first")
+	}
+}
+
 // log inserts an activity row directly (fixture helper, M8-2).
 func (s *AdminActivityLogsTestSuite) log(actorType string, actorID *uint, action, subjectType string, subjectID, teamID *uint, props map[string]any) {
 	row := models.ActivityLog{

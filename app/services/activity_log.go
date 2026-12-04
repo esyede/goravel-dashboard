@@ -19,6 +19,7 @@ import (
 func Log(ctx http.Context, action string, subjectType string, subjectID *uint, teamID *uint, props map[string]any) error {
 	row := models.ActivityLog{
 		Action:      action,
+		Category:    models.ActivityCategory(action),
 		SubjectType: subjectType,
 		SubjectID:   subjectID,
 		TeamID:      teamID,

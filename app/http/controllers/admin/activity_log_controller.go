@@ -31,6 +31,9 @@ func activityQuery() orm.Query {
 
 var activityCategoryPattern = regexp.MustCompile(`^[a-z0-9_]+$`)
 
+// searchWindowDays bounds a text search that names no dates.
+const searchWindowDays = 30
+
 type ActivityLogController struct {
 }
 
@@ -126,7 +129,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	for _, category := range facets.Categories {
 		data.Categories = append(data.Categories, views.FacetCount{Name: category.Name, Count: category.Count})
 	}
-	for _, row := range r.rows(where, args, perPage, offset) {
+	for _, row := range r.rows(filters, where, args, perPage, offset) {
 		data.Rows = append(data.Rows, views.ActivityLogRow(row))
 	}
 
@@ -189,22 +192,14 @@ func (r *ActivityLogController) countFacets(filters activityFilters) activityFac
 	withoutCategory.Category = ""
 	withoutCategory.Action = ""
 	where, args = withoutCategory.where()
-	var actions []struct {
-		Action string
-		Count  int64
+	var categories []struct {
+		Category string
+		Count    int64
 	}
-	_ = filters.query().Select("al.action", "count(*) AS count").
-		Where(where, args...).Group("al.action").Get(&actions)
-
-	// Aggregate the <category>.<event> names into their category prefix in Go;
-	// the split is not expressible in portable SQL.
-	counts := map[string]int64{}
-	for _, row := range actions {
-		category, _, _ := strings.Cut(row.Action, ".")
-		counts[category] += row.Count
-	}
-	for name, count := range counts {
-		facets.Categories = append(facets.Categories, activityCategory{Name: name, Count: count})
+	_ = filters.query().Select("al.category", "count(*) AS count").
+		Where(where, args...).Group("al.category").Get(&categories)
+	for _, row := range categories {
+		facets.Categories = append(facets.Categories, activityCategory{Name: row.Category, Count: row.Count})
 	}
 	sort.Slice(facets.Categories, func(i, j int) bool {
 		if facets.Categories[i].Count != facets.Categories[j].Count {
@@ -217,7 +212,7 @@ func (r *ActivityLogController) countFacets(filters activityFilters) activityFac
 }
 
 // rows queries one page of activity entries with actor/team display names (M8-2).
-func (r *ActivityLogController) rows(where string, args []any, limit, offset int) []activityRow {
+func (r *ActivityLogController) rows(filters activityFilters, where string, args []any, limit, offset int) []activityRow {
 	var found []struct {
 		ID          uint
 		CreatedAt   *carbon.DateTime
@@ -233,6 +228,15 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 		TeamID      uint64
 		TeamName    string
 	}
+	// Deferred join: the page's ids are found first over the filters alone
+	// (an index walk, OFFSET included), then only those rows are read in
+	// full with their names. Deep pages no longer join and copy every row
+	// they skip. A date range is walked on (created_at, id).
+	order := "al.id DESC"
+	if filters.From != "" || filters.To != "" {
+		order = "al.created_at DESC, al.id DESC"
+	}
+	pageSQL, pageArgs := pageIDs(filters, where, args, order, limit, offset)
 	_ = activityQuery().
 		Select("al.id", "al.created_at", "al.actor_type", "al.action",
 			"COALESCE(al.actor_id, 0) AS actor_id",
@@ -241,7 +245,8 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 			"COALESCE("+support.AsText("al.properties")+", '') AS properties",
 			"COALESCE(au.name, uu.name, '') AS actor_name",
 			"COALESCE(al.team_id, 0) AS team_id", "COALESCE(t.name, '') AS team_name").
-		Where(where, args...).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&found)
+		Join("JOIN ("+pageSQL+") page ON page.id = al.id", pageArgs...).
+		OrderByRaw(order).Get(&found)
 
 	rows := make([]activityRow, 0, len(found))
 	for _, row := range found {
@@ -256,6 +261,19 @@ func (r *ActivityLogController) rows(where string, args []any, limit, offset int
 	}
 
 	return rows
+}
+
+// pageIDs is the SQL of one page of matching ids (the derived table of the
+// deferred join): with a search it carries the name joins the search reads.
+func pageIDs(filters activityFilters, where string, args []any, order string, limit, offset int) (string, []any) {
+	from := "activity_logs al"
+	if filters.Query != "" {
+		from += " LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id" +
+			" LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id" +
+			" LEFT JOIN teams t ON t.id = al.team_id"
+	}
+
+	return fmt.Sprintf("SELECT al.id FROM %s WHERE %s ORDER BY %s LIMIT %d OFFSET %d", from, where, order, limit, offset), args
 }
 
 // actions lists the distinct action values for the filter select (M8-2).
@@ -298,6 +316,13 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 	}
 
 	days := support.DayRangeFrom(ctx)
+	query := strings.TrimSpace(ctx.Request().Query("q"))
+	if query != "" && days.From == "" && days.To == "" {
+		// A text search scans every row it may match (names, JSON
+		// properties): without dates it is bounded to the last 30 days,
+		// shown in the date fields so the window is visible and adjustable.
+		days.From = carbon.Now().SubDays(searchWindowDays - 1).ToDateString()
+	}
 	team, _ := strconv.ParseUint(ctx.Request().Query("team"), 10, 64)
 	user, _ := strconv.ParseUint(ctx.Request().Query("user"), 10, 64)
 
@@ -307,7 +332,7 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 		Action:    strings.TrimSpace(ctx.Request().Query("action")),
 		ActorType: actorType,
 		Category:  category,
-		Query:     strings.TrimSpace(ctx.Request().Query("q")),
+		Query:     query,
 		From:      days.From,
 		To:        days.To,
 	}
@@ -324,10 +349,9 @@ func (r activityFilters) where() (string, []any) {
 	}
 
 	if r.Category != "" {
-		// The category is the <category>.<event> prefix; matching it here avoids
-		// a per-driver string split function in SQL.
-		clauses = append(clauses, "(al.action = ? OR al.action LIKE ? ESCAPE '!')")
-		args = append(args, r.Category, support.EscapeLike(r.Category)+".%")
+		// The <category>.<event> prefix, stored and indexed per row.
+		clauses = append(clauses, "al.category = ?")
+		args = append(args, r.Category)
 	}
 
 	if r.Query != "" {

@@ -39,7 +39,7 @@ func (d *demo) log(who actor, action, subjectType string, subjectID, teamID *uin
 	if d.err != nil {
 		return
 	}
-	row := models.ActivityLog{ActorType: who.kind, ActorID: copyID(who.id), TeamID: copyID(teamID), Action: action,
+	row := models.ActivityLog{ActorType: who.kind, ActorID: copyID(who.id), TeamID: copyID(teamID), Action: action, Category: models.ActivityCategory(action),
 		SubjectType: subjectType, SubjectID: copyID(subjectID), IP: who.ip, UserAgent: who.ua, CreatedAt: dt(at)}
 	if len(props) > 0 {
 		encoded, _ := json.Marshal(props)

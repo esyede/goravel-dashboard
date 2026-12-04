@@ -152,7 +152,7 @@ func (f teamActivityFilter) apply(query orm.Query) orm.Query {
 		query = query.Where("al.actor_type = 'user' AND al.actor_id = ?", f.Member)
 	}
 	if f.Category != "" {
-		query = query.Where("(al.action = ? OR al.action LIKE ?)", f.Category, f.Category+".%")
+		query = query.Where("al.category = ?", f.Category)
 	}
 
 	return query
@@ -239,15 +239,14 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 func (r *TeamController) activityCategories(team *models.Team) []string {
 	categories := []string{}
 	err := services.RememberJSON(fmt.Sprintf("team.activity.categories.%d", team.ID), 5*time.Minute, func() (any, error) {
-		var actions []struct{ Action string }
-		if err := facades.Orm().Query().Table("activity_logs").Select("action").Where("team_id", team.ID).Group("action").Get(&actions); err != nil {
+		var rows []struct{ Category string }
+		if err := facades.Orm().Query().Table("activity_logs").Select("category").Where("team_id", team.ID).Group("category").Get(&rows); err != nil {
 			return nil, err
 		}
 		found := []string{}
-		for _, row := range actions {
-			category, _, _ := strings.Cut(row.Action, ".")
-			if category != "" && !slices.Contains(found, category) {
-				found = append(found, category)
+		for _, row := range rows {
+			if row.Category != "" {
+				found = append(found, row.Category)
 			}
 		}
 		slices.Sort(found)
