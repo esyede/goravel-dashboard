@@ -145,6 +145,40 @@ func (s *ApiTestSuite) TestTokenRevokedWhenRoleLosesSettings() {
 	s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID), "").AssertOk()
 }
 
+// Whatever changed the membership, a token works only while its creator
+// still holds manage_settings in the team; one that no longer does is
+// revoked on its next use.
+func (s *ApiTestSuite) TestTokenNeedsCreatorsCurrentRight() {
+	member := s.user("Citra", "citra@example.com")
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: member.ID, Role: services.RoleAdmin}))
+	memberRaw, token, err := s.tokens.Create(member, s.team, "Ops", nil)
+	s.Nil(err)
+	uri := fmt.Sprintf("/api/v1/teams/%d/members", s.team.ID)
+	s.request("Bearer "+memberRaw, "GET", uri, "").AssertOk()
+
+	// Demoted without going through SetRole (and its revocation).
+	_, err = facades.Orm().Query().Table("team_user").Where("team_id", s.team.ID).Where("user_id", member.ID).
+		Update("role", services.RoleViewer)
+	s.Nil(err)
+	s.request("Bearer "+memberRaw, "GET", uri, "").AssertUnauthorized()
+	var fresh models.ApiToken
+	s.Nil(facades.Orm().Query().Where("id", token.ID).First(&fresh))
+	s.NotNil(fresh.RevokedAt, "revoked, so a later promotion does not revive it")
+
+	// Removed outright: the same.
+	other := s.user("Dewi", "dewi@example.com")
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: s.team.ID, UserID: other.ID, Role: services.RoleAdmin}))
+	otherRaw, _, err := s.tokens.Create(other, s.team, "Dewi", nil)
+	s.Nil(err)
+	s.request("Bearer "+otherRaw, "GET", uri, "").AssertOk()
+	_, err = facades.Orm().Query().Table("team_user").Where("team_id", s.team.ID).Where("user_id", other.ID).Delete()
+	s.Nil(err)
+	s.request("Bearer "+otherRaw, "GET", uri, "").AssertUnauthorized()
+
+	// The owner's token is untouched.
+	s.request("Bearer "+s.raw, "GET", uri, "").AssertOk()
+}
+
 // The projects module is gone: its endpoints answer the 404 envelope.
 func (s *ApiTestSuite) TestProjectEndpointsGone() {
 	for _, method := range []string{"GET", "POST"} {

@@ -47,6 +47,20 @@ func (r *authenticateToken) Handle(ctx http.Context) {
 		return
 	}
 
+	// Its creator must still hold manage_settings in the team, the right
+	// tokens are minted under. A role change or removal revokes them too, but
+	// a token minted while a demotion was landing, or a membership changed
+	// outside the team screens, would otherwise outlive the right.
+	if !services.Allows(services.AbilityManageSettings, &team, user) {
+		if err := services.NewApiTokenService().RevokeForUser(user.ID, team.ID); err != nil {
+			facades.Log().Error("revoke api tokens of a member without manage_settings: " + err.Error())
+		}
+		ctx.Response().Json(http.StatusUnauthorized, support.APIErrorBody(
+			"unauthorized", facades.Lang(ctx).Get("api.errors.unauthorized"), nil,
+		)).Render()
+		return
+	}
+
 	services.NewApiTokenService().Touch(token)
 
 	ctx.WithValue("api_token", token)
