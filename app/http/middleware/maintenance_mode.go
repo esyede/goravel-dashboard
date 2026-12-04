@@ -42,7 +42,7 @@ func (r *maintenanceMode) Handle(ctx http.Context) {
 }
 
 func maintenanceAllowed(path string) bool {
-	if path == "/up" {
+	if path == "/up" || path == "/ready" {
 		return true
 	}
 

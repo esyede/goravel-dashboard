@@ -93,6 +93,14 @@ func main() {
 		exitCode = 1
 	}
 
+	// /ready turns 503 at once; with SHUTDOWN_DRAIN_SECONDS set, the
+	// listener stays open that long so the load balancer sees the instance
+	// leave before connections are refused.
+	support.StartDraining()
+	if drain := facades.Config().GetInt("http.shutdown_drain", 0); drain > 0 && exitCode == 0 {
+		time.Sleep(time.Duration(drain) * time.Second)
+	}
+
 	// Stop accepting requests first; lingering idle connections are dropped
 	// after httpShutdownTimeout so a stuck client can't hold the process.
 	httpCtx, cancelHTTP := context.WithTimeout(context.Background(), httpShutdownTimeout)

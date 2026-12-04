@@ -232,7 +232,7 @@ Capabilities per role (team-level; unrelated to platform admins):
 - **I10** Impersonation rules: only `users` (never admins, never suspended users); the panel is unreachable while impersonating (no `admin_id` in session); start, end, and **every write action** performed during impersonation is logged to `activity_logs` with `actor_type: admin`.
 - **I11** Server log viewer safety: only files directly in `storage/logs` matching `^[a-zA-Z0-9_\-\.]+\.log$`; never resolve symlinks outside; viewing shows at most the last 512 KB of a file; download/delete accept the same whitelist.
 - **I12** Settings keys are whitelisted and typed (list in §5). Unknown keys are rejected. Reads go through `SettingsService` (cached per request). Env remains authoritative for infrastructure (D10).
-- **I13** Maintenance mode returns a friendly 503 page for all member routes but never blocks `/admin/*`, `/api/v1`, `/impersonation/exit`, locale switching, `/up`, or the `/ui/` assets.
+- **I13** Maintenance mode returns a friendly 503 page for all member routes but never blocks `/admin/*`, `/api/v1`, `/impersonation/exit`, locale switching, `/up`, `/ready`, or the `/ui/` assets.
 - **I14** Notifications are created server-side only and are strictly user-scoped (users read their own rows; unread count shared per request). No websockets (D12).
 - **I15** API tokens: `sk_` + 32 random bytes hex, SHA-256 at rest, raw shown once on creation; the token acts with the creator's **current** effective permissions inside its `team_id` only; 401 for missing/revoked/expired tokens; 60 req/min/token; removing a member auto-revokes their API tokens for that team; token create/manage requires owner or `manage_settings`.
 - **I16** 2FA: TOTP with ±1 step window; `totp_secret` encrypted with `facades.Crypt()`; enabling requires a successful confirm code; 8 single-use recovery codes (hashed at rest) shown once; disabling requires TOTP or recovery code and is logged; login with 2FA enabled goes through `/login/2fa` with a `pending_2fa` session state valid 10 minutes; when `security.require_admin_2fa` is true, an admin without 2FA can only reach the 2FA setup routes.
@@ -258,7 +258,8 @@ Public (guest):
 | GET | `/terms` · GET `/privacy` | legal pages (M13) |
 | GET/POST | `/devices/revoke/{token}` | "this wasn't me" link from the new-device email: confirmation page / sign that device out (D21, feature `devices`) |
 | GET | `/locale/{locale}` | switch locale (`en`/`id`) → redirect back |
-| GET | `/up` | health probe: `200 {"status":"ok"}` / `503` when the DB is down; no session, exempt from maintenance |
+| GET | `/up` | liveness probe: `200 {"status":"ok"}` while the process serves; no session, exempt from maintenance |
+| GET | `/ready` | readiness probe: `200`, or `503` while shutting down or when the DB is down; no session, exempt from maintenance |
 
 Member app (`Authenticate`):
 | Method | Path | Purpose |

@@ -59,6 +59,9 @@ func init() {
 		// into a 408 while the payment is still being created, or the
 		// customer retries and ends up with two live payment codes.
 		"request_timeout": config.Env("HTTP_REQUEST_TIMEOUT", 10),
+		// Seconds to keep serving after SIGTERM while /ready answers 503, so
+		// the load balancer takes the instance out first (0 = stop at once).
+		"shutdown_drain": config.Env("SHUTDOWN_DRAIN_SECONDS", 0),
 		// Connection deadlines in seconds (support.ApplyServerTimeouts):
 		// read = request line, headers and body (slow clients, slowloris);
 		// idle = keep-alive wait between requests; write = one response,

@@ -13,6 +13,7 @@ import (
 	"goravel/app/jobs"
 	"goravel/app/models"
 	"goravel/app/services"
+	"goravel/app/support"
 	"goravel/tests"
 )
 
@@ -29,22 +30,41 @@ func (s *OperationsTestSuite) SetupTest() {
 	s.TruncateAllTables()
 }
 
-// /up answers 200 JSON without minting a session, even in maintenance mode.
+// /up (liveness) and /ready (readiness) answer 200 JSON without minting a
+// session, even in maintenance mode.
 func (s *OperationsTestSuite) TestHealthProbe() {
 	for _, maintenance := range []string{"false", "true"} {
 		s.Empty(services.NewSettingsService().Update(map[string]string{"app.maintenance": maintenance}))
 
-		res, err := s.Http(s.T()).Get("/up")
-		s.Nil(err)
-		res.AssertOk()
-		s.Empty(res.Headers().Get("Set-Cookie"))
+		for _, path := range []string{"/up", "/ready"} {
+			res, err := s.Http(s.T()).Get(path)
+			s.Nil(err)
+			res.AssertOk()
+			s.Empty(res.Headers().Get("Set-Cookie"), path)
 
-		body, err := res.Content()
-		s.Nil(err)
-		var payload map[string]string
-		s.Nil(json.Unmarshal([]byte(body), &payload))
-		s.Equal("ok", payload["status"])
+			body, err := res.Content()
+			s.Nil(err)
+			var payload map[string]string
+			s.Nil(json.Unmarshal([]byte(body), &payload))
+			s.Equal("ok", payload["status"], path)
+		}
 	}
+}
+
+// Once shutdown begins the instance is no longer ready (the load balancer
+// drains it) but still alive, so it is not restarted mid-drain.
+func (s *OperationsTestSuite) TestReadinessDropsWhileDraining() {
+	support.StartDraining()
+	defer support.StopDraining()
+
+	ready, err := s.Http(s.T()).Get("/ready")
+	s.Nil(err)
+	ready.AssertServiceUnavailable()
+	s.Contains(s.Content(ready), "draining")
+
+	alive, err := s.Http(s.T()).Get("/up")
+	s.Nil(err)
+	alive.AssertOk()
 }
 
 // app:prune drops stale rows and keeps live ones.

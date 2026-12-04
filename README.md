@@ -192,7 +192,10 @@ log a warning.
 
 The binary also runs the mail queue worker and the daily scheduler; for extra web replicas set
 `RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. Put a TLS proxy (nginx, Caddy) in front of the
-app port. Health check: `GET /up` (`200` when the database answers, `503` otherwise).
+app port. Probes: `GET /up` is liveness (`200` while the process serves, nothing else checked),
+`GET /ready` is readiness (`503` once shutdown begins or while the database does not answer). Point
+the load balancer at `/ready` and restarts at `/up`; `SHUTDOWN_DRAIN_SECONDS` (e.g. `5`) keeps serving
+that long after SIGTERM so the balancer sees `/ready` fail first.
 
 ## Backups and restore
 
