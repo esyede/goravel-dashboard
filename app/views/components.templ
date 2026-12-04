@@ -21,6 +21,7 @@ type BoxProps struct {
 	Footer    templ.Component
 	NoPadding bool
 	ID        string
+	Class     string // extra classes on the box
 	// PlainFooter renders Footer as a neutral footer (pagination, totals)
 	// instead of the right-aligned form actions bar.
 	PlainFooter bool
@@ -31,7 +32,7 @@ templ Box(props BoxProps) {
 		if props.ID != "" {
 			id={ props.ID }
 		}
-		class={ "box", templ.KV("box-"+props.Tone, props.Tone != "") }
+		class={ "box", templ.KV("box-"+props.Tone, props.Tone != ""), props.Class }
 	>
 		if props.Title != "" || props.Tools != nil {
 			<div class="box-header with-border">

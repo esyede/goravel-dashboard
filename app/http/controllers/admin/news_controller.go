@@ -52,7 +52,7 @@ func (r *NewsController) Index(ctx http.Context) http.Response {
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.NewsRow{
 			ID: row.ID, Title: row.Title, Status: services.NewsStatus(&row), Views: row.Views,
-			PublishedAt: support.StampTime(support.AppZone(), row.PublishedAt, "Y-m-d H:i"),
+			PublishedAt: support.AdminStamp(row.PublishedAt, "Y-m-d H:i"),
 		})
 	}
 

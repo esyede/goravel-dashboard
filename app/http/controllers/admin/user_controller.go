@@ -241,8 +241,8 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 		if user.SuspendedAt != nil {
 			row.Status = "suspended"
 		}
-		row.LastLogin = support.StampTime(support.AppZone(), user.LastLoginAt, "Y-m-d H:i")
-		row.CreatedAt = support.StampTime(support.AppZone(), user.CreatedAt, "Y-m-d H:i")
+		row.LastLogin = support.AdminStamp(user.LastLoginAt, "Y-m-d H:i")
+		row.CreatedAt = support.AdminStamp(user.CreatedAt, "Y-m-d H:i")
 		rows = append(rows, row)
 	}
 
@@ -462,10 +462,10 @@ func (r *UserController) findUser(ctx http.Context) (*models.User, bool) {
 func (r *UserController) detail(user *models.User) views.UserDetail {
 	detail := views.UserDetail{ID: user.ID, Name: user.Name, Email: user.Email, Locale: user.Locale, Timezone: user.Timezone, Suspended: user.SuspendedAt != nil}
 	if user.EmailVerifiedAt != nil {
-		detail.VerifiedAt = support.StampTime(support.AppZone(), user.EmailVerifiedAt, "Y-m-d H:i:s")
+		detail.VerifiedAt = support.AdminStamp(user.EmailVerifiedAt, "Y-m-d H:i:s")
 	}
 	if user.LastLoginAt != nil {
-		detail.LastLogin = support.StampTime(support.AppZone(), user.LastLoginAt, "Y-m-d H:i:s")
+		detail.LastLogin = support.AdminStamp(user.LastLoginAt, "Y-m-d H:i:s")
 	}
 	detail.KYC = "none"
 	if latest := services.NewKYCService().Latest(user); latest != nil {
@@ -532,7 +532,7 @@ func (r *UserController) activityRows(p *views.Page, user *models.User) []views.
 				actor = user.Email
 			}
 		}
-		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i")))
+		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.AdminStamp(row.CreatedAt, "Y-m-d H:i")))
 	}
 
 	return activity

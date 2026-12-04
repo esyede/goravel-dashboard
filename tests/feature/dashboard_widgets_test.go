@@ -52,6 +52,17 @@ func (s *DashboardWidgetsTestSuite) TestAdminDashboardShowsRecentSignupsAndActiv
 	s.Contains(body, "budi@example.com")
 	s.Contains(body, "citra@example.com")
 	s.Contains(body, `data-action="admin.login"`)
+
+	// The activity box is a plain table, no timeline: 8 rows, the height of
+	// the 5 signups beside it, sharing out the box.
+	for i := 0; i < 12; i++ {
+		s.log("team.create", 1)
+	}
+	body = s.Content(s.Get(cookie, "/admin/dashboard"))
+	s.Equal(8, strings.Count(body, `<tr data-action=`))
+	s.Contains(body, `class="box box-fill"`)
+	s.NotContains(body, `class="timeline"`)
+	s.NotContains(body, `title="team.create"`)
 }
 
 // TestTeamFeedShowsOnlyCurrentTeamRows covers M8-4 team activity feed.
@@ -71,6 +82,38 @@ func (s *DashboardWidgetsTestSuite) TestTeamFeedShowsOnlyCurrentTeamRows() {
 
 	// 2 team.create rows exist; only 1 lands in this team's feed.
 	s.Equal(1, strings.Count(body, `data-action="team.create"`))
+}
+
+// The team dashboard lists as many activity rows as fit beside the members
+// (and the setup checklist), and at most 5 members.
+func (s *DashboardWidgetsTestSuite) TestTeamActivityFitsBesideTheMembers() {
+	owner := s.User("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	for i := 0; i < 20; i++ {
+		s.log("team.create", team.ID)
+	}
+	cookie := s.MemberLogin(owner.Email)
+	page := fmt.Sprintf("/teams/%d/dashboard", team.ID)
+
+	// One member (63px) and the checklist (two steps, 192px): 6 rows of 37px.
+	body := s.Content(s.Get(cookie, page))
+	s.Contains(body, `class="plain-list checklist"`)
+	s.Equal(6, strings.Count(body, `<tr data-action=`))
+	s.Contains(body, `class="box box-fill"`)
+
+	// Seven members, five shown, no checklist: 315px, 8 rows.
+	for i := 0; i < 6; i++ {
+		member := s.User("", fmt.Sprintf("m%d@example.com", i))
+		s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: member.ID, Role: services.RoleViewer}))
+	}
+	// Members count as invited; a later updated_at marks the team renamed.
+	_, err = facades.Orm().Query().Model(&models.Team{}).Where("id", team.ID).Update("updated_at", carbon.NewDateTime(carbon.Now().AddHour()))
+	s.Nil(err)
+	body = s.Content(s.Get(cookie, page))
+	s.NotContains(body, `class="plain-list checklist"`)
+	s.Equal(5, strings.Count(body, `<div class="product-img"><span class="avatar bg-primary">`))
+	s.Equal(8, strings.Count(body, `<tr data-action=`))
 }
 
 // Daily buckets follow app.timezone on every engine: a row at 00:30 local

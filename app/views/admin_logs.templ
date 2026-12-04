@@ -161,7 +161,7 @@ templ logFiles(p *Page, d LogsData) {
 									<strong class="text-mono" style="display:block;overflow:hidden;text-overflow:ellipsis">{ file.Name }</strong>
 									<small class="text-muted">{ formatSize(file.Size) } · { file.Modified }</small>
 									if file.First != "" {
-										<small class="text-muted" style="display:block" data-span={ file.First + "/" + file.Last } title={ p.T("admin.logs.file_span") }>
+										<small class="text-muted" style="display:block" data-span={ file.First + "/" + file.Last }>
 											<i class="fa fa-calendar"></i> { dateRangeLabel(file.First, file.Last) }
 										</small>
 									}

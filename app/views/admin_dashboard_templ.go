@@ -796,14 +796,14 @@ func AdminDashboard(p *Page, d AdminDashboardData) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = Timeline(d.RecentActivity, true).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ActivityTable(d.RecentActivity).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("admin.dashboard.recent_activity_title"), Subtitle: p.T("admin.dashboard.recent_activity_desc"), Tools: viewAll("/admin/activity-logs", p.T("admin.dashboard.recent_activity_all"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var36), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("admin.dashboard.recent_activity_title"), Subtitle: p.T("admin.dashboard.recent_activity_desc"), Tools: viewAll("/admin/activity-logs", p.T("admin.dashboard.recent_activity_all")), NoPadding: len(d.RecentActivity) > 0, Class: fillClass(d.RecentActivity, AdminActivityRows)}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var36), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -820,6 +820,10 @@ func AdminDashboard(p *Page, d AdminDashboardData) templ.Component {
 		return nil
 	})
 }
+
+// AdminActivityRows is how many audit entries the dashboard lists: as tall as
+// the 5 recent signups beside them.
+const AdminActivityRows = 5 * memberRowHeight / activityRowHeight
 
 func adminDashboardActions(p *Page) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

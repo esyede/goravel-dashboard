@@ -87,6 +87,34 @@ func (p *Page) busiestDay(s Series) string {
 	return "—"
 }
 
+// DashboardMembers is how many members the dashboard lists (Manage shows
+// them all).
+const DashboardMembers = 5
+
+// TeamActivityLimit is the most activity rows the dashboard can show.
+const TeamActivityLimit = 12
+
+func (d TeamDashboardData) shownMembers() []MemberRow {
+	return d.Members[:min(len(d.Members), DashboardMembers)]
+}
+
+// checklistHeight is the height (px) the setup checklist adds to the column,
+// its margin included: its header and progress bar, and a line per step.
+func checklistHeight(steps int) int {
+	return 128 + 32*steps
+}
+
+// teamActivityRows is how many activity rows fit beside the members (and the
+// checklist while it shows): the table's rows then stretch to the column.
+func (p *Page) teamActivityRows(d TeamDashboardData) int {
+	height := len(d.shownMembers()) * memberRowHeight
+	if steps := p.checklist(d); countDone(steps) < len(steps) {
+		height += checklistHeight(len(steps))
+	}
+
+	return min(TeamActivityLimit, max(3, height/activityRowHeight))
+}
+
 templ TeamDashboard(p *Page, d TeamDashboardData) {
 	@Shell(p) {
 		@ContentHeader(p, teamDashboardActions(p, d))
@@ -121,22 +149,24 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 				}
 			</div>
 			@DashboardContent(p, d.Banners, d.News)
+			@Box(BoxProps{Title: p.T("team.dashboard.activity_chart_title"), Subtitle: p.T("team.dashboard.activity_chart_subtitle")}) {
+				@statBands([]StatBand{
+					{Label: p.T("team.dashboard.band_events"), Value: itoa(d.ActivitySeries.Total())},
+					{Label: p.T("ui.chart.this_week"), Value: itoa(d.ActivitySeries.Window(7, 0)), Trend: d.ActivitySeries.WeekTrend(p)},
+					{Label: p.T("team.dashboard.band_busiest"), Value: p.busiestDay(d.ActivitySeries)},
+					{Label: p.T("team.dashboard.band_average"), Value: fmt.Sprintf("%.1f", float64(d.ActivitySeries.Total())/float64(max(1, len(d.ActivitySeries))))},
+				})
+				@LineChart(p, "team-activity-chart", p.T("team.dashboard.activity_chart_title"), d.ActivitySeries, 240)
+			}
+			{{ rows := p.teamActivityRows(d) }}
+			{{ activity := d.Activity[:min(len(d.Activity), rows)] }}
 			<div class="row row-stretch">
 				<div class="col-lg-8">
-					@Box(BoxProps{Title: p.T("team.dashboard.activity_chart_title"), Subtitle: p.T("team.dashboard.activity_chart_subtitle")}) {
-						@statBands([]StatBand{
-							{Label: p.T("team.dashboard.band_events"), Value: itoa(d.ActivitySeries.Total())},
-							{Label: p.T("ui.chart.this_week"), Value: itoa(d.ActivitySeries.Window(7, 0)), Trend: d.ActivitySeries.WeekTrend(p)},
-							{Label: p.T("team.dashboard.band_busiest"), Value: p.busiestDay(d.ActivitySeries)},
-							{Label: p.T("team.dashboard.band_average"), Value: fmt.Sprintf("%.1f", float64(d.ActivitySeries.Total())/float64(max(1, len(d.ActivitySeries))))},
-						})
-						@LineChart(p, "team-activity-chart", p.T("team.dashboard.activity_chart_title"), d.ActivitySeries, 240)
-					}
-					@Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.TeamURL("/activity"), p.T("team.activity.view_all"))}) {
-						if len(d.Activity) == 0 {
+					@Box(BoxProps{Title: p.T("team.dashboard.activity"), Subtitle: p.T("team.dashboard.recent_activity"), Tools: viewAll(p.TeamURL("/activity"), p.T("team.activity.view_all")), NoPadding: len(activity) > 0, Class: fillClass(activity, rows)}) {
+						if len(activity) == 0 {
 							<p class="text-muted">{ p.T("team.dashboard.activity_empty") }</p>
 						} else {
-							@Timeline(d.Activity, false)
+							@ActivityTable(activity)
 						}
 					}
 				</div>
@@ -144,7 +174,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					@teamChecklist(p, d)
 					@Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}) {
 						<ul class="products-list product-list-in-box">
-							for _, member := range d.Members {
+							for _, member := range d.shownMembers() {
 								<li class="item">
 									<div class="product-img"><span class="avatar bg-primary">{ initials(member.Display()) }</span></div>
 									<div class="product-info">

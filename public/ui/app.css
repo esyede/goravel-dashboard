@@ -216,8 +216,15 @@
 .banner-dots { position: absolute; left: 0; right: 0; bottom: 8px; }
 .banner-dots button { background: rgba(255, 255, 255, .6); }
 .banner-dots button.active { background: #fff; }
-.news-dots { margin-top: 8px; }
 /* Dashboard box: one line per title and excerpt so it sits beside the banner. */
+/* A box-fill box takes its column's height; its activity rows share it out. */
+.box-fill { display: flex; flex-direction: column; }
+.box-fill > .box-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+.box-fill .activity-table { flex: 1 1 auto; }
+.activity-table td { white-space: nowrap; }
+.activity-table .activity-when { width: 1%; font-size: 12px; }
+.activity-table .activity-who { width: 1%; font-weight: 600; }
+.activity-table td:last-child { white-space: normal; }
 #dashboard-news .box-body { padding-top: 10px; padding-bottom: 10px; }
 #dashboard-news .news-list > .news-item { padding: 7px 0; }
 #dashboard-news .news-list > .news-item:first-child { padding-top: 0; }

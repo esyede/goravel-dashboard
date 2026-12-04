@@ -155,7 +155,7 @@ templ kycUpload(p *Page, kind string, err string) {
 				}
 			</span>
 			<img class="kyc-preview" x-show="preview" x-cloak x-bind:src="preview" alt=""/>
-			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:title="name"></small>
+			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:data-full="name"></small>
 			<span class="btn btn-primary btn-sm kyc-pick">
 				<span x-show="!preview">{ p.T("kyc.choose_file") }</span>
 				<span x-show="preview" x-cloak>{ p.T("kyc.change_file") }</span>

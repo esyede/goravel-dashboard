@@ -42,6 +42,10 @@ func (s *DisplayTimezoneTestSuite) member() *models.User {
 	return user
 }
 
+func (s *DisplayTimezoneTestSuite) member2() *models.User {
+	return s.User("Ayu", "ayu@example.com")
+}
+
 func (s *DisplayTimezoneTestSuite) save(zone string) {
 	s.Empty(services.NewSettingsService().Update(map[string]string{"app.display_timezone": zone}))
 }
@@ -150,7 +154,7 @@ func (s *DisplayTimezoneTestSuite) TestMemberPicksTheirOwnZone() {
 	admin := s.AdminLogin("admin@saas.test")
 	s.Contains(s.Content(s.Get(admin, "/admin/users")), "2026-12-05 03:30")
 	detail := s.Content(s.Get(admin, "/admin/users/"+strconv.Itoa(int(user.ID))))
-	s.Contains(detail, `<span class="pull-right text-mono" title="Chosen by the member in their account settings">Asia/Jayapura</span>`)
+	s.Contains(detail, `<span class="pull-right text-mono">Asia/Jayapura</span>`)
 
 	// Unknown names are refused; empty follows the app again; a form
 	// without the field keeps the stored zone.
@@ -172,8 +176,9 @@ func (s *DisplayTimezoneTestSuite) TestMemberPicksTheirOwnZone() {
 	s.Contains(s.Content(s.Get(cookie, "/settings/profile")), `data-timezone="Asia/Jakarta"`)
 }
 
-// Every date on a page carries its instant, and its UTC time as a tooltip
-// while the zone is not UTC; the footer names the zone.
+// Every date on a page carries its instant; in the admin panel also its UTC
+// time as a tooltip while the zone is not UTC (members see the time alone).
+// The footer names the zone.
 func (s *DisplayTimezoneTestSuite) TestDatesCarryTheirUTCTime() {
 	s.member()
 	s.Admin("Root", "admin@saas.test")
@@ -188,5 +193,14 @@ func (s *DisplayTimezoneTestSuite) TestDatesCarryTheirUTCTime() {
 	body = s.Content(s.Get(cookie, "/admin/users"))
 	s.Contains(body, `<time datetime="2026-12-04T20:30:00Z" title="2026-12-04 20:30 UTC">2026-12-05 03:30</time>`)
 	s.Contains(body, "Asia/Jakarta (UTC+07:00)")
-	s.Contains(body, `<span class="daterange-zone" title="Days are counted in this timezone">`)
+	s.Contains(body, `<span class="daterange-zone">`)
+
+	owner := s.member2()
+	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
+	s.Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &owner.ID, Action: "team.create", TeamID: &team.ID}))
+	member := s.MemberLogin("ayu@example.com")
+	dashboard := s.Content(s.Get(member, "/teams/"+strconv.Itoa(int(team.ID))+"/dashboard"))
+	s.Contains(dashboard, `<time datetime="`)
+	s.NotContains(dashboard, ` UTC">`)
 }

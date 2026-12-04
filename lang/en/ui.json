@@ -302,8 +302,7 @@
       "received": "Received",
       "submitted": "Submitted"
     },
-    "any": ":field: any date",
-    "zone_hint": "Days are counted in this timezone"
+    "any": ":field: any date"
   },
   "confirm": {
     "title": "Are you sure?",
@@ -394,11 +393,11 @@
     },
     "banners_dashboard_count": {
       "label": "Slides on the dashboard",
-      "help": "Active banners shown in the member dashboard carousel, in order (1–20)."
+      "help": "Active banners shown in the member dashboard carousel, in order (1–10)."
     },
     "news_dashboard_count": {
       "label": "Articles on the dashboard",
-      "help": "Latest articles the member dashboard pages through (1–20)."
+      "help": "Latest articles listed on the member dashboard (1–8); the rest are under View all."
     },
     "api_max_token_days": {
       "label": "Longest token lifetime (days)",
@@ -449,8 +448,8 @@
       "help": "Sender name of every email."
     },
     "prune_token_grace_hours": {
-      "label": "Expired sign-in links (hours)",
-      "help": "Used or expired magic links are deleted this long after they expire."
+      "label": "Keep expired sign-in links (hours)",
+      "help": "Used or expired sign-in and email-change links are deleted this long after they expire (a sign-in link works for 15 minutes). 0 = at the next cleanup."
     },
     "prune_failed_jobs_days": {
       "label": "Failed jobs (days)",

@@ -224,11 +224,11 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					}
 				</div>
 				<div class="col-md-6">
-					@Box(BoxProps{Title: p.T("admin.dashboard.recent_activity_title"), Subtitle: p.T("admin.dashboard.recent_activity_desc"), Tools: viewAll("/admin/activity-logs", p.T("admin.dashboard.recent_activity_all"))}) {
+					@Box(BoxProps{Title: p.T("admin.dashboard.recent_activity_title"), Subtitle: p.T("admin.dashboard.recent_activity_desc"), Tools: viewAll("/admin/activity-logs", p.T("admin.dashboard.recent_activity_all")), NoPadding: len(d.RecentActivity) > 0, Class: fillClass(d.RecentActivity, AdminActivityRows)}) {
 						if len(d.RecentActivity) == 0 {
 							<p class="text-muted">{ p.T("admin.dashboard.recent_activity_empty") }</p>
 						} else {
-							@Timeline(d.RecentActivity, true)
+							@ActivityTable(d.RecentActivity)
 						}
 					}
 				</div>
@@ -236,6 +236,10 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 		</section>
 	}
 }
+
+// AdminActivityRows is how many audit entries the dashboard lists: as tall as
+// the 5 recent signups beside them.
+const AdminActivityRows = 5 * memberRowHeight / activityRowHeight
 
 templ adminDashboardActions(p *Page) {
 	@LinkButton("/admin/features", "btn-default btn-sm", "sliders", p.T("ui.admin.features"))

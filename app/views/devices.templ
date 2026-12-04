@@ -88,7 +88,7 @@ templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
 					</div>
 					<div class="product-info">
 						<span class="product-title">
-							<span title={ device.UserAgent }>{ device.Name() }</span>
+							{ device.Name() }
 							if device.Current {
 								<span class="label label-success">{ p.T("devices.this_device") }</span>
 							}

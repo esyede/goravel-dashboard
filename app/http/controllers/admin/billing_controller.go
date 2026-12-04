@@ -156,7 +156,7 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 		})
 		data.Rows = append(data.Rows, views.AdminSubscriptionRow{
 			TeamID: row.TeamID, Team: row.TeamName, Plan: row.PlanName, Period: row.Period, State: state,
-			EndsAt: appsupport.StampTime(appsupport.AppZone(), row.EndsAt, "d-m-Y"), Cancel: row.Cancel,
+			EndsAt: appsupport.AdminStamp(row.EndsAt, "d-m-Y"), Cancel: row.Cancel,
 		})
 	}
 
@@ -231,7 +231,7 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.InvoiceRow{
 			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
-			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.StampTime(appsupport.AppZone(), row.CreatedAt, "d-m-Y"),
+			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.AdminStamp(row.CreatedAt, "d-m-Y"),
 			Team: row.TeamName, TeamURL: fmt.Sprintf("/admin/teams/%d", row.TeamID),
 		})
 	}

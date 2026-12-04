@@ -672,7 +672,7 @@ func kycUpload(p *Page, kind string, err string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</span> <img class=\"kyc-preview\" x-show=\"preview\" x-cloak x-bind:src=\"preview\" alt=\"\"> <small class=\"kyc-file-name\" x-show=\"name\" x-cloak x-text=\"name\" x-bind:title=\"name\"></small> <span class=\"btn btn-primary btn-sm kyc-pick\"><span x-show=\"!preview\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</span> <img class=\"kyc-preview\" x-show=\"preview\" x-cloak x-bind:src=\"preview\" alt=\"\"> <small class=\"kyc-file-name\" x-show=\"name\" x-cloak x-text=\"name\" x-bind:data-full=\"name\"></small> <span class=\"btn btn-primary btn-sm kyc-pick\"><span x-show=\"!preview\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

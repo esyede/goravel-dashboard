@@ -59,14 +59,15 @@ var Features = []FeatureSpec{
 		// listed in the Billing modal.
 	}},
 	{Key: FeatureBanners, Group: "content", Settings: []SettingField{
-		{Key: "banners.dashboard_count", Kind: KindInt, Default: "10", Min: 1, Max: 20},
+		{Key: "banners.dashboard_count", Kind: KindInt, Default: "3", Min: 1, Max: 10},
 	}},
 	{Key: FeatureNews, Group: "content", Settings: []SettingField{
-		{Key: "news.dashboard_count", Kind: KindInt, Default: "8", Min: 1, Max: 20},
+		{Key: "news.dashboard_count", Kind: KindInt, Default: "4", Min: 1, Max: 8},
 	}},
 	{Key: FeatureAPI, Group: "integrations", Settings: []SettingField{
-		// Longest lifetime of a new token in days (0 = no limit).
-		{Key: "api.max_token_days", Kind: KindInt, Default: "0", Min: 0, Max: 3650},
+		// Longest lifetime of a new token in days (0 = no limit): a leaked
+		// token should not work forever.
+		{Key: "api.max_token_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650},
 	}},
 	{Key: FeatureNotifications, Group: "account", Settings: []SettingField{
 		// Read notifications older than this are pruned (0 = keep forever).
@@ -82,7 +83,7 @@ var Features = []FeatureSpec{
 	{Key: FeatureDevices, Group: "account", Settings: []SettingField{
 		// Signed-in devices per account; 0 = unlimited (the least recently
 		// used device is signed out when a new one goes over).
-		{Key: "limits.devices", Kind: KindInt, Default: "0", Min: 0, Max: 100},
+		{Key: "limits.devices", Kind: KindInt, Default: "10", Min: 0, Max: 100},
 	}},
 	// Cloudflare Turnstile on the member login form; needs both keys first
 	// (on without them, the login works without a challenge).

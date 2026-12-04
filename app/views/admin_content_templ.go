@@ -734,7 +734,7 @@ func bannerUpload(p *Page, form BannerForm) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</label> <label class=\"file-drop banner-drop\" x-bind:class=\"preview && 'has-file'\"><input type=\"file\" id=\"image\" name=\"image\" accept=\"image/jpeg,image/png,image/webp\" aria-describedby=\"image-hint\" x-on:change=\"const f = $event.target.files[0]; if (f) { preview = URL.createObjectURL(f); name = f.name }\"> <img class=\"banner-preview\" x-show=\"preview\" x-cloak x-bind:src=\"preview\" alt=\"\"> <span class=\"text-muted\" x-show=\"!preview\"><i class=\"fa fa-image fa-2x\"></i></span> <small class=\"kyc-file-name\" x-show=\"name\" x-cloak x-text=\"name\" x-bind:title=\"name\"></small> <span class=\"btn btn-default btn-sm kyc-pick\"><span x-show=\"!preview\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</label> <label class=\"file-drop banner-drop\" x-bind:class=\"preview && 'has-file'\"><input type=\"file\" id=\"image\" name=\"image\" accept=\"image/jpeg,image/png,image/webp\" aria-describedby=\"image-hint\" x-on:change=\"const f = $event.target.files[0]; if (f) { preview = URL.createObjectURL(f); name = f.name }\"> <img class=\"banner-preview\" x-show=\"preview\" x-cloak x-bind:src=\"preview\" alt=\"\"> <span class=\"text-muted\" x-show=\"!preview\"><i class=\"fa fa-image fa-2x\"></i></span> <small class=\"kyc-file-name\" x-show=\"name\" x-cloak x-text=\"name\" x-bind:data-full=\"name\"></small> <span class=\"btn btn-default btn-sm kyc-pick\"><span x-show=\"!preview\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

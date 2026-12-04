@@ -76,10 +76,15 @@ func TestTypedTimesAreReadInTheDisplayZone(t *testing.T) {
 		assert.Nil(t, support.ParseInZone(zone, "not a time", "2006-01-02T15:04"))
 		assert.Nil(t, support.ExportTime(zone, nil))
 
-		stamp := support.StampTime(zone, stored, "Y-m-d H:i")
-		assert.Equal(t, support.Stamp{Text: "2026-12-05 03:30", ISO: "2026-12-04T20:30:00Z", UTC: "2026-12-04 20:30 UTC"}, stamp)
-		assert.Equal(t, support.Stamp{Text: "2026-12-04 20:30", ISO: "2026-12-04T20:30:00Z"}, support.StampTime(time.UTC, stored, "Y-m-d H:i"))
+		// Member pages: the time alone; the admin panel adds UTC as a tooltip.
+		assert.Equal(t, support.Stamp{Text: "2026-12-05 03:30", ISO: "2026-12-04T20:30:00Z"}, support.StampTime(zone, stored, "Y-m-d H:i"))
+		assert.Equal(t, support.Stamp{Text: "2026-12-05 03:30", ISO: "2026-12-04T20:30:00Z", UTC: "2026-12-04 20:30 UTC"}, support.AdminStamp(stored, "Y-m-d H:i"))
 		assert.Equal(t, support.Stamp{}, support.StampTime(zone, nil, "Y-m-d H:i"))
+		assert.Equal(t, support.Stamp{}, support.AdminStamp(nil, "Y-m-d H:i"))
+	})
+	withDisplayZone(t, "UTC", func() {
+		stored := support.StoredTime(carbon.Parse("2026-12-04 20:30:00", "UTC"))
+		assert.Equal(t, support.Stamp{Text: "2026-12-04 20:30", ISO: "2026-12-04T20:30:00Z"}, support.AdminStamp(stored, "Y-m-d H:i"))
 	})
 }
 

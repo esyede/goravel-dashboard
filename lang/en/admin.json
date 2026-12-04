@@ -121,7 +121,7 @@
     "email": "Email",
     "submit": "Email me a login link",
     "check_email_title": "Check your email",
-    "check_email_body": "We sent a magic link to your inbox. It expires in 30 minutes."
+    "check_email_body": "We sent a magic link to your inbox. It expires in 15 minutes."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -226,9 +226,7 @@
     "devices_revoked": "The user was signed out of every device.",
     "edit_action": "Edit",
     "field_timezone": "Timezone",
-    "timezone_own": "Chosen by the member in their account settings",
-    "timezone_follow": "Same as the app",
-    "timezone_follow_hint": "The member has not picked a timezone: they see the app's (Settings › System)"
+    "timezone_follow": "Same as the app"
   },
   "teams": {
     "title": "Teams",
@@ -358,7 +356,6 @@
     "copy_link": "Copy link to this entry",
     "no_details": "No stack trace or extra lines.",
     "entries_range": ":from–:to of :total",
-    "file_span": "Dates of the first and last entry",
     "hour_from": "From hour",
     "hour_from_any": "From any hour",
     "hour_to": "To hour",

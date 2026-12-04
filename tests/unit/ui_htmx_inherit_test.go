@@ -67,3 +67,15 @@ func TestConfirmationsUseTheDialog(t *testing.T) {
 	// The one browser confirm() left is the fallback for a page without the dialog.
 	assert.Len(t, regexp.MustCompile(`(?m)^[^/\n]*\bconfirm\(`).FindAll(script, -1), 1, "app.js calls confirm() outside the fallback")
 }
+
+// Titles get AdminLTE's tooltip: app.js marks any titled element (but form
+// controls) before AdminLTE's bubbling handler, on hover and on focus.
+func TestTitledElementsUseTheAppTooltip(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join(support.RelativePath, "public/ui/app.js"))
+	assert.Nil(t, err)
+	assert.Contains(t, string(script), `'[title]:not([data-toggle]):not(input):not(select):not(textarea):not(option):not(iframe)'`)
+	assert.Contains(t, string(script), `d.addEventListener('mouseover', markTooltip, true);`)
+	assert.Contains(t, string(script), `d.addEventListener('focusin', markTooltip, true);`)
+	// Cut-short text: the tooltip only while the ellipsis hides part of it.
+	assert.Contains(t, string(script), `if (cut.scrollWidth > cut.clientWidth) {`)
+}

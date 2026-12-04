@@ -190,7 +190,7 @@ templ bannerUpload(p *Page, form BannerForm) {
 			/>
 			<img class="banner-preview" x-show="preview" x-cloak x-bind:src="preview" alt=""/>
 			<span class="text-muted" x-show="!preview"><i class="fa fa-image fa-2x"></i></span>
-			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:title="name"></small>
+			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:data-full="name"></small>
 			<span class="btn btn-default btn-sm kyc-pick">
 				<span x-show="!preview">{ p.T("banners.admin.choose_image") }</span>
 				<span x-show="preview" x-cloak>{ p.T("banners.admin.change_image") }</span>

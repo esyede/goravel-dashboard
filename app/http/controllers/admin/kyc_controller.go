@@ -79,7 +79,7 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 	for _, row := range found {
 		data.Rows = append(data.Rows, views.KYCListRow{
 			ID: row.ID, UserID: row.UserID, Name: row.Name, Email: row.Email, Status: row.Status,
-			SubmittedAt: support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i"), ReviewedAt: support.StampTime(support.AppZone(), row.ReviewedAt, "Y-m-d H:i"),
+			SubmittedAt: support.AdminStamp(row.CreatedAt, "Y-m-d H:i"), ReviewedAt: support.AdminStamp(row.ReviewedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -102,7 +102,7 @@ func (r *KYCController) Show(ctx http.Context) http.Response {
 	_ = facades.Orm().Query().Where("id", row.UserID).First(&user)
 	detail := views.KYCDetail{
 		ID: row.ID, UserID: row.UserID, UserName: user.Name, Email: user.Email, Status: row.Status,
-		SubmittedAt: support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i"), ReviewedAt: support.StampTime(support.AppZone(), row.ReviewedAt, "Y-m-d H:i"),
+		SubmittedAt: support.AdminStamp(row.CreatedAt, "Y-m-d H:i"), ReviewedAt: support.AdminStamp(row.ReviewedAt, "Y-m-d H:i"),
 		Previous: r.previousCount(row),
 	}
 	if row.RejectionReason != nil {

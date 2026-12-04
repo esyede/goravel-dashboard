@@ -18,7 +18,7 @@ func (r *Prune) Signature() string {
 }
 
 func (r *Prune) Description() string {
-	return "Delete expired tokens, old read notifications and old failed jobs (config/prune.go)"
+	return "Delete expired tokens, old read notifications, failed jobs and audit entries (Settings › Retention)"
 }
 
 func (r *Prune) Extend() command.Extend {

@@ -102,13 +102,14 @@ func (r *DashboardController) recentSignups() []views.SignupRow {
 
 	rows := make([]views.SignupRow, 0, len(users))
 	for _, user := range users {
-		rows = append(rows, views.SignupRow{ID: user.ID, Name: user.Name, Email: user.Email, At: appsupport.StampTime(appsupport.AppZone(), user.CreatedAt, "Y-m-d H:i")})
+		rows = append(rows, views.SignupRow{ID: user.ID, Name: user.Name, Email: user.Email, At: appsupport.AdminStamp(user.CreatedAt, "Y-m-d H:i")})
 	}
 
 	return rows
 }
 
-// recentActivity lists the 10 latest audit entries (M8-4).
+// recentActivity lists the latest audit entries (M8-4), as many as fit
+// beside the recent signups (views.AdminActivityRows).
 func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntry {
 	var entries []struct {
 		ID        uint
@@ -122,7 +123,7 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 		Join("LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id").
 		Select("al.id", "al.action", "al.actor_type", "al.created_at",
 			"COALESCE(au.name, uu.name, '') AS actor_name").
-		OrderByDesc("al.id").Limit(10).Get(&entries)
+		OrderByDesc("al.id").Limit(views.AdminActivityRows).Get(&entries)
 
 	rows := make([]views.ActivityEntry, 0, len(entries))
 	for _, entry := range entries {
@@ -133,7 +134,7 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 				actor = p.T("admin.dashboard.system")
 			}
 		}
-		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.StampTime(appsupport.AppZone(), entry.CreatedAt, "Y-m-d H:i")))
+		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.AdminStamp(entry.CreatedAt, "Y-m-d H:i")))
 	}
 
 	return rows

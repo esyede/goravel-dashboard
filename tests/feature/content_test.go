@@ -449,6 +449,20 @@ func (s *ContentTestSuite) TestRichTextIsSanitized() {
 	s.NotContains(list, "&lt;strong")
 }
 
+// The dashboard lists the 4 latest articles, no pager; the rest are under
+// View all.
+func (s *ContentTestSuite) TestDashboardListsTheLatestFourArticles() {
+	for i := 1; i <= 6; i++ {
+		s.article(fmt.Sprintf("Article %d", i), "Body", carbon.Now().SubMinutes(10-i).StdTime().Format("2006-01-02T15:04"))
+	}
+	dashboard := s.Content(s.Get(s.member, fmt.Sprintf("/teams/%d/dashboard", s.team.ID)))
+	s.Equal(4, strings.Count(dashboard, `class="news-item"`))
+	s.NotContains(dashboard, "news-dots")
+	s.Contains(dashboard, "Article 6")
+	s.NotContains(dashboard, ">Article 2")
+	s.Contains(dashboard, `href="/news"`)
+}
+
 // Switching a feature off hides its part of the dashboard and its menus.
 func (s *ContentTestSuite) TestFeatureSwitchesHideTheDashboardRow() {
 	_, err := s.banners.Create(services.BannerInput{Title: "Shown", Active: true, Image: pngBytes()})

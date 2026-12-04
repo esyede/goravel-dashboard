@@ -251,7 +251,7 @@ func (r *ActivityLogController) rows(filters activityFilters, where string, args
 	rows := make([]activityRow, 0, len(found))
 	for _, row := range found {
 		rows = append(rows, activityRow{
-			ID: row.ID, CreatedAt: support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
+			ID: row.ID, CreatedAt: support.AdminStamp(row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
 			ActorID:   row.ActorID,
 			ActorName: row.ActorName, Action: row.Action,
 			SubjectType: row.SubjectType, SubjectID: row.SubjectID,

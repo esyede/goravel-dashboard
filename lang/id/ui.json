@@ -302,8 +302,7 @@
       "received": "Tanggal diterima",
       "submitted": "Tanggal dikirim"
     },
-    "any": ":field: semua",
-    "zone_hint": "Hari dihitung dalam zona waktu ini"
+    "any": ":field: semua"
   },
   "confirm": {
     "title": "Anda yakin?",
@@ -394,11 +393,11 @@
     },
     "banners_dashboard_count": {
       "label": "Slide di dashboard",
-      "help": "Banner aktif yang tampil di carousel dashboard member, sesuai urutan (1–20)."
+      "help": "Banner aktif yang tampil di carousel dashboard member, berurutan (1–10)."
     },
     "news_dashboard_count": {
       "label": "Artikel di dashboard",
-      "help": "Artikel terbaru yang bisa dilihat di dashboard member (1–20)."
+      "help": "Berita terbaru yang tampil di dashboard member (1–8); sisanya ada di Lihat semua."
     },
     "api_max_token_days": {
       "label": "Masa berlaku token terlama (hari)",
@@ -449,8 +448,8 @@
       "help": "Nama pengirim setiap email."
     },
     "prune_token_grace_hours": {
-      "label": "Tautan masuk kedaluwarsa (jam)",
-      "help": "Tautan magic yang terpakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa."
+      "label": "Simpan tautan masuk kedaluwarsa (jam)",
+      "help": "Tautan masuk dan ganti email yang sudah dipakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa (tautan masuk berlaku 15 menit). 0 = saat pembersihan berikutnya."
     },
     "prune_failed_jobs_days": {
       "label": "Job gagal (hari)",

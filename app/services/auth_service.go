@@ -14,7 +14,12 @@ import (
 )
 
 const (
-	MagicLinkTTL       = 30 * time.Minute
+	// MagicLinkTTL is how long a sign-in link works: long enough for a slow
+	// mail, short enough that an old mail is no key to the account.
+	MagicLinkTTL = 15 * time.Minute
+	// EmailChangeTTL is how long an email-change confirmation works (the
+	// new mailbox may be one the member opens later).
+	EmailChangeTTL     = 30 * time.Minute
 	PurposeLogin       = "login"
 	PurposeEmailChange = "email_change"
 )
@@ -150,7 +155,7 @@ func (r *AuthService) RequestEmailChange(user *models.User, newEmail string) (st
 		Email:     newEmail,
 		Purpose:   PurposeEmailChange,
 		TokenHash: hash,
-		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(MagicLinkTTL.Minutes()))),
+		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(EmailChangeTTL.Minutes()))),
 	}
 	if err := facades.Orm().Query().Create(&token); err != nil {
 		return "", fmt.Errorf("create email change token: %w", err)

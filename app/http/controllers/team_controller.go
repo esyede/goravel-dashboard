@@ -117,7 +117,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
 		})
 	}
-	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0, support.Zone(ctx)) {
+	for _, row := range r.activityRows(team, teamActivityFilter{}, views.TeamActivityLimit, 0, support.Zone(ctx)) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
 		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)))

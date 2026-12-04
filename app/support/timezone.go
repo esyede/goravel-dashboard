@@ -202,23 +202,32 @@ func TimezoneChoices() []TimezoneChoice {
 
 // Stamp is a stored time as a page shows it: Text in the display timezone,
 // ISO the instant for <time datetime>, UTC the tooltip that ties it to logs
-// and the database ("" while the display timezone is UTC itself).
+// and the database (admin pages only, see AdminStamp; "" elsewhere and while
+// the display timezone is UTC itself).
 type Stamp struct {
 	Text string `json:"text"`
 	ISO  string `json:"iso"`
 	UTC  string `json:"utc"`
 }
 
-// StampTime is FormatTime for a page: the text plus what <time> carries.
-// The zero Stamp (empty Text) stands for a missing time.
+// StampTime is FormatTime for a member page: the text plus the instant
+// <time> carries. The zero Stamp (empty Text) stands for a missing time.
 func StampTime(loc *time.Location, at *carbon.DateTime, layout string) Stamp {
 	if at == nil || at.IsZero() {
 		return Stamp{}
 	}
-	utc := at.StdTime().UTC()
-	stamp := Stamp{Text: FormatTime(loc, at, layout), ISO: utc.Format(time.RFC3339)}
-	if loc.String() != "UTC" {
-		stamp.UTC = utc.Format("2006-01-02 15:04") + " UTC"
+
+	return Stamp{Text: FormatTime(loc, at, layout), ISO: at.StdTime().UTC().Format(time.RFC3339)}
+}
+
+// AdminStamp is StampTime for the admin panel: in the app's timezone, with
+// the UTC time as a tooltip (admins match times against logs, the database
+// and payment gateways, all in UTC).
+func AdminStamp(at *carbon.DateTime, layout string) Stamp {
+	loc := AppZone()
+	stamp := StampTime(loc, at, layout)
+	if stamp.Text != "" && loc.String() != "UTC" {
+		stamp.UTC = at.StdTime().UTC().Format("2006-01-02 15:04") + " UTC"
 	}
 
 	return stamp

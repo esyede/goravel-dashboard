@@ -108,15 +108,15 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 										<td>@userStatus(p, user.Suspended)</td>
 										<td class="hidden-xs" data-two-factor={ fmt.Sprint(user.TwoFactor) } data-verified={ fmt.Sprint(user.Verified) }>
 											if user.TwoFactor {
-												<span class="label label-success" title={ p.T("admin.users.filter_two_factor_on") }><i class="fa fa-shield"></i> 2FA</span>
+												<span class="label label-success"><i class="fa fa-shield"></i> 2FA</span>
 											} else {
-												<span class="label label-default" title={ p.T("admin.users.filter_two_factor_off") }>{ p.T("admin.users.no_two_factor") }</span>
+												<span class="label label-default">{ p.T("admin.users.no_two_factor") }</span>
 											}
 											if !user.Verified {
-												<span class="label label-warning" title={ p.T("admin.users.filter_verified_no") }>{ p.T("admin.users.unverified_short") }</span>
+												<span class="label label-warning">{ p.T("admin.users.unverified_short") }</span>
 											}
 											if p.Feature("kyc") && user.KYC != "none" {
-												<span class={ "label", KYCTone(user.KYC) } title={ p.T("ui.admin.kyc") } data-user-kyc={ user.KYC }>KYC: { p.T("kyc.status." + user.KYC) }</span>
+												<span class={ "label", KYCTone(user.KYC) } data-user-kyc={ user.KYC }>KYC: { p.T("kyc.status." + user.KYC) }</span>
 											}
 										</td>
 										<td class="hidden-xs text-muted text-mono">@When(user.Joined)</td>
@@ -326,7 +326,7 @@ templ AdminUserShow(p *Page, d UserShowData) {
 								{ p.T("admin.users.field_email") }
 								<span class="pull-right text-muted">
 									if d.User.VerifiedAt.Text != "" {
-										<i class="fa fa-check-circle text-success"></i> @When(d.User.VerifiedAt)
+										<i class="fa fa-check-circle text-success"></i>{ " " }@When(d.User.VerifiedAt)
 									} else {
 										{ p.T("admin.users.unverified") }
 									}
@@ -336,9 +336,9 @@ templ AdminUserShow(p *Page, d UserShowData) {
 							<li class="list-group-item" data-user-timezone>
 								{ p.T("admin.users.field_timezone") }
 								if d.User.Timezone != "" {
-									<span class="pull-right text-mono" title={ p.T("admin.users.timezone_own") }>{ d.User.Timezone }</span>
+									<span class="pull-right text-mono">{ d.User.Timezone }</span>
 								} else {
-									<span class="pull-right text-muted" title={ p.T("admin.users.timezone_follow_hint") }>{ p.T("admin.users.timezone_follow") }</span>
+									<span class="pull-right text-muted">{ p.T("admin.users.timezone_follow") }</span>
 								}
 							</li>
 							if p.Feature("kyc") {

@@ -155,7 +155,7 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, views.TeamShowData{
 		Team: views.TeamDetail{
 			ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
-			CreatedAt: appsupport.StampTime(appsupport.AppZone(), team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
+			CreatedAt: appsupport.AdminStamp(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
 		},
 		Members: r.memberRows(team),
 	}))
@@ -192,7 +192,7 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 			OwnerID:   row.OwnerID,
 			OwnerName: row.OwnerName,
 			Members:   row.Members,
-			CreatedAt: appsupport.StampTime(appsupport.AppZone(), row.CreatedAt, "Y-m-d H:i"),
+			CreatedAt: appsupport.AdminStamp(row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 	r.attachLastActivity(rows)
@@ -221,7 +221,7 @@ func (r *TeamController) attachLastActivity(rows []teamRow) {
 
 	last := map[uint]appsupport.Stamp{}
 	for _, row := range found {
-		last[row.TeamID] = appsupport.StampTime(appsupport.AppZone(), row.Last, "Y-m-d H:i")
+		last[row.TeamID] = appsupport.AdminStamp(row.Last, "Y-m-d H:i")
 	}
 	for i := range rows {
 		rows[i].LastActivity = last[rows[i].ID]

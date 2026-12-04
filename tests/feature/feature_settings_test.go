@@ -197,7 +197,7 @@ func (s *FeatureSettingsTestSuite) TestDatabaseFirstEnvironmentFallback() {
 
 // Saving clears the settings cache: the new value applies at once.
 func (s *FeatureSettingsTestSuite) TestSaveClearsTheCache() {
-	s.Equal(8, services.DashboardNewsCount())
+	s.Equal(4, services.DashboardNewsCount())
 	s.patch("/admin/features/news/settings", url.Values{"news__dashboard_count": {"3"}})
 	s.Equal(3, services.DashboardNewsCount())
 }

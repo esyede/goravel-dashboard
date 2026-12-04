@@ -121,7 +121,7 @@
     "email": "Email",
     "submit": "Kirim tautan masuk ke email",
     "check_email_title": "Periksa email Anda",
-    "check_email_body": "Kami mengirim tautan masuk ke kotak masuk Anda. Tautan berlaku 30 menit."
+    "check_email_body": "Kami mengirim tautan masuk ke kotak masuk Anda. Tautan berlaku 15 menit."
   },
   "nav": {
     "dashboard": "Dasbor",
@@ -226,9 +226,7 @@
     "devices_revoked": "User sudah dikeluarkan dari semua perangkat.",
     "edit_action": "Ubah",
     "field_timezone": "Zona waktu",
-    "timezone_own": "Dipilih member di pengaturan akunnya",
-    "timezone_follow": "Ikuti aplikasi",
-    "timezone_follow_hint": "Member belum memilih zona waktu: ia melihat zona aplikasi (Settings › System)"
+    "timezone_follow": "Ikuti aplikasi"
   },
   "teams": {
     "title": "Tim",
@@ -358,7 +356,6 @@
     "copy_link": "Salin tautan ke entri ini",
     "no_details": "Tidak ada stack trace atau baris tambahan.",
     "entries_range": ":from–:to dari :total",
-    "file_span": "Tanggal entri pertama dan terakhir",
     "hour_from": "Dari jam",
     "hour_from_any": "Dari jam berapa pun",
     "hour_to": "Sampai jam",
