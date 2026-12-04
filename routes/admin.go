@@ -29,7 +29,7 @@ func Admin() {
 
 	// Guest-only admin auth (§6).
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/admin/login", authController.ShowLogin)
-	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), frameworkmiddleware.Throttle("magic-link")).Post("/admin/login/magic-link", authController.MagicLink)
+	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), frameworkmiddleware.Throttle("admin-magic-link")).Post("/admin/login/magic-link", authController.MagicLink)
 	facades.Route().Get("/admin/login/magic/{token}", authController.ShowMagic)
 	facades.Route().Post("/admin/login/magic/{token}", authController.ConsumeMagic)
 

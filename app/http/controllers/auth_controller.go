@@ -45,11 +45,8 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
-	if err := services.VerifyTurnstile(ctx); err != nil {
-		support.FlashServiceError(ctx, err)
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-
+	// The Turnstile token was checked by the route's middleware, before the
+	// rate limit counted this request.
 	email := services.NormalizeEmail(ctx.Request().Input("email"))
 
 	raw, err := r.auth.RequestMagicLink(email)

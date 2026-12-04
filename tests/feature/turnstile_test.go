@@ -151,6 +151,33 @@ func (s *TurnstileTestSuite) TestCloudflareDownRefuses() {
 	s.Equal(int64(0), s.linksFor("ayu@example.com"))
 }
 
+// Requests that fail the challenge do not count against the address: a bot
+// without a token cannot keep a member from getting a link.
+func (s *TurnstileTestSuite) TestFailedChallengesDoNotUseTheAddressQuota() {
+	s.configure(true, "site-key", "secret-key")
+	for i := 0; i < 8; i++ {
+		s.PostForm(nil, "/login/magic-link", url.Values{"email": {"ayu@example.com"}, services.TurnstileField: {"bot"}}.Encode()).AssertFound()
+	}
+
+	s.Contains(s.login(url.Values{"email": {"ayu@example.com"}, services.TurnstileField: {"pass"}}), "data-login-sent")
+	s.Equal(int64(1), s.linksFor("ayu@example.com"))
+}
+
+// The member and admin logins keep separate buckets: flooding the member
+// form with an admin's address leaves the admin login working.
+func (s *TurnstileTestSuite) TestMemberFloodDoesNotBlockAdminLogin() {
+	s.Admin("Root", "admin@saas.test")
+	for i := 0; i < 6; i++ {
+		s.PostForm(nil, "/login/magic-link", url.Values{"email": {"admin@saas.test"}}.Encode())
+	}
+	s.PostForm(nil, "/login/magic-link", url.Values{"email": {"admin@saas.test"}}.Encode()).AssertTooManyRequests()
+
+	s.PostForm(nil, "/admin/login/magic-link", url.Values{"email": {"admin@saas.test"}}.Encode()).AssertFound()
+	count, err := facades.Orm().Query().Model(&models.AdminAuthToken{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), count)
+}
+
 // The admin login is never challenged: a wrong key must not lock admins
 // out of the panel where it is fixed.
 func (s *TurnstileTestSuite) TestAdminLoginIsNeverChallenged() {

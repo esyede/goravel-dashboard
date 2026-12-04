@@ -55,6 +55,21 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		}
 	})
 
+	// The admin login has its own buckets, so traffic on the member login
+	// (open to anyone, for any address) never blocks an admin. The address
+	// bucket is per IP: someone elsewhere cannot keep an admin's address
+	// throttled; the hourly cap per address still stops mail flooding.
+	facades.RateLimiter().ForWithLimits("admin-magic-link", func(ctx http.Context) []http.Limit {
+		email := strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))
+		ip := ctx.Request().Ip()
+
+		return []http.Limit{
+			limit.PerMinutes(10, 5).By("email-ip:" + email + "|" + ip),
+			limit.PerHour(30).By("email:" + email),
+			limit.PerMinutes(10, 20).By("ip:" + ip),
+		}
+	})
+
 	// 2FA enable/disable/recovery: codes are 6 digits, so guesses are
 	// capped per session and per IP.
 	facades.RateLimiter().ForWithLimits("two-factor", func(ctx http.Context) []http.Limit {
