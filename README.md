@@ -31,6 +31,7 @@ links work) · optional: [air](https://github.com/air-verse/air) for hot reload.
 ```bash
 go run . artisan serve                # same command on Linux, macOS and Windows
 go run . artisan db:seed              # optional demo data, once
+go run . artisan migrate:fresh --seed # wipe the database and rebuild the demo data
 ```
 
 `serve` needs no setup: without a `.env` it copies `.env.example` to `.env` (SQLite at
@@ -40,6 +41,14 @@ when missing and runs the migrations on every start, then serves on <http://loca
 Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
 `admin@saas.test`. Links arrive as HTML files in `storage/mail/` — open the newest one
 in a browser and click through.
+
+The demo data covers 90 days of history: 40 members in 11 teams with every role, invitations
+in every state, members who were removed or left, a deleted team and a deleted account, KYC in
+every status, devices, API tokens, news and banners, notifications, the activity trail, and
+every billing state (billing stays off until it is switched on in Features). Every account
+signs in at `<name>@saas.test`. `hana@saas.test` and the second admin `ops@saas.test` have 2FA,
+used once `security.two_factor_enabled` is on: the secret and recovery codes are in
+`database/seeders/demo_security.go`.
 
 ## Develop
 

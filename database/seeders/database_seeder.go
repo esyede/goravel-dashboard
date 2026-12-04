@@ -1,17 +1,14 @@
 package seeders
 
 import (
-	"bytes"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
+	"math/rand"
+	"sort"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
-	"goravel/app/services"
 )
 
 type DatabaseSeeder struct {
@@ -22,216 +19,190 @@ func (s *DatabaseSeeder) Signature() string {
 	return "DatabaseSeeder"
 }
 
-// Run seeds the M5-4 demo dataset: demo user owning one team with members in
-// every role (D11), and one pending invitation (I4). Each user
-// belongs to a single team (D3).
+// Run seeds a demo dataset that walks every scenario of the app (PRD §3)
+// over the last 90 days: teams in every role and billing state, invitations
+// (pending, expired, accepted, declined, revoked), members who were removed,
+// left or lost their team, KYC in every status, devices, API tokens, 2FA,
+// news and banners, notifications and the activity trail.
+//
+// The story is planned first as dated events, then played oldest first, so
+// ids grow with time like in a real database (lists sort by id). Rows are
+// made through the app's services where one exists, so their side effects
+// (notifications, token revocation, anonymisation) are the real ones; their
+// timestamps are then moved back to the event's moment.
+//
+// It runs once: rebuild with `go run . artisan migrate:fresh --seed`.
 func (s *DatabaseSeeder) Run() error {
-	teams := services.NewTeamService()
-	invitations := services.NewInvitationService()
-
-	// Platform admin (D8: created only by the seeder or `artisan admin:create`).
-	s.admin("Root", "admin@saas.test")
-
-	demo := s.user("Demo", "demo@saas.test")
-	budi := s.user("Budi", "budi@saas.test")
-	citra := s.user("Citra", "citra@saas.test")
-	dimas := s.user("Dimas", "dimas@saas.test")
-
-	acme := services.TeamOf(demo)
-	if acme == nil {
-		created, err := teams.CreateTeam(demo, "Acme Inc")
-		if err != nil {
-			return fmt.Errorf("seed team acme: %w", err)
-		}
-		acme = created
-	}
-
-	s.member(acme, budi, services.RoleAdmin)
-	s.member(acme, citra, services.RoleEditor)
-	s.member(acme, dimas, services.RoleViewer)
-
-	if _, err := invitations.Invite(demo, acme, "newbie@saas.test", services.RoleEditor); err != nil && err != services.ErrInvitationPending {
-		return fmt.Errorf("seed invitation: %w", err)
-	}
-
-	if err := s.content(); err != nil {
-		return err
-	}
-
-	if err := s.plans(); err != nil {
-		return err
-	}
-
-	if err := s.channels(); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// content seeds two banners and a few news articles (D22, D23), once.
-func (s *DatabaseSeeder) content() error {
-	if count, _ := facades.Orm().Query().Model(&models.Banner{}).Count(); count == 0 {
-		banners := services.NewBannerService()
-		for i, colors := range [][2]color.RGBA{
-			{{R: 37, G: 99, B: 235, A: 255}, {R: 124, G: 58, B: 237, A: 255}},
-			{{R: 13, G: 148, B: 136, A: 255}, {R: 37, G: 99, B: 235, A: 255}},
-		} {
-			input := services.BannerInput{Title: fmt.Sprintf("Demo banner %d", i+1), SortOrder: i, Active: true, Image: gradientPNG(colors[0], colors[1])}
-			if i == 0 {
-				input.LinkURL = "/news"
-			}
-			if _, err := banners.Create(input); err != nil {
-				return fmt.Errorf("seed banner: %w", err)
-			}
-		}
-	}
-
-	if count, _ := facades.Orm().Query().Model(&models.News{}).Count(); count == 0 {
-		news := services.NewNewsService()
-		articles := []struct {
-			title, body string
-			daysAgo     int
-		}{
-			{"Welcome to the new dashboard", "Dear members,\n\nThe dashboard now shows announcements and the latest news right where you start your day.\n\nThank you for being with us.", 1},
-			{"Scheduled maintenance this weekend", "Dear members,\n\nWe will upgrade our servers on Saturday between 01:00 and 03:00 UTC. The app may be unavailable for a few minutes during that window.\n\nNo action is needed on your side.", 4},
-			{"Two-factor authentication is available", "Dear members,\n\nYou can now protect your account with an authenticator app. Open Account → Security to switch it on.", 9},
-			{"New: sign-in alerts for unknown devices", "Dear members,\n\nWhen your account is used from a browser you have never used before, we send you an email with a link to sign that device out.", 16},
-		}
-		for _, article := range articles {
-			at := carbon.Now().SubDays(article.daysAgo).ToDateTimeString()
-			input := services.NewsInput{Title: article.title, Body: article.body, Publish: true, PublishedAt: at[:10] + "T" + at[11:16]}
-			if _, err := news.Create(nil, input); err != nil {
-				return fmt.Errorf("seed news: %w", err)
-			}
-		}
-	}
-
-	return nil
-}
-
-// plans seeds demo billing plans (D25), once. Billing itself stays off
-// until an admin switches it on.
-func (s *DatabaseSeeder) plans() error {
-	if count, _ := facades.Orm().Query().Model(&models.Plan{}).Count(); count > 0 {
+	if count, _ := facades.Orm().Query().Model(&models.User{}).Where("email", "demo@saas.test").Count(); count > 0 {
+		fmt.Println("Demo data is already there; rebuild it with: go run . artisan migrate:fresh --seed")
 		return nil
 	}
-	plans := services.NewPlanService()
-	for _, input := range []services.PlanInput{
-		{Code: "free", Name: "Free", Description: "For getting started.", Active: true, Default: true,
-			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 2}, Allows: map[string]bool{services.FeatureAPI: false}}},
-		{Code: "pro", Name: "Pro", Description: "For growing teams.", PriceMonthly: 99000, PriceYearly: 990000, SortOrder: 1, Active: true,
-			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 10}, Allows: map[string]bool{services.FeatureAPI: true}}},
-		{Code: "business", Name: "Business", Description: "For larger teams with integrations.", PriceMonthly: 299000, PriceYearly: 2990000, SortOrder: 2, Active: true,
-			Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitTeamInvites: 50}, Allows: map[string]bool{services.FeatureAPI: true}}},
-	} {
-		if _, err := plans.Create(input); err != nil {
-			return fmt.Errorf("seed plan %s: %w", input.Code, err)
+
+	d := newDemo()
+	d.planAdmins()
+	d.planCatalog()
+	d.planPeople()
+	d.planTeams()
+	d.planSecurity()
+	d.planKYC()
+	d.planAPITokens()
+	d.planBilling()
+	d.planNews()
+	d.planActivity()
+	if err := d.play(); err != nil {
+		return err
+	}
+	if err := d.finish(); err != nil {
+		return err
+	}
+
+	// The dashboard caches banners and news; drop what the running app holds.
+	_ = facades.Cache().Flush()
+
+	return nil
+}
+
+// demo carries what the events share: the cast, the clock and the first error.
+type demo struct {
+	rng    *rand.Rand
+	now    *carbon.Carbon
+	err    error
+	events []event
+
+	// planned up front
+	people   map[string]person
+	joined   map[string]*carbon.Carbon
+	lastSeen map[string]*carbon.Carbon
+	teamAt   map[string]*carbon.Carbon
+	devices  map[string][]deviceSpec
+	articles []*articleSpec
+
+	// filled while playing
+	admins map[string]*models.Admin
+	users  map[string]*models.User
+	teams  map[string]*models.Team
+	plans  map[string]*models.Plan
+}
+
+type event struct {
+	at  *carbon.Carbon
+	run func()
+}
+
+func newDemo() *demo {
+	return &demo{
+		rng:      rand.New(rand.NewSource(20261204)),
+		now:      carbon.Now(),
+		people:   map[string]person{},
+		joined:   map[string]*carbon.Carbon{},
+		lastSeen: map[string]*carbon.Carbon{},
+		teamAt:   map[string]*carbon.Carbon{},
+		devices:  map[string][]deviceSpec{},
+		admins:   map[string]*models.Admin{},
+		users:    map[string]*models.User{},
+		teams:    map[string]*models.Team{},
+		plans:    map[string]*models.Plan{},
+	}
+}
+
+// at schedules fn for the moment at (events at the same moment keep their
+// planning order).
+func (d *demo) at(at *carbon.Carbon, fn func()) {
+	d.events = append(d.events, event{at: at.Copy(), run: fn})
+}
+
+// play runs the events oldest first and stops at the first error.
+func (d *demo) play() error {
+	sort.SliceStable(d.events, func(i, j int) bool { return d.events[i].at.Lt(d.events[j].at) })
+	for _, e := range d.events {
+		e.run()
+		if d.err != nil {
+			return d.err
 		}
 	}
 
 	return nil
 }
 
-// channels seeds TriPay's standard channels (limits and expiry from the
-// TriPay docs; fees are typical values — check your merchant dashboard or
-// use "Import from TriPay"), once.
-func (s *DatabaseSeeder) channels() error {
-	if count, _ := facades.Orm().Query().Model(&models.PaymentChannel{}).Count(); count > 0 {
+// check keeps the first error; play stops after the event that hit it.
+func (d *demo) check(err error, what string) {
+	if err != nil && d.err == nil {
+		d.err = fmt.Errorf("%s: %w", what, err)
+	}
+}
+
+// ago is a moment days ago at hour:minute, never in the future.
+func (d *demo) ago(days, hour, minute int) *carbon.Carbon {
+	at := d.now.Copy().StartOfDay().SubDays(days).AddHours(hour).AddMinutes(minute)
+	if !at.Lt(d.now) {
+		at = d.now.Copy().SubMinutes(10 + d.rng.Intn(50))
+	}
+
+	return at
+}
+
+// in is a moment days from now (future dates: expiries, period ends).
+func (d *demo) in(days int) *carbon.Carbon {
+	return d.now.Copy().AddDays(days)
+}
+
+func dt(at *carbon.Carbon) *carbon.DateTime {
+	if at == nil {
 		return nil
 	}
-	type demo struct {
-		code, name, group string
-		flat              uint64
-		percent           string
-		min, max          uint64
-		expMin, expMax    int
+
+	return carbon.NewDateTime(at.Copy())
+}
+
+// stamp rewrites columns of one row (timestamps the services set to now).
+func (d *demo) stamp(table string, id uint, values map[string]any) {
+	_, err := facades.Orm().Query().Table(table).Where("id", id).Update(values)
+	d.check(err, "stamp "+table)
+}
+
+// created moves a row's created_at and updated_at to at.
+func (d *demo) created(table string, id uint, at *carbon.Carbon) {
+	d.stamp(table, id, map[string]any{"created_at": dt(at), "updated_at": dt(at)})
+}
+
+// lastID is the newest id of a table (0 when empty).
+func lastID(table string) uint {
+	var row struct{ ID uint }
+	_ = facades.Orm().Query().Raw("SELECT COALESCE(MAX(id), 0) AS id FROM " + table).Scan(&row)
+
+	return row.ID
+}
+
+// during runs fn and dates the notifications it stored at at.
+func (d *demo) during(at *carbon.Carbon, fn func()) {
+	mark := lastID("notifications")
+	fn()
+	_, err := facades.Orm().Query().Table("notifications").Where("id > ?", mark).Update("created_at", dt(at))
+	d.check(err, "date notifications")
+}
+
+// finish: profiles were last written at their last sign-in (the services
+// touched updated_at while wiring teams), and older notifications were
+// mostly read while the last days' stay unread for the bell.
+func (d *demo) finish() error {
+	if _, err := facades.Orm().Query().Exec("UPDATE users SET updated_at = COALESCE(last_login_at, created_at)"); err != nil {
+		return err
 	}
-	rows := []demo{
-		{"BRIVA", "BRI Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
-		{"BNIVA", "BNI Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
-		{"MANDIRIVA", "Mandiri Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
-		{"BCAVA", "BCA Virtual Account", "Virtual Account", 5500, "0", 10000, 10000000, 15, 4320},
-		{"PERMATAVA", "Permata Virtual Account", "Virtual Account", 4250, "0", 10000, 10000000, 60, 4320},
-		{"QRIS", "QRIS", "QRIS", 750, "0.70", 1000, 5000000, 10, 60},
-		{"ALFAMART", "Alfamart", "Convenience Store", 3500, "0", 10000, 2500000, 60, 4320},
-		{"INDOMARET", "Indomaret", "Convenience Store", 3500, "0", 10000, 2500000, 60, 4320},
-		{"OVO", "OVO", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
-		{"DANA", "DANA", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
-		{"SHOPEEPAY", "ShopeePay", "E-Wallet", 0, "3", 1000, 2000000, 0, 0},
+
+	var rows []models.Notification
+	if err := facades.Orm().Query().WhereNull("read_at").Where("created_at < ?", dt(d.now.Copy().SubDays(4))).Get(&rows); err != nil {
+		return err
 	}
-	channels := services.NewChannelService()
-	for i, row := range rows {
-		if _, err := channels.Create(services.ChannelInput{
-			Code: row.code, Name: row.name, Group: row.group, Gateway: "tripay", GatewayCode: row.code,
-			FeeFlat: row.flat, FeePercent: row.percent, MinAmount: row.min, MaxAmount: row.max,
-			ExpiryMin: row.expMin, ExpiryMax: row.expMax, SortOrder: i, Active: true,
-		}); err != nil {
-			return fmt.Errorf("seed channel %s: %w", row.code, err)
+	for _, row := range rows {
+		if d.rng.Intn(100) >= 85 {
+			continue
 		}
-	}
-
-	return nil
-}
-
-// gradientPNG draws a 1200×500 diagonal gradient (a placeholder banner).
-func gradientPNG(from, to color.RGBA) []byte {
-	const w, h = 1200, 500
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	mix := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			t := (float64(x)/w + float64(y)/h) / 2
-			img.SetRGBA(x, y, color.RGBA{R: mix(from.R, to.R, t), G: mix(from.G, to.G, t), B: mix(from.B, to.B, t), A: 255})
+		read := row.CreatedAt.Copy().AddMinutes(20 + d.rng.Intn(60*30))
+		if read.Gt(d.now) {
+			read = d.now.Copy().SubMinutes(30)
 		}
-	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-
-	return buf.Bytes()
-}
-
-// user returns the user with that email, creating it on first seed.
-func (s *DatabaseSeeder) user(name, email string) *models.User {
-	var user models.User
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&user); err == nil {
-		return &user
+		d.stamp("notifications", row.ID, map[string]any{"read_at": dt(read)})
 	}
 
-	user = models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: name, Email: email, Locale: "en"}
-	if err := facades.Orm().Query().Create(&user); err != nil {
-		facades.Log().Error(fmt.Sprintf("seed user %s: %v", email, err))
-	}
-
-	return &user
-}
-
-// admin returns the admin with that email, creating it on first seed (M6-1).
-func (s *DatabaseSeeder) admin(name, email string) *models.Admin {
-	var admin models.Admin
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&admin); err == nil {
-		return &admin
-	}
-
-	admin = models.Admin{Name: name, Email: email, Locale: "en"}
-	if err := facades.Orm().Query().Create(&admin); err != nil {
-		facades.Log().Error(fmt.Sprintf("seed admin %s: %v", email, err))
-	}
-
-	return &admin
-}
-
-// member attaches a member with a role (D11) unless they already hold a team (D3).
-func (s *DatabaseSeeder) member(team *models.Team, user *models.User, role string) {
-	if services.HasTeam(user) {
-		return
-	}
-
-	if err := facades.Orm().Query().Create(&models.TeamUser{
-		TeamID: team.ID,
-		UserID: user.ID,
-		Role:   role,
-	}); err != nil {
-		facades.Log().Error(fmt.Sprintf("seed member %s: %v", user.Email, err))
-	}
+	return d.err
 }
