@@ -148,6 +148,10 @@ func (s *AdminActivityLogsTestSuite) TestPagination() {
 	first := s.Content(s.Get(cookie, "/admin/activity-logs"))
 	s.Equal(10, strings.Count(first, `data-action="bulk.event"`))
 	s.Contains(first, `href="/admin/activity-logs?page=2"`)
+	// The footer names the rows on the page and the total (the admin's
+	// sign-in is one more entry).
+	s.Contains(first, ">1–10 of 61 results")
+	s.Contains(s.Content(s.Get(cookie, "/admin/activity-logs?page=2")), ">11–20 of 61 results")
 	// The page size is the filter bar's first field.
 	s.Regexp(`class="filter-fields"><div class="filter-size"><select id="per_page" name="per_page"`, first)
 
@@ -155,6 +159,7 @@ func (s *AdminActivityLogsTestSuite) TestPagination() {
 	s.Equal(10, strings.Count(wide, `data-action="bulk.event"`))
 	s.Contains(wide, `href="/admin/activity-logs?page=2&amp;per_page=25"`)
 	s.Contains(wide, `<option value="25" selected>`, "the filter form keeps it")
+	s.Contains(wide, ">51–61 of 61 results")
 
 	s.Equal(50, strings.Count(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=50")), `data-action="bulk.event"`))
 	s.Equal(10, strings.Count(s.Content(s.Get(cookie, "/admin/activity-logs?per_page=7")), `data-action="bulk.event"`), "unknown sizes fall back")

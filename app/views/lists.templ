@@ -42,6 +42,22 @@ func (g Pager) dateNote(p *Page) string {
 	})
 }
 
+// summary is "11–20 of 782 results": the rows on this page and the total
+// (the total alone when nothing matched or the page size is unknown).
+func (g Pager) summary(p *Page) string {
+	results := p.Count("ui.list.total", int(g.Total))
+	if g.Total == 0 || g.PerPage <= 0 {
+		return results
+	}
+	from := int64((g.Page-1)*g.PerPage) + 1
+	to := min(int64(g.Page*g.PerPage), g.Total)
+	if from > to {
+		return results
+	}
+
+	return p.Tf("ui.list.range", map[string]string{"from": strconv.FormatInt(from, 10), "to": strconv.FormatInt(to, 10), "results": results})
+}
+
 // URL links to page n keeping the filters (page 1 drops the parameter).
 func (g Pager) URL(n int) string {
 	query := url.Values{}
@@ -106,7 +122,7 @@ templ Pagination(p *Page, g Pager) {
 	{{ g.Page = min(max(g.Page, 1), g.LastPage) }}
 	<div class="clearfix">
 		<span class="text-muted" data-total={ strconv.FormatInt(g.Total, 10) }>
-			{ p.Count("ui.list.total", int(g.Total)) }
+			{ g.summary(p) }
 			if note := g.dateNote(p); note != "" {
 				· <span data-date-filter>{ note }</span>
 			}

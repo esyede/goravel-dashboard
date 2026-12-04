@@ -298,5 +298,10 @@ func (s *AdminLogsTestSuite) TestEntriesFilterByHourAndFilesShowSpan() {
 	// Malformed hours are ignored.
 	s.Contains(s.Content(s.Get(cookie, "/admin/logs/m8-a.log?hour_from=7&hour_to=99")), `data-total="3"`)
 
-	s.Contains(s.Content(s.Get(cookie, "/admin/logs")), `data-span="2026-11-20/2026-11-21"`)
+	// The file list: only the name links, and one date per file (the span
+	// of a file whose entries cover several days).
+	list := s.Content(s.Get(cookie, "/admin/logs"))
+	s.Contains(list, `data-span="2026-11-20/2026-11-21"`)
+	s.Contains(list, `<a href="/admin/logs/m8-a.log" class="log-file-name text-mono" data-full="m8-a.log">m8-a.log</a>`)
+	s.Contains(list, `data-span="2026-11-20/2026-11-21">142 B · 2026-11-20 – 2026-11-21</small></div>`)
 }

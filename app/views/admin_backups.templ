@@ -71,7 +71,7 @@ templ AdminBackups(p *Page, d BackupsData) {
 										<td class="text-right">{ formatSize(row.Size) }</td>
 										<td class="text-right">
 											@RowActions() {
-												<a href={ templ.SafeURL(backupURL(row.Name, "/download")) } class="btn-icon" hx-boost="false" title={ p.T("admin.backups.download") } aria-label={ p.T("admin.backups.download") }><i class="fa fa-download"></i></a>
+												<a href={ templ.SafeURL(backupURL(row.Name, "/download")) } class="btn-icon btn-icon-info" hx-boost="false" title={ p.T("admin.backups.download") } aria-label={ p.T("admin.backups.download") }><i class="fa fa-download"></i></a>
 												@RowDelete(p.T("admin.backups.delete"), confirmAction("DELETE", backupURL(row.Name, ""), p.T("admin.backups.delete_title"), p.Tf("admin.backups.delete_body", map[string]string{"file": row.Name}), p.T("admin.backups.delete")))
 											}
 										</td>

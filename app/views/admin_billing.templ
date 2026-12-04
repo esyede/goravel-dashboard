@@ -325,7 +325,7 @@ templ AdminSubscriptions(p *Page, d AdminSubscriptionsData) {
 										</td>
 										<td class="hidden-xs text-mono">@WhenOr(row.EndsAt, "—")</td>
 										<td style="white-space:nowrap" x-data>
-											<button type="button" class="btn btn-default btn-xs" x-on:click={ fmt.Sprintf("$dispatch('grant-plan', { team: %d, name: %s })", row.TeamID, jsString(row.Team)) }>{ p.T("billing.admin.grant") }</button>
+											<button type="button" class="btn btn-success btn-xs" x-on:click={ fmt.Sprintf("$dispatch('grant-plan', { team: %d, name: %s })", row.TeamID, jsString(row.Team)) }>{ p.T("billing.admin.grant") }</button>
 											if row.State != "free" {
 												<button type="button" class="btn btn-danger btn-xs" x-on:click.prevent={ confirmAction("POST", fmt.Sprintf("/admin/billing/teams/%d/end", row.TeamID), p.T("billing.admin.end_title"), p.Tf("billing.admin.end_body", map[string]string{"team": row.Team}), p.T("billing.admin.end")) }>{ p.T("billing.admin.end") }</button>
 											}

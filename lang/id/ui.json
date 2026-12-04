@@ -266,6 +266,7 @@
   },
   "list": {
     "total": "{0} Tidak ada hasil|[1,*] :count hasil",
+    "range": ":from–:to dari :results",
     "pagination": "Halaman",
     "previous": "Halaman sebelumnya",
     "next": "Halaman berikutnya",

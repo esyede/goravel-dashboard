@@ -266,6 +266,7 @@
   },
   "list": {
     "total": "{0} No results|{1} 1 result|[2,*] :count results",
+    "range": ":from–:to of :results",
     "pagination": "Pagination",
     "previous": "Previous page",
     "next": "Next page",

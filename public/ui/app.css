@@ -12,6 +12,9 @@
 /* Server logs: the file list scrolls on its own when there are many files
    (the open one is scrolled into view). */
 .log-file-list { max-height: calc(100vh - 260px); min-height: 160px; overflow-y: auto; overscroll-behavior: contain; }
+.log-file-list .list-group-item { display: flex; gap: 8px; align-items: center; }
+.log-file-info { flex: 1; min-width: 0; }
+.log-file-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 
 /* Box header: title with an optional second line, tools stay on the right. */
 .box-heading { flex: 1 1 auto; min-width: 0; }
@@ -498,6 +501,12 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
 .btn-icon:hover, .btn-icon:focus-visible { background: var(--hover); color: var(--text); border-color: var(--border-strong); text-decoration: none; }
 .btn-icon .fa { width: 15px; height: 15px; opacity: 1; }
+.btn-icon-primary { color: var(--primary); }
+.btn-icon-primary:hover, .btn-icon-primary:focus-visible { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.btn-icon-info { color: var(--info); }
+.btn-icon-info:hover, .btn-icon-info:focus-visible { background: var(--info-soft); color: var(--info); border-color: var(--info); }
+.btn-icon-warning { color: var(--warning-fg); }
+.btn-icon-warning:hover, .btn-icon-warning:focus-visible { background: var(--warning-soft); color: var(--warning-fg); border-color: var(--warning); }
 .btn-icon-danger { color: var(--danger); }
 .btn-icon-danger:hover, .btn-icon-danger:focus-visible { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
 
@@ -524,3 +533,23 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 
 /* Footer: the display timezone after the app name. */
 .footer-sep { margin: 0 6px; }
+
+/* A list group that is a box's whole body runs edge to edge: the box gives
+   the border and the corners. */
+.box-body.no-padding > .list-group,
+.box-body.no-padding > form > .list-group { border: 0; border-radius: 0; background: none; }
+.box-body.no-padding > .list-group > .list-group-item,
+.box-body.no-padding > form > .list-group > .list-group-item { padding-left: 16px; padding-right: 16px; }
+
+/* Toasts look like AdminLTE's alerts of their tone (AdminLTE leaves them
+   white): the tone's soft fill and a thin border of it, the icon bare. */
+.toast-success, .toast-info, .toast-warning, .toast-danger {
+	background: linear-gradient(var(--c-soft), var(--c-soft)), var(--surface);
+	border-color: color-mix(in srgb, var(--c) 30%, transparent);
+}
+.toast-success { --c-fg: var(--success-fg); }
+.toast-info { --c-fg: var(--info-fg); }
+.toast-warning { --c-fg: var(--warning-fg); }
+.toast-danger { --c-fg: var(--danger-fg); }
+.toast .toast-icon { width: auto; height: 20px; background: none; color: var(--c-fg, var(--c)); }
+.toast .toast-body { color: var(--text); }

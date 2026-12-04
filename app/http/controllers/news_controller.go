@@ -48,7 +48,7 @@ func (r *NewsController) Index(ctx http.Context) http.Response {
 
 	data := views.NewsIndexData{
 		Items: NewsCards(support.User(ctx), r.news.Published(newsPerPage, (page-1)*newsPerPage), 220),
-		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/news", Query: url.Values{}},
+		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/news", Query: url.Values{}, PerPage: newsPerPage},
 	}
 
 	return views.Render(ctx, http.StatusOK, views.NewsIndex(p, data))

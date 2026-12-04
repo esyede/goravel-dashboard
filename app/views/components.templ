@@ -305,9 +305,9 @@ templ RowActions() {
 // (e.g. one that loads a modal over htmx).
 templ RowEdit(href, label string, attrs templ.Attributes) {
 	if href != "" {
-		<a href={ templ.SafeURL(href) } class="btn-icon" title={ label } aria-label={ label }><i class="fa fa-edit"></i></a>
+		<a href={ templ.SafeURL(href) } class="btn-icon btn-icon-primary" title={ label } aria-label={ label }><i class="fa fa-edit"></i></a>
 	} else {
-		<button type="button" class="btn-icon" title={ label } aria-label={ label } { attrs... }><i class="fa fa-edit"></i></button>
+		<button type="button" class="btn-icon btn-icon-primary" title={ label } aria-label={ label } { attrs... }><i class="fa fa-edit"></i></button>
 	}
 }
 

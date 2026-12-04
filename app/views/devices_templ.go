@@ -417,7 +417,7 @@ func DeviceList(p *Page, devices []DeviceRow, revokeBase string) templ.Component
 					}
 				}
 				if revokeBase != "" && !device.Current {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<button type=\"button\" class=\"btn btn-default btn-xs pull-right\" x-data x-on:click.prevent=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<button type=\"button\" class=\"btn btn-danger btn-xs pull-right\" x-data x-on:click.prevent=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

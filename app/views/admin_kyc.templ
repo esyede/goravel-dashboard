@@ -88,7 +88,7 @@ templ AdminKYCIndex(p *Page, d KYCIndexData) {
 										<td class="hidden-xs text-muted text-mono">@When(row.SubmittedAt)</td>
 										<td class="hidden-xs text-muted text-mono">@WhenOr(row.ReviewedAt, "—")</td>
 										<td class="text-right" style="white-space:nowrap">
-											<a href={ templ.SafeURL(kycURL(row.ID, "")) } class="btn btn-default btn-xs">
+											<a href={ templ.SafeURL(kycURL(row.ID, "")) } class={ "btn btn-xs", templ.KV("btn-primary", row.Status == "pending"), templ.KV("btn-default", row.Status != "pending") }>
 												if row.Status == "pending" {
 													{ p.T("admin.kyc.review") }
 												} else {

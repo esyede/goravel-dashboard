@@ -1670,7 +1670,7 @@ func TeamAPI(p *Page, d TokensData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\" data-api-token x-ref=\"token\" x-on:focus=\"$el.select()\"> <span class=\"input-group-btn\"><button type=\"button\" class=\"btn btn-default\" x-on:click=\"navigator.clipboard.writeText($refs.token.value).then(() => copied = true)\"><i class=\"fa fa-copy\"></i> <span x-show=\"!copied\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\" data-api-token x-ref=\"token\" x-on:focus=\"$el.select()\"> <span class=\"input-group-btn\"><button type=\"button\" class=\"btn btn-warning\" x-on:click=\"navigator.clipboard.writeText($refs.token.value).then(() => copied = true)\"><i class=\"fa fa-copy\"></i> <span x-show=\"!copied\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

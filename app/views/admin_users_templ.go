@@ -557,7 +557,7 @@ func AdminUsersIndex(p *Page, d UsersIndexData) templ.Component {
 								return templ_7745c5c3_Err
 							}
 							if p.Feature("impersonation") && !user.Suspended {
-								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<button type=\"button\" class=\"btn-icon\" title=\"")
+								templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<button type=\"button\" class=\"btn-icon btn-icon-warning\" title=\"")
 								if templ_7745c5c3_Err != nil {
 									return templ_7745c5c3_Err
 								}

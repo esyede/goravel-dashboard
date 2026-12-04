@@ -440,7 +440,7 @@ templ impersonationBanner(p *Page) {
 		</div>
 		<form method="post" action="/impersonation/exit" hx-boost="false">
 			@CSRFField(p)
-			<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> { p.T("impersonation.exit") }</button>
+			<button type="submit" class="btn btn-info btn-sm"><i class="fa fa-sign-out"></i> { p.T("impersonation.exit") }</button>
 		</form>
 	</div>
 }

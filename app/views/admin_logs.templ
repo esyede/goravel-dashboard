@@ -155,17 +155,18 @@ templ logFiles(p *Page, d LogsData) {
 				<form id="logs-form" hx-delete="/admin/logs" x-bind:hx-confirm={ jsString(p.T("admin.logs.delete_many_confirm")) + ".replace(':count', count)" } data-confirm-title={ p.T("admin.logs.delete_many_title") } data-confirm-label={ p.T("admin.logs.delete") } hx-disinherit="*" x-on:change="count = $el.querySelectorAll('input:checked').length">
 					<div class="list-group no-margin log-file-list" x-init="$el.querySelector('.active')?.scrollIntoView({ block: 'nearest' })">
 						for _, file := range d.Files {
-							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } style="display:flex;gap:8px;align-items:center" data-file={ file.Name }>
+							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } data-file={ file.Name }>
 								<input type="checkbox" name="files" value={ file.Name } x-show="selecting" x-cloak aria-label={ file.Name }/>
-								<a href={ templ.SafeURL("/admin/logs/" + url.PathEscape(file.Name)) } style="flex:1;min-width:0;color:inherit">
-									<strong class="text-mono" style="display:block;overflow:hidden;text-overflow:ellipsis">{ file.Name }</strong>
-									<small class="text-muted">{ formatSize(file.Size) } · { file.Modified }</small>
-									if file.First != "" {
-										<small class="text-muted" style="display:block" data-span={ file.First + "/" + file.Last }>
-											<i class="fa fa-calendar"></i> { dateRangeLabel(file.First, file.Last) }
-										</small>
+								<div class="log-file-info">
+									<a href={ templ.SafeURL("/admin/logs/" + url.PathEscape(file.Name)) } class="log-file-name text-mono" data-full={ file.Name }>{ file.Name }</a>
+									// One date: the days the entries cover when they span several,
+									// else when the file was last written.
+									if file.First != "" && file.First != file.Last {
+										<small class="text-muted" data-span={ file.First + "/" + file.Last }>{ formatSize(file.Size) } · { dateRangeLabel(file.First, file.Last) }</small>
+									} else {
+										<small class="text-muted">{ formatSize(file.Size) } · { file.Modified }</small>
 									}
-								</a>
+								</div>
 							</div>
 						}
 					</div>

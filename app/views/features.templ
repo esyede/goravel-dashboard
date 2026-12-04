@@ -85,7 +85,7 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 		</div>
 		<div class="feature-row-actions">
 			if row.HasSettings {
-				<a href={ templ.SafeURL("/admin/features/" + row.Key + "/settings") } class="btn btn-default btn-xs" hx-get={ "/admin/features/" + row.Key + "/settings" } hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-feature-settings={ row.Key }>
+				<a href={ templ.SafeURL("/admin/features/" + row.Key + "/settings") } class="btn btn-info btn-xs" hx-get={ "/admin/features/" + row.Key + "/settings" } hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-feature-settings={ row.Key }>
 					<i class="fa fa-sliders"></i> { p.T("ui.features.settings") }
 				</a>
 			}

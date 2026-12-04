@@ -127,7 +127,7 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 												if p.Feature("impersonation") && !user.Suspended {
 													<button
 														type="button"
-														class="btn-icon"
+														class="btn-icon btn-icon-warning"
 														title={ p.T("admin.users.impersonate_action") }
 														aria-label={ p.T("admin.users.impersonate_action") + ": " + user.Display() }
 														data-toggle="modal"
