@@ -1,6 +1,9 @@
 package feature
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -28,7 +31,11 @@ func (s *SecurityHeadersTestSuite) TestHardeningHeadersOnEveryResponse() {
 		s.Nil(err)
 		headers := res.Headers()
 		s.Equal("DENY", headers.Get("X-Frame-Options"), uri)
-		s.Equal("frame-ancestors 'none'", headers.Get("Content-Security-Policy"), uri)
+		csp := headers.Get("Content-Security-Policy")
+		s.Contains(csp, "frame-ancestors 'none'", uri)
+		s.Contains(csp, "object-src 'none'", uri)
+		s.Regexp(`script-src 'self' 'sha256-[A-Za-z0-9+/]+=' 'unsafe-eval' https://challenges\.cloudflare\.com;`, csp, uri)
+		s.NotContains(csp, "script-src 'self' 'unsafe-inline'", uri)
 		s.Equal("nosniff", headers.Get("X-Content-Type-Options"), uri)
 		s.Equal("same-origin", headers.Get("Referrer-Policy"), uri)
 	}
@@ -48,4 +55,18 @@ func (s *SecurityHeadersTestSuite) TestRequestID() {
 	res, err = s.Http(s.T()).WithHeader("X-Request-Id", "<script>").Get("/up")
 	s.Nil(err)
 	s.Regexp(`^[0-9a-f]{24}$`, res.Headers().Get("X-Request-Id"))
+}
+
+// Every inline script a page renders is allowed by its hash, and nothing
+// else inline is: a changed script without a matching hash would not run.
+func (s *SecurityHeadersTestSuite) TestInlineScriptsMatchTheirHashes() {
+	res, err := s.Http(s.T()).Get("/login")
+	s.Require().Nil(err)
+	csp := res.Headers().Get("Content-Security-Policy")
+	scripts := regexp.MustCompile(`<script>(.*?)</script>`).FindAllStringSubmatch(s.Content(res), -1)
+	s.NotEmpty(scripts)
+	for _, script := range scripts {
+		sum := sha256.Sum256([]byte(script[1]))
+		s.Contains(csp, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
 }
