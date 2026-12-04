@@ -81,6 +81,15 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		return limits
 	})
 
+	// "This wasn't me" links from the new-device email carry no email field,
+	// so they get their own buckets: per IP, and per link (by its hash).
+	facades.RateLimiter().ForWithLimits("device-revoke", func(ctx http.Context) []http.Limit {
+		return []http.Limit{
+			limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip()),
+			limit.PerMinutes(10, 10).By("link:" + support.HashToken(ctx.Request().Route("token"))),
+		}
+	})
+
 	// 60 requests / minute / token (§4.7); the key is a hash, never the raw secret.
 	facades.RateLimiter().ForWithLimits("api", func(ctx http.Context) []http.Limit {
 		raw := strings.TrimSpace(strings.TrimPrefix(ctx.Request().Header("Authorization"), "Bearer "))

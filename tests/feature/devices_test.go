@@ -3,6 +3,7 @@ package feature
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,6 +139,29 @@ func (s *DevicesTestSuite) TestEmailLinkSignsTheDeviceOut() {
 	s.Equal(int64(1), s.activeDevices(budi))
 
 	s.Contains(s.Content(s.get(nil, uaMacChrome, path)), "already used")
+}
+
+// The links share no bucket: requests for other links (or a scanner
+// prefetching one) never use up the owner's link.
+func (s *DevicesTestSuite) TestEmailLinksAreThrottledPerLink() {
+	budi := s.User("Budi", "budi@example.com")
+	s.login("budi@example.com", uaMacChrome)
+	s.login("budi@example.com", uaWinFirefox)
+	var row models.UserDevice
+	s.Nil(facades.Orm().Query().Where("user_id", budi.ID).Where("os", "Windows").First(&row))
+	raw, err := services.NewDeviceService().IssueRevokeToken(&row)
+	s.Nil(err)
+
+	for i := 0; i < 12; i++ {
+		s.get(nil, uaMacChrome, "/devices/revoke/not-a-real-token-"+strconv.Itoa(i))
+	}
+	s.post(nil, uaMacChrome, "/devices/revoke/"+raw).AssertFound()
+	s.Equal(int64(1), s.activeDevices(budi))
+
+	for i := 0; i < 10; i++ {
+		s.get(nil, uaMacChrome, "/devices/revoke/"+raw)
+	}
+	s.get(nil, uaMacChrome, "/devices/revoke/"+raw).AssertTooManyRequests()
 }
 
 // Admins see a user's devices and can sign them out everywhere.

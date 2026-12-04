@@ -122,7 +122,7 @@ func Web() {
 	devices.Post("/settings/devices/sign-out-others", deviceController.DestroyOthers)
 	// "This wasn't me" from the new-device email: no sign-in needed (the
 	// owner may be locked out); GET only shows a confirmation.
-	deviceLink := facades.Route().Middleware(middleware.Feature(services.FeatureDevices), frameworkmiddleware.Throttle("magic-link"))
+	deviceLink := facades.Route().Middleware(middleware.Feature(services.FeatureDevices), frameworkmiddleware.Throttle("device-revoke"))
 	deviceLink.Get("/devices/revoke/{token}", deviceController.ShowRevoke)
 	deviceLink.Post("/devices/revoke/{token}", deviceController.Revoke)
 
