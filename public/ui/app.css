@@ -4,6 +4,24 @@
  * themes and every accent keep working.
  */
 
+/* The "info" tone: AdminLTE Lite's is a muted cyan (#0e7490 on buttons, the
+   same in the dark theme) that reads as gray-green beside the blue primary.
+   Bootstrap 5's info instead: a bright cyan fill with dark text, deep teal
+   text on its pale tint. */
+:root {
+	--info: #0dcaf0;
+	--info-solid: #0dcaf0;
+	--info-fg: #055160;
+	--info-soft: #cff4fc;
+}
+[data-theme="dark"] {
+	--info: #0dcaf0;
+	--info-solid: #0dcaf0;
+	--info-fg: #6edff6;
+	--info-soft: rgba(13, 202, 240, .14);
+}
+.btn-info { --btn-fg: #052c3a; }
+
 /* Alpine: an element marked x-cloak stays hidden until Alpine has applied
    its x-show (otherwise closed panels, selection checkboxes and the like
    flash on every page load and boosted navigation). */
@@ -503,8 +521,8 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .btn-icon .fa { width: 15px; height: 15px; opacity: 1; }
 .btn-icon-primary { color: var(--primary); }
 .btn-icon-primary:hover, .btn-icon-primary:focus-visible { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
-.btn-icon-info { color: var(--info); }
-.btn-icon-info:hover, .btn-icon-info:focus-visible { background: var(--info-soft); color: var(--info); border-color: var(--info); }
+.btn-icon-info { color: var(--info-fg); }
+.btn-icon-info:hover, .btn-icon-info:focus-visible { background: var(--info-soft); color: var(--info-fg); border-color: var(--info); }
 .btn-icon-warning { color: var(--warning-fg); }
 .btn-icon-warning:hover, .btn-icon-warning:focus-visible { background: var(--warning-soft); color: var(--warning-fg); border-color: var(--warning); }
 .btn-icon-danger { color: var(--danger); }

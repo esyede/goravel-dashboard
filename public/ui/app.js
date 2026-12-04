@@ -6,7 +6,9 @@
  *   and HX-Trigger {"toast": {...}} both become AdminLTE toasts.
  * - Swaps: AdminLTE widgets are wired again in swapped content; on boosted
  *   navigation (body swap) open modals are closed first and the toast
- *   container survives the swap.
+ *   container survives the swap. A boosted page whose CSS or JS changed (a
+ *   deploy: asset URLs carry a content hash) loads in full instead, since a
+ *   body swap keeps the old <head>.
  * - Errors: failed requests show a toast instead of failing silently.
  * - Busy buttons: a write (POST/PATCH/DELETE, htmx or a plain form) shows
  *   AdminLTE's .is-loading spinner on its button and cannot be sent twice.
@@ -70,9 +72,31 @@
     if (e.detail && e.detail.message) w.AdminLTE.toast(e.detail);
   });
 
+  // Asset versions in a page: "/ui/app.css" -> "21560ff87a63".
+  var ASSET = /(?:href|src)="(\/ui\/[^"?]+)\?v=([0-9a-f]+)"/g;
+  function assetVersions(html) {
+    var out = {}, m;
+    ASSET.lastIndex = 0;
+    while ((m = ASSET.exec(html))) out[m[1]] = m[2];
+    return out;
+  }
+  function assetsChanged(html) {
+    var next = assetVersions(html), now = assetVersions(d.head.innerHTML);
+    for (var path in next) {
+      if (Object.prototype.hasOwnProperty.call(now, path) && now[path] !== next[path]) return true;
+    }
+    return false;
+  }
+
   var kept = [];
   d.addEventListener('htmx:beforeSwap', function (e) {
     if (e.detail.target !== d.body) return;
+    var xhr = e.detail.xhr, verb = e.detail.requestConfig && e.detail.requestConfig.verb;
+    if (verb === 'get' && xhr && xhr.status === 200 && assetsChanged(xhr.responseText)) {
+      e.detail.shouldSwap = false;
+      w.location.assign(xhr.responseURL || w.location.href);
+      return;
+    }
     Array.prototype.forEach.call(d.querySelectorAll('.modal.in'), function (m) { w.AdminLTE.closeModal(m); });
     kept = Array.prototype.slice.call(d.body.querySelectorAll(':scope > .toast-container'));
   });

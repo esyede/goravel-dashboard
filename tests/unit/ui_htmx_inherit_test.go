@@ -79,3 +79,12 @@ func TestTitledElementsUseTheAppTooltip(t *testing.T) {
 	// Cut-short text: the tooltip only while the ellipsis hides part of it.
 	assert.Contains(t, string(script), `if (cut.scrollWidth > cut.clientWidth) {`)
 }
+
+// A boosted page whose CSS or JS changed (a deploy) loads in full: a body
+// swap would keep the old stylesheets and scripts in <head>.
+func TestBoostedNavigationPicksUpNewAssets(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join(support.RelativePath, "public/ui/app.js"))
+	assert.Nil(t, err)
+	assert.Contains(t, string(script), `if (verb === 'get' && xhr && xhr.status === 200 && assetsChanged(xhr.responseText)) {`)
+	assert.Contains(t, string(script), `w.location.assign(xhr.responseURL || w.location.href);`)
+}
