@@ -146,7 +146,9 @@ changes. Which provider serves which method is set per **payment channel**
 
 Tests run against `goravel_test` with `-p 1` (one shared database). `DB_CONNECTION=mysql ./qa.sh`
 or `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa_test.db ./qa.sh` run the same gate on other engines
-(the name must contain "test": every wipe goes through that guard).
+(the name must contain "test": every wipe goes through that guard). CI (`.github/workflows/ci.yml`)
+runs this gate on Postgres, MySQL and SQLite, builds the container image and reports known
+vulnerabilities (govulncheck) on every push to `main` and every pull request.
 
 ## Deploy
 
