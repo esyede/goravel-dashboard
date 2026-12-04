@@ -62,6 +62,9 @@ func init() {
 		// Seconds to keep serving after SIGTERM while /ready answers 503, so
 		// the load balancer takes the instance out first (0 = stop at once).
 		"shutdown_drain": config.Env("SHUTDOWN_DRAIN_SECONDS", 0),
+		// Brotli/gzip responses (middleware.Compress); false when a proxy in
+		// front already compresses.
+		"compress": config.Env("HTTP_COMPRESS", true),
 		// Connection deadlines in seconds (support.ApplyServerTimeouts):
 		// read = request line, headers and body (slow clients, slowloris);
 		// idle = keep-alive wait between requests; write = one response,
