@@ -3,6 +3,7 @@ package providers
 import (
 	"io/fs"
 	nethttp "net/http"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/foundation"
@@ -61,6 +62,22 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		if session := ctx.Request().Session(); session != nil {
 			limits = append(limits, limit.PerMinutes(10, 10).By("session:"+session.GetID()))
 		}
+		return limits
+	})
+
+	// The login challenge (/login/2fa, /login/2fa/passkey): the wrong-code
+	// counter in the session can be raced with parallel requests and starts
+	// over with every magic link, so guesses are also capped per account,
+	// across sessions and links, for the hour and the day.
+	facades.RateLimiter().ForWithLimits("two-factor-login", func(ctx http.Context) []http.Limit {
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip())}
+		if accountType, id, ok := support.TwoFactorChallenge(ctx); ok {
+			account := accountType + ":" + strconv.FormatUint(uint64(id), 10)
+			limits = append(limits,
+				limit.PerHour(10).By("account:"+account),
+				limit.PerDay(20).By("account-day:"+account))
+		}
+
 		return limits
 	})
 

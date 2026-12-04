@@ -102,6 +102,35 @@ func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
 	s.Equal("/login", late.Headers().Get("Location"))
 }
 
+// A fresh magic link resets the per-challenge counter, so the account itself
+// is capped too: the 11th guess within the hour is refused whatever link or
+// session it comes from.
+func (s *TwoFactorTestSuite) TestGuessesAreCappedPerAccountAcrossLinks() {
+	budi := s.User("Budi", "budi@example.com")
+	cookie := s.MemberLogin("budi@example.com")
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.Content(s.get(cookie, "/settings/two-factor")))
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
+
+	guesses := 0
+	for link := 0; link < 3; link++ {
+		raw, err := s.auth.RequestMagicLink(budi.Email)
+		s.Nil(err)
+		pending := s.session(s.ConsumeMagic(nil, "/login/magic/"+raw))
+		for attempt := 0; attempt < support.TwoFactorMaxAttempts-1 && guesses < 10; attempt++ {
+			s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
+			guesses++
+		}
+		if guesses == 10 {
+			// Even the right code is refused now.
+			s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode()).AssertTooManyRequests()
+
+			return
+		}
+	}
+	s.Fail("never reached the account cap")
+}
+
 // I16: re-running setup cannot silently disarm an active 2FA.
 func (s *TwoFactorTestSuite) TestSetupCannotDisarmEnabledTwoFactor() {
 	budi := s.User("Budi", "budi@example.com")

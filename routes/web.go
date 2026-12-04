@@ -62,9 +62,10 @@ func Web() {
 	facades.Route().Post("/login/magic/{token}", authController.ConsumeMagic)
 
 	facades.Route().Get("/login/2fa", authController.ShowTwoFactor)
-	facades.Route().Post("/login/2fa", authController.VerifyTwoFactor)
+	twoFactorLogin := facades.Route().Middleware(frameworkmiddleware.Throttle("two-factor-login"))
+	twoFactorLogin.Post("/login/2fa", authController.VerifyTwoFactor)
 	facades.Route().Post("/login/2fa/passkey/options", authController.PasskeyChallengeOptions)
-	facades.Route().Post("/login/2fa/passkey", authController.VerifyPasskey)
+	twoFactorLogin.Post("/login/2fa/passkey", authController.VerifyPasskey)
 
 	authenticated := facades.Route().Middleware(middleware.Authenticate())
 
