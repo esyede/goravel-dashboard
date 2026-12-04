@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -93,18 +94,37 @@ func main() {
 		facades.Log().Warningf("Route Shutdown: %v", err)
 	}
 
-	// Then let running cron jobs and in-flight queue jobs finish.
+	// Then let running cron jobs and in-flight queue jobs finish, both within
+	// one budget: a job still running after it is left to the supervisor's
+	// kill, and a job left reserved that way is handed out again by
+	// queue:release-stale.
+	background, cancelBackground := context.WithTimeout(context.Background(), backgroundShutdownTimeout)
+	defer cancelBackground()
+	var stopped sync.WaitGroup
 	if runScheduler {
-		scheduleCtx, cancelSchedule := context.WithTimeout(context.Background(), backgroundShutdownTimeout)
-		defer cancelSchedule()
-		if err := facades.Schedule().Shutdown(scheduleCtx); err != nil {
-			facades.Log().Errorf("Schedule Shutdown error: %v", err)
-		}
+		stopped.Go(func() {
+			if err := facades.Schedule().Shutdown(background); err != nil {
+				facades.Log().Errorf("Schedule Shutdown error: %v", err)
+			}
+		})
 	}
 	if worker != nil {
-		if err := worker.Shutdown(); err != nil {
-			facades.Log().Errorf("Queue Shutdown error: %v", err)
-		}
+		stopped.Go(func() {
+			if err := worker.Shutdown(); err != nil {
+				facades.Log().Errorf("Queue Shutdown error: %v", err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		stopped.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-background.Done():
+		facades.Log().Warningf("shutdown: background jobs still running after %s; exiting", backgroundShutdownTimeout)
+		exitCode = 1
 	}
 
 	os.Exit(exitCode)

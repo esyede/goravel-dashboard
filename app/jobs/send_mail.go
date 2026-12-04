@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	contractsconfig "github.com/goravel/framework/contracts/config"
 	"github.com/goravel/framework/facades"
-	goravelmail "github.com/goravel/framework/mail"
 )
 
 // SendMailMaxAttempts is how often a mail is tried before it lands in failed_jobs.
@@ -89,41 +87,5 @@ func Deliver(to, subject, html string) error {
 		settings = SMTPSettings()
 	}
 
-	// The settings go in through an overlay, never config.Add: the config
-	// store (viper) is not safe for writes while requests read it.
-	return goravelmail.SendMail(smtpConfig{Config: config, smtp: settings}, goravelmail.Params{
-		To: []string{to}, Subject: subject, HTML: html,
-		FromAddress: settings.FromAddress, FromName: settings.FromName,
-	})
-}
-
-// smtpConfig answers the mail.* keys SendMail reads from one SMTP value.
-type smtpConfig struct {
-	contractsconfig.Config
-	smtp SMTP
-}
-
-func (c smtpConfig) GetString(path string, defaultValue ...string) string {
-	switch path {
-	case "mail.host":
-		return c.smtp.Host
-	case "mail.username":
-		return c.smtp.Username
-	case "mail.password":
-		return c.smtp.Password
-	case "mail.from.address":
-		return c.smtp.FromAddress
-	case "mail.from.name":
-		return c.smtp.FromName
-	}
-
-	return c.Config.GetString(path, defaultValue...)
-}
-
-func (c smtpConfig) GetInt(path string, defaultValue ...int) int {
-	if path == "mail.port" {
-		return c.smtp.Port
-	}
-
-	return c.Config.GetInt(path, defaultValue...)
+	return sendSMTP(settings, to, subject, html)
 }

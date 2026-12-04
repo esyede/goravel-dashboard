@@ -120,3 +120,31 @@ func (s *OperationsTestSuite) TestSendMailRetryPolicy() {
 	retry, _ := job.ShouldRetry(smtpDown, jobs.SendMailMaxAttempts)
 	s.False(retry)
 }
+
+// A job left reserved by a worker that died goes back to the queue; one
+// reserved recently (still being worked on) stays reserved.
+func (s *OperationsTestSuite) TestStaleReservedJobsAreReleased() {
+	insert := func(name string, reserved *carbon.Carbon) string {
+		at := carbon.NewDateTime(carbon.Now())
+		_, err := facades.DB().Table("jobs").Insert(map[string]any{
+			"queue": "default", "payload": name, "attempts": 1,
+			"reserved_at": carbon.NewDateTime(reserved), "available_at": at, "created_at": at,
+		})
+		s.Nil(err)
+		return name
+	}
+	dead := insert("dead", carbon.Now().SubMinutes(40))
+	busy := insert("busy", carbon.Now().SubMinutes(2))
+
+	released, err := services.ReleaseStaleJobs(services.StaleJobAfter)
+	s.Nil(err)
+	s.Equal(int64(1), released)
+
+	reserved := func(payload string) bool {
+		count, err := facades.Orm().Query().Table("jobs").Where("payload", payload).WhereNotNull("reserved_at").Count()
+		s.Nil(err)
+		return count == 1
+	}
+	s.False(reserved(dead))
+	s.True(reserved(busy))
+}
