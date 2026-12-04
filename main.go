@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -25,9 +26,28 @@ func main() {
 	// Compile-in lang/, resources/views/ and public/ for single-binary deploys.
 	support.Embedded = embeddedAssets
 
+	// A bad APP_KEY stops the framework with exit code 0; fail loudly instead.
+	if err := support.CheckAppKey(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "Refusing to start: "+err.Error())
+		os.Exit(1)
+	}
+
 	// This bootstraps the framework and gets it ready for use.
 	// `./server artisan …` runs the command and exits inside Boot().
 	bootstrap.Boot()
+
+	// Unsafe settings stop a production server before it takes traffic.
+	problems, warnings := support.Preflight()
+	for _, warning := range warnings {
+		facades.Log().Warning("config: " + warning)
+	}
+	if len(problems) > 0 {
+		for _, problem := range problems {
+			facades.Log().Error("config: " + problem)
+			fmt.Fprintln(os.Stderr, "Refusing to start: "+problem)
+		}
+		os.Exit(1)
+	}
 
 	// One binary runs every process: HTTP server, queue worker and scheduler.
 	// Toggle the background processes per instance with RUN_QUEUE_WORKER /

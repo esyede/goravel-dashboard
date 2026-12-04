@@ -179,6 +179,11 @@ HTTP_PROXY_HEADER=X-Real-IP           # behind a proxy: real client IP …
 HTTP_TRUSTED_PROXIES=127.0.0.1        # … only from these proxies
 ```
 
+With `APP_ENV=production` the server refuses to start (exit code 1, the reason on stderr and in
+the log) while `APP_DEBUG` is on, `APP_URL` is missing or points at localhost, or `MAIL_DRIVER` is
+`dev`; a missing or malformed `APP_KEY` is refused in every environment. Other environments only
+log a warning.
+
 The binary also runs the mail queue worker and the daily scheduler; for extra web replicas set
 `RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. Put a TLS proxy (nginx, Caddy) in front of the
 app port. Health check: `GET /up` (`200` when the database answers, `503` otherwise).
