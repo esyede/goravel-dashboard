@@ -166,6 +166,18 @@ keys first. On every release:
 ./bin/server-linux-amd64 artisan admin:create admin@example.com "Your Name"   # first deploy only
 ```
 
+Or as a container image (distroless, non-root, the same static binary):
+
+```bash
+docker build --build-arg VERSION=$(git describe --tags --always) -t saas-starter .
+docker run --rm --env-file prod.env -v app-storage:/app/storage saas-starter artisan migrate
+docker run -d --env-file prod.env -v app-storage:/app/storage -p 3000:3000 --stop-timeout 75 saas-starter
+```
+
+The image is configured through environment variables (the keys below; no `.env` file inside) and
+logs to stdout. `/app/storage` is its only writable path: keep it on a volume, or use `FILESYSTEM_DISK=s3`
+and a server database. Give it 75 seconds to stop so running jobs finish.
+
 Production `.env` essentials:
 
 ```ini

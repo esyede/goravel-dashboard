@@ -1,0 +1,11 @@
+.git
+.github
+.idea
+.cursor
+.DS_Store
+.env
+.env.*
+!.env.example
+bin
+storage
+tests/*/storage
