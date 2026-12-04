@@ -59,6 +59,15 @@ func init() {
 		// into a 408 while the payment is still being created, or the
 		// customer retries and ends up with two live payment codes.
 		"request_timeout": config.Env("HTTP_REQUEST_TIMEOUT", 10),
+		// Connection deadlines in seconds (support.ApplyServerTimeouts):
+		// read = request line, headers and body (slow clients, slowloris);
+		// idle = keep-alive wait between requests; write = one response,
+		// 0 = none so large downloads on slow links finish.
+		"timeouts": map[string]any{
+			"read":  config.Env("HTTP_READ_TIMEOUT", 60),
+			"idle":  config.Env("HTTP_IDLE_TIMEOUT", 120),
+			"write": config.Env("HTTP_WRITE_TIMEOUT", 0),
+		},
 		// CSRF protection for session-based (browser) requests. Off by default
 		// only under APP_ENV=testing so suites can post without tokens;
 		// tests/feature/csrf_test.go switches it on.

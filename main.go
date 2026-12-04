@@ -68,6 +68,13 @@ func main() {
 		go facades.Schedule().Run()
 	}
 
+	// goravel/fiber serves without connection deadlines; set them first.
+	if err := support.ApplyServerTimeouts(facades.Route(), support.ConfiguredServerTimeouts()); err != nil {
+		facades.Log().Errorf("HTTP server: %v", err)
+		fmt.Fprintln(os.Stderr, "Refusing to start: "+err.Error())
+		os.Exit(1)
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		serverErr <- facades.Route().Run()
