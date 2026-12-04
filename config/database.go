@@ -1,6 +1,13 @@
 package config
 
 import (
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+
 	"github.com/goravel/framework/contracts/database/driver"
 	"github.com/goravel/framework/facades"
 	mysqlfacades "github.com/goravel/mysql/facades"
@@ -22,6 +29,10 @@ func init() {
 				"database": config.Env("DB_DATABASE", "forge"),
 				"username": config.Env("DB_USERNAME", "forge"),
 				"password": config.Env("DB_PASSWORD", ""),
+				// Built here instead of by the driver: credentials are
+				// URL-escaped (a password with @ or / broke the driver's DSN)
+				// and the session timeouts below are added.
+				"dsn":      postgresDSN(),
 				"prefix":   "",
 				"singular": false,
 				"via": func() (driver.Driver, error) {
@@ -52,6 +63,7 @@ func init() {
 				"username": config.Env("DB_USERNAME", "forge"),
 				"password": config.Env("DB_PASSWORD", ""),
 				"charset":  "utf8mb4", // empty charset makes the driver send SET charset='' (SQL error)
+				"dsn":      mysqlDSN(),
 				"prefix":   "",
 				"singular": false,
 				"via": func() (driver.Driver, error) {
@@ -69,9 +81,9 @@ func init() {
 			// then the new MaxIdleConns will be reduced to match the MaxOpenConns limit.
 			//
 			// If n <= 0, no idle connections are retained.
-			// Kept equal to max_open_conns so a busy app reuses connections
-			// instead of opening and closing them under load.
-			"max_idle_conns": config.Env("DB_MAX_IDLE_CONNS", 50),
+			// Half of max_open_conns: a busy app reuses connections instead of
+			// opening and closing them, an idle one gives them back.
+			"max_idle_conns": config.Env("DB_MAX_IDLE_CONNS", 10),
 			// Sets the maximum number of open connections to the database.
 			//
 			// If MaxIdleConns is greater than 0 and the new MaxOpenConns is less than
@@ -79,7 +91,9 @@ func init() {
 			// MaxOpenConns limit.
 			//
 			// If n <= 0, then there is no limit on the number of open connections.
-			"max_open_conns": config.Env("DB_MAX_OPEN_CONNS", 50),
+			// 20 per instance: two web instances, a worker and CLI commands
+			// stay well under Postgres' default max_connections (100).
+			"max_open_conns": config.Env("DB_MAX_OPEN_CONNS", 20),
 			// Sets the maximum amount of time a connection may be idle.
 			//
 			// Expired connections may be closed lazily before reuse.
@@ -119,4 +133,65 @@ func init() {
 			"table": "migrations",
 		},
 	})
+}
+
+// statementTimeout is DB_STATEMENT_TIMEOUT in milliseconds for the server
+// process; 0 (the default) leaves statements unbounded. Commands (artisan
+// migrate, app:backup, app:restore …) never get it: an index build or a
+// table dump may rightly run for minutes. Note the scheduler runs backups
+// inside the server process too: set this only when a full read of the
+// largest table (activity_logs) stays well within it.
+func statementTimeout() int {
+	if slices.Contains(os.Args[1:], "artisan") {
+		return 0
+	}
+
+	seconds, _ := strconv.Atoi(facades.Config().EnvString("DB_STATEMENT_TIMEOUT", "0"))
+
+	return max(seconds, 0) * 1000
+}
+
+// postgresDSN: the driver's own parameters (sslmode when set, the app
+// timezone, the public schema) plus idle_in_transaction_session_timeout,
+// which ends a session left idle inside a transaction (a leaked transaction
+// holding row locks) after a minute, and the optional statement_timeout.
+func postgresDSN() string {
+	config := facades.Config()
+	if config.EnvString("DB_HOST", "127.0.0.1") == "" {
+		return ""
+	}
+	query := url.Values{}
+	if sslmode := config.EnvString("DB_SSLMODE", ""); sslmode != "" {
+		query.Set("sslmode", sslmode)
+	}
+	query.Set("timezone", config.GetString("app.timezone", "UTC"))
+	query.Set("search_path", config.EnvString("DB_SCHEMA", "public"))
+	query.Set("idle_in_transaction_session_timeout", "60000")
+	if timeout := statementTimeout(); timeout > 0 {
+		query.Set("statement_timeout", fmt.Sprint(timeout))
+	}
+	dsn := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(config.EnvString("DB_USERNAME", "forge"), config.EnvString("DB_PASSWORD", "")),
+		Host:     net.JoinHostPort(config.EnvString("DB_HOST", "127.0.0.1"), config.EnvString("DB_PORT", "5432")),
+		Path:     "/" + config.EnvString("DB_DATABASE", "forge"),
+		RawQuery: query.Encode(),
+	}
+
+	return dsn.String()
+}
+
+// mysqlDSN is the driver's own DSN while no statement timeout is set; with
+// one, max_execution_time (SELECT statements only, in ms) is added.
+func mysqlDSN() string {
+	timeout := statementTimeout()
+	if timeout == 0 {
+		return ""
+	}
+	config := facades.Config()
+
+	return fmt.Sprintf("%s:%s@tcp(%s)/%s?charset=utf8mb4&parseTime=true&loc=%s&multiStatements=true&max_execution_time=%d",
+		config.EnvString("DB_USERNAME", "forge"), config.EnvString("DB_PASSWORD", ""),
+		net.JoinHostPort(config.EnvString("DB_HOST", "127.0.0.1"), config.EnvString("DB_PORT", "3306")),
+		config.EnvString("DB_DATABASE", "forge"), url.QueryEscape(config.GetString("app.timezone", "UTC")), timeout)
 }
