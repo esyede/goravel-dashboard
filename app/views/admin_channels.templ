@@ -126,7 +126,7 @@ templ AdminChannels(p *Page, d ChannelsData) {
 
 templ channelActions(p *Page, d ChannelsData) {
 	if len(d.Importable) > 0 {
-		<form method="post" action="/admin/billing/channels/import" class="inline-form channel-import" hx-confirm={ p.T("billing.admin.import_confirm") } hx-disinherit="*">
+		<form method="post" action="/admin/billing/channels/import" class="inline-form channel-import" hx-confirm={ p.T("billing.admin.import_confirm") } data-confirm-title={ p.T("billing.admin.import_title") } data-confirm-label={ p.T("billing.admin.import") } data-confirm-tone="primary" hx-disinherit="*">
 			@CSRFField(p)
 			if len(d.Importable) == 1 {
 				<input type="hidden" name="provider" value={ d.Importable[0].Value }/>

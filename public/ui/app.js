@@ -88,6 +88,49 @@
   d.addEventListener('htmx:confirm', function (e) {
     if (e.detail.verb !== 'get' && e.detail.elt && e.detail.elt._busy) e.preventDefault();
   });
+
+  // Confirmations use the page's #ask-modal (views.AskModal), never the
+  // browser's confirm() box. The asking element (or its closest ancestor
+  // carrying them) may set data-confirm-title, data-confirm-label and
+  // data-confirm-tone="primary"; the question is the dialog's body.
+  var askYes = null;
+  function ask(source, question, yes) {
+    var m = d.getElementById('ask-modal');
+    if (!m) { if (w.confirm(question)) yes(); return; }
+    var holder = (source && source.closest && source.closest('[data-confirm-title],[data-confirm-label],[data-confirm-tone]')) || source;
+    var get = function (name) { return holder && holder.getAttribute ? holder.getAttribute('data-confirm-' + name) : null; };
+    var primary = get('tone') === 'primary';
+    var ok = m.querySelector('[data-ask-ok]');
+    m.classList.toggle('modal-danger', !primary);
+    ok.classList.toggle('btn-danger', !primary);
+    ok.classList.toggle('btn-primary', primary);
+    var icon = m.querySelector('[data-ask-icon]');
+    icon.classList.toggle('fa-exclamation-triangle', !primary);
+    icon.classList.toggle('fa-question-circle', primary);
+    d.getElementById('ask-modal-title').textContent = get('title') || m.getAttribute('data-title');
+    d.getElementById('ask-modal-body').textContent = question;
+    ok.textContent = get('label') || m.getAttribute('data-label');
+    askYes = yes;
+    w.AdminLTE.openModal(m);
+  }
+  d.addEventListener('click', function (e) {
+    var ok = e.target.closest && e.target.closest('#ask-modal [data-ask-ok]');
+    if (!ok) return;
+    var yes = askYes;
+    askYes = null;
+    w.AdminLTE.closeModal('#ask-modal');
+    if (yes) yes();
+  });
+  // Closed any other way (Cancel, ×, Escape, backdrop): nothing happens.
+  d.addEventListener('alte:modal:close', function (e) {
+    if (e.target && e.target.id === 'ask-modal') askYes = null;
+  });
+  // hx-confirm="question": ask in the dialog, then send the request.
+  d.addEventListener('htmx:confirm', function (e) {
+    if (e.defaultPrevented || !e.detail.question) return;
+    e.preventDefault();
+    ask(e.detail.elt, e.detail.question, function () { e.detail.issueRequest(true); });
+  });
   d.addEventListener('htmx:beforeRequest', function (e) {
     var cfg = e.detail.requestConfig;
     if (!cfg || cfg.verb === 'get') return;
@@ -296,16 +339,21 @@
     w.AdminLTE.toast({ type: 'danger', message: message('offline') });
   });
 
-  // Switching off a feature marked data-confirm-off asks first; cancelling
-  // restores the switch before htmx sees the change (capture phase).
+  // Switching off a feature marked data-confirm-off asks first: the switch
+  // goes back on and htmx never sees the change (capture phase) until the
+  // dialog is confirmed, which switches it off again and lets it through.
   d.addEventListener('change', function (e) {
     var el = e.target;
     var question = el && el.getAttribute && el.getAttribute('data-confirm-off');
     if (!question || el.checked) return;
-    if (!w.confirm(question)) {
-      el.checked = true;
-      e.stopPropagation();
-    }
+    if (el._confirmedOff) { el._confirmedOff = false; return; }
+    e.stopPropagation();
+    el.checked = true;
+    ask(el, question, function () {
+      el.checked = false;
+      el._confirmedOff = true;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   }, true);
 
   // Passkeys (WebAuthn). The server sends the options as JSON with binary

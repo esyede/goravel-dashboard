@@ -35,3 +35,36 @@ func confirmAction(verb, url, title, body, label string) string {
 
 	return "$dispatch('confirm-action', " + string(detail) + ")"
 }
+
+// AskModal is the page-wide dialog behind hx-confirm and data-confirm-off
+// (app.js): the browser's own confirm() box never shows. The asking element
+// may set data-confirm-title, data-confirm-label (the confirm button) and
+// data-confirm-tone="primary" for a non-destructive action; the question
+// itself is the body. Text goes in with textContent, never as HTML.
+templ AskModal(p *Page) {
+	<div
+		class="modal modal-danger"
+		id="ask-modal"
+		tabindex="-1"
+		aria-hidden="true"
+		aria-labelledby="ask-modal-title"
+		aria-describedby="ask-modal-body"
+		data-title={ p.T("ui.confirm.title") }
+		data-label={ p.T("ui.confirm.ok") }
+	>
+		<div class="modal-dialog modal-sm">
+			<div class="modal-content">
+				<div class="modal-header">
+					<span class="modal-icon"><i class="fa fa-exclamation-triangle" data-ask-icon></i></span>
+					<button type="button" class="close" data-dismiss="modal" aria-label={ p.T("ui.confirm.cancel") }>&times;</button>
+					<h4 class="modal-title" id="ask-modal-title"></h4>
+				</div>
+				<div class="modal-body"><p id="ask-modal-body"></p></div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default" data-dismiss="modal" autofocus>{ p.T("ui.confirm.cancel") }</button>
+					<button type="button" class="btn btn-danger" data-ask-ok></button>
+				</div>
+			</div>
+		</div>
+	</div>
+}

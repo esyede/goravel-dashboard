@@ -95,7 +95,9 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 					"hx-trigger": "change",
 					"hx-target":  "#feature-" + row.Key,
 					"hx-swap":    "outerHTML",
-					"data-confirm-off": confirmOff(p, row),
+					"data-confirm-off":   confirmOff(p, row),
+					"data-confirm-title": p.T("ui.features.items." + row.Key + ".name"),
+					"data-confirm-label": p.T("ui.features.switch_off"),
 				})
 			</label>
 		</div>

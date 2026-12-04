@@ -29,6 +29,7 @@
     "passkey_used_at": "terakhir dipakai :date",
     "passkey_remove": "Hapus",
     "passkey_remove_confirm": "Hapus passkey \":name\"?",
+    "passkey_remove_title": "Hapus passkey",
     "passkey_name": "Nama passkey",
     "passkey_name_hint": "Membantu membedakan perangkat Anda.",
     "passkey_name_placeholder": "mis. MacBook, iPhone",

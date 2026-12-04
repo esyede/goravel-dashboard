@@ -100,6 +100,7 @@
     "disabled": "Feature switched off.",
     "compliance": "May be legally required (GDPR right of access / erasure).",
     "confirm_compliance": "This feature may be legally required for your users (GDPR). Switch it off anyway?",
+    "switch_off": "Switch off",
     "groups": {
       "team": "Team modules",
       "integrations": "Integrations",
@@ -300,6 +301,11 @@
       "submitted": "Submitted"
     },
     "any": ":field: any date"
+  },
+  "confirm": {
+    "title": "Are you sure?",
+    "ok": "Continue",
+    "cancel": "Cancel"
   },
   "loading": "Loading…",
   "editor": {

@@ -29,6 +29,7 @@
     "passkey_used_at": "last used :date",
     "passkey_remove": "Remove",
     "passkey_remove_confirm": "Remove the passkey \":name\"?",
+    "passkey_remove_title": "Remove passkey",
     "passkey_name": "Passkey name",
     "passkey_name_hint": "Helps you tell your devices apart.",
     "passkey_name_placeholder": "e.g. MacBook, iPhone",

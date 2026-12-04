@@ -202,6 +202,7 @@ templ document(p *Page, bodyClass string) {
 		>
 			<a class="skip-link" href="#main">{ p.T("ui.skip") }</a>
 			{ children... }
+			@AskModal(p)
 			@Flash(p)
 		</body>
 	</html>

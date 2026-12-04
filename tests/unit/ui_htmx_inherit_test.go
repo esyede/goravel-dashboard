@@ -36,3 +36,34 @@ func TestHtmxContainersDisinherit(t *testing.T) {
 		}
 	}
 }
+
+// Confirmations open the page's dialog (views.AskModal via app.js), never
+// the browser's confirm() box, and every one names its action: a title and
+// a confirm button label, not just the question.
+func TestConfirmationsUseTheDialog(t *testing.T) {
+	root := support.RelativePath
+	files, err := filepath.Glob(filepath.Join(root, "app/views/*.templ"))
+	assert.Nil(t, err)
+
+	tag := regexp.MustCompile(`<([a-z]+)\b((?:[^>"]|"[^"]*"|\{[^}]*\})*)>`)
+	asks := regexp.MustCompile(`hx-confirm=`)
+	found := 0
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		assert.Nil(t, err)
+		for _, match := range tag.FindAllStringSubmatch(string(raw), -1) {
+			if !asks.MatchString(match[2]) {
+				continue
+			}
+			found++
+			assert.Contains(t, match[2], "data-confirm-title=", "%s: <%s hx-confirm> has no title", filepath.Base(file), match[1])
+			assert.Contains(t, match[2], "data-confirm-label=", "%s: <%s hx-confirm> has no button label", filepath.Base(file), match[1])
+		}
+	}
+	assert.Greater(t, found, 0)
+
+	script, err := os.ReadFile(filepath.Join(root, "public/ui/app.js"))
+	assert.Nil(t, err)
+	// The one browser confirm() left is the fallback for a page without the dialog.
+	assert.Len(t, regexp.MustCompile(`(?m)^[^/\n]*\bconfirm\(`).FindAll(script, -1), 1, "app.js calls confirm() outside the fallback")
+}

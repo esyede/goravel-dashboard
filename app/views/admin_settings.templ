@@ -228,7 +228,7 @@ templ passkeyBox(p *Page, k PasskeyPanel) {
 									}
 								</small>
 							</div>
-							<form hx-post={ k.Base + "/passkeys/" + itoa(int64(item.ID)) + "/delete" } hx-confirm={ p.Tf("settings.two_factor.passkey_remove_confirm", map[string]string{"name": item.Name}) } hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
+							<form hx-post={ k.Base + "/passkeys/" + itoa(int64(item.ID)) + "/delete" } hx-confirm={ p.Tf("settings.two_factor.passkey_remove_confirm", map[string]string{"name": item.Name}) } data-confirm-title={ p.T("settings.two_factor.passkey_remove_title") } data-confirm-label={ p.T("settings.two_factor.passkey_remove") } hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
 								<button type="submit" class="btn btn-default btn-xs"><i class="fa fa-trash"></i> { p.T("settings.two_factor.passkey_remove") }</button>
 							</form>
 						</li>

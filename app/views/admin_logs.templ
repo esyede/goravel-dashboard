@@ -152,7 +152,7 @@ templ logFiles(p *Page, d LogsData) {
 			if len(d.Files) == 0 {
 				@EmptyState("terminal", p.T("admin.logs.empty"), "", nil)
 			} else {
-				<form id="logs-form" hx-delete="/admin/logs" hx-confirm={ p.T("admin.logs.delete_many_title") + "?" } hx-disinherit="*" x-on:change="count = $el.querySelectorAll('input:checked').length">
+				<form id="logs-form" hx-delete="/admin/logs" x-bind:hx-confirm={ jsString(p.T("admin.logs.delete_many_confirm")) + ".replace(':count', count)" } data-confirm-title={ p.T("admin.logs.delete_many_title") } data-confirm-label={ p.T("admin.logs.delete") } hx-disinherit="*" x-on:change="count = $el.querySelectorAll('input:checked').length">
 					<div class="list-group no-margin log-file-list" x-init="$el.querySelector('.active')?.scrollIntoView({ block: 'nearest' })">
 						for _, file := range d.Files {
 							<div class={ "list-group-item", templ.KV("active", file.Name == d.File) } style="display:flex;gap:8px;align-items:center" data-file={ file.Name }>

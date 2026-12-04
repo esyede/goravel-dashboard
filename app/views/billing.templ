@@ -239,7 +239,7 @@ templ billingCurrent(p *Page, s BillingStatus) {
 							<button type="submit" class="btn btn-default"><i class="fa fa-refresh"></i> { p.T("billing.resume") }</button>
 						</form>
 					} else {
-						<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/cancel")) } class="inline-form" hx-confirm={ p.T("billing.cancel_confirm") } hx-disinherit="*">
+						<form method="post" action={ templ.SafeURL(p.TeamURL("/billing/cancel")) } class="inline-form" hx-confirm={ p.T("billing.cancel_confirm") } data-confirm-title={ p.T("billing.cancel") } data-confirm-label={ p.T("billing.cancel_action") } hx-disinherit="*">
 							@CSRFField(p)
 							<button type="submit" class="btn btn-default">{ p.T("billing.cancel") }</button>
 						</form>
@@ -362,7 +362,7 @@ templ InvoicePage(p *Page, d InvoiceData) {
 						@InvoiceStatus(p, inv)
 					}
 					if inv.Status == "unpaid" {
-						<form method="post" action={ templ.SafeURL(inv.URL + "/cancel") } hx-confirm={ p.T("billing.invoice.cancel_confirm") } hx-disinherit="*">
+						<form method="post" action={ templ.SafeURL(inv.URL + "/cancel") } hx-confirm={ p.T("billing.invoice.cancel_confirm") } data-confirm-title={ p.T("billing.invoice.cancel") } data-confirm-label={ p.T("billing.invoice.cancel") } hx-disinherit="*">
 							@CSRFField(p)
 							<button type="submit" class="btn btn-link text-danger">{ p.T("billing.invoice.cancel") }</button>
 						</form>

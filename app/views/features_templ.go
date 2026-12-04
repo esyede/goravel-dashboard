@@ -408,11 +408,13 @@ func FeatureRowItem(p *Page, row FeatureRow) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		templ_7745c5c3_Err = Switch("enabled", row.Enabled, false, templ.Attributes{
-			"hx-patch":         "/admin/features/" + row.Key,
-			"hx-trigger":       "change",
-			"hx-target":        "#feature-" + row.Key,
-			"hx-swap":          "outerHTML",
-			"data-confirm-off": confirmOff(p, row),
+			"hx-patch":           "/admin/features/" + row.Key,
+			"hx-trigger":         "change",
+			"hx-target":          "#feature-" + row.Key,
+			"hx-swap":            "outerHTML",
+			"data-confirm-off":   confirmOff(p, row),
+			"data-confirm-title": p.T("ui.features.items." + row.Key + ".name"),
+			"data-confirm-label": p.T("ui.features.switch_off"),
 		}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
