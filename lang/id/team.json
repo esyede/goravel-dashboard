@@ -186,6 +186,7 @@
   "api": {
     "created": "Token API dibuat.",
     "revoked": "Token API dicabut.",
-    "not_found": "Token tersebut tidak ada."
+    "not_found": "Token tersebut tidak ada.",
+    "impersonating": "Token API tidak dapat dibuat saat melihat sebagai pengguna ini."
   }
 }

@@ -74,6 +74,7 @@
     "security_help": "Add a second sign-in step with an authenticator app.",
     "current_email": "Current:",
     "data_tab": "Data & privacy",
-    "export_title": "Export your data"
+    "export_title": "Export your data",
+    "delete_impersonating": "The account cannot be deleted while viewing as this user."
   }
 }

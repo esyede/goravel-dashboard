@@ -113,6 +113,35 @@ func (s *ImpersonationTestSuite) TestImpersonationCannotChangeSignInFactors() {
 	s.Nil(reloaded.TOTPConfirmedAt)
 }
 
+// API tokens outlive the impersonation and act as the user, and the account
+// is the user's to delete: an admin viewing as them can do neither (I10).
+func (s *ImpersonationTestSuite) TestImpersonationCannotMintTokensOrDeleteTheAccount() {
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
+	team, err := services.NewTeamService().CreateTeam(user, "Acme Inc")
+	s.Nil(err)
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Post(fmt.Sprintf("/admin/users/%d/impersonate", user.ID), nil)
+	s.Nil(err)
+	cookie = s.session(res)
+
+	page := fmt.Sprintf("/teams/%d/settings/api", team.ID)
+	minted := s.PostForm(cookie, page, "name=backdoor")
+	minted.AssertFound()
+	s.Equal(page, minted.Headers().Get("Location"))
+	count, err := facades.Orm().Query().Model(&models.ApiToken{}).Count()
+	s.Nil(err)
+	s.Zero(count)
+
+	deleted, err := s.Http(s.T()).WithCookie(cookie).WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		Delete("/settings/profile", strings.NewReader("confirm=DELETE"))
+	s.Nil(err)
+	deleted.AssertFound()
+	s.Equal("/settings/profile", deleted.Headers().Get("Location"))
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&models.User{}))
+}
+
 func (s *ImpersonationTestSuite) TestSuspendedUserCannotBeImpersonated() {
 	s.Admin("Root", "admin@saas.test")
 	cookie := s.AdminLogin("admin@saas.test")

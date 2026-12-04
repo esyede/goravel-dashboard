@@ -74,6 +74,7 @@
     "security_help": "Tambahkan langkah login kedua dengan aplikasi authenticator.",
     "current_email": "Saat ini:",
     "data_tab": "Data & privasi",
-    "export_title": "Ekspor data Anda"
+    "export_title": "Ekspor data Anda",
+    "delete_impersonating": "Akun tidak dapat dihapus saat melihat sebagai pengguna ini."
   }
 }

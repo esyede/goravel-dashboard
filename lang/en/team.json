@@ -186,6 +186,7 @@
   "api": {
     "created": "API token created.",
     "revoked": "API token revoked.",
-    "not_found": "That token does not exist."
+    "not_found": "That token does not exist.",
+    "impersonating": "API tokens cannot be created while viewing as this user."
   }
 }

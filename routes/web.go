@@ -98,7 +98,7 @@ func Web() {
 
 	member.Get("/settings/profile", settingsController.ShowProfile)
 	member.Patch("/settings/profile", settingsController.UpdateProfile)
-	memberFeature(services.FeatureAccountDeletion).Delete("/settings/profile", settingsController.Destroy)
+	memberFeature(services.FeatureAccountDeletion, middleware.NotImpersonating("", "settings.profile.delete_impersonating")).Delete("/settings/profile", settingsController.Destroy)
 	memberFeature(services.FeatureDataExport).Get("/settings/export", settingsController.Export)
 	// Every request mails the target address: same limits as the login link.
 	// The 2FA code it may ask for is capped per session too (the email
@@ -156,7 +156,9 @@ func Web() {
 	team.Get("/teams/{team}/settings/general", teamController.SettingsGeneral)
 	apiTokens := teamFeature(services.FeatureAPI)
 	apiTokens.Get("/teams/{team}/settings/api", teamController.SettingsApi)
-	apiTokens.Post("/teams/{team}/settings/api", teamController.StoreApiToken)
+	// A token outlives an impersonation and acts as the user: an admin
+	// viewing as them cannot mint one (I10).
+	apiTokens.Middleware(middleware.NotImpersonating("", "team.api.impersonating")).Post("/teams/{team}/settings/api", teamController.StoreApiToken)
 	apiTokens.Delete("/teams/{team}/settings/api/{token}", teamController.DestroyApiToken)
 	team.Get("/teams/{team}/settings/members", teamController.Members)
 	team.Patch("/teams/{team}", teamController.Update)
