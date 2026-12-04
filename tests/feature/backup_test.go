@@ -416,3 +416,29 @@ func (s *BackupTestSuite) readArchive(path string) map[string][]byte {
 
 	return entries
 }
+
+// A running server announces itself; app:restore refuses beside it unless
+// told otherwise, and works again once the server stopped.
+func (s *BackupTestSuite) TestRestoreRefusesWhileServersRun() {
+	stop := make(chan struct{})
+	done := services.StartInstanceBeat(stop)
+	s.Eventually(func() bool {
+		running, err := services.RunningInstances()
+		return err == nil && len(running) == 1
+	}, 2*time.Second, 20*time.Millisecond)
+
+	err := facades.Artisan().Call("app:restore --force missing.zip")
+	s.Require().NotNil(err)
+	s.Contains(err.Error(), "stop the app first")
+
+	// Past the guard, the missing backup is the next complaint.
+	err = facades.Artisan().Call("app:restore --force --while-running missing.zip")
+	s.Require().NotNil(err)
+	s.NotContains(err.Error(), "stop the app first")
+
+	close(stop)
+	<-done
+	running, err := services.RunningInstances()
+	s.Nil(err)
+	s.Empty(running)
+}

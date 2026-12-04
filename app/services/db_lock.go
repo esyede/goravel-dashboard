@@ -49,6 +49,15 @@ func (l *DBLock) Get() bool {
 	return err == nil
 }
 
+// Extend renews the lock for another ttl; false when this owner no longer
+// holds it (it expired and was taken over or released).
+func (l *DBLock) Extend() bool {
+	result, err := facades.Orm().Query().Table("locks").Where("name", l.name).Where("owner", l.owner).
+		Update("expires_at", carbon.NewDateTime(carbon.Now().AddSeconds(int(l.ttl.Seconds()))))
+
+	return err == nil && result.RowsAffected > 0
+}
+
 // Release gives the lock up if this owner still holds it.
 func (l *DBLock) Release() {
 	if _, err := facades.Orm().Query().Table("locks").Where("name", l.name).Where("owner", l.owner).Delete(); err != nil {

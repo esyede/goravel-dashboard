@@ -12,6 +12,7 @@ import (
 	"github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
 
+	"goravel/app/services"
 	"goravel/app/support"
 	"goravel/bootstrap"
 )
@@ -49,6 +50,10 @@ func main() {
 		}
 		os.Exit(1)
 	}
+
+	// Announce this server so app:restore refuses to run beside it.
+	stopBeat := make(chan struct{})
+	beatDone := services.StartInstanceBeat(stopBeat)
 
 	// One binary runs every process: HTTP server, queue worker and scheduler.
 	// Toggle the background processes per instance with RUN_QUEUE_WORKER /
@@ -140,6 +145,12 @@ func main() {
 	case <-background.Done():
 		facades.Log().Warningf("shutdown: background jobs still running after %s; exiting", backgroundShutdownTimeout)
 		exitCode = 1
+	}
+
+	close(stopBeat)
+	select {
+	case <-beatDone:
+	case <-time.After(5 * time.Second):
 	}
 
 	os.Exit(exitCode)

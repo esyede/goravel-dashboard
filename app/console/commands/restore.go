@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/goravel/framework/contracts/console"
 	"github.com/goravel/framework/contracts/console/command"
@@ -14,7 +15,8 @@ import (
 )
 
 // Restore puts a backup back: it runs the migrations, then replaces every
-// row and the uploads with the archive's. The database may be another
+// row and the uploads with the archive's. Stop the app first: it refuses
+// while servers are running (see services.RunningInstances). The database may be another
 // engine than the one the backup was taken on. APP_KEY must be the key of
 // the server the backup came from, or the encrypted data stays unreadable.
 //
@@ -35,6 +37,7 @@ func (r *Restore) Extend() command.Extend {
 	return command.Extend{
 		Flags: []command.Flag{
 			&command.BoolFlag{Name: "force", Usage: "do not ask for confirmation"},
+			&command.BoolFlag{Name: "while-running", Usage: "restore even though app servers are running (they keep stale caches and may write during the restore)"},
 		},
 	}
 }
@@ -44,6 +47,17 @@ func (r *Restore) Handle(ctx console.Context) error {
 	if source == "" {
 		return errors.New("give the backup: a .zip file or the name of a backup on the backup disk")
 	}
+	// Servers left running would write into the tables being replaced and
+	// keep serving what they cached from the old data: stop them first.
+	running, err := services.RunningInstances()
+	if err != nil {
+		return fmt.Errorf("check for running servers: %w", err)
+	}
+	if len(running) > 0 && !ctx.OptionBool("while-running") {
+		return fmt.Errorf("stop the app first: %d server(s) running (%s). A server that died stops counting "+
+			"within 90 seconds; --while-running restores anyway", len(running), strings.Join(running, ", "))
+	}
+
 	backups := services.NewBackupService()
 	path := source
 	if _, err := os.Stat(source); err != nil {

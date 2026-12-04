@@ -21,6 +21,11 @@ import (
 //  3. restart the app; run step 2 once more to catch values written with
 //     the old key before the restart (already rotated ones are skipped).
 //
+// It is meant to run beside the live app: 2FA secrets are swapped only if
+// unchanged since read (a concurrent setup wins), KYC files are only ever
+// added under new names, and values the app writes with either key during
+// the switch are caught by the second run.
+//
 // The old key comes from the environment, not a flag, so it stays out of
 // the shell history and the process list.
 type RotateKey struct {

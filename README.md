@@ -108,7 +108,7 @@ OLD_APP_KEY='<old key>' ./server artisan app:rotate-key --dry-run   # counts onl
 OLD_APP_KEY='<old key>' ./server artisan app:rotate-key             # re-encrypts
 ```
 
-restart the app and run it once more (it skips what is already rotated and picks up anything written
+it runs beside the live app, so no downtime is needed. Restart the app and run it once more (it skips what is already rotated and picks up anything written
 with the old key before the restart). It works in batches of 200 rows with a short pause
 (`--batch`, `--pause`), one KYC file at a time, and stops before writing anything when `OLD_APP_KEY`
 is wrong. If the database leaked together with the old key, also replace the TriPay keys and the
@@ -262,8 +262,9 @@ it: keep it in a password manager, apart from the backups, and restore with the 
 `app:restore` runs the migrations, then replaces every row in one transaction (a failure leaves
 the database as it was) and writes the uploads back to the uploads disk — from the zip when it
 carries them (a download), else from the blobs on the backup disk (checked before anything is
-replaced). Restart the app
-afterwards so every server drops what it cached.
+replaced). Stop every app server first: running servers announce themselves in the database, and
+`app:restore` refuses while any is up (one that died stops counting within 90 seconds;
+`--while-running` overrides). Start the app again afterwards.
 
 ## License
 
