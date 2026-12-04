@@ -51,6 +51,8 @@ func main() {
 		os.Exit(1)
 	}
 
+	facades.Log().Info("server " + support.AppVersion + " starting")
+
 	// Announce this server so app:restore refuses to run beside it.
 	stopBeat := make(chan struct{})
 	beatDone := services.StartInstanceBeat(stopBeat)

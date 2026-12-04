@@ -13,15 +13,20 @@ esac
 
 command -v go >/dev/null || { echo "go not found"; exit 1; }
 
+# Shown on the admin dashboard and logged at start; override with VERSION=…
+VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+
 echo "Downloading Go modules..."
 go mod download
 
 echo "Generating templ components..."
 go tool templ generate
 
-echo "Building server binary (linux/$ARCH)..."
-CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -ldflags "-s -w" -o "bin/server-linux-$ARCH" .
+echo "Building server binary $VERSION (linux/$ARCH)..."
+# -trimpath: no build machine paths in the binary (panics, stack traces).
+CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
+	-ldflags "-s -w -X goravel/app/support.AppVersion=$VERSION" -o "bin/server-linux-$ARCH" .
 
 echo
-echo "Done: bin/server-linux-$ARCH ($(du -h "bin/server-linux-$ARCH" | cut -f1)) — static, stripped, linux/$ARCH"
+echo "Done: bin/server-linux-$ARCH $VERSION ($(du -h "bin/server-linux-$ARCH" | cut -f1)) — static, stripped, linux/$ARCH"
 echo "Ship: bin/server-linux-$ARCH + .env + storage/ — UI assets, lang and templates are embedded."
