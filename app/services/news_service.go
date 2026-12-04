@@ -246,10 +246,15 @@ func (r *NewsService) Create(admin *models.Admin, input NewsInput) (*models.News
 	return &row, nil
 }
 
-// Update saves the form.
+// Update saves the form. Only the form's columns are written: a full-row
+// save would put back the view count and notification state read before
+// the edit, losing views counted meanwhile or undoing news:notify.
 func (r *NewsService) Update(row *models.News, input NewsInput) error {
 	r.fill(row, input)
-	if err := facades.Orm().Query().Save(row); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.News{}).Where("id", row.ID).Update(map[string]any{
+		"title": row.Title, "body": row.Body, "format": row.Format, "published_at": row.PublishedAt,
+		"updated_at": carbon.NewDateTime(carbon.Now()),
+	}); err != nil {
 		return fmt.Errorf("update news: %w", err)
 	}
 	ForgetContentCache()
@@ -337,13 +342,23 @@ const newsExcerptCache = 400
 // newsNotifyBatch is how many notifications one insert writes.
 const newsNotifyBatch = 500
 
+// newsNotifyLease is how long a run holds an article between batches;
+// past it (the run died) another run continues from the cursor.
+const newsNotifyLease = 5 * time.Minute
+
 // NotifyDue announces every article whose publication time has come and
 // that members were not told about yet: one in-app notification per
-// onboarded, active member, in their locale. Each article is claimed with
-// an atomic UPDATE first, so concurrent runs (several instances) never
-// notify twice. Nothing is stored while the news or notifications feature
-// is off; the article still counts as handled. Returns how many articles
-// were announced and how many notifications were written.
+// onboarded, active member, in their locale. Nothing is stored while the
+// news or notifications feature is off; the article still counts as
+// handled. Returns how many articles were announced and how many
+// notifications were written.
+//
+// An article is taken with a lease (an atomic UPDATE), so concurrent runs
+// on several instances never work on the same one. Its notifications are
+// then written a batch per transaction, each batch committing the member
+// cursor with it: a crash loses at most the batch in flight, the next run
+// resumes after the cursor, and no transaction (on SQLite: the write
+// lock) is held for the whole member list.
 func (r *NewsService) NotifyDue() (int, int, error) {
 	now := newsNow()
 	var due []models.News
@@ -354,40 +369,61 @@ func (r *NewsService) NotifyDue() (int, int, error) {
 	articles, written := 0, 0
 	notifying := FeatureEnabled(nil, FeatureNews) && FeatureEnabled(nil, FeatureNotifications)
 	for i := range due {
-		// Claim and notifications commit together: a failure or a crash
-		// halfway rolls the claim back too, so the next run sends the
-		// article again instead of leaving the rest of the members out.
-		claimedOne, count := false, 0
-		err := facades.Orm().Transaction(func(tx orm.Query) error {
-			claimed, err := tx.Model(&models.News{}).Where("id", due[i].ID).WhereNull("notified_at").Update("notified_at", now)
-			if err != nil {
-				return fmt.Errorf("claim news %d: %w", due[i].ID, err)
-			}
-			if claimed.RowsAffected == 0 {
-				return nil // another instance took it
-			}
-			claimedOne = true
-			if !notifying {
-				return nil
-			}
-			count, err = r.notifyMembers(tx, &due[i])
-			return err
-		})
+		taken, cursor, err := r.leaseNews(due[i].ID)
 		if err != nil {
 			return articles, written, err
 		}
-		if claimedOne {
-			articles++
-			written += count
+		if !taken {
+			continue // another run is on it
 		}
+		count := 0
+		if notifying {
+			count, err = r.notifyMembers(&due[i], cursor)
+			if errors.Is(err, errNewsLeaseLost) {
+				written += count // the run that took over finishes it
+				continue
+			}
+			if err != nil {
+				return articles, written + count, err
+			}
+		}
+		if _, err := facades.Orm().Query().Table("news").Where("id", due[i].ID).
+			Update(map[string]any{"notified_at": carbon.NewDateTime(carbon.Now()), "notify_lease_until": nil}); err != nil {
+			return articles, written + count, fmt.Errorf("finish news %d: %w", due[i].ID, err)
+		}
+		articles++
+		written += count
 	}
 
 	return articles, written, nil
 }
 
+// leaseNews takes article id for newsNotifyLease unless another run holds
+// it; cursor is the last member already notified.
+func (r *NewsService) leaseNews(id uint) (bool, uint, error) {
+	now := carbon.Now()
+	leased, err := facades.Orm().Query().Table("news").Where("id", id).WhereNull("notified_at").
+		Where(func(q orm.Query) orm.Query {
+			return q.WhereNull("notify_lease_until").OrWhere("notify_lease_until < ?", carbon.NewDateTime(now))
+		}).
+		Update("notify_lease_until", carbon.NewDateTime(now.Copy().AddSeconds(int(newsNotifyLease.Seconds()))))
+	if err != nil {
+		return false, 0, fmt.Errorf("lease news %d: %w", id, err)
+	}
+	if leased.RowsAffected == 0 {
+		return false, 0, nil
+	}
+	var progress struct{ NotifyCursor uint }
+	if err := facades.Orm().Query().Table("news").Select("notify_cursor").Where("id", id).First(&progress); err != nil {
+		return false, 0, fmt.Errorf("news %d cursor: %w", id, err)
+	}
+
+	return true, progress.NotifyCursor, nil
+}
+
 // notifyMembers writes the notification of row to every onboarded, active
-// member, in batches (members walked by id).
-func (r *NewsService) notifyMembers(tx orm.Query, row *models.News) (int, error) {
+// member after cursor, a batch per transaction (members walked by id).
+func (r *NewsService) notifyMembers(row *models.News, cursor uint) (int, error) {
 	data, err := json.Marshal(map[string]any{"url": fmt.Sprintf("/news/%d", row.ID)})
 	if err != nil {
 		return 0, err
@@ -404,10 +440,10 @@ func (r *NewsService) notifyMembers(tx orm.Query, row *models.News) (int, error)
 		return t
 	}
 
-	written, lastID := 0, uint(0)
+	written := 0
 	for {
 		var members []models.User
-		if err := tx.Select("id", "locale").Where("id > ?", lastID).
+		if err := facades.Orm().Query().Select("id", "locale").Where("id > ?", cursor).
 			WhereNull("suspended_at").WhereNotNull("terms_accepted_at").
 			OrderBy("id").Limit(newsNotifyBatch).Get(&members); err != nil {
 			return written, fmt.Errorf("news members: %w", err)
@@ -420,13 +456,36 @@ func (r *NewsService) notifyMembers(tx orm.Query, row *models.News) (int, error)
 			t := text(member.Locale)
 			batch = append(batch, models.Notification{UserID: member.ID, Type: "news.published", Title: t[0], Body: t[1], Data: models.JSON(data)})
 		}
-		if err := tx.Create(&batch); err != nil {
+		next := members[len(members)-1].ID
+		if err := facades.Orm().Transaction(func(tx orm.Query) error {
+			// The cursor moves with the batch, and only while this run still
+			// holds the article: a run that lost its lease (stalled past it)
+			// writes nothing more.
+			moved, err := tx.Table("news").Where("id", row.ID).Where("notify_cursor", cursor).
+				Update(map[string]any{
+					"notify_cursor":      next,
+					"notify_lease_until": carbon.NewDateTime(carbon.Now().AddSeconds(int(newsNotifyLease.Seconds()))),
+				})
+			if err != nil {
+				return err
+			}
+			if moved.RowsAffected == 0 {
+				return errNewsLeaseLost
+			}
+
+			return tx.Create(&batch)
+		}); err != nil {
+			if errors.Is(err, errNewsLeaseLost) {
+				return written, err
+			}
 			return written, fmt.Errorf("news notifications: %w", err)
 		}
 		written += len(batch)
-		lastID = members[len(members)-1].ID
+		cursor = next
 	}
 }
+
+var errNewsLeaseLost = errors.New("news notify: another run took the article over")
 
 // NewsNotifySummary is the command's log line.
 func NewsNotifySummary(articles, notified int) string {

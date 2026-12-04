@@ -345,6 +345,65 @@ func (s *ContentTestSuite) TestPublishingNotifiesMembers() {
 	s.Zero(articles, "a handled article is never announced later")
 }
 
+// Announcements commit a batch at a time: a run that died partway leaves
+// its cursor, and once its lease lapses the next run notifies only the
+// members after it. An article another run still holds is left alone.
+func (s *ContentTestSuite) TestNotifyResumesAfterACrash() {
+	ayu := s.User("Ayu", "ayu@example.com")
+	var budi models.User
+	s.Require().Nil(facades.Orm().Query().Where("email", "budi@example.com").First(&budi))
+	s.Require().Less(budi.ID, ayu.ID)
+
+	crashed := s.article("Crashed run", "x", "")
+	held := s.article("Held elsewhere", "x", "")
+	// The crashed run had notified Budi (cursor) and its lease lapsed;
+	// another run holds the second article right now.
+	_, err := facades.Orm().Query().Table("news").Where("id", crashed.ID).Update(map[string]any{
+		"notify_cursor": budi.ID, "notify_lease_until": carbon.NewDateTime(carbon.Now().SubMinutes(1)),
+	})
+	s.Nil(err)
+	_, err = facades.Orm().Query().Table("news").Where("id", held.ID).
+		Update("notify_lease_until", carbon.NewDateTime(carbon.Now().AddMinutes(3)))
+	s.Nil(err)
+
+	articles, written, err := s.news.NotifyDue()
+	s.Nil(err)
+	s.Equal(1, articles)
+	s.Equal(1, written, "only Ayu, after the cursor")
+	count := func(userID uint) int64 {
+		n, err := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", userID).Where("type", "news.published").Count()
+		s.Nil(err)
+		return n
+	}
+	s.Zero(count(budi.ID))
+	s.Equal(int64(1), count(ayu.ID))
+	s.NotNil(s.find("Crashed run").NotifiedAt)
+	s.Nil(s.find("Held elsewhere").NotifiedAt, "left to the run holding it")
+
+	// The holder dies too: after its lease the article goes out once.
+	carbon.SetTestNow(carbon.Now().AddMinutes(6))
+	defer carbon.ClearTestNow()
+	articles, written, err = s.news.NotifyDue()
+	s.Nil(err)
+	s.Equal(1, articles)
+	s.Equal(2, written)
+}
+
+// Editing an article writes the form only: views counted meanwhile and
+// the announcement state stay.
+func (s *ContentTestSuite) TestEditKeepsViewsAndNotifyState() {
+	row := s.article("Original", "x", "")
+	_, _, err := s.news.NotifyDue()
+	s.Nil(err)
+	_, err = facades.Orm().Query().Table("news").Where("id", row.ID).Update("views", 7)
+	s.Nil(err)
+
+	s.Nil(s.news.Update(row, services.NewsInput{Title: "Renamed", Body: "y", Publish: true}))
+	fresh := s.find("Renamed")
+	s.Equal(uint(7), fresh.Views)
+	s.NotNil(fresh.NotifiedAt)
+}
+
 // The editor's HTML is sanitized against an allowlist: formatting and our
 // own uploaded images stay; scripts, handlers, javascript: links, foreign
 // images and styles other than text-align go. Lists show text only.
