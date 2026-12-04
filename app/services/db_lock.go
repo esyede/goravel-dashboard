@@ -1,0 +1,65 @@
+package services
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"time"
+
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+)
+
+// DBLock is a named lock in the locks table, held by one owner until it is
+// released or expires. Cache locks only work across instances on a shared
+// cache store (redis); on the default memory store each instance has its
+// own, so two instances could run the same backup at once and one's cleanup
+// delete the other's files. The database is shared by every instance.
+type DBLock struct {
+	name  string
+	owner string
+	ttl   time.Duration
+}
+
+// NewDBLock prepares a lock; nothing is taken until Get.
+func NewDBLock(name string, ttl time.Duration) *DBLock {
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+
+	return &DBLock{name: name, owner: hex.EncodeToString(raw[:]), ttl: ttl}
+}
+
+// Get takes the lock; false while another owner holds an unexpired one. An
+// expired lock (its holder died) is taken over.
+func (l *DBLock) Get() bool {
+	now := carbon.Now()
+	query := facades.Orm().Query()
+	if _, err := query.Table("locks").Where("name", l.name).Where("expires_at < ?", carbon.NewDateTime(now)).Delete(); err != nil {
+		facades.Log().Error("lock " + l.name + ": " + err.Error())
+		return false
+	}
+
+	// The primary key on name makes the insert the arbiter: of two
+	// instances racing here, exactly one row goes in.
+	_, err := facades.DB().Table("locks").Insert(map[string]any{
+		"name":       l.name,
+		"owner":      l.owner,
+		"expires_at": carbon.NewDateTime(now.Copy().AddSeconds(int(l.ttl.Seconds()))),
+	})
+
+	return err == nil
+}
+
+// Release gives the lock up if this owner still holds it.
+func (l *DBLock) Release() {
+	if _, err := facades.Orm().Query().Table("locks").Where("name", l.name).Where("owner", l.owner).Delete(); err != nil {
+		facades.Log().Error("lock " + l.name + " release: " + err.Error())
+	}
+}
+
+// DBLockHeld reports whether anyone holds the lock right now.
+func DBLockHeld(name string) bool {
+	count, err := facades.Orm().Query().Table("locks").Where("name", name).
+		Where("expires_at >= ?", carbon.NewDateTime(carbon.Now())).Count()
+
+	return err == nil && count > 0
+}

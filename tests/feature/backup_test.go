@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goravel/framework/facades"
 	"github.com/stretchr/testify/suite"
@@ -365,15 +366,38 @@ func (s *BackupTestSuite) TestRestoreRefusesOtherZips() {
 }
 
 // A second run while one holds the lock is refused.
+// The lock lives in the database, so it holds across instances whatever
+// their cache store: while another instance runs (or restores), no run
+// starts and no archive is deleted (its cleanup could remove the blobs the
+// other run is still writing).
 func (s *BackupTestSuite) TestOneRunAtATime() {
-	lock := facades.Cache().Lock("backup:running")
-	s.Require().True(lock.Get())
-	defer lock.Release()
+	first, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.False(services.NewBackupService().Running())
 
-	_, err := services.NewBackupService().Run()
+	elsewhere := services.NewDBLock("backup:running", time.Hour)
+	s.Require().True(elsewhere.Get())
+	s.False(services.NewDBLock("backup:running", time.Hour).Get())
+
+	_, err = services.NewBackupService().Run()
 	s.True(errors.Is(err, services.ErrBackupRunning))
 	s.True(errors.Is(services.NewBackupService().Start(), services.ErrBackupRunning))
+	s.True(errors.Is(services.NewBackupService().Delete(first.Name), services.ErrBackupRunning))
 	s.True(services.NewBackupService().Running())
+
+	elsewhere.Release()
+	s.False(services.NewBackupService().Running())
+	s.Nil(services.NewBackupService().Delete(first.Name))
+}
+
+// A lock whose holder died (expired) is taken over.
+func (s *BackupTestSuite) TestExpiredLockIsTakenOver() {
+	dead := services.NewDBLock("backup:running", -time.Minute)
+	s.Require().True(dead.Get())
+	s.False(services.NewBackupService().Running())
+
+	_, err := services.NewBackupService().Run()
+	s.Nil(err)
 }
 
 func (s *BackupTestSuite) readArchive(path string) map[string][]byte {

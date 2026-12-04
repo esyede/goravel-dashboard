@@ -191,7 +191,11 @@ the log) while `APP_DEBUG` is on, `APP_URL` is missing or points at localhost, o
 log a warning.
 
 The binary also runs the mail queue worker and the daily scheduler; for extra web replicas set
-`RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. Put a TLS proxy (nginx, Caddy) in front of the
+`RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. More than one instance needs `CACHE_STORE=redis` and
+`SESSION_DRIVER=redis`: the memory cache and file sessions are per instance, so rate limits would
+multiply and sign-ins would not follow a visitor across instances (production logs a warning while
+they are left on). Backups, restores and archive deletions take a lock in the database and never
+overlap, whatever the cache store. Put a TLS proxy (nginx, Caddy) in front of the
 app port. Probes: `GET /up` is liveness (`200` while the process serves, nothing else checked),
 `GET /ready` is readiness (`503` once shutdown begins or while the database does not answer). Point
 the load balancer at `/ready` and restarts at `/up`; `SHUTDOWN_DRAIN_SECONDS` (e.g. `5`) keeps serving

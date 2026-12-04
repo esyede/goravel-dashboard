@@ -159,9 +159,17 @@ func backupStorage() string {
 	return BackupS3Disk
 }
 
+// backupLock is shared by every instance (a database lock): a run, a
+// restore and an archive deletion never overlap, even when each instance has
+// its own memory cache. An overlap let one's cleanup delete the files of a
+// run still uploading (its index is written before its archive).
+func backupLock() *DBLock {
+	return NewDBLock(backupLockKey, backupLockTTL)
+}
+
 // Run makes a backup now; ErrBackupRunning while another run holds the lock.
 func (r *BackupService) Run() (*BackupResult, error) {
-	lock := facades.Cache().Lock(backupLockKey, backupLockTTL)
+	lock := backupLock()
 	if !lock.Get() {
 		return nil, ErrBackupRunning
 	}
@@ -173,7 +181,7 @@ func (r *BackupService) Run() (*BackupResult, error) {
 // Start runs a backup in the background (the panel's "Back up now"). The
 // lock is taken before returning, so a second click gets ErrBackupRunning.
 func (r *BackupService) Start() error {
-	lock := facades.Cache().Lock(backupLockKey, backupLockTTL)
+	lock := backupLock()
 	if !lock.Get() {
 		return ErrBackupRunning
 	}
@@ -201,13 +209,7 @@ func (r *BackupService) Start() error {
 
 // Running reports whether a run holds the lock.
 func (r *BackupService) Running() bool {
-	lock := facades.Cache().Lock(backupLockKey, backupLockTTL)
-	if lock.Get() {
-		lock.Release()
-		return false
-	}
-
-	return true
+	return DBLockHeld(backupLockKey)
 }
 
 // Last is the outcome of the latest run, nil if none since the start.
@@ -712,7 +714,7 @@ func (r *BackupService) Fetch(name, dir string) (string, error) {
 // path; the schema must be migrated first (app:restore does it). The rows
 // go in one transaction; the uploads after it, onto the uploads disk.
 func (r *BackupService) Restore(path string) (*RestoreResult, error) {
-	lock := facades.Cache().Lock(backupLockKey, backupLockTTL)
+	lock := backupLock()
 	if !lock.Get() {
 		return nil, ErrBackupRunning
 	}
@@ -892,8 +894,16 @@ func restoreUpload(file *zip.File, diskName, key, temp string) error {
 	return putFileStream(diskName, key, temp)
 }
 
-// Delete removes one archive and the blobs only it needed.
+// Delete removes one archive and the blobs only it needed;
+// ErrBackupRunning while a run or restore holds the lock (its cleanup could
+// remove the blobs of the run in progress).
 func (r *BackupService) Delete(name string) error {
+	lock := backupLock()
+	if !lock.Get() {
+		return ErrBackupRunning
+	}
+	defer lock.Release()
+
 	disk, err := Disk(backupStorage())
 	if err != nil {
 		return err

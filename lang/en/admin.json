@@ -417,6 +417,7 @@
     "delete_title": "Delete backup",
     "delete_body": "Delete {file}? This cannot be undone.",
     "footer": "Disk: {disk} · keeps the newest {keep} · schedule: {schedule}",
-    "local_warning": "on the same server as the app; prefer s3 so a lost server does not take the backups with it"
+    "local_warning": "on the same server as the app; prefer s3 so a lost server does not take the backups with it",
+    "busy": "A backup or restore is running; try again when it has finished."
   }
 }

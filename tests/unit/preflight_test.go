@@ -41,7 +41,7 @@ func TestCheckAppKey(t *testing.T) {
 func TestPreflight(t *testing.T) {
 	config := facades.Config()
 	saved := map[string]any{}
-	for _, key := range []string{"app.env", "app.debug", "http.url", "mail.driver", "database.default"} {
+	for _, key := range []string{"app.env", "app.debug", "http.url", "mail.driver", "database.default", "cache.default", "session.default"} {
 		saved[key] = config.Get(key)
 	}
 	defer func() {
@@ -56,6 +56,8 @@ func TestPreflight(t *testing.T) {
 		config.Add("http.url", url)
 		config.Add("mail.driver", mail)
 		config.Add("database.default", db)
+		config.Add("cache.default", "redis")
+		config.Add("session.default", "redis")
 	}
 
 	set("production", false, "https://app.example.com", "smtp", "postgres")
@@ -89,4 +91,11 @@ func TestPreflight(t *testing.T) {
 	set("local", true, "https://app.example.com", "dev", "postgres")
 	_, warnings = support.Preflight()
 	assert.Contains(t, strings.Join(warnings, "\n"), "APP_ENV is local")
+
+	// Per-process cache and sessions: fine for one instance, said so once.
+	set("production", false, "https://app.example.com", "smtp", "postgres")
+	config.Add("session.default", "file")
+	problems, warnings = support.Preflight()
+	assert.Empty(t, problems)
+	assert.Contains(t, strings.Join(warnings, "\n"), "CACHE_STORE=redis")
 }

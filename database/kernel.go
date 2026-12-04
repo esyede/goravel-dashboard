@@ -42,6 +42,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000029AddUsersTrialUsedAt{},
 		&migrations.M20210101000030CreatePasskeysTable{},
 		&migrations.M20210101000031AddLookupIndexes{},
+		&migrations.M20210101000032CreateLocksTable{},
 	}
 }
 

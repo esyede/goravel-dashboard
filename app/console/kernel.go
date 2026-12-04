@@ -26,7 +26,9 @@ func (kernel Kernel) Schedule() []schedule.Event {
 		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Queue jobs left reserved by a worker that died go back to the queue.
 		facades.Schedule().Command("queue:release-stale").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
-		// Backups (feature "backup"); a no-op while the feature is off.
+		// Backups (feature "backup"); a no-op while the feature is off. Runs,
+		// restores and deletions share a database lock, so instances never
+		// overlap whatever the cache store.
 		facades.Schedule().Command("app:backup").Cron(facades.Config().GetString("backup.schedule", "30 2 * * *")).SkipIfStillRunning().OnOneServer(),
 	}
 }

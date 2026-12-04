@@ -99,6 +99,10 @@ func Preflight() (problems, warnings []string) {
 	if parsed != nil && parsed.Scheme == "http" && !local {
 		warnings = append(warnings, "APP_URL is http://: HSTS and Secure session cookies stay off; publish the app over HTTPS")
 	}
+	if config.GetString("cache.default") == "memory" || config.GetString("session.default") == "file" {
+		warnings = append(warnings, "CACHE_STORE=memory / SESSION_DRIVER=file hold rate limits, cached settings and sessions per instance: "+
+			"run a single instance, or set CACHE_STORE=redis and SESSION_DRIVER=redis before adding more")
+	}
 	if config.GetString("database.default") == "sqlite" {
 		warnings = append(warnings, "DB_CONNECTION is sqlite: fine for one small instance; use postgres or mysql to run more than one")
 	}

@@ -91,6 +91,10 @@ func (r *BackupController) Destroy(ctx http.Context) http.Response {
 		if errors.Is(err, services.ErrBackupNotFound) {
 			return views.RenderError(ctx, http.StatusNotFound)
 		}
+		if errors.Is(err, services.ErrBackupRunning) {
+			support.FlashError(ctx, "admin.backups.busy")
+			return ctx.Response().Redirect(http.StatusFound, "/admin/backups")
+		}
 		facades.Log().Error(fmt.Sprintf("delete backup: %v", err))
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/admin/backups")
