@@ -96,8 +96,10 @@ func init() {
 		// By setting this option to true, session cookies will only be sent back
 		// to the server if the browser has an HTTPS connection. This will keep
 		// the cookie from being sent to you if it cannot be done securely.
-		// Defaults to on when APP_URL is https.
-		"secure": config.Env("SESSION_SECURE", strings.HasPrefix(config.GetString("app.url"), "https://")),
+		// Defaults to on when APP_URL is https. APP_URL is read from the
+		// environment: config files load in name order, and http.url is not
+		// guaranteed to be set yet when this one runs.
+		"secure": config.Env("SESSION_SECURE", strings.HasPrefix(strings.ToLower(config.Env("APP_URL", "").(string)), "https://")),
 
 		// HTTP Access Only
 		//

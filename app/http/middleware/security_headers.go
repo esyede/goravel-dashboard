@@ -1,10 +1,9 @@
 package middleware
 
 import (
-	"strings"
-
 	"github.com/goravel/framework/contracts/http"
-	"github.com/goravel/framework/facades"
+
+	"goravel/app/support"
 )
 
 type securityHeaders struct {
@@ -16,7 +15,7 @@ type securityHeaders struct {
 // Referer leaking token URLs (/invitations/<token>, /devices/revoke/<token>)
 // to other sites, and HSTS when the app is served over HTTPS.
 func SecurityHeaders() http.Middleware {
-	return &securityHeaders{hsts: strings.HasPrefix(facades.Config().GetString("app.url"), "https://")}
+	return &securityHeaders{hsts: support.ServesHTTPS()}
 }
 
 func (r *securityHeaders) Signature() string {
