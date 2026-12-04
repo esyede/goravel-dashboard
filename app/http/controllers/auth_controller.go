@@ -242,7 +242,11 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 		user.Locale = locale
 	}
 
-	if err := facades.Orm().Query().Save(user); err != nil {
+	// Only the form's columns: the user was loaded at the start of the
+	// request, and a full-row save would undo a suspension made meanwhile.
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
+		"name": user.Name, "terms_accepted_at": user.TermsAcceptedAt, "locale": user.Locale,
+	}); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
 	}

@@ -42,7 +42,11 @@ func (r *UserService) Update(user *models.User, name, email, locale string) erro
 	user.Name = strings.TrimSpace(name)
 	user.Locale = locale
 
-	if err := facades.Orm().Query().Save(user); err != nil {
+	// Only the edited columns: the admin's form must not write back a 2FA
+	// or suspension state that changed since the page was loaded.
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
+		"name": user.Name, "locale": user.Locale, "email": user.Email, "email_verified_at": user.EmailVerifiedAt,
+	}); err != nil {
 		return fmt.Errorf("update user: %w", err)
 	}
 
@@ -52,7 +56,7 @@ func (r *UserService) Update(user *models.User, name, email, locale string) erro
 // Suspend blocks the account immediately and revokes outstanding tokens (I9).
 func (r *UserService) Suspend(user *models.User) error {
 	user.SuspendedAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(user); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("suspended_at", user.SuspendedAt); err != nil {
 		return fmt.Errorf("suspend user: %w", err)
 	}
 
@@ -66,7 +70,7 @@ func (r *UserService) Suspend(user *models.User) error {
 // Unsuspend clears the suspension block.
 func (r *UserService) Unsuspend(user *models.User) error {
 	user.SuspendedAt = nil
-	if err := facades.Orm().Query().Save(user); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("suspended_at", nil); err != nil {
 		return fmt.Errorf("unsuspend user: %w", err)
 	}
 

@@ -220,7 +220,10 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 	previous := user.Email
 	user.Email = email
 	user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(&user); err != nil {
+	// Only these columns: a full-row save would write back the whole row as
+	// read above, undoing a suspension or a 2FA change made meanwhile.
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).
+		Update(map[string]any{"email": user.Email, "email_verified_at": user.EmailVerifiedAt}); err != nil {
 		return models.User{}, fmt.Errorf("apply email change: %w", err)
 	}
 

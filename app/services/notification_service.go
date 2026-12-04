@@ -87,7 +87,7 @@ func (r *NotificationService) MarkRead(user *models.User, id uint) (*models.Noti
 
 	if row.ReadAt == nil {
 		row.ReadAt = carbon.NewDateTime(carbon.Now())
-		if err := facades.Orm().Query().Save(&row); err != nil {
+		if _, err := facades.Orm().Query().Model(&models.Notification{}).Where("id", row.ID).Update("read_at", row.ReadAt); err != nil {
 			return nil, fmt.Errorf("mark notification read: %w", err)
 		}
 	}

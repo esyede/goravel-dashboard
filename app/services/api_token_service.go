@@ -157,7 +157,8 @@ func (r *ApiTokenService) revoke(token *models.ApiToken) error {
 	}
 
 	token.RevokedAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(token); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.ApiToken{}).Where("id", token.ID).WhereNull("revoked_at").
+		Update("revoked_at", token.RevokedAt); err != nil {
 		return fmt.Errorf("revoke api token: %w", err)
 	}
 

@@ -314,10 +314,16 @@ func (r *TwoFactorService) Disable(account TwoFactorAccount, code string) error 
 	return nil
 }
 
-// save persists the 2FA columns (secret stored encrypted, I16).
+// save persists the 2FA columns (secret stored encrypted, I16), and only
+// those: a full-row save would write back the rest of the account as read
+// at the start of the request, undoing a suspension made meanwhile.
 func (r *TwoFactorService) save(account TwoFactorAccount, encryptedSecret string, confirmedAt *carbon.DateTime, codes models.JSON) error {
 	account.SetTOTPState(encryptedSecret, confirmedAt, codes)
-	if err := facades.Orm().Query().Save(account); err != nil {
+	table, id := twoFactorTable(account)
+	if _, err := facades.Orm().Query().Table(table).Where("id", id).Update(map[string]any{
+		"totp_secret": encryptedSecret, "totp_confirmed_at": confirmedAt, "recovery_codes": codes,
+		"updated_at": carbon.NewDateTime(carbon.Now()),
+	}); err != nil {
 		return fmt.Errorf("save two factor state: %w", err)
 	}
 

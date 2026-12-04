@@ -103,9 +103,12 @@ func (r *AdminAuthService) ConsumeMagicLink(raw string) (models.Admin, error) {
 		return models.Admin{}, ErrAdminInvalidLink
 	}
 
+	// Only these columns: a full-row save would write back the whole row as
+	// read above, undoing a suspension or role change made meanwhile.
 	admin.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 	admin.LastLoginAt = carbon.NewDateTime(carbon.Now())
-	if err := facades.Orm().Query().Save(&admin); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).
+		Update(map[string]any{"email_verified_at": admin.EmailVerifiedAt, "last_login_at": admin.LastLoginAt}); err != nil {
 		return models.Admin{}, fmt.Errorf("update admin on login: %w", err)
 	}
 

@@ -135,7 +135,7 @@ func (r *TeamService) RenameTeam(user *models.User, team *models.Team, name stri
 	}
 
 	team.Name = name
-	if err := facades.Orm().Query().Save(team); err != nil {
+	if _, err := facades.Orm().Query().Model(&models.Team{}).Where("id", team.ID).Update("name", name); err != nil {
 		return fmt.Errorf("rename team: %w", err)
 	}
 

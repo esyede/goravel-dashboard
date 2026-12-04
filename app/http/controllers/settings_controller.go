@@ -56,7 +56,9 @@ func (r *SettingsController) UpdateProfile(ctx http.Context) http.Response {
 	user.Name = strings.TrimSpace(ctx.Request().Input("name"))
 	user.Locale = ctx.Request().Input("locale")
 
-	if err := facades.Orm().Query().Save(user); err != nil {
+	// Only the form's columns (see CompleteOnboarding).
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).
+		Update(map[string]any{"name": user.Name, "locale": user.Locale}); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
