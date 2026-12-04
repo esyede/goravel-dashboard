@@ -915,9 +915,9 @@ func DatePicker(p *Page, id, name, value string, withTime bool, min, max, err st
 }
 
 // tomorrow is the first day a future-only date may take (YYYY-MM-DD, in
-// the display timezone).
-func tomorrow() string {
-	return support.InDisplayZone(nil).AddDay().ToDateString()
+// the page's display timezone).
+func tomorrow(p *Page) string {
+	return support.InZone(p.TimeZone(), nil).AddDay().ToDateString()
 }
 
 var _ = templruntime.GeneratedTemplate

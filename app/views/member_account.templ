@@ -15,7 +15,7 @@ type InboxItem struct {
 	Title   string
 	Body    string
 	Read    bool
-	Created string
+	Created support.Stamp
 	URL     string
 	Type    string // "<category>.<event>"
 }
@@ -129,7 +129,7 @@ templ NotificationsIndex(p *Page, items []InboxItem, filters InboxFilters, pager
 												<a href={ templ.SafeURL("/notifications?type=" + category) } class={ "label", categoryTone(category) } data-category={ category }>{ p.T("notifications.types." + category) }</a>
 											}
 										</td>
-										<td class="mailbox-date text-muted" style="width:1%;white-space:nowrap"><small>{ item.Created }</small></td>
+										<td class="mailbox-date text-muted" style="width:1%;white-space:nowrap"><small>@When(item.Created)</small></td>
 									</tr>
 								}
 							</tbody>
@@ -152,8 +152,9 @@ templ notificationsActions(p *Page) {
 // ---- Profile ----------------------------------------------------------
 
 type ProfileForm struct {
-	Name   string
-	Locale string
+	Name     string
+	Locale   string
+	Timezone string // "" follows the app's display timezone
 }
 
 templ Profile(p *Page, form ProfileForm) {
@@ -173,6 +174,13 @@ templ Profile(p *Page, form ProfileForm) {
 								<div class="col-sm-5">
 									@FormGroup("locale", p.T("settings.profile.locale"), p.Errors["locale"], "") {
 										@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, form.Locale, nil)
+									}
+								</div>
+							</div>
+							<div class="row">
+								<div class="col-sm-7">
+									@FormGroup("timezone", p.T("settings.profile.timezone"), p.Errors["timezone"], p.T("settings.profile.timezone_help")) {
+										@ZoneSelect(p, memberTimezoneOptions(p), form.Timezone)
 									}
 								</div>
 							</div>
@@ -264,4 +272,13 @@ templ MemberTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 			</div>
 		</section>
 	}
+}
+
+// memberTimezoneOptions: "same as the app" first (stored as ""), then every
+// zone with its current offset.
+func memberTimezoneOptions(p *Page) []Option {
+	app := support.AppZone()
+	follow := Option{"", p.Tf("settings.profile.timezone_follow", map[string]string{"zone": app.String() + " (" + support.ZoneOffset(app) + ")"})}
+
+	return append([]Option{follow}, timezoneOptions()...)
 }

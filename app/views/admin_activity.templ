@@ -74,7 +74,7 @@ func (f ActivityFilters) Active() bool {
 
 type ActivityLogRow struct {
 	ID          uint
-	CreatedAt   string
+	CreatedAt   support.Stamp
 	ActorType   string
 	ActorID     uint64
 	ActorName   string
@@ -213,7 +213,7 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 									for _, row := range d.Rows {
 										<tbody x-data="{ open: false }" data-entry={ fmt.Sprint(row.ID) }>
 											<tr>
-												<td class="text-mono text-muted" style="white-space:nowrap">{ row.CreatedAt }</td>
+												<td class="text-mono text-muted" style="white-space:nowrap">@When(row.CreatedAt)</td>
 												<td>
 													<span class={ "label", actorLabelClass(row.ActorType) } data-actor={ row.ActorType }>{ p.T("admin.activity.actor_" + row.ActorType) }</span>
 													if row.ActorName != "" {

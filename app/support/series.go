@@ -22,7 +22,7 @@ type DayCount struct {
 
 // DailyCounts counts rows of table per day over the last `days` days
 // (today included), one bucket per day, zero-filled. The days are those of
-// the display timezone; their boundaries are bound to the query as UTC
+// loc (the reader's display timezone); their boundaries are bound to the query as UTC
 // times, so no engine
 // buckets by its own idea of a day: SQLite's DATE() would turn a stored
 // "+07:00" time into UTC first, and Postgres/MySQL follow the session zone.
@@ -33,12 +33,12 @@ type DayCount struct {
 //
 // table, column and where are code constants — never pass request input.
 // where may be empty; its placeholders are bound from args.
-func DailyCounts(table, column, where string, days int, args ...any) []DayCount {
-	today := InDisplayZone(nil).StartOfDay()
+func DailyCounts(loc *time.Location, table, column, where string, days int, args ...any) []DayCount {
+	today := InZone(loc, nil).StartOfDay()
 	start := today.Copy().SubDays(days - 1)
 
 	closed, cached := []int64{}, false
-	key := seriesCacheKey(table, column, where, days, today.ToDateString(), args)
+	key := seriesCacheKey(table, column, where, days, today.ToDateString(), loc, args)
 	if raw, ok := facades.Cache().Get(key).(string); ok {
 		cached = json.Unmarshal([]byte(raw), &closed) == nil && len(closed) == days-1
 	}
@@ -108,8 +108,8 @@ func countDays(table, column, where string, start *carbon.Carbon, n int, args []
 }
 
 // seriesCacheKey names one series' closed days on one date.
-func seriesCacheKey(table, column, where string, days int, date string, args []any) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%s|%d|%v|%s", table, column, where, days, args, DisplayZoneName()))
+func seriesCacheKey(table, column, where string, days int, date string, loc *time.Location, args []any) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%s|%d|%v|%s", table, column, where, days, args, loc.String()))
 
 	return "series." + date + "." + hex.EncodeToString(sum[:12])
 }

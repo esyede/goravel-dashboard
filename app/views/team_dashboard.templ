@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 type MemberRow struct {
 	ID      uint
@@ -8,8 +12,8 @@ type MemberRow struct {
 	Email   string
 	Role      string
 	IsOwner   bool
-	Joined    string // joined the team
-	LastLogin string // "" = never
+	Joined    support.Stamp // joined the team
+	LastLogin support.Stamp // "" = never
 }
 
 func (m MemberRow) Display() string {
@@ -92,7 +96,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					@KPI(KPIProps{
 						Key: "activity", Title: p.T("team.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),
 						Caption: p.Count("team.dashboard.kpi_activity_caption", int(d.ActivitySeries.Window(7, 0))),
-						Icon: "bolt", Tone: "info", Trend: d.ActivitySeries.WeekTrend(), Spark: d.ActivitySeries.Counts(),
+						Icon: "bolt", Tone: "info", Trend: d.ActivitySeries.WeekTrend(p), Spark: d.ActivitySeries.Counts(),
 						Href: p.TeamURL("/activity"), LinkLabel: p.T("team.activity.view_all"),
 					})
 				</div>
@@ -100,7 +104,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					@KPI(KPIProps{
 						Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(len(d.Members))),
 						Caption: p.Count("team.dashboard.kpi_members_caption", int(d.MemberSeries.Total())),
-						Icon: "user", Tone: "success", Trend: d.MemberSeries.Added(), Spark: d.MemberSeries.Counts(),
+						Icon: "user", Tone: "success", Trend: d.MemberSeries.Added(p), Spark: d.MemberSeries.Counts(),
 						Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
 					})
 				</div>
@@ -122,7 +126,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 					@Box(BoxProps{Title: p.T("team.dashboard.activity_chart_title"), Subtitle: p.T("team.dashboard.activity_chart_subtitle")}) {
 						@statBands([]StatBand{
 							{Label: p.T("team.dashboard.band_events"), Value: itoa(d.ActivitySeries.Total())},
-							{Label: p.T("ui.chart.this_week"), Value: itoa(d.ActivitySeries.Window(7, 0)), Trend: d.ActivitySeries.WeekTrend()},
+							{Label: p.T("ui.chart.this_week"), Value: itoa(d.ActivitySeries.Window(7, 0)), Trend: d.ActivitySeries.WeekTrend(p)},
 							{Label: p.T("team.dashboard.band_busiest"), Value: p.busiestDay(d.ActivitySeries)},
 							{Label: p.T("team.dashboard.band_average"), Value: fmt.Sprintf("%.1f", float64(d.ActivitySeries.Total())/float64(max(1, len(d.ActivitySeries))))},
 						})

@@ -31,7 +31,7 @@ func (r *DeviceController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 
 	current := services.CurrentDeviceID(ctx)
-	rows := views.DeviceRows(r.devices.Active(support.User(ctx)), current)
+	rows := views.DeviceRows(r.devices.Active(support.User(ctx)), current, support.Zone(ctx))
 	for i, row := range rows {
 		if row.Current && i > 0 {
 			rows[0], rows[i] = rows[i], rows[0]
@@ -82,7 +82,7 @@ func (r *DeviceController) ShowRevoke(ctx http.Context) http.Response {
 		data.Missing = true
 	} else {
 		data.Device, data.IP = services.DeviceName(row), row.IP
-		data.SignedIn = support.FormatTime(row.CreatedAt, "Y-m-d H:i")
+		data.SignedIn = support.StampTime(support.Zone(ctx), row.CreatedAt, "Y-m-d H:i")
 	}
 
 	return views.Render(ctx, http.StatusOK, views.DeviceRevokePage(p, data))

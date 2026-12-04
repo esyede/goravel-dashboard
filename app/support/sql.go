@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 )
 
 // AsText casts a column or expression to text on the configured connection.
@@ -20,17 +19,6 @@ func AsText(column string) string {
 	}
 
 	return "CAST(" + column + " AS TEXT)"
-}
-
-// FormatTime renders a nullable timestamp with a carbon layout ("Y-m-d H:i"),
-// or "" when unset — for JSON payloads that show a display string.
-func FormatTime(at *carbon.DateTime, layout string) string {
-	if at == nil {
-		return ""
-	}
-
-	// Stored in UTC, read in the display timezone (Settings › System).
-	return at.Copy().SetLocation(DisplayZone()).Format(layout)
 }
 
 // LocalPath reports whether target is a path on this site, safe to redirect

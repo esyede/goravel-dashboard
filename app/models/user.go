@@ -7,9 +7,11 @@ import (
 
 type User struct {
 	orm.Model
-	Name            string
-	Email           string
-	Locale          string
+	Name   string
+	Email  string
+	Locale string
+	// Timezone is the member's display timezone (IANA); "" follows the app.
+	Timezone        string
 	CurrentTeamID   uint
 	EmailVerifiedAt *carbon.DateTime
 	LastLoginAt     *carbon.DateTime

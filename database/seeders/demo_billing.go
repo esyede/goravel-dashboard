@@ -167,7 +167,7 @@ func (d *demo) paid(teamKey, planCode, period, kind string, issued, paidAt *carb
 		team := d.teams[teamKey]
 		d.stamp("invoices", row.ID, map[string]any{"status": models.InvoicePaid, "paid_at": dt(paidAt), "gateway_status": services.PaymentPaid, "updated_at": dt(paidAt)})
 		if owner := d.userByID(team.OwnerID); owner != nil {
-			d.notify(owner, "billing.paid", map[string]string{"plan": d.plans[planCode].Name, "team": team.Name, "date": support.FormatTime(dt(until), "d-m-Y")},
+			d.notify(owner, "billing.paid", map[string]string{"plan": d.plans[planCode].Name, "team": team.Name, "date": support.FormatTime(support.AppZone(), dt(until), "d-m-Y")},
 				map[string]any{"url": invoiceURL(team, row)}, paidAt)
 		}
 	})
@@ -238,7 +238,7 @@ func (d *demo) reminder(teamKey, planCode string, days int, ends *carbon.Carbon,
 }
 
 func (d *demo) billingText(team *models.Team, plan *models.Plan, days int, ends *carbon.Carbon) map[string]string {
-	return map[string]string{"plan": plan.Name, "team": team.Name, "days": strconv.Itoa(days), "date": support.FormatTime(dt(ends), "d-m-Y")}
+	return map[string]string{"plan": plan.Name, "team": team.Name, "days": strconv.Itoa(days), "date": support.FormatTime(support.AppZone(), dt(ends), "d-m-Y")}
 }
 
 func (d *demo) userByID(id uint) *models.User {

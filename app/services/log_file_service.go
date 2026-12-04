@@ -105,7 +105,7 @@ func (r *LogFileService) List() ([]LogFile, error) {
 		files = append(files, LogFile{
 			Name:     entry.Name(),
 			Size:     info.Size(),
-			Modified: info.ModTime().In(support.DisplayZone()).Format(time.DateTime),
+			Modified: info.ModTime().In(support.AppZone()).Format(time.DateTime),
 			First:    first,
 			Last:     last,
 		})

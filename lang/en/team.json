@@ -161,7 +161,7 @@
       "name_label": "Token name",
       "name_placeholder": "CI pipeline",
       "expires_label": "Expires at (optional)",
-      "expires_hint": "Leave empty for a token that never expires.",
+      "expires_hint": "Leave empty for a token that never expires. It stops working at 00:00 :zone on that date.",
       "submit": "Create token",
       "revoke": "Revoke",
       "revoke_title": "Revoke this token?",

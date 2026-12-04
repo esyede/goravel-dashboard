@@ -1,6 +1,10 @@
 package views
 
-import "strconv"
+import (
+	"strconv"
+
+	"goravel/app/support"
+)
 
 type navItem struct {
 	Href     string
@@ -173,7 +177,7 @@ const prefsBoot = `try{var r=document.documentElement,s=localStorage;r.setAttrib
 
 templ document(p *Page, bodyClass string) {
 	<!DOCTYPE html>
-	<html lang={ p.Locale } data-timezone={ p.Timezone }>
+	<html lang={ p.Locale } data-timezone={ p.TimeZone().String() }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -308,6 +312,7 @@ templ layout(p *Page, nav []navGroup) {
 					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a>
 				</div>
 				<strong>{ p.AppName }</strong>
+				@footerZone(p)
 			</footer>
 			@preferencesPanel(p)
 		</div>
@@ -489,4 +494,31 @@ templ navTree(item navItem) {
 			}
 		</ul>
 	</li>
+}
+
+// footerZone names the timezone the page's dates are in, linking to where
+// it is changed (a member's profile, the admin's System settings).
+templ footerZone(p *Page) {
+	{{ zone := p.TimeZone() }}
+	{{ label := zone.String() + " (" + support.ZoneOffset(zone) + ")" }}
+	<span class="text-muted footer-sep" aria-hidden="true">·</span>
+	<a href={ templ.SafeURL(footerZoneLink(p)) } class="text-muted footer-zone" title={ footerZoneHint(p) } aria-label={ label + ". " + footerZoneHint(p) }>
+		<i class="fa fa-clock-o" aria-hidden="true"></i> { label }
+	</a>
+}
+
+func footerZoneLink(p *Page) string {
+	if p.IsAdmin {
+		return "/admin/settings"
+	}
+
+	return "/settings/profile"
+}
+
+func footerZoneHint(p *Page) string {
+	if p.IsAdmin {
+		return p.T("ui.footer.timezone_admin")
+	}
+
+	return p.T("ui.footer.timezone_member")
 }

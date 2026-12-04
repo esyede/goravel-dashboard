@@ -48,7 +48,9 @@
   "skip": "Skip to content",
   "footer": {
     "terms": "Terms",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "timezone_admin": "Dates are shown in this timezone. Change it in Settings › System.",
+    "timezone_member": "Dates are shown in this timezone. Change it in your account settings."
   },
   "prefs": {
     "title": "Preferences",
@@ -300,7 +302,8 @@
       "received": "Received",
       "submitted": "Submitted"
     },
-    "any": ":field: any date"
+    "any": ":field: any date",
+    "zone_hint": "Days are counted in this timezone"
   },
   "confirm": {
     "title": "Are you sure?",
@@ -502,5 +505,16 @@
       "label": "Google OAuth client secret",
       "help": "Stored encrypted; leave empty to keep the current secret."
     }
+  },
+  "timezone": {
+    "now": "Now:",
+    "detect": "Use this device's zone (:zone)",
+    "detect_hint": "Pick the timezone your browser reports"
+  },
+  "trend": {
+    "week": "Last 7 days vs the 7 days before",
+    "month": "Last 30 days vs the 30 days before",
+    "month_new": "New in the last 30 days (none in the 30 days before)",
+    "added": "Added in the last :count days"
   }
 }

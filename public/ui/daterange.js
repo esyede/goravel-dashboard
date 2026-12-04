@@ -424,8 +424,48 @@
     };
   }
 
+  // zoneField (views.ZoneSelect): the time now in the chosen zone (the
+  // app's for an empty value), and the browser's own zone as a shortcut
+  // while it is in the list and not already chosen.
+  function zoneField() {
+    return {
+      now: '',
+      device: '',
+      init: function () {
+        var select = this.$refs.select, self = this;
+        var appZone = this.$el.getAttribute('data-app-zone') || 'UTC';
+        var zone = '';
+        try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { zone = ''; }
+        var known = zone !== '' && [].some.call(select.options, function (o) { return o.value === zone; });
+        var refresh = function () {
+          self.device = known && (select.value || appZone) !== zone ? zone : '';
+          self.now = clockIn(select.value || appZone);
+        };
+        select.addEventListener('change', refresh);
+        refresh();
+        this.timer = setInterval(refresh, 30000);
+      },
+      destroy: function () { clearInterval(this.timer); },
+      use: function () {
+        this.$refs.select.value = this.device;
+        this.$refs.select.dispatchEvent(new Event('change'));
+      }
+    };
+  }
+
+  // clockIn is "YYYY-MM-DD HH:MM" now in zone ('' when the browser lacks it).
+  function clockIn(zone) {
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+        .formatToParts(new Date()).forEach(function (part) { p[part.type] = part.value; });
+      return p.year + '-' + p.month + '-' + p.day + ' ' + p.hour + ':' + p.minute;
+    } catch (e) { return ''; }
+  }
+
   d.addEventListener('alpine:init', function () {
     window.Alpine.data('dateRange', factory);
     window.Alpine.data('datePicker', picker);
+    window.Alpine.data('zoneField', zoneField);
   });
 })(document);

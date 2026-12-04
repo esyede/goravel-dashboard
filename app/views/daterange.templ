@@ -122,6 +122,7 @@ templ DateRange(p *Page, field, from, to string) {
 					<strong>{ label }</strong>
 					<span x-text="draftLabel()"></span>
 				</span>
+				<span class="daterange-zone" title={ p.T("ui.daterange.zone_hint") }><i class="fa fa-clock-o" aria-hidden="true"></i> { p.TimeZone().String() }</span>
 				<button type="button" class="btn btn-default btn-xs" x-on:click="cancel()">{ p.T("ui.daterange.cancel") }</button>
 				<button type="button" class="btn btn-primary btn-xs" x-on:click="apply()" x-bind:disabled="!draftFrom">{ p.T("ui.daterange.apply") }</button>
 			</div>

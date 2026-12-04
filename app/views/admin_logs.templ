@@ -266,7 +266,7 @@ templ logFileView(p *Page, d LogsData) {
 				for _, entry := range d.Entries.Entries {
 					<tbody x-data="{ open: false }" data-entry={ fmt.Sprint(entry.Index) }>
 						<tr x-on:click="open = !open" style="cursor:pointer">
-							<td class="text-mono text-muted" style="width:1%;white-space:nowrap"><small>{ entry.Time }</small></td>
+							<td class="text-mono text-muted" style="width:1%;white-space:nowrap"><small title={ p.T("admin.logs.time_utc") }>{ entry.Time }</small></td>
 							<td style="width:1%"><span class={ "label", "label-" + levelTone(entry.Group) } data-entry-level={ entry.Group }>{ entry.Level }</span></td>
 							<td class="text-mono" style="word-break:break-word"><small>{ firstLine(entry.Message) }</small></td>
 						</tr>

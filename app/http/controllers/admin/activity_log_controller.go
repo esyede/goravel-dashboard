@@ -65,19 +65,19 @@ type activityFilters struct {
 }
 
 type activityRow struct {
-	ID          uint   `json:"id"`
-	CreatedAt   string `json:"createdAt"`
-	ActorType   string `json:"actorType"`
-	ActorID     uint64 `json:"actorId"`
-	ActorName   string `json:"actorName"`
-	Action      string `json:"action"`
-	SubjectType string `json:"subjectType"`
-	SubjectID   uint64 `json:"subjectId"`
-	TeamID      uint64 `json:"teamId"`
-	TeamName    string `json:"teamName"`
-	IP          string `json:"ip"`
-	UserAgent   string `json:"userAgent"`
-	Properties  string `json:"properties"`
+	ID          uint          `json:"id"`
+	CreatedAt   support.Stamp `json:"createdAt"`
+	ActorType   string        `json:"actorType"`
+	ActorID     uint64        `json:"actorId"`
+	ActorName   string        `json:"actorName"`
+	Action      string        `json:"action"`
+	SubjectType string        `json:"subjectType"`
+	SubjectID   uint64        `json:"subjectId"`
+	TeamID      uint64        `json:"teamId"`
+	TeamName    string        `json:"teamName"`
+	IP          string        `json:"ip"`
+	UserAgent   string        `json:"userAgent"`
+	Properties  string        `json:"properties"`
 }
 
 type activityCategory struct {
@@ -251,7 +251,7 @@ func (r *ActivityLogController) rows(filters activityFilters, where string, args
 	rows := make([]activityRow, 0, len(found))
 	for _, row := range found {
 		rows = append(rows, activityRow{
-			ID: row.ID, CreatedAt: support.FormatTime(row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
+			ID: row.ID, CreatedAt: support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i:s"), ActorType: row.ActorType,
 			ActorID:   row.ActorID,
 			ActorName: row.ActorName, Action: row.Action,
 			SubjectType: row.SubjectType, SubjectID: row.SubjectID,
@@ -321,7 +321,7 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 		// A text search scans every row it may match (names, JSON
 		// properties): without dates it is bounded to the last 30 days,
 		// shown in the date fields so the window is visible and adjustable.
-		days.From = support.InDisplayZone(nil).SubDays(searchWindowDays - 1).ToDateString()
+		days.From = support.InZone(days.Zone, nil).SubDays(searchWindowDays - 1).ToDateString()
 	}
 	team, _ := strconv.ParseUint(ctx.Request().Query("team"), 10, 64)
 	user, _ := strconv.ParseUint(ctx.Request().Query("user"), 10, 64)

@@ -102,8 +102,8 @@ func (r *KYCController) state(user *models.User) views.KYCState {
 
 	state := views.KYCState{
 		Status:      row.Status,
-		SubmittedAt: support.FormatTime(row.CreatedAt, "Y-m-d H:i"),
-		ReviewedAt:  support.FormatTime(row.ReviewedAt, "Y-m-d H:i"),
+		SubmittedAt: support.StampTime(support.UserZone(user), row.CreatedAt, "Y-m-d H:i"),
+		ReviewedAt:  support.StampTime(support.UserZone(user), row.ReviewedAt, "Y-m-d H:i"),
 	}
 	if row.RejectionReason != nil {
 		state.Reason = *row.RejectionReason

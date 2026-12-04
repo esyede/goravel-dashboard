@@ -1,6 +1,7 @@
 package views
 
 import (
+	"goravel/app/support"
 	"fmt"
 	"strings"
 )
@@ -23,7 +24,7 @@ type NewsCard struct {
 	ID      uint
 	Title   string
 	Excerpt string
-	Date    string
+	Date    support.Stamp
 	Views   uint
 	Read    bool
 }
@@ -33,7 +34,7 @@ type NewsArticle struct {
 	ID      uint
 	Title   string
 	Body    string
-	Date    string
+	Date    support.Stamp
 	Views   uint
 	Minutes int        // reading time
 	Older   *NewsCard  // previous article (nil = none)
@@ -208,7 +209,7 @@ templ NewsBox(p *Page, news []NewsCard) {
 // newsItem: title, excerpt with "read more", date and views.
 templ newsItem(p *Page, item NewsCard) {
 	<li class="news-item" data-news={ fmt.Sprint(item.ID) }>
-		<a href={ templ.SafeURL(newsURL(item.ID)) } class="news-title">
+		<a href={ templ.SafeURL(newsURL(item.ID)) } class="news-title" title={ item.Title }>
 			<i class="fa fa-megaphone"></i>
 			{ item.Title }
 			if !item.Read {
@@ -216,11 +217,11 @@ templ newsItem(p *Page, item NewsCard) {
 			}
 		</a>
 		<p class="news-excerpt">
-			<span class="news-excerpt-text">{ item.Excerpt }</span>
+			<span class="news-excerpt-text" title={ item.Excerpt }>{ item.Excerpt }</span>
 			<a href={ templ.SafeURL(newsURL(item.ID)) }>{ p.T("news.read_more") }</a>
 		</p>
 		<small class="news-meta">
-			<span><i class="fa fa-clock-o"></i> { item.Date }</span>
+			<span><i class="fa fa-clock-o"></i> @When(item.Date)</span>
 			<span title={ p.T("news.views") }><i class="fa fa-eye"></i> { fmt.Sprint(item.Views) }</span>
 		</small>
 	</li>
@@ -259,7 +260,7 @@ templ NewsShow(p *Page, a NewsArticle) {
 							<span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> { p.T("news.announcement") }</span>
 							<h2 class="news-article-title">{ a.Title }</h2>
 							<p class="news-meta">
-								<span><i class="fa fa-calendar"></i> { a.Date }</span>
+								<span><i class="fa fa-calendar"></i> @When(a.Date)</span>
 								<span><i class="fa fa-clock-o"></i> { p.Count("news.reading_time", a.Minutes) }</span>
 								<span title={ p.T("news.views") }><i class="fa fa-eye"></i> { p.Count("news.readers", int(a.Views)) }</span>
 							</p>
@@ -296,7 +297,7 @@ templ NewsShow(p *Page, a NewsArticle) {
 									<li>
 										<a href={ templ.SafeURL(newsURL(other.ID)) }>{ other.Title }</a>
 										<small class="news-meta">
-											<span><i class="fa fa-calendar"></i> { other.Date }</span>
+											<span><i class="fa fa-calendar"></i> @When(other.Date)</span>
 											if !other.Read {
 												<span class="label label-primary">{ p.T("news.new") }</span>
 											}

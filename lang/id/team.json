@@ -161,7 +161,7 @@
       "name_label": "Nama token",
       "name_placeholder": "Pipeline CI",
       "expires_label": "Kedaluwarsa (opsional)",
-      "expires_hint": "Biarkan kosong untuk token yang tidak pernah kedaluwarsa.",
+      "expires_hint": "Biarkan kosong untuk token yang tidak pernah kedaluwarsa. Token berhenti berlaku pukul 00.00 :zone pada tanggal itu.",
       "submit": "Buat token",
       "revoke": "Cabut",
       "revoke_title": "Cabut token ini?",

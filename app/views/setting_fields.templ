@@ -220,7 +220,7 @@ templ BackupSettingsForm(p *Page, d BackupSettingsData) {
 					<li class={ "wizard-step", templ.KV("is-current", i+1 == d.Step), templ.KV("is-done", i+1 < d.Step) } x-bind:class={ fmt.Sprintf("{ 'is-current': step === %d, 'is-done': step > %d }", i+1, i+1) }>
 						<button type="button" x-on:click={ fmt.Sprintf("step = %d", i+1) } data-wizard-step={ key }>
 							<span class="wizard-step-num"><span class="wizard-step-n">{ strconv.Itoa(i + 1) }</span><i class="fa fa-check" aria-hidden="true"></i></span>
-							<span class="wizard-step-label">{ p.T("ui.features.backup_step_" + key) }</span>
+							<span class="wizard-step-label" title={ p.T("ui.features.backup_step_" + key) }>{ p.T("ui.features.backup_step_" + key) }</span>
 						</button>
 					</li>
 				}

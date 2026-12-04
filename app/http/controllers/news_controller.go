@@ -69,7 +69,7 @@ func (r *NewsController) Show(ctx http.Context) http.Response {
 	user := support.User(ctx)
 	article := views.NewsArticle{
 		ID: row.ID, Title: row.Title, Body: services.NewsRowHTML(row), Views: row.Views,
-		Date: support.FormatTime(row.PublishedAt, newsDateLayout), Minutes: services.NewsReadingMinutes(services.NewsRowPlain(row)),
+		Date: support.StampTime(support.Zone(ctx), row.PublishedAt, newsDateLayout), Minutes: services.NewsReadingMinutes(services.NewsRowPlain(row)),
 	}
 	older, newer := r.news.Neighbors(row)
 	for _, card := range NewsCards(user, neighbors(older, newer), 0) {
@@ -148,7 +148,7 @@ func NewsCards(user *models.User, rows []models.News, excerpt int) []views.NewsC
 	for _, row := range rows {
 		cards = append(cards, views.NewsCard{
 			ID: row.ID, Title: row.Title, Excerpt: services.NewsExcerpt(services.NewsRowPlain(&row), excerpt),
-			Date: support.FormatTime(row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
+			Date: support.StampTime(support.UserZone(user), row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
 		})
 	}
 

@@ -76,8 +76,8 @@ type userRow struct {
 	Teams     int64            `json:"teams"`
 	TeamList  []map[string]any `json:"teamList"`
 	Status    string           `json:"status"`
-	LastLogin string           `json:"lastLogin"`
-	CreatedAt string           `json:"createdAt"`
+	LastLogin support.Stamp    `json:"lastLogin"`
+	CreatedAt support.Stamp    `json:"createdAt"`
 	TwoFactor bool             `json:"twoFactor"`
 	Verified  bool             `json:"verified"`
 	KYC       string           `json:"kyc"`
@@ -151,7 +151,7 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 		defer writer.Flush()
 
 		// Times are in the display timezone, named in their headers.
-		zone := " (" + support.DisplayZoneName() + ")"
+		zone := " (" + support.AppZone().String() + ")"
 		if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at" + zone, "created_at" + zone}); err != nil {
 			return err
 		}
@@ -164,7 +164,7 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 			for _, row := range rows {
 				if err := writer.Write([]string{
 					strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
-					strconv.FormatInt(row.Teams, 10), row.LastLogin, row.CreatedAt,
+					strconv.FormatInt(row.Teams, 10), row.LastLogin.Text, row.CreatedAt.Text,
 				}); err != nil {
 					return err
 				}
@@ -241,8 +241,8 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 		if user.SuspendedAt != nil {
 			row.Status = "suspended"
 		}
-		row.LastLogin = support.FormatTime(user.LastLoginAt, "Y-m-d H:i")
-		row.CreatedAt = support.FormatTime(user.CreatedAt, "Y-m-d H:i")
+		row.LastLogin = support.StampTime(support.AppZone(), user.LastLoginAt, "Y-m-d H:i")
+		row.CreatedAt = support.StampTime(support.AppZone(), user.CreatedAt, "Y-m-d H:i")
 		rows = append(rows, row)
 	}
 
@@ -263,7 +263,7 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 		Form:        views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
 		Memberships: r.membershipRows(user),
 		Activity:    r.activityRows(p, user),
-		Devices:     views.DeviceRows(services.NewDeviceService().Active(user), 0),
+		Devices:     views.DeviceRows(services.NewDeviceService().Active(user), 0, support.AppZone()),
 	}))
 }
 
@@ -460,12 +460,12 @@ func (r *UserController) findUser(ctx http.Context) (*models.User, bool) {
 
 // detail shapes the user block for the detail page (M7-2).
 func (r *UserController) detail(user *models.User) views.UserDetail {
-	detail := views.UserDetail{ID: user.ID, Name: user.Name, Email: user.Email, Locale: user.Locale, Suspended: user.SuspendedAt != nil}
+	detail := views.UserDetail{ID: user.ID, Name: user.Name, Email: user.Email, Locale: user.Locale, Timezone: user.Timezone, Suspended: user.SuspendedAt != nil}
 	if user.EmailVerifiedAt != nil {
-		detail.VerifiedAt = support.FormatTime(user.EmailVerifiedAt, "Y-m-d H:i:s")
+		detail.VerifiedAt = support.StampTime(support.AppZone(), user.EmailVerifiedAt, "Y-m-d H:i:s")
 	}
 	if user.LastLoginAt != nil {
-		detail.LastLogin = support.FormatTime(user.LastLoginAt, "Y-m-d H:i:s")
+		detail.LastLogin = support.StampTime(support.AppZone(), user.LastLoginAt, "Y-m-d H:i:s")
 	}
 	detail.KYC = "none"
 	if latest := services.NewKYCService().Latest(user); latest != nil {
@@ -532,7 +532,7 @@ func (r *UserController) activityRows(p *views.Page, user *models.User) []views.
 				actor = user.Email
 			}
 		}
-		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.FormatTime(row.CreatedAt, "Y-m-d H:i")))
+		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.StampTime(support.AppZone(), row.CreatedAt, "Y-m-d H:i")))
 	}
 
 	return activity

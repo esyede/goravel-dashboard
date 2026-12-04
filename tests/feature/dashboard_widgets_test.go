@@ -91,7 +91,7 @@ func (s *DashboardWidgetsTestSuite) TestDailyCountsUseAppTimezone() {
 		s.Nil(err)
 	}
 
-	counts := appsupport.DailyCounts("users", "created_at", "", 3)
+	counts := appsupport.DailyCounts(appsupport.AppZone(), "users", "created_at", "", 3)
 	s.Equal([]appsupport.DayCount{
 		{Day: today.Copy().SubDays(2).ToDateString(), Count: 0},
 		{Day: today.Copy().SubDays(1).ToDateString(), Count: 1},
@@ -108,16 +108,16 @@ func (s *DashboardWidgetsTestSuite) TestClosedDaysAreCachedTodayIsLive() {
 	}
 	yesterday := carbon.Now().SubDay()
 	dated("one@example.com", yesterday)
-	s.Equal(int64(1), appsupport.DailyCounts("users", "created_at", "", 7)[5].Count)
+	s.Equal(int64(1), appsupport.DailyCounts(appsupport.AppZone(), "users", "created_at", "", 7)[5].Count)
 
 	dated("late@example.com", yesterday)
 	s.User("", "now@example.com")
-	counts := appsupport.DailyCounts("users", "created_at", "", 7)
+	counts := appsupport.DailyCounts(appsupport.AppZone(), "users", "created_at", "", 7)
 	s.Equal(int64(1), counts[5].Count, "yesterday is cached until midnight")
 	s.Equal(int64(1), counts[6].Count, "today is counted live")
 
 	// Another series (other filter) has its own entry.
-	s.Equal(int64(2), appsupport.DailyCounts("users", "created_at", "email LIKE ?", 7, "%e%")[5].Count)
+	s.Equal(int64(2), appsupport.DailyCounts(appsupport.AppZone(), "users", "created_at", "email LIKE ?", 7, "%e%")[5].Count)
 }
 
 func (s *DashboardWidgetsTestSuite) log(action string, teamID uint) {

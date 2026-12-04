@@ -127,6 +127,8 @@ func (r *UserService) Delete(user *models.User) error {
 
 // Export assembles the JSON data bundle of the user's own data (I17, D15).
 func (r *UserService) Export(user *models.User) (map[string]any, error) {
+	// Times are written in the member's own display timezone.
+	zone := support.ZoneNamed(user.Timezone)
 	var memberships []models.TeamUser
 	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&memberships); err != nil {
 		return nil, fmt.Errorf("export memberships: %w", err)
@@ -143,7 +145,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"team_id":   membership.TeamID,
 			"team_name": team.Name,
 			"role":      membership.Role,
-			"joined_at": support.ExportTime(membership.CreatedAt),
+			"joined_at": support.ExportTime(zone, membership.CreatedAt),
 		})
 	}
 
@@ -159,9 +161,9 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"email":       invitation.Email,
 			"role":        invitation.Role,
 			"invited_by":  invitation.InvitedBy,
-			"expires_at":  support.ExportTime(invitation.ExpiresAt),
-			"accepted_at": support.ExportTime(invitation.AcceptedAt),
-			"created_at":  support.ExportTime(invitation.CreatedAt),
+			"expires_at":  support.ExportTime(zone, invitation.ExpiresAt),
+			"accepted_at": support.ExportTime(zone, invitation.AcceptedAt),
+			"created_at":  support.ExportTime(zone, invitation.CreatedAt),
 		})
 	}
 
@@ -178,8 +180,8 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"title":      notification.Title,
 			"body":       notification.Body,
 			"data":       rawJSON(notification.Data),
-			"read_at":    support.ExportTime(notification.ReadAt),
-			"created_at": support.ExportTime(notification.CreatedAt),
+			"read_at":    support.ExportTime(zone, notification.ReadAt),
+			"created_at": support.ExportTime(zone, notification.CreatedAt),
 		})
 	}
 
@@ -195,10 +197,10 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"id":           token.ID,
 			"team_id":      token.TeamID,
 			"name":         token.Name,
-			"last_used_at": support.ExportTime(token.LastUsedAt),
-			"expires_at":   support.ExportTime(token.ExpiresAt),
-			"revoked_at":   support.ExportTime(token.RevokedAt),
-			"created_at":   support.ExportTime(token.CreatedAt),
+			"last_used_at": support.ExportTime(zone, token.LastUsedAt),
+			"expires_at":   support.ExportTime(zone, token.ExpiresAt),
+			"revoked_at":   support.ExportTime(zone, token.RevokedAt),
+			"created_at":   support.ExportTime(zone, token.CreatedAt),
 		})
 	}
 
@@ -208,8 +210,8 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		passkeyRows = append(passkeyRows, map[string]any{
 			"id":           passkey.ID,
 			"name":         passkey.Name,
-			"last_used_at": support.ExportTime(passkey.LastUsedAt),
-			"created_at":   support.ExportTime(passkey.CreatedAt),
+			"last_used_at": support.ExportTime(zone, passkey.LastUsedAt),
+			"created_at":   support.ExportTime(zone, passkey.CreatedAt),
 		})
 	}
 
@@ -229,7 +231,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"properties":   rawJSON(row.Properties),
 			"ip":           row.IP,
 			"user_agent":   row.UserAgent,
-			"created_at":   support.ExportTime(row.CreatedAt),
+			"created_at":   support.ExportTime(zone, row.CreatedAt),
 		})
 	}
 
@@ -239,13 +241,14 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"name":              user.Name,
 			"email":             user.Email,
 			"locale":            user.Locale,
+			"timezone":          zone.String(),
 			"current_team_id":   user.CurrentTeamID,
-			"email_verified_at": support.ExportTime(user.EmailVerifiedAt),
-			"last_login_at":     support.ExportTime(user.LastLoginAt),
-			"created_at":        support.ExportTime(user.CreatedAt),
-			"updated_at":        support.ExportTime(user.UpdatedAt),
+			"email_verified_at": support.ExportTime(zone, user.EmailVerifiedAt),
+			"last_login_at":     support.ExportTime(zone, user.LastLoginAt),
+			"created_at":        support.ExportTime(zone, user.CreatedAt),
+			"updated_at":        support.ExportTime(zone, user.UpdatedAt),
 		},
-		"consents":      map[string]any{"terms_accepted_at": support.ExportTime(user.TermsAcceptedAt)},
+		"consents":      map[string]any{"terms_accepted_at": support.ExportTime(zone, user.TermsAcceptedAt)},
 		"kyc":           NewKYCService().ExportRows(user),
 		"memberships":   memberRows,
 		"invitations":   inviteRows,

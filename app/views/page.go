@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/goravel/framework/contracts/http"
@@ -62,9 +63,9 @@ type Page struct {
 	DocTitle string
 	Path     string
 	Locale   string
-	// Timezone is the display timezone (IANA name): dates on the page and
-	// "today" in the date pickers are in it.
-	Timezone     string
+	// Zone is the display timezone (the member's own, else the app's):
+	// dates on the page and "today" in the date pickers are in it.
+	Zone         *time.Location
 	AppName      string
 	CSRF         string
 	Crumbs       []Crumb
@@ -111,7 +112,7 @@ func newPage(ctx http.Context) *Page {
 		lang:     lang,
 		Path:     ctx.Request().Path(),
 		Locale:   locale,
-		Timezone: support.DisplayZoneName(),
+		Zone:     support.Zone(ctx),
 		AppName:  settings.String(ctx, "app.name"),
 		Features: services.FeatureStates(ctx),
 	}
@@ -438,4 +439,14 @@ func RenderError(ctx http.Context, status int) http.Response {
 	p.Title = p.T(title)
 
 	return Render(ctx, status, page)
+}
+
+// TimeZone is the page's display timezone (the app's when the page was not
+// built from a request).
+func (p *Page) TimeZone() *time.Location {
+	if p.Zone == nil {
+		return support.AppZone()
+	}
+
+	return p.Zone
 }

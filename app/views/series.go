@@ -69,10 +69,20 @@ type Trend struct {
 	Up   bool
 	Down bool
 	Text string
+	Hint string // tooltip: what the change is measured against
 }
 
 // WeekTrend compares the last 7 days with the 7 before; nil when both are empty.
-func (s Series) WeekTrend() *Trend {
+func (s Series) WeekTrend(p *Page) *Trend {
+	trend := s.weekTrend()
+	if trend != nil {
+		trend.Hint = p.T("ui.trend.week")
+	}
+
+	return trend
+}
+
+func (s Series) weekTrend() *Trend {
 	current, previous := s.Window(7, 0), s.Window(7, 7)
 	switch {
 	case current == 0 && previous == 0:
@@ -93,9 +103,9 @@ func (s Series) WeekTrend() *Trend {
 }
 
 // Added is a "+n" badge for a creation series (nil when nothing was added).
-func (s Series) Added() *Trend {
+func (s Series) Added(p *Page) *Trend {
 	if total := s.Total(); total > 0 {
-		return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d", total)}
+		return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d", total), Hint: p.Tf("ui.trend.added", map[string]string{"count": strconv.Itoa(len(s))})}
 	}
 
 	return nil

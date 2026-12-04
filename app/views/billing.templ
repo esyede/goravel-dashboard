@@ -1,6 +1,7 @@
 package views
 
 import (
+	"goravel/app/support"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,8 +13,8 @@ type BillingStatus struct {
 	State             string // free | trialing | active | grace
 	PlanName          string
 	Period            string
-	EndsAt            string
-	GraceEndsAt       string
+	EndsAt            support.Stamp
+	GraceEndsAt       support.Stamp
 	CancelAtPeriodEnd bool
 	NextPlan          string
 	CanTrial          bool
@@ -47,16 +48,16 @@ type InvoiceRow struct {
 	Amount      string
 	Total       string
 	Fee         string
-	Created     string
-	Due         string
-	Paid        string
+	Created     support.Stamp
+	Due         support.Stamp
+	Paid        support.Stamp
 	URL         string
 	Method      string
 	PayCode     string
 	CheckoutURL string
 	QrURL       string
 	TxStatus    string
-	TxExpires   string
+	TxExpires   support.Stamp
 	Team        string // admin lists
 	TeamURL     string
 }
@@ -211,21 +212,21 @@ templ billingCurrent(p *Page, s BillingStatus) {
 				<p class="text-muted no-margin">
 					switch s.State {
 						case "trialing":
-							{ p.Tf("billing.trial_until", map[string]string{"date": s.EndsAt}) }
+							{ p.Tf("billing.trial_until", map[string]string{"date": s.EndsAt.Text}) }
 						case "active":
 							if s.CancelAtPeriodEnd {
-								{ p.Tf("billing.ends_on", map[string]string{"date": s.EndsAt}) }
+								{ p.Tf("billing.ends_on", map[string]string{"date": s.EndsAt.Text}) }
 							} else {
-								{ p.Tf("billing.renews_on", map[string]string{"date": s.EndsAt, "period": p.T("billing.periods." + s.Period)}) }
+								{ p.Tf("billing.renews_on", map[string]string{"date": s.EndsAt.Text, "period": p.T("billing.periods." + s.Period)}) }
 							}
 						case "grace":
-							{ p.Tf("billing.grace_until", map[string]string{"date": s.GraceEndsAt}) }
+							{ p.Tf("billing.grace_until", map[string]string{"date": s.GraceEndsAt.Text}) }
 						default:
 							{ p.T("billing.free_desc") }
 					}
 				</p>
 				if s.NextPlan != "" {
-					<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> { p.Tf("billing.next_plan", map[string]string{"plan": s.NextPlan, "date": s.EndsAt}) }</p>
+					<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> { p.Tf("billing.next_plan", map[string]string{"plan": s.NextPlan, "date": s.EndsAt.Text}) }</p>
 				}
 			</div>
 			<div class="billing-current-actions">
@@ -343,7 +344,7 @@ templ invoiceTable(p *Page, rows []InvoiceRow, admin bool) {
 						<td>{ row.PlanName } <small class="text-muted">· { p.T("billing.periods." + row.Period) }</small></td>
 						<td class="text-right text-mono">{ row.Amount }</td>
 						<td><span class={ "label", invoiceStatusClass(row.Status) }>{ p.T("billing.invoice.statuses." + row.Status) }</span></td>
-						<td class="hidden-xs text-muted text-mono">{ row.Created }</td>
+						<td class="hidden-xs text-muted text-mono">@When(row.Created)</td>
 					</tr>
 				}
 			</tbody>
@@ -434,14 +435,14 @@ templ InvoiceStatus(p *Page, inv InvoiceRow) {
 			<li class="list-group-item">{ p.T("billing.invoice.fee") } <span class="pull-right text-mono">{ inv.Fee }</span></li>
 			<li class="list-group-item">{ p.T("billing.invoice.total") } <strong class="pull-right text-mono">{ inv.Total }</strong></li>
 		}
-		<li class="list-group-item">{ p.T("billing.invoice.created") } <span class="pull-right text-mono">{ inv.Created }</span></li>
+		<li class="list-group-item">{ p.T("billing.invoice.created") } <span class="pull-right text-mono">@When(inv.Created)</span></li>
 		if inv.Status == "paid" {
-			<li class="list-group-item">{ p.T("billing.invoice.paid") } <span class="pull-right text-mono">{ inv.Paid }</span></li>
+			<li class="list-group-item">{ p.T("billing.invoice.paid") } <span class="pull-right text-mono">@When(inv.Paid)</span></li>
 			if inv.Method != "" {
 				<li class="list-group-item">{ p.T("billing.invoice.method") } <span class="pull-right">{ inv.Method }</span></li>
 			}
-		} else if inv.Due != "" {
-			<li class="list-group-item">{ p.T("billing.invoice.due") } <span class="pull-right text-mono">{ inv.Due }</span></li>
+		} else if inv.Due.Text != "" {
+			<li class="list-group-item">{ p.T("billing.invoice.due") } <span class="pull-right text-mono">@When(inv.Due)</span></li>
 		}
 	</ul>
 }
@@ -451,7 +452,7 @@ templ InvoiceStatus(p *Page, inv InvoiceRow) {
 templ paymentBox(p *Page, d InvoiceData) {
 	{{ inv := d.Invoice }}
 	<div hx-get={ inv.URL + "?part=status" } hx-trigger="every 10s" hx-target="#invoice-status" hx-swap="outerHTML" hx-disinherit="*" data-invoice-poll></div>
-	@Box(BoxProps{Title: p.Tf("billing.invoice.pay_with", map[string]string{"method": inv.Method}), Subtitle: p.Tf("billing.invoice.pay_before", map[string]string{"date": inv.TxExpires}), Tools: LinkButton(inv.URL+"?change=1", "btn-default btn-xs", "", p.T("billing.invoice.change_method"))}) {
+	@Box(BoxProps{Title: p.Tf("billing.invoice.pay_with", map[string]string{"method": inv.Method}), Subtitle: p.Tf("billing.invoice.pay_before", map[string]string{"date": inv.TxExpires.Text}), Tools: LinkButton(inv.URL+"?change=1", "btn-default btn-xs", "", p.T("billing.invoice.change_method"))}) {
 		<div class="pay-summary">
 			<div>
 				<span class="text-muted">{ p.T("billing.invoice.total") }</span>

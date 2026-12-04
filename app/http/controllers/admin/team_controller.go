@@ -26,14 +26,14 @@ func NewTeamController() *TeamController {
 
 // teamRow is one rendered row of the team list (M7-1).
 type teamRow struct {
-	ID        uint   `json:"id"`
-	Name      string `json:"name"`
-	OwnerID   uint   `json:"ownerId"`
-	OwnerName string `json:"ownerName"`
-	Members   int64  `json:"members"`
-	CreatedAt string `json:"createdAt"`
+	ID        uint             `json:"id"`
+	Name      string           `json:"name"`
+	OwnerID   uint             `json:"ownerId"`
+	OwnerName string           `json:"ownerName"`
+	Members   int64            `json:"members"`
+	CreatedAt appsupport.Stamp `json:"createdAt"`
 	// LastActivity is the newest audit entry of the team ("" if none).
-	LastActivity string `json:"lastActivity"`
+	LastActivity appsupport.Stamp `json:"lastActivity"`
 	// Pending counts open (unaccepted, unexpired) invitations.
 	Pending int64 `json:"pending"`
 }
@@ -155,7 +155,7 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, views.TeamShowData{
 		Team: views.TeamDetail{
 			ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
-			CreatedAt: appsupport.FormatTime(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
+			CreatedAt: appsupport.StampTime(appsupport.AppZone(), team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
 		},
 		Members: r.memberRows(team),
 	}))
@@ -192,7 +192,7 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 			OwnerID:   row.OwnerID,
 			OwnerName: row.OwnerName,
 			Members:   row.Members,
-			CreatedAt: appsupport.FormatTime(row.CreatedAt, "Y-m-d H:i"),
+			CreatedAt: appsupport.StampTime(appsupport.AppZone(), row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 	r.attachLastActivity(rows)
@@ -219,9 +219,9 @@ func (r *TeamController) attachLastActivity(rows []teamRow) {
 		Select("team_id", "MAX(created_at) AS last").
 		WhereIn("team_id", ids).Group("team_id").Get(&found)
 
-	last := map[uint]string{}
+	last := map[uint]appsupport.Stamp{}
 	for _, row := range found {
-		last[row.TeamID] = appsupport.FormatTime(row.Last, "Y-m-d H:i")
+		last[row.TeamID] = appsupport.StampTime(appsupport.AppZone(), row.Last, "Y-m-d H:i")
 	}
 	for i := range rows {
 		rows[i].LastActivity = last[rows[i].ID]

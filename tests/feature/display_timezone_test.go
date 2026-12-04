@@ -3,6 +3,7 @@ package feature
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -80,7 +81,7 @@ func (s *DisplayTimezoneTestSuite) TestPagesShowTheZoneTheDatabaseKeepsUTC() {
 	s.save("Asia/Jakarta")
 	body := s.Content(s.Get(cookie, "/admin/users"))
 	s.Contains(body, "2026-12-05 03:30")
-	s.NotContains(body, "2026-12-04 20:30")
+	s.NotContains(body, ">2026-12-04 20:30<")
 
 	var stored models.User
 	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
@@ -112,4 +113,80 @@ func (s *DisplayTimezoneTestSuite) TestExportsCarryTheZone() {
 	csv := s.Content(s.Get(s.AdminLogin("admin@saas.test"), "/admin/users/export"))
 	s.Contains(csv, "last_login_at (Asia/Jakarta),created_at (Asia/Jakarta)")
 	s.Contains(csv, "2026-12-05 03:30")
+}
+
+// A member picks their own zone in the profile; their pages, mails and
+// export follow it, while admins keep seeing the app's.
+func (s *DisplayTimezoneTestSuite) TestMemberPicksTheirOwnZone() {
+	user := s.member()
+	s.save("Asia/Jakarta")
+	cookie := s.MemberLogin("budi@example.com")
+
+	body := s.Content(s.Get(cookie, "/settings/profile"))
+	s.Contains(body, `<option value="" selected>Same as the app: Asia/Jakarta (UTC+07:00)</option>`)
+	s.Contains(body, `data-timezone="Asia/Jakarta"`)
+
+	form := url.Values{"name": {"Budi"}, "locale": {"en"}, "timezone": {"Asia/Jayapura"}}
+	s.PatchForm(cookie, "/settings/profile", form.Encode()).AssertFound()
+	var stored models.User
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
+	s.Equal("Asia/Jayapura", stored.Timezone)
+
+	body = s.Content(s.Get(cookie, "/settings/profile"))
+	s.Contains(body, `<option value="Asia/Jayapura" selected>`)
+	s.Contains(body, `data-timezone="Asia/Jayapura"`)
+	s.Contains(body, `<a href="/settings/profile" class="text-muted footer-zone"`)
+	s.Contains(body, "Asia/Jayapura (UTC+09:00)")
+
+	var bundle struct {
+		Profile map[string]any `json:"profile"`
+	}
+	s.Nil(json.Unmarshal([]byte(s.Content(s.Get(cookie, "/settings/export"))), &bundle))
+	s.Equal("2026-12-05T05:30:00+09:00", bundle.Profile["created_at"])
+	s.Equal("Asia/Jayapura", bundle.Profile["timezone"])
+
+	// The admin panel stays on the app's zone, and names the member's.
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+	s.Contains(s.Content(s.Get(admin, "/admin/users")), "2026-12-05 03:30")
+	detail := s.Content(s.Get(admin, "/admin/users/"+strconv.Itoa(int(user.ID))))
+	s.Contains(detail, `<span class="pull-right text-mono" title="Chosen by the member in their account settings">Asia/Jayapura</span>`)
+
+	// Unknown names are refused; empty follows the app again; a form
+	// without the field keeps the stored zone.
+	form.Set("timezone", "Asia/Calcutta")
+	s.PatchForm(cookie, "/settings/profile", form.Encode()).AssertFound()
+	s.Contains(s.Content(s.Get(cookie, "/settings/profile")), fieldError("timezone", "settings.profile.timezone_invalid"))
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
+	s.Equal("Asia/Jayapura", stored.Timezone)
+
+	form.Del("timezone")
+	s.PatchForm(cookie, "/settings/profile", form.Encode()).AssertFound()
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
+	s.Equal("Asia/Jayapura", stored.Timezone)
+
+	form.Set("timezone", "")
+	s.PatchForm(cookie, "/settings/profile", form.Encode()).AssertFound()
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
+	s.Empty(stored.Timezone)
+	s.Contains(s.Content(s.Get(cookie, "/settings/profile")), `data-timezone="Asia/Jakarta"`)
+}
+
+// Every date on a page carries its instant, and its UTC time as a tooltip
+// while the zone is not UTC; the footer names the zone.
+func (s *DisplayTimezoneTestSuite) TestDatesCarryTheirUTCTime() {
+	s.member()
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+
+	body := s.Content(s.Get(cookie, "/admin/users"))
+	s.Contains(body, `<time datetime="2026-12-04T20:30:00Z">2026-12-04 20:30</time>`)
+	s.Contains(body, `<a href="/admin/settings" class="text-muted footer-zone"`)
+	s.Contains(body, "UTC (UTC+00:00)")
+
+	s.save("Asia/Jakarta")
+	body = s.Content(s.Get(cookie, "/admin/users"))
+	s.Contains(body, `<time datetime="2026-12-04T20:30:00Z" title="2026-12-04 20:30 UTC">2026-12-05 03:30</time>`)
+	s.Contains(body, "Asia/Jakarta (UTC+07:00)")
+	s.Contains(body, `<span class="daterange-zone" title="Days are counted in this timezone">`)
 }

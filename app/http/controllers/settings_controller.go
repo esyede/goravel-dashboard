@@ -33,10 +33,10 @@ func (r *SettingsController) ShowProfile(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 	user := support.User(ctx)
 
-	return views.Render(ctx, http.StatusOK, views.Profile(p, views.ProfileForm{Name: user.Name, Locale: user.Locale}))
+	return views.Render(ctx, http.StatusOK, views.Profile(p, views.ProfileForm{Name: user.Name, Locale: user.Locale, Timezone: user.Timezone}))
 }
 
-// UpdateProfile stores name and locale (§6).
+// UpdateProfile stores name, locale and display timezone (§6).
 func (r *SettingsController) UpdateProfile(ctx http.Context) http.Response {
 	validator, err := ctx.Request().Validate(map[string]any{
 		"name":   "required",
@@ -52,13 +52,27 @@ func (r *SettingsController) UpdateProfile(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
 
+	// "" follows the app's zone; a form without the field keeps the stored one.
+	timezone, sent := ctx.Request().All()["timezone"]
+	zone := strings.TrimSpace(fmt.Sprint(timezone))
+	if _, ok := support.LoadZone(zone); sent && zone != "" && !ok {
+		support.FlashErrors(ctx, map[string]string{"timezone": "settings.profile.timezone_invalid"})
+		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
+	}
+
 	user := support.User(ctx)
 	user.Name = strings.TrimSpace(ctx.Request().Input("name"))
 	user.Locale = ctx.Request().Input("locale")
+	columns := map[string]any{"name": user.Name, "locale": user.Locale}
+	if sent {
+		user.Timezone = zone
+		columns["timezone"] = zone
+		support.ForgetZone(ctx)
+	}
 
 	// Only the form's columns (see CompleteOnboarding).
 	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).
-		Update(map[string]any{"name": user.Name, "locale": user.Locale}); err != nil {
+		Update(columns); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}

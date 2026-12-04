@@ -1,6 +1,7 @@
 package views
 
 import (
+	"goravel/app/support"
 	"fmt"
 	"strings"
 )
@@ -35,7 +36,7 @@ templ KPI(props KPIProps) {
 			<p>{ props.Title }</p>
 			<div class="small-box-meta">
 				if props.Trend != nil {
-					<span class={ "delta", templ.KV("down", props.Trend.Down) }>
+					<span class={ "delta", templ.KV("down", props.Trend.Down) } title={ props.Trend.Hint }>
 						if props.Trend.Up {
 							<i class="fa fa-arrow-up"></i>
 						} else if props.Trend.Down {
@@ -86,7 +87,7 @@ templ statBands(bands []StatBand) {
 				<div style="font-size:20px;font-weight:600" data-stat={ band.Key }>
 					{ band.Value }
 					if band.Trend != nil {
-						<small class={ "text-" + band.Trend.Tone }>{ band.Trend.Text }</small>
+						<small class={ "text-" + band.Trend.Tone } title={ band.Trend.Hint }>{ band.Trend.Text }</small>
 					}
 				</div>
 			</div>
@@ -116,7 +117,7 @@ type ActivityEntry struct {
 	Actor  string
 	Action string
 	Label  string
-	At     string // "Y-m-d H:i"
+	At     support.Stamp // "Y-m-d H:i"
 	Icon   string
 	Tone   string
 }
@@ -141,7 +142,7 @@ func activityIcon(action string) (string, string) {
 }
 
 // NewActivityEntry translates an action into a readable verb phrase.
-func (p *Page) NewActivityEntry(actor, action, at string) ActivityEntry {
+func (p *Page) NewActivityEntry(actor, action string, at support.Stamp) ActivityEntry {
 	label := p.T("activity." + action)
 	if label == "activity."+action {
 		label = action
@@ -155,13 +156,19 @@ func (p *Page) NewActivityEntry(actor, action, at string) ActivityEntry {
 templ Timeline(entries []ActivityEntry, showAction bool) {
 	<ul class="timeline">
 		for i, entry := range entries {
-			if i == 0 || entry.At[:10] != entries[i-1].At[:10] {
-				<li class="time-label"><span>{ entry.At[:10] }</span></li>
+			if i == 0 || dayOf(entry.At) != dayOf(entries[i-1].At) {
+				<li class="time-label"><span>{ dayOf(entry.At) }</span></li>
 			}
 			<li data-action={ entry.Action }>
 				<i class={ "fa fa-" + entry.Icon, entry.Tone }></i>
 				<div class="timeline-item">
-					<span class="time">{ timeOf(entry.At) }</span>
+					<span class="time">
+						if entry.At.UTC != "" {
+							<time datetime={ entry.At.ISO } title={ entry.At.UTC }>{ timeOf(entry.At.Text) }</time>
+						} else {
+							<time datetime={ entry.At.ISO }>{ timeOf(entry.At.Text) }</time>
+						}
+					</span>
 					<h3 class="timeline-header"><strong>{ entry.Actor }</strong> { entry.Label }</h3>
 					if showAction {
 						<div class="timeline-body text-mono text-muted"><small>{ entry.Action }</small></div>
@@ -170,6 +177,15 @@ templ Timeline(entries []ActivityEntry, showAction bool) {
 			</li>
 		}
 	</ul>
+}
+
+// dayOf is the timeline's day label ("Y-m-d" of a "Y-m-d H:i" stamp).
+func dayOf(at support.Stamp) string {
+	if len(at.Text) >= 10 {
+		return at.Text[:10]
+	}
+
+	return at.Text
 }
 
 func timeOf(at string) string {

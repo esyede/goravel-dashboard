@@ -52,7 +52,7 @@ func (r *NewsController) Index(ctx http.Context) http.Response {
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.NewsRow{
 			ID: row.ID, Title: row.Title, Status: services.NewsStatus(&row), Views: row.Views,
-			PublishedAt: support.FormatTime(row.PublishedAt, "Y-m-d H:i"),
+			PublishedAt: support.StampTime(support.AppZone(), row.PublishedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -230,5 +230,7 @@ func (r *NewsController) UploadImage(ctx http.Context) http.Response {
 
 // timezone is the zone the publish time is typed in (the display timezone).
 func timezone() string {
-	return support.DisplayZoneName()
+	zone := support.AppZone()
+
+	return zone.String() + " (" + support.ZoneOffset(zone) + ")"
 }

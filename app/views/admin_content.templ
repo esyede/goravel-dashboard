@@ -1,6 +1,7 @@
 package views
 
 import (
+	"goravel/app/support"
 	"encoding/json"
 	"fmt"
 )
@@ -189,7 +190,7 @@ templ bannerUpload(p *Page, form BannerForm) {
 			/>
 			<img class="banner-preview" x-show="preview" x-cloak x-bind:src="preview" alt=""/>
 			<span class="text-muted" x-show="!preview"><i class="fa fa-image fa-2x"></i></span>
-			<small class="kyc-file-name" x-show="name" x-cloak x-text="name"></small>
+			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:title="name"></small>
 			<span class="btn btn-default btn-sm kyc-pick">
 				<span x-show="!preview">{ p.T("banners.admin.choose_image") }</span>
 				<span x-show="preview" x-cloak>{ p.T("banners.admin.change_image") }</span>
@@ -215,7 +216,7 @@ type NewsRow struct {
 	ID          uint
 	Title       string
 	Status      string // draft | scheduled | published
-	PublishedAt string
+	PublishedAt support.Stamp
 	Views       uint
 }
 
@@ -285,7 +286,7 @@ templ AdminNewsIndex(p *Page, d NewsAdminData) {
 									<tr data-news={ fmt.Sprint(row.ID) }>
 										<td><a href={ templ.SafeURL(adminNewsURL(row.ID, "/edit")) }><strong>{ row.Title }</strong></a></td>
 										<td><span class={ "label", newsStatusClass(row.Status) } data-news-status={ row.Status }>{ p.T("news.status." + row.Status) }</span></td>
-										<td class="hidden-xs text-muted text-mono">{ orDash(row.PublishedAt) }</td>
+										<td class="hidden-xs text-muted text-mono">@WhenOr(row.PublishedAt, "—")</td>
 										<td class="hidden-xs text-mono">{ fmt.Sprint(row.Views) }</td>
 										<td class="text-right">
 											@RowActions() {

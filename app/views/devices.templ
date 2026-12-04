@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 // DeviceRow is one signed-in device in a list.
 type DeviceRow struct {
@@ -8,8 +12,8 @@ type DeviceRow struct {
 	Browser   string
 	OS        string
 	IP        string
-	SignedIn  string
-	LastSeen  string
+	SignedIn  support.Stamp
+	LastSeen  support.Stamp
 	Current   bool
 	UserAgent string
 }
@@ -84,7 +88,7 @@ templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
 					</div>
 					<div class="product-info">
 						<span class="product-title">
-							{ device.Name() }
+							<span title={ device.UserAgent }>{ device.Name() }</span>
 							if device.Current {
 								<span class="label label-success">{ p.T("devices.this_device") }</span>
 							}
@@ -101,9 +105,9 @@ templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
 						</span>
 						<span class="product-description">
 							<span class="text-mono">{ device.IP }</span>
-							· { p.Tf("devices.last_active", map[string]string{"time": device.LastSeen}) }
+							· { p.Tf("devices.last_active", map[string]string{"time": device.LastSeen.Text}) }
 						</span>
-						<span class="product-description">{ p.Tf("devices.signed_in", map[string]string{"time": device.SignedIn}) }</span>
+						<span class="product-description">{ p.Tf("devices.signed_in", map[string]string{"time": device.SignedIn.Text}) }</span>
 					</div>
 				</li>
 			}
@@ -116,7 +120,7 @@ type DeviceRevokeData struct {
 	Token    string
 	Device   string
 	IP       string
-	SignedIn string
+	SignedIn support.Stamp
 	Done     bool
 	Missing  bool
 }
@@ -130,7 +134,7 @@ templ DeviceRevokePage(p *Page, d DeviceRevokeData) {
 		} else {
 			<div class="callout">
 				<h4><i class="fa fa-desktop"></i> { d.Device }</h4>
-				<p class="text-muted">{ d.IP } · { d.SignedIn }</p>
+				<p class="text-muted">{ d.IP } · @When(d.SignedIn)</p>
 			</div>
 			<p class="text-muted">{ p.T("devices.email_revoke_body") }</p>
 			<form method="post" action={ templ.SafeURL("/devices/revoke/" + d.Token) } hx-boost="false">

@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 // ---- Plans -------------------------------------------------------------------
 
@@ -275,7 +279,7 @@ type AdminSubscriptionRow struct {
 	Plan   string
 	Period string
 	State  string
-	EndsAt string
+	EndsAt support.Stamp
 	Cancel bool
 }
 
@@ -319,7 +323,7 @@ templ AdminSubscriptions(p *Page, d AdminSubscriptionsData) {
 												<small class="text-muted"> { p.T("billing.admin.not_renewing") }</small>
 											}
 										</td>
-										<td class="hidden-xs text-mono">{ orDash(row.EndsAt) }</td>
+										<td class="hidden-xs text-mono">@WhenOr(row.EndsAt, "—")</td>
 										<td style="white-space:nowrap" x-data>
 											<button type="button" class="btn btn-default btn-xs" x-on:click={ fmt.Sprintf("$dispatch('grant-plan', { team: %d, name: %s })", row.TeamID, jsString(row.Team)) }>{ p.T("billing.admin.grant") }</button>
 											if row.State != "free" {

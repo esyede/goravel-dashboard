@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"goravel/app/models"
 	"goravel/app/support"
 )
 
@@ -36,11 +37,11 @@ func boundTime(t *testing.T, arg any) time.Time {
 func TestDisplayZoneRefusesUnknownZones(t *testing.T) {
 	for _, zone := range []string{"Mars/Base", "Local", "Asia/Calcutta", "", "../../etc/passwd"} {
 		withDisplayZone(t, zone, func() {
-			assert.Equal(t, "UTC", support.DisplayZoneName(), zone)
+			assert.Equal(t, "UTC", support.AppZone().String(), zone)
 		})
 	}
 	withDisplayZone(t, "Asia/Jakarta", func() {
-		assert.Equal(t, "Asia/Jakarta", support.DisplayZoneName())
+		assert.Equal(t, "Asia/Jakarta", support.AppZone().String())
 	})
 }
 
@@ -65,14 +66,30 @@ func TestDayRangeCutsDisplayZoneDays(t *testing.T) {
 
 func TestTypedTimesAreReadInTheDisplayZone(t *testing.T) {
 	withDisplayZone(t, "Asia/Jakarta", func() {
-		parsed := support.ParseInDisplayZone("2026-12-05T03:30", "2006-01-02T15:04")
+		zone := support.AppZone()
+		parsed := support.ParseInZone(zone, "2026-12-05T03:30", "2006-01-02T15:04")
 		require.NotNil(t, parsed)
 		stored := support.StoredTime(parsed)
 		assert.Equal(t, time.Date(2026, 12, 4, 20, 30, 0, 0, time.UTC), stored.StdTime())
-		assert.Equal(t, "2026-12-05 03:30", support.FormatTime(stored, "Y-m-d H:i"))
-		assert.Equal(t, "2026-12-05T03:30:00+07:00", support.ExportTime(stored))
-		assert.Nil(t, support.ParseInDisplayZone("not a time", "2006-01-02T15:04"))
-		assert.Nil(t, support.ExportTime(nil))
+		assert.Equal(t, "2026-12-05 03:30", support.FormatTime(zone, stored, "Y-m-d H:i"))
+		assert.Equal(t, "2026-12-05T03:30:00+07:00", support.ExportTime(zone, stored))
+		assert.Nil(t, support.ParseInZone(zone, "not a time", "2006-01-02T15:04"))
+		assert.Nil(t, support.ExportTime(zone, nil))
+
+		stamp := support.StampTime(zone, stored, "Y-m-d H:i")
+		assert.Equal(t, support.Stamp{Text: "2026-12-05 03:30", ISO: "2026-12-04T20:30:00Z", UTC: "2026-12-04 20:30 UTC"}, stamp)
+		assert.Equal(t, support.Stamp{Text: "2026-12-04 20:30", ISO: "2026-12-04T20:30:00Z"}, support.StampTime(time.UTC, stored, "Y-m-d H:i"))
+		assert.Equal(t, support.Stamp{}, support.StampTime(zone, nil, "Y-m-d H:i"))
+	})
+}
+
+// A member's own zone wins; empty or unknown names fall back to the app's.
+func TestMemberZoneFallsBackToTheApp(t *testing.T) {
+	withDisplayZone(t, "Asia/Jakarta", func() {
+		assert.Equal(t, "Asia/Jayapura", support.UserZone(&models.User{Timezone: "Asia/Jayapura"}).String())
+		assert.Equal(t, "Asia/Jakarta", support.UserZone(&models.User{}).String())
+		assert.Equal(t, "Asia/Jakarta", support.UserZone(&models.User{Timezone: "Mars/Base"}).String())
+		assert.Equal(t, "Asia/Jakarta", support.UserZone(nil).String())
 	})
 }
 

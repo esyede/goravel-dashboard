@@ -3,6 +3,7 @@ package controllers
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -82,19 +83,16 @@ func PasskeyDestroy(ctx http.Context, account services.TwoFactorAccount, actorTy
 // PasskeyPanel is what the 2FA page shows about passkeys.
 func PasskeyPanel(ctx http.Context, account services.TwoFactorAccount, base string) views.PasskeyPanel {
 	panel := views.PasskeyPanel{Base: base, Enabled: services.PasskeyEnabled(ctx)}
+	zone := support.Zone(ctx)
 	for _, row := range services.NewPasskeyService().List(account) {
-		panel.Items = append(panel.Items, views.PasskeyItem{ID: row.ID, Name: row.Name, CreatedAt: passkeyTime(row.CreatedAt), LastUsedAt: passkeyTime(row.LastUsedAt)})
+		panel.Items = append(panel.Items, views.PasskeyItem{ID: row.ID, Name: row.Name, CreatedAt: passkeyTime(zone, row.CreatedAt), LastUsedAt: passkeyTime(zone, row.LastUsedAt)})
 	}
 
 	return panel
 }
 
-func passkeyTime(at *carbon.DateTime) string {
-	if at == nil {
-		return ""
-	}
-
-	return support.FormatTime(at, "Y-m-d H:i")
+func passkeyTime(zone *time.Location, at *carbon.DateTime) support.Stamp {
+	return support.StampTime(zone, at, "Y-m-d H:i")
 }
 
 func passkeyOptionsResponse(ctx http.Context, options []byte) http.Response {

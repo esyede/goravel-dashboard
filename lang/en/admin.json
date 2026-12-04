@@ -224,7 +224,11 @@
     "devices_revoke_title": "Sign this user out everywhere?",
     "devices_revoke_body": "Every device must log in again with a login link. Use it when an account looks compromised.",
     "devices_revoked": "The user was signed out of every device.",
-    "edit_action": "Edit"
+    "edit_action": "Edit",
+    "field_timezone": "Timezone",
+    "timezone_own": "Chosen by the member in their account settings",
+    "timezone_follow": "Same as the app",
+    "timezone_follow_hint": "The member has not picked a timezone: they see the app's (Settings › System)"
   },
   "teams": {
     "title": "Teams",
@@ -358,7 +362,8 @@
     "hour_from": "From hour",
     "hour_from_any": "From any hour",
     "hour_to": "To hour",
-    "hour_to_any": "To any hour"
+    "hour_to_any": "To any hour",
+    "time_utc": "UTC, as written in the log file"
   },
   "kyc": {
     "title": "KYC review",

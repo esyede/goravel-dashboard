@@ -10,17 +10,21 @@ import (
 	// any zone on any host (distroless, Windows, minimal images).
 	_ "time/tzdata"
 
+	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/models"
 )
 
 // The database and every computation keep UTC (app.timezone); only what a
-// person reads is shown in the display timezone (Settings › System): dates
-// on pages, mails and exports, and the days the date filters and daily
-// charts are cut on. Never bind a display-zone time to a query or store it:
-// carbon writes a time in its own zone, and SQLite compares the text.
+// person reads is shown in a display timezone: the member's own (profile),
+// else the app's (Settings › System). That covers dates on pages, mails and
+// exports, and the days the date filters and daily charts are cut on. Never
+// bind a display-zone time to a query or store it: carbon writes a time in
+// its own zone, and SQLite compares the text.
 
-// DisplayTimezoneSetting reads the configured zone name; services points it
-// at the admin setting.
+// DisplayTimezoneSetting reads the app's zone name; services points it at
+// the admin setting.
 var DisplayTimezoneSetting = func() string { return carbon.UTC }
 
 type displayZoneCache struct {
@@ -34,8 +38,9 @@ var displayZone atomic.Pointer[displayZoneCache]
 // are formatted many times per page, the setting is read once in a while.
 const displayZoneTTL = 5 * time.Second
 
-// DisplayZone is the display timezone (UTC when the setting is unusable).
-func DisplayZone() *time.Location {
+// AppZone is the app's display timezone (UTC when the setting is unusable):
+// admin pages, and members who have not picked their own.
+func AppZone() *time.Location {
 	cached := displayZone.Load()
 	if cached != nil && time.Now().Before(cached.until) {
 		return cached.loc
@@ -48,11 +53,6 @@ func DisplayZone() *time.Location {
 	displayZone.Store(&displayZoneCache{loc: loc, until: time.Now().Add(displayZoneTTL)})
 
 	return loc
-}
-
-// DisplayZoneName is the display timezone's IANA name.
-func DisplayZoneName() string {
-	return DisplayZone().String()
 }
 
 // ForgetDisplayZone makes the next date read the setting again (after it
@@ -71,19 +71,62 @@ func LoadZone(name string) (*time.Location, bool) {
 	return loc, err == nil
 }
 
-// InDisplayZone is c (or now, when nil) in the display timezone, for
-// output and for finding day boundaries.
-func InDisplayZone(c *carbon.Carbon) *carbon.Carbon {
+// ZoneNamed is a member's zone by name: the app's for "" (or a name that is
+// no longer valid).
+func ZoneNamed(name string) *time.Location {
+	if name != "" {
+		if loc, ok := LoadZone(name); ok {
+			return loc
+		}
+	}
+
+	return AppZone()
+}
+
+const zoneContextKey = "display.zone"
+
+// Zone is the zone a request reads times in: the signed-in member's own,
+// else the app's (admin pages, guests). A nil ctx is the app's.
+func Zone(ctx http.Context) *time.Location {
+	if ctx == nil {
+		return AppZone()
+	}
+	if loc, ok := ctx.Value(zoneContextKey).(*time.Location); ok {
+		return loc
+	}
+	loc := UserZone(User(ctx))
+	ctx.WithValue(zoneContextKey, loc)
+
+	return loc
+}
+
+// ForgetZone drops the request's cached zone (the member just changed it).
+func ForgetZone(ctx http.Context) {
+	ctx.WithValue(zoneContextKey, nil)
+}
+
+// FormatTime renders a stored time in loc with a carbon layout ("" for nil).
+func FormatTime(loc *time.Location, at *carbon.DateTime, layout string) string {
+	if at == nil {
+		return ""
+	}
+
+	return at.Copy().SetLocation(loc).Format(layout)
+}
+
+// InZone is c (or now, when nil) in loc, for output and for finding day
+// boundaries.
+func InZone(loc *time.Location, c *carbon.Carbon) *carbon.Carbon {
 	if c == nil {
 		c = carbon.Now()
 	}
 
-	return c.Copy().SetLocation(DisplayZone())
+	return c.Copy().SetLocation(loc)
 }
 
-// DisplayToday is today's date (YYYY-MM-DD) in the display timezone.
-func DisplayToday() string {
-	return InDisplayZone(nil).ToDateString()
+// Today is today's date (YYYY-MM-DD) in loc.
+func Today(loc *time.Location) string {
+	return InZone(loc, nil).ToDateString()
 }
 
 // StoredTime turns a display-zone time back into the UTC value to store or
@@ -96,10 +139,10 @@ func StoredTime(c *carbon.Carbon) *carbon.DateTime {
 	return carbon.NewDateTime(c.Copy().SetLocation(time.UTC))
 }
 
-// ParseInDisplayZone reads a date or time typed by a person (they mean the
-// display timezone) with layout; the result is in UTC. nil when invalid.
-func ParseInDisplayZone(value, layout string) *carbon.Carbon {
-	parsed := carbon.ParseByLayout(value, layout, DisplayZoneName())
+// ParseInZone reads a date or time a person typed (they mean loc) with a Go
+// layout; the result is in UTC. nil when invalid.
+func ParseInZone(loc *time.Location, value, layout string) *carbon.Carbon {
+	parsed := carbon.ParseByLayout(value, layout, loc.String())
 	if parsed.HasError() || parsed.IsZero() {
 		return nil
 	}
@@ -107,15 +150,14 @@ func ParseInDisplayZone(value, layout string) *carbon.Carbon {
 	return parsed.SetLocation(time.UTC)
 }
 
-// ExportTime is a stored time for a data export: ISO 8601 in the display
-// timezone with its offset (unambiguous wherever the file is read); nil
-// stays null.
-func ExportTime(at *carbon.DateTime) any {
+// ExportTime is a stored time for a data export: ISO 8601 in loc with its
+// offset (unambiguous wherever the file is read); nil stays null.
+func ExportTime(loc *time.Location, at *carbon.DateTime) any {
 	if at == nil || at.IsZero() {
 		return nil
 	}
 
-	return at.Copy().SetLocation(DisplayZone()).StdTime().Format(time.RFC3339)
+	return at.StdTime().In(loc).Format(time.RFC3339)
 }
 
 // ZoneOffset is the zone's current UTC offset, "UTC+07:00".
@@ -156,4 +198,37 @@ func TimezoneChoices() []TimezoneChoice {
 	}
 
 	return choices
+}
+
+// Stamp is a stored time as a page shows it: Text in the display timezone,
+// ISO the instant for <time datetime>, UTC the tooltip that ties it to logs
+// and the database ("" while the display timezone is UTC itself).
+type Stamp struct {
+	Text string `json:"text"`
+	ISO  string `json:"iso"`
+	UTC  string `json:"utc"`
+}
+
+// StampTime is FormatTime for a page: the text plus what <time> carries.
+// The zero Stamp (empty Text) stands for a missing time.
+func StampTime(loc *time.Location, at *carbon.DateTime, layout string) Stamp {
+	if at == nil || at.IsZero() {
+		return Stamp{}
+	}
+	utc := at.StdTime().UTC()
+	stamp := Stamp{Text: FormatTime(loc, at, layout), ISO: utc.Format(time.RFC3339)}
+	if loc.String() != "UTC" {
+		stamp.UTC = utc.Format("2006-01-02 15:04") + " UTC"
+	}
+
+	return stamp
+}
+
+// UserZone is a member's display timezone (the app's for nil).
+func UserZone(user *models.User) *time.Location {
+	if user == nil {
+		return AppZone()
+	}
+
+	return ZoneNamed(user.Timezone)
 }

@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 type TeamListRow struct {
 	ID        uint
@@ -8,8 +12,8 @@ type TeamListRow struct {
 	OwnerID   uint
 	OwnerName string
 	Members   int64
-	CreatedAt    string
-	LastActivity string
+	CreatedAt    support.Stamp
+	LastActivity support.Stamp
 	Pending      int64
 }
 
@@ -56,8 +60,8 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 												<span class="text-muted">0</span>
 											}
 										</td>
-										<td class="hidden-xs text-right text-muted text-mono">{ orDash(team.LastActivity) }</td>
-										<td class="hidden-xs text-right text-muted text-mono">{ team.CreatedAt }</td>
+										<td class="hidden-xs text-right text-muted text-mono">@WhenOr(team.LastActivity, "—")</td>
+										<td class="hidden-xs text-right text-muted text-mono">@When(team.CreatedAt)</td>
 									</tr>
 								}
 							</tbody>
@@ -87,7 +91,7 @@ type TeamDetail struct {
 	Name           string
 	OwnerID        uint
 	OwnerName      string
-	CreatedAt      string
+	CreatedAt      support.Stamp
 	PendingInvites int64
 }
 
@@ -112,7 +116,7 @@ templ AdminTeamShow(p *Page, d TeamShowData) {
 					@KPI(KPIProps{Key: "members", Title: p.T("admin.teams.members_title"), Value: itoa(int64(len(d.Members))), Icon: "users", Tone: "info"})
 				</div>
 				<div class="col-sm-6">
-					@KPI(KPIProps{Key: "pending", Title: p.T("team.dashboard.pending"), Value: itoa(d.Team.PendingInvites), Caption: p.T("admin.teams.created") + ": " + d.Team.CreatedAt, Icon: "envelope", Tone: "warning"})
+					@KPI(KPIProps{Key: "pending", Title: p.T("team.dashboard.pending"), Value: itoa(d.Team.PendingInvites), Caption: p.T("admin.teams.created") + ": " + d.Team.CreatedAt.Text, Icon: "envelope", Tone: "warning"})
 				</div>
 			</div>
 			<div class="row">

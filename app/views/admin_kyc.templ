@@ -13,8 +13,8 @@ type KYCListRow struct {
 	Name        string
 	Email       string
 	Status      string
-	SubmittedAt string
-	ReviewedAt  string
+	SubmittedAt support.Stamp
+	ReviewedAt  support.Stamp
 }
 
 type KYCIndexData struct {
@@ -32,8 +32,8 @@ type KYCDetail struct {
 	UserName    string
 	Email       string
 	Status      string
-	SubmittedAt string
-	ReviewedAt  string
+	SubmittedAt support.Stamp
+	ReviewedAt  support.Stamp
 	ReviewedBy  string
 	Reason      string
 	Previous    int64 // earlier submissions by the same user
@@ -85,8 +85,8 @@ templ AdminKYCIndex(p *Page, d KYCIndexData) {
 											<br/><small class="text-muted">{ row.Email }</small>
 										</td>
 										<td>@KYCStatusLabel(p, row.Status)</td>
-										<td class="hidden-xs text-muted text-mono">{ row.SubmittedAt }</td>
-										<td class="hidden-xs text-muted text-mono">{ orDash(row.ReviewedAt) }</td>
+										<td class="hidden-xs text-muted text-mono">@When(row.SubmittedAt)</td>
+										<td class="hidden-xs text-muted text-mono">@WhenOr(row.ReviewedAt, "—")</td>
 										<td class="text-right" style="white-space:nowrap">
 											<a href={ templ.SafeURL(kycURL(row.ID, "")) } class="btn btn-default btn-xs">
 												if row.Status == "pending" {
@@ -121,9 +121,9 @@ templ AdminKYCShow(p *Page, d KYCDetail) {
 								<a class="pull-right" href={ templ.SafeURL(userURL(d.UserID, "")) }>{ d.Display() }</a>
 							</li>
 							<li class="list-group-item">{ p.T("admin.users.column_email") } <span class="pull-right">{ d.Email }</span></li>
-							<li class="list-group-item">{ p.T("admin.kyc.column_submitted") } <span class="pull-right text-mono">{ d.SubmittedAt }</span></li>
-							if d.ReviewedAt != "" {
-								<li class="list-group-item">{ p.T("admin.kyc.column_reviewed") } <span class="pull-right text-mono">{ d.ReviewedAt } · { orDash(d.ReviewedBy) }</span></li>
+							<li class="list-group-item">{ p.T("admin.kyc.column_submitted") } <span class="pull-right text-mono">@When(d.SubmittedAt)</span></li>
+							if d.ReviewedAt.Text != "" {
+								<li class="list-group-item">{ p.T("admin.kyc.column_reviewed") } <span class="pull-right text-mono">@When(d.ReviewedAt) · { orDash(d.ReviewedBy) }</span></li>
 							}
 							<li class="list-group-item">{ p.T("admin.kyc.previous") } <span class="pull-right">{ itoa(d.Previous) }</span></li>
 						</ul>

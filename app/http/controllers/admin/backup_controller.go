@@ -36,10 +36,10 @@ func (r *BackupController) Index(ctx http.Context) http.Response {
 		data.ListError = true
 	}
 	for _, backup := range backups {
-		data.Rows = append(data.Rows, views.BackupRow{Name: backup.Name, Size: backup.Size, CreatedAt: backup.CreatedAt.In(support.DisplayZone()).Format(time.DateTime)})
+		data.Rows = append(data.Rows, views.BackupRow{Name: backup.Name, Size: backup.Size, CreatedAt: backup.CreatedAt.In(support.AppZone()).Format(time.DateTime)})
 	}
 	if last := r.backups.Last(); last != nil && last.Error != "" {
-		data.LastError, data.LastAt = last.Error, last.At.In(support.DisplayZone()).Format(time.DateTime)
+		data.LastError, data.LastAt = last.Error, last.At.In(support.AppZone()).Format(time.DateTime)
 	}
 
 	p := views.NewAdminPage(ctx)

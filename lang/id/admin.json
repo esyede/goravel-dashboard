@@ -224,7 +224,11 @@
     "devices_revoke_title": "Keluarkan user ini dari semua perangkat?",
     "devices_revoke_body": "Semua perangkat harus login lagi dengan tautan login. Gunakan saat akun terlihat dibobol.",
     "devices_revoked": "User sudah dikeluarkan dari semua perangkat.",
-    "edit_action": "Ubah"
+    "edit_action": "Ubah",
+    "field_timezone": "Zona waktu",
+    "timezone_own": "Dipilih member di pengaturan akunnya",
+    "timezone_follow": "Ikuti aplikasi",
+    "timezone_follow_hint": "Member belum memilih zona waktu: ia melihat zona aplikasi (Settings › System)"
   },
   "teams": {
     "title": "Tim",
@@ -358,7 +362,8 @@
     "hour_from": "Dari jam",
     "hour_from_any": "Dari jam berapa pun",
     "hour_to": "Sampai jam",
-    "hour_to_any": "Sampai jam berapa pun"
+    "hour_to_any": "Sampai jam berapa pun",
+    "time_utc": "UTC, sesuai isi file log"
   },
   "kyc": {
     "title": "Tinjauan KYC",

@@ -56,10 +56,10 @@ const (
 func (r *DashboardController) aggregates() views.AdminDashboardData {
 	raw, err := facades.Cache().Remember(dashboardCacheKey, dashboardCacheTTL, func() (any, error) {
 		data := views.AdminDashboardData{
-			Signups:        views.Series(appsupport.DailyCounts("users", "created_at", "", 30)),
-			TeamSeries:     views.Series(appsupport.DailyCounts("teams", "created_at", "", 30)),
-			SignInSeries:   views.Series(appsupport.DailyCounts("activity_logs", "created_at", "action = ? AND actor_type = ?", 30, "auth.login", "user")),
-			ActivitySeries: views.Series(appsupport.DailyCounts("activity_logs", "created_at", "", 30)),
+			Signups:        views.Series(appsupport.DailyCounts(appsupport.AppZone(), "users", "created_at", "", 30)),
+			TeamSeries:     views.Series(appsupport.DailyCounts(appsupport.AppZone(), "teams", "created_at", "", 30)),
+			SignInSeries:   views.Series(appsupport.DailyCounts(appsupport.AppZone(), "activity_logs", "created_at", "action = ? AND actor_type = ?", 30, "auth.login", "user")),
+			ActivitySeries: views.Series(appsupport.DailyCounts(appsupport.AppZone(), "activity_logs", "created_at", "", 30)),
 			TopTeams:       r.topTeams(),
 		}
 		r.stats(&data)
@@ -102,7 +102,7 @@ func (r *DashboardController) recentSignups() []views.SignupRow {
 
 	rows := make([]views.SignupRow, 0, len(users))
 	for _, user := range users {
-		rows = append(rows, views.SignupRow{ID: user.ID, Name: user.Name, Email: user.Email, At: appsupport.FormatTime(user.CreatedAt, "Y-m-d H:i")})
+		rows = append(rows, views.SignupRow{ID: user.ID, Name: user.Name, Email: user.Email, At: appsupport.StampTime(appsupport.AppZone(), user.CreatedAt, "Y-m-d H:i")})
 	}
 
 	return rows
@@ -133,7 +133,7 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 				actor = p.T("admin.dashboard.system")
 			}
 		}
-		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.FormatTime(entry.CreatedAt, "Y-m-d H:i")))
+		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.StampTime(appsupport.AppZone(), entry.CreatedAt, "Y-m-d H:i")))
 	}
 
 	return rows
@@ -145,7 +145,7 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 func (r *DashboardController) stats(data *views.AdminDashboardData) {
 	// Window bounds are display-timezone days, like the chart buckets, bound
 	// as UTC times: the KPI and the chart never disagree.
-	today := appsupport.InDisplayZone(nil).StartOfDay()
+	today := appsupport.InZone(appsupport.AppZone(), nil).StartOfDay()
 	current := appsupport.StoredTime(today.Copy().SubDays(29))
 	previous := appsupport.StoredTime(today.Copy().SubDays(59))
 

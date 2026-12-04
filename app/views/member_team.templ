@@ -173,8 +173,8 @@ templ TeamMembers(p *Page, d MembersData) {
 										<span class={ "label", templ.KV("label-primary", member.IsOwner), templ.KV("label-default", !member.IsOwner) }>{ p.T("ui.roles." + member.Role) }</span>
 									}
 								</td>
-								<td class="hidden-xs text-muted text-mono">{ orDash(member.Joined) }</td>
-								<td class="hidden-xs text-muted text-mono">{ orDefault(member.LastLogin, p.T("team.members.never")) }</td>
+								<td class="hidden-xs text-muted text-mono">@WhenOr(member.Joined, "—")</td>
+								<td class="hidden-xs text-muted text-mono">@WhenOr(member.LastLogin, p.T("team.members.never"))</td>
 								<td class="text-right">
 									if member.ID == d.UserID && !member.IsOwner {
 										@rowMenu(p, member.Display()) {
@@ -340,9 +340,9 @@ templ inviteLinkModal(p *Page) {
 type TokenRow struct {
 	ID       uint
 	Name     string
-	Created  string
-	LastUsed string
-	Expires  string
+	Created  support.Stamp
+	LastUsed support.Stamp
+	Expires  support.Stamp
 	Revoked  bool
 	Expired  bool
 }
@@ -419,9 +419,9 @@ templ TeamAPI(p *Page, d TokensData) {
 								for _, token := range d.Rows {
 									<tr data-token={ fmt.Sprint(token.ID) }>
 										<td><strong>{ token.Name }</strong></td>
-										<td class="hidden-xs text-muted text-mono">{ orDefault(token.Created, p.T("team.settings.api.none")) }</td>
-										<td class="hidden-xs text-muted text-mono">{ orDefault(token.LastUsed, p.T("team.settings.api.never")) }</td>
-										<td class="text-muted text-mono">{ orDefault(token.Expires, p.T("team.settings.api.never")) }</td>
+										<td class="hidden-xs text-muted text-mono">@WhenOr(token.Created, p.T("team.settings.api.none"))</td>
+										<td class="hidden-xs text-muted text-mono">@WhenOr(token.LastUsed, p.T("team.settings.api.never"))</td>
+										<td class="text-muted text-mono">@WhenOr(token.Expires, p.T("team.settings.api.never"))</td>
 										<td>
 											if token.Revoked {
 												<span class="label label-danger">{ p.T("team.settings.api.status_revoked") }</span>
@@ -479,8 +479,8 @@ templ tokenModal(p *Page) {
 					@FormGroup("token-name", p.T("team.settings.api.name_label"), p.Errors["name"], "") {
 						<input type="text" id="token-name" name="name" class="form-control" maxlength="100" required autofocus placeholder={ p.T("team.settings.api.name_placeholder") }/>
 					}
-					@FormGroup("token-expires", p.T("team.settings.api.expires_label"), p.Errors["expires_at"], p.T("team.settings.api.expires_hint")) {
-						@DatePicker(p, "token-expires", "expires_at", "", false, tomorrow(), "", "")
+					@FormGroup("token-expires", p.T("team.settings.api.expires_label"), p.Errors["expires_at"], p.Tf("team.settings.api.expires_hint", map[string]string{"zone": p.TimeZone().String()})) {
+						@DatePicker(p, "token-expires", "expires_at", "", false, tomorrow(p), "", "")
 					}
 				</div>
 				<div class="modal-footer">

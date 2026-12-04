@@ -251,7 +251,7 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 		return false
 	}
 	plan, _ := r.plans.Find(sub.PlanID)
-	replaces := map[string]string{"plan": planName(plan), "team": team.Name, "days": strconv.Itoa(left), "date": formatDate(sub.EndsAt)}
+	replaces := map[string]string{"plan": planName(plan), "team": team.Name, "days": strconv.Itoa(left), "date": formatDate(owner, sub.EndsAt)}
 	if sub.Period == models.PeriodTrial {
 		notify(owner, "billing.trial_ending", replaces, map[string]any{"url": billingURL(team)})
 		return true
@@ -279,7 +279,7 @@ func (r *BillingService) notifyPaid(team *models.Team, invoice *models.Invoice) 
 	if owner == nil || sub == nil {
 		return
 	}
-	until := formatDate(sub.EndsAt)
+	until := formatDate(owner, sub.EndsAt)
 	notify(owner, "billing.paid", map[string]string{"plan": invoice.PlanName, "team": team.Name, "date": until}, map[string]any{"url": invoiceURL(team, invoice)})
 	r.mail("billing.paid", owner, map[string]string{
 		"team": team.Name, "plan": invoice.PlanName, "number": invoice.Number,

@@ -74,13 +74,13 @@ type TeamSeries struct {
 
 // TeamDashboardSeries is the team dashboard's charts, cached a minute per
 // team (two GROUP BY queries per dashboard view otherwise).
-func TeamDashboardSeries(teamID uint) TeamSeries {
+func TeamDashboardSeries(teamID uint, zone *time.Location) TeamSeries {
 	var out TeamSeries
-	key := fmt.Sprintf("team.series.%d.%s.%s", teamID, support.DisplayToday(), support.DisplayZoneName())
+	key := fmt.Sprintf("team.series.%d.%s.%s", teamID, support.Today(zone), zone.String())
 	if err := rememberJSON(key, time.Minute, func() (any, error) {
 		return TeamSeries{
-			Activity: support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, teamID),
-			Members:  support.DailyCounts("team_user", "created_at", "team_id = ?", 30, teamID),
+			Activity: support.DailyCounts(zone, "activity_logs", "created_at", "team_id = ?", 30, teamID),
+			Members:  support.DailyCounts(zone, "team_user", "created_at", "team_id = ?", 30, teamID),
 		}, nil
 	}, &out); err != nil {
 		facades.Log().Error(fmt.Sprintf("team series: %v", err))

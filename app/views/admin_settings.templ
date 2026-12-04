@@ -1,6 +1,10 @@
 package views
 
-import "goravel/app/support"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 // SettingsForm holds the stored (or just submitted) system settings.
 type SettingsForm struct {
@@ -39,7 +43,7 @@ templ AdminSettings(p *Page, f SettingsForm) {
 									@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
 								}
 								@FormGroup("timezone", p.T("admin.settings.field_timezone"), p.Errors["timezone"], p.T("admin.settings.field_timezone_hint")) {
-									@Select("timezone", timezoneOptions(), f.Timezone, nil)
+									@ZoneSelect(p, timezoneOptions(), f.Timezone)
 								}
 							}
 						</div>
@@ -149,8 +153,8 @@ type PasskeyPanel struct {
 type PasskeyItem struct {
 	ID         uint
 	Name       string
-	CreatedAt  string
-	LastUsedAt string
+	CreatedAt  support.Stamp
+	LastUsedAt support.Stamp
 }
 
 // TwoFactorManage is the 2FA management body shared by the admin panel and
@@ -228,9 +232,9 @@ templ passkeyBox(p *Page, k PasskeyPanel) {
 							<div class="passkey-meta">
 								<strong>{ item.Name }</strong>
 								<small class="text-muted">
-									{ p.Tf("settings.two_factor.passkey_added_at", map[string]string{"date": item.CreatedAt}) }
-									if item.LastUsedAt != "" {
-										· { p.Tf("settings.two_factor.passkey_used_at", map[string]string{"date": item.LastUsedAt}) }
+									{ p.Tf("settings.two_factor.passkey_added_at", map[string]string{"date": item.CreatedAt.Text}) }
+									if item.LastUsedAt.Text != "" {
+										· { p.Tf("settings.two_factor.passkey_used_at", map[string]string{"date": item.LastUsedAt.Text}) }
 									}
 								</small>
 							</div>
@@ -285,4 +289,19 @@ func timezoneOptions() []Option {
 	}
 
 	return options
+}
+
+// ZoneSelect is the timezone select (name "timezone") with a live "now" in
+// the chosen zone and, when the browser's own zone differs, a shortcut to
+// it (daterange.js zoneField). An empty value stands for the app's zone.
+templ ZoneSelect(p *Page, options []Option, value string) {
+	<div x-data="zoneField" data-app-zone={ support.AppZone().String() }>
+		@Select("timezone", options, value, templ.Attributes{"x-ref": "select"})
+		<p class="help-block zone-field" x-cloak x-show="now || device">
+			<span x-show="now"><i class="fa fa-clock-o" aria-hidden="true"></i> { p.T("ui.timezone.now") } <span class="text-mono" x-text="now"></span></span>
+			<button type="button" class="btn btn-link btn-xs" x-show="device" x-on:click="use()" title={ p.T("ui.timezone.detect_hint") }>
+				<i class="fa fa-globe" aria-hidden="true"></i> <span x-text={ fmt.Sprintf("%s.replace(':zone', device)", jsString(p.T("ui.timezone.detect"))) }></span>
+			</button>
+		</p>
+	</div>
 }

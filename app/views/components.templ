@@ -1,6 +1,10 @@
 package views
 
-import "strings"
+import (
+	"strings"
+
+	"goravel/app/support"
+)
 
 // Building blocks on AdminLTE Lite markup (box, form-group, modal, …).
 // Layout rules for every page:
@@ -311,4 +315,26 @@ templ RowDelete(label, confirm string) {
 	<button type="button" class="btn-icon btn-icon-danger" title={ label } aria-label={ label } x-data x-on:click.prevent={ confirm }>
 		<i class="fa fa-trash"></i>
 	</button>
+}
+
+// WhenOr is When, or fallback for a missing time.
+templ WhenOr(s support.Stamp, fallback string) {
+	if s.Text != "" {
+		@When(s)
+	} else {
+		{ fallback }
+	}
+}
+
+// When shows a stored time in the display timezone; the tooltip gives it in
+// UTC (logs, the database), unless the display timezone is UTC. A missing
+// time renders nothing.
+templ When(s support.Stamp) {
+	if s.Text != "" {
+		if s.UTC != "" {
+			<time datetime={ s.ISO } title={ s.UTC }>{ s.Text }</time>
+		} else {
+			<time datetime={ s.ISO }>{ s.Text }</time>
+		}
+	}
 }

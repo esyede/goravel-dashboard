@@ -77,7 +77,7 @@ func FormatNewsTime(at *carbon.DateTime) string {
 		return ""
 	}
 
-	return support.InDisplayZone(at.Carbon).StdTime().Format(newsTimeLayout)
+	return support.InZone(support.AppZone(), at.Carbon).StdTime().Format(newsTimeLayout)
 }
 
 // Validate checks the form and returns field → lang key.
@@ -552,8 +552,8 @@ func (r *NewsService) parseTime(value string) *carbon.DateTime {
 	if value == "" {
 		return nil
 	}
-	// Typed in the display timezone; stored in UTC.
-	return support.StoredTime(support.ParseInDisplayZone(value, newsTimeLayout))
+	// Typed by an admin in the app's display timezone; stored in UTC.
+	return support.StoredTime(support.ParseInZone(support.AppZone(), value, newsTimeLayout))
 }
 
 func toAny(ids []uint) []any {

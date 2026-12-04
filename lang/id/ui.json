@@ -48,7 +48,9 @@
   "skip": "Lewati ke konten",
   "footer": {
     "terms": "Ketentuan",
-    "privacy": "Privasi"
+    "privacy": "Privasi",
+    "timezone_admin": "Tanggal ditampilkan dalam zona waktu ini. Ubah di Settings › System.",
+    "timezone_member": "Tanggal ditampilkan dalam zona waktu ini. Ubah di pengaturan akun."
   },
   "prefs": {
     "title": "Preferensi",
@@ -300,7 +302,8 @@
       "received": "Tanggal diterima",
       "submitted": "Tanggal dikirim"
     },
-    "any": ":field: semua"
+    "any": ":field: semua",
+    "zone_hint": "Hari dihitung dalam zona waktu ini"
   },
   "confirm": {
     "title": "Anda yakin?",
@@ -502,5 +505,16 @@
       "label": "Google OAuth client secret",
       "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
     }
+  },
+  "timezone": {
+    "now": "Sekarang:",
+    "detect": "Pakai zona perangkat ini (:zone)",
+    "detect_hint": "Pilih zona waktu yang dilaporkan browser Anda"
+  },
+  "trend": {
+    "week": "7 hari terakhir dibanding 7 hari sebelumnya",
+    "month": "30 hari terakhir dibanding 30 hari sebelumnya",
+    "month_new": "Baru dalam 30 hari terakhir (30 hari sebelumnya kosong)",
+    "added": "Ditambahkan dalam :count hari terakhir"
   }
 }

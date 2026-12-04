@@ -808,7 +808,7 @@ func orFallback(value, fallback string) string {
 	return value
 }
 
-// formatDate is the date shown in billing messages.
-func formatDate(at *carbon.DateTime) string {
-	return support.FormatTime(at, "d-m-Y")
+// formatDate is the date shown in a billing message to user (their zone).
+func formatDate(user *models.User, at *carbon.DateTime) string {
+	return support.FormatTime(support.ZoneNamed(user.Timezone), at, "d-m-Y")
 }

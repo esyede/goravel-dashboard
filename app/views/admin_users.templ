@@ -1,6 +1,7 @@
 package views
 
 import (
+	"goravel/app/support"
 	"fmt"
 	"strings"
 )
@@ -16,8 +17,8 @@ type UserListRow struct {
 	Email     string
 	Teams     []TeamRef
 	Suspended bool
-	LastLogin string
-	Joined    string
+	LastLogin support.Stamp
+	Joined    support.Stamp
 	TwoFactor bool
 	Verified  bool
 	KYC       string
@@ -118,8 +119,8 @@ templ AdminUsersIndex(p *Page, d UsersIndexData) {
 												<span class={ "label", KYCTone(user.KYC) } title={ p.T("ui.admin.kyc") } data-user-kyc={ user.KYC }>KYC: { p.T("kyc.status." + user.KYC) }</span>
 											}
 										</td>
-										<td class="hidden-xs text-muted text-mono">{ user.Joined }</td>
-										<td class="hidden-xs text-muted text-mono">{ orDefault(user.LastLogin, p.T("admin.users.never")) }</td>
+										<td class="hidden-xs text-muted text-mono">@When(user.Joined)</td>
+										<td class="hidden-xs text-muted text-mono">@WhenOr(user.LastLogin, p.T("admin.users.never"))</td>
 										<td class="text-right">
 											@RowActions() {
 												@RowEdit(userURL(user.ID, ""), p.T("admin.users.edit_action"), nil)
@@ -234,9 +235,10 @@ type UserDetail struct {
 	Name       string
 	Email      string
 	Locale     string
+	Timezone   string // the member's own display timezone; "" follows the app
 	Suspended  bool
-	VerifiedAt string
-	LastLogin  string
+	VerifiedAt support.Stamp
+	LastLogin  support.Stamp
 	KYC        string // none | pending | approved | rejected
 	KYCID      uint   // latest submission
 }
@@ -323,14 +325,22 @@ templ AdminUserShow(p *Page, d UserShowData) {
 							<li class="list-group-item">
 								{ p.T("admin.users.field_email") }
 								<span class="pull-right text-muted">
-									if d.User.VerifiedAt != "" {
-										<i class="fa fa-check-circle text-success"></i> { d.User.VerifiedAt }
+									if d.User.VerifiedAt.Text != "" {
+										<i class="fa fa-check-circle text-success"></i> @When(d.User.VerifiedAt)
 									} else {
 										{ p.T("admin.users.unverified") }
 									}
 								</span>
 							</li>
-							<li class="list-group-item">{ p.T("admin.users.column_last_login") } <span class="pull-right text-mono">{ orDefault(d.User.LastLogin, p.T("admin.users.never")) }</span></li>
+							<li class="list-group-item">{ p.T("admin.users.column_last_login") } <span class="pull-right text-mono">@WhenOr(d.User.LastLogin, p.T("admin.users.never"))</span></li>
+							<li class="list-group-item" data-user-timezone>
+								{ p.T("admin.users.field_timezone") }
+								if d.User.Timezone != "" {
+									<span class="pull-right text-mono" title={ p.T("admin.users.timezone_own") }>{ d.User.Timezone }</span>
+								} else {
+									<span class="pull-right text-muted" title={ p.T("admin.users.timezone_follow_hint") }>{ p.T("admin.users.timezone_follow") }</span>
+								}
+							</li>
 							if p.Feature("kyc") {
 								<li class="list-group-item">
 									{ p.T("ui.admin.kyc") }

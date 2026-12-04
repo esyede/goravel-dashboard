@@ -96,9 +96,10 @@ func (r *DeviceService) IssueRevokeToken(row *models.UserDevice) (string, error)
 // logged, never block the sign-in.
 func (r *DeviceService) alert(user *models.User, row *models.UserDevice, raw string) {
 	link := support.Link("/devices/revoke/", raw)
+	zone := support.ZoneNamed(user.Timezone)
 	data := map[string]string{
 		"device": DeviceName(row), "ip": row.IP,
-		"time": support.FormatTime(row.CreatedAt, "Y-m-d H:i:s") + " " + support.DisplayZoneName(), "link": link,
+		"time": support.FormatTime(zone, row.CreatedAt, "Y-m-d H:i:s") + " " + zone.String(), "link": link,
 	}
 	if err := NewMailService().Send("auth.new_device", user.Locale, user.Email, data); err != nil {
 		facades.Log().Error("new device mail: " + err.Error())

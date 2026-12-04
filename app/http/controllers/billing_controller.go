@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -40,7 +41,7 @@ func (r *BillingController) Show(ctx http.Context) http.Response {
 	}
 
 	status := r.billing.Status(team)
-	data := views.BillingData{Period: period, Status: r.statusView(team, status)}
+	data := views.BillingData{Period: period, Status: r.statusView(team, status, support.Zone(ctx))}
 	for _, plan := range r.plans.ForSale() {
 		data.Plans = append(data.Plans, r.planCard(&plan, status, period))
 	}
@@ -57,7 +58,7 @@ func (r *BillingController) Show(ctx http.Context) http.Response {
 		"invoice_status": {data.InvoiceStatus}, "period": {map[bool]string{true: "yearly", false: ""}[period == models.PeriodYearly]},
 	}, PerPage: perPage}
 	for _, invoice := range invoices {
-		data.Invoices = append(data.Invoices, invoiceRow(team, &invoice))
+		data.Invoices = append(data.Invoices, invoiceRow(team, &invoice, support.Zone(ctx)))
 	}
 
 	p := r.page(ctx, "billing.title")
@@ -136,10 +137,10 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 
 	// The payment box polls just the status list: no shell, no channels.
 	if ctx.Request().Query("part") == "status" {
-		return views.Render(ctx, http.StatusOK, views.InvoiceStatus(views.NewBarePage(ctx), invoiceRow(team, invoice)))
+		return views.Render(ctx, http.StatusOK, views.InvoiceStatus(views.NewBarePage(ctx), invoiceRow(team, invoice, support.Zone(ctx))))
 	}
 
-	data := views.InvoiceData{Invoice: invoiceRow(team, invoice), Live: r.billing.TransactionLive(invoice)}
+	data := views.InvoiceData{Invoice: invoiceRow(team, invoice, support.Zone(ctx)), Live: r.billing.TransactionLive(invoice)}
 	if invoice.Status == models.InvoiceUnpaid && (!data.Live || ctx.Request().Query("change") == "1") {
 		channels, err := r.billing.Channels(invoice)
 		if err != nil {
@@ -227,14 +228,14 @@ func (r *BillingController) GatewayCallback(ctx http.Context) http.Response {
 	return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"success": false})
 }
 
-func (r *BillingController) statusView(team *models.Team, status services.TeamBilling) views.BillingStatus {
+func (r *BillingController) statusView(team *models.Team, status services.TeamBilling, zone *time.Location) views.BillingStatus {
 	out := views.BillingStatus{State: status.State, CanTrial: status.CanTrial(), TrialDays: status.TrialDays}
 	if status.Plan != nil {
 		out.PlanName = status.Plan.Name
 	}
 	if sub := status.Subscription; sub != nil && status.State != services.BillingFree {
-		out.EndsAt = support.FormatTime(sub.EndsAt, "d-m-Y")
-		out.GraceEndsAt = support.FormatTime(status.GraceEndsAt, "d-m-Y")
+		out.EndsAt = support.StampTime(zone, sub.EndsAt, "d-m-Y")
+		out.GraceEndsAt = support.StampTime(zone, status.GraceEndsAt, "d-m-Y")
 		out.Period = sub.Period
 		out.CancelAtPeriodEnd = sub.CancelAtPeriodEnd
 	}
@@ -242,7 +243,7 @@ func (r *BillingController) statusView(team *models.Team, status services.TeamBi
 		out.NextPlan = status.NextPlan.Name
 	}
 	if open := r.openInvoice(team); open != nil {
-		row := invoiceRow(team, open)
+		row := invoiceRow(team, open, zone)
 		out.Open = &row
 	}
 
@@ -287,12 +288,12 @@ func monthly(plan *models.Plan, period string) uint64 {
 	return plan.PriceMonthly
 }
 
-func invoiceRow(team *models.Team, invoice *models.Invoice) views.InvoiceRow {
+func invoiceRow(team *models.Team, invoice *models.Invoice, zone *time.Location) views.InvoiceRow {
 	row := views.InvoiceRow{
 		ID: invoice.ID, Number: invoice.Number, PlanName: invoice.PlanName, Period: invoice.Period, Kind: invoice.Kind,
 		Status: invoice.Status, Amount: support.FormatIDR(invoice.Amount), URL: invoicePath(team, invoice),
-		Created: support.FormatTime(invoice.CreatedAt, "d-m-Y"), Due: support.FormatTime(invoice.DueAt, "d-m-Y H:i"),
-		Paid: support.FormatTime(invoice.PaidAt, "d-m-Y H:i"),
+		Created: support.StampTime(zone, invoice.CreatedAt, "d-m-Y"), Due: support.StampTime(zone, invoice.DueAt, "d-m-Y H:i"),
+		Paid: support.StampTime(zone, invoice.PaidAt, "d-m-Y H:i"),
 	}
 	if invoice.TotalAmount > 0 {
 		row.Total = support.FormatIDR(invoice.TotalAmount)
@@ -300,7 +301,7 @@ func invoiceRow(team *models.Team, invoice *models.Invoice) views.InvoiceRow {
 	}
 	row.Method, row.PayCode, row.CheckoutURL, row.QrURL = deref(invoice.PaymentName), deref(invoice.PayCode), deref(invoice.CheckoutURL), deref(invoice.QrURL)
 	row.TxStatus = deref(invoice.GatewayStatus)
-	row.TxExpires = support.FormatTime(invoice.TransactionExpiresAt, "d-m-Y H:i")
+	row.TxExpires = support.StampTime(zone, invoice.TransactionExpiresAt, "d-m-Y H:i")
 
 	return row
 }

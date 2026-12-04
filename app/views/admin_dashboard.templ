@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
 
 type TopTeam struct {
 	ID      uint
@@ -12,7 +16,7 @@ type SignupRow struct {
 	ID    uint
 	Name  string
 	Email string
-	At    string
+	At    support.Stamp
 }
 
 func (s SignupRow) Display() string {
@@ -44,10 +48,10 @@ type AdminDashboardData struct {
 	Version        string
 }
 
-func newUsersTrend(d AdminDashboardData) *Trend {
+func newUsersTrend(p *Page, d AdminDashboardData) *Trend {
 	if d.NewUsersDelta == nil {
 		if d.NewUsers > 0 {
-			return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d", d.NewUsers)}
+			return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d", d.NewUsers), Hint: p.T("ui.trend.month_new")}
 		}
 
 		return nil
@@ -56,9 +60,9 @@ func newUsersTrend(d AdminDashboardData) *Trend {
 	delta := *d.NewUsersDelta
 	switch {
 	case delta > 0:
-		return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d%%", delta)}
+		return &Trend{Tone: "success", Up: true, Text: fmt.Sprintf("+%d%%", delta), Hint: p.T("ui.trend.month")}
 	case delta < 0:
-		return &Trend{Tone: "warning", Down: true, Text: fmt.Sprintf("%d%%", delta)}
+		return &Trend{Tone: "warning", Down: true, Text: fmt.Sprintf("%d%%", delta), Hint: p.T("ui.trend.month")}
 	}
 
 	return &Trend{Tone: "success", Text: "0%"}
@@ -105,7 +109,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					@KPI(KPIProps{
 						Key: "total_users", Title: p.T("admin.dashboard.total_users"), Value: itoa(d.TotalUsers),
 						Caption: p.Count("admin.dashboard.kpi_new_caption", int(d.NewUsers)), Icon: "users", Tone: "info",
-						Trend: newUsersTrend(d), Spark: d.Signups.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
+						Trend: newUsersTrend(p, d), Spark: d.Signups.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
 						Attrs: templ.Attributes{"data-new-users": itoa(d.NewUsers), "data-new-users-delta": deltaAttr(d.NewUsersDelta)},
 					})
 				</div>
@@ -113,21 +117,21 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					@KPI(KPIProps{
 						Key: "total_teams", Title: p.T("admin.dashboard.total_teams"), Value: itoa(d.TotalTeams),
 						Caption: p.Count("admin.dashboard.added_30d", int(d.TeamSeries.Total())), Icon: "briefcase", Tone: "purple",
-						Trend: d.TeamSeries.Added(), Spark: d.TeamSeries.Counts(), Href: "/admin/teams", LinkLabel: p.T("ui.admin.teams"),
+						Trend: d.TeamSeries.Added(p), Spark: d.TeamSeries.Counts(), Href: "/admin/teams", LinkLabel: p.T("ui.admin.teams"),
 					})
 				</div>
 				<div class="col-lg-3 col-sm-6">
 					@KPI(KPIProps{
 						Key: "active_users", Title: p.T("admin.dashboard.active_users"), Value: itoa(d.ActiveUsers),
 						Caption: p.Count("admin.dashboard.kpi_sign_ins_caption", int(d.SignInSeries.Window(7, 0))), Icon: "sign-in", Tone: "success",
-						Trend: d.SignInSeries.WeekTrend(), Spark: d.SignInSeries.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
+						Trend: d.SignInSeries.WeekTrend(p), Spark: d.SignInSeries.Counts(), Href: "/admin/users", LinkLabel: p.T("admin.dashboard.view_users"),
 					})
 				</div>
 				<div class="col-lg-3 col-sm-6">
 					@KPI(KPIProps{
 						Key: "activity", Title: p.T("admin.dashboard.kpi_activity"), Value: itoa(d.ActivitySeries.Total()),
 						Caption: p.Count("admin.dashboard.kpi_activity_caption", int(d.ActivitySeries.Window(7, 0))), Icon: "bolt", Tone: "warning",
-						Trend: d.ActivitySeries.WeekTrend(), Spark: d.ActivitySeries.Counts(), Href: "/admin/activity-logs", LinkLabel: p.T("admin.dashboard.recent_activity_all"),
+						Trend: d.ActivitySeries.WeekTrend(p), Spark: d.ActivitySeries.Counts(), Href: "/admin/activity-logs", LinkLabel: p.T("admin.dashboard.recent_activity_all"),
 					})
 				</div>
 			</div>
@@ -136,7 +140,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					@Box(BoxProps{Title: p.T("admin.dashboard.chart_title"), Subtitle: p.T("admin.dashboard.chart_subtitle")}) {
 						@statBands([]StatBand{
 							{Label: p.T("admin.dashboard.band_signups"), Value: itoa(d.Signups.Total())},
-							{Label: p.T("ui.chart.this_week"), Value: itoa(d.Signups.Window(7, 0)), Trend: d.Signups.WeekTrend()},
+							{Label: p.T("ui.chart.this_week"), Value: itoa(d.Signups.Window(7, 0)), Trend: d.Signups.WeekTrend(p)},
 							{Label: p.T("admin.dashboard.band_busiest"), Value: p.busiestDay(d.Signups)},
 							{Key: "suspended_users", Label: p.T("admin.dashboard.suspended_short"), Value: itoa(d.Suspended)},
 						})
@@ -209,7 +213,7 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 										<div class="product-info">
 											<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", user.ID)) } class="product-title">
 												{ user.Display() }
-												<span class="pull-right text-muted text-mono"><small>{ user.At }</small></span>
+												<span class="pull-right text-muted text-mono"><small>@When(user.At)</small></span>
 											</a>
 											<span class="product-description">{ user.Email }</span>
 										</div>

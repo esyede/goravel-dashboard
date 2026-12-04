@@ -1,11 +1,13 @@
 package views
 
+import "goravel/app/support"
+
 // KYCState is the member's current verification state (their latest
 // submission); Status is none | pending | approved | rejected.
 type KYCState struct {
 	Status      string
-	SubmittedAt string
-	ReviewedAt  string
+	SubmittedAt support.Stamp
+	ReviewedAt  support.Stamp
 	Reason      string // rejection reason
 }
 
@@ -80,10 +82,10 @@ templ kycStatusBox(p *Page, state KYCState) {
 		if state.Status != "none" {
 			<dl class="dl-horizontal no-margin">
 				<dt>{ p.T("kyc.submitted_at") }</dt>
-				<dd class="text-mono">{ state.SubmittedAt }</dd>
-				if state.ReviewedAt != "" {
+				<dd class="text-mono">@When(state.SubmittedAt)</dd>
+				if state.ReviewedAt.Text != "" {
 					<dt>{ p.T("kyc.reviewed_at") }</dt>
-					<dd class="text-mono">{ state.ReviewedAt }</dd>
+					<dd class="text-mono">@When(state.ReviewedAt)</dd>
 				}
 			</dl>
 		}
@@ -153,7 +155,7 @@ templ kycUpload(p *Page, kind string, err string) {
 				}
 			</span>
 			<img class="kyc-preview" x-show="preview" x-cloak x-bind:src="preview" alt=""/>
-			<small class="kyc-file-name" x-show="name" x-cloak x-text="name"></small>
+			<small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:title="name"></small>
 			<span class="btn btn-primary btn-sm kyc-pick">
 				<span x-show="!preview">{ p.T("kyc.choose_file") }</span>
 				<span x-show="preview" x-cloak>{ p.T("kyc.change_file") }</span>

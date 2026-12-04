@@ -92,7 +92,7 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: team.Name}}
 
 	slotsUsed := r.invitations.SlotsUsed(team)
-	series := services.TeamDashboardSeries(team.ID)
+	series := services.TeamDashboardSeries(team.ID, support.Zone(ctx))
 	data := views.TeamDashboardData{
 		Pending:        int(r.invitations.PendingCount(team)),
 		SlotsUsed:      int(slotsUsed),
@@ -110,17 +110,17 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		data.News = NewsCards(support.User(ctx), services.NewNewsService().Latest(services.DashboardNewsCount()), 90)
 	}
 
-	for _, row := range r.memberRows(team) {
+	for _, row := range r.memberRows(team, support.Zone(ctx)) {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
 		})
 	}
-	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0) {
+	for _, row := range r.activityRows(team, teamActivityFilter{}, 10, 0, support.Zone(ctx)) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
-		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
+		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)))
 	}
 
 	return views.Render(ctx, http.StatusOK, views.TeamDashboard(p, data))
@@ -158,7 +158,7 @@ func (f teamActivityFilter) apply(query orm.Query) orm.Query {
 	return query
 }
 
-func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilter, limit, offset int) []any {
+func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilter, limit, offset int, zone *time.Location) []any {
 	var entries []struct {
 		ID          uint
 		Action      string
@@ -182,7 +182,7 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 		rows = append(rows, map[string]any{
 			"id": entry.ID, "action": entry.Action, "actorName": entry.ActorName, "actorType": entry.ActorType,
 			"subjectType": entry.SubjectType, "subjectId": entry.SubjectID,
-			"createdAt": support.FormatTime(entry.CreatedAt, "Y-m-d H:i"),
+			"createdAt": support.StampTime(zone, entry.CreatedAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -208,10 +208,10 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 
 	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
 	var entries []views.ActivityEntry
-	for _, row := range r.activityRows(team, filter, perPage, offset) {
+	for _, row := range r.activityRows(team, filter, perPage, offset, support.Zone(ctx)) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
-		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(string)))
+		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)))
 	}
 
 	memberValue := ""
@@ -359,18 +359,18 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		IsAdmin:     role == services.RoleAdmin,
 		RoleFilter:  ctx.Request().Query("role"),
 	}
-	_, all := r.memberPage(team, "", 1, 0)
+	_, all := r.memberPage(team, "", 1, 0, support.Zone(ctx))
 	data.Total = int(all)
-	_, filtered := r.memberPage(team, data.RoleFilter, 1, 0)
+	_, filtered := r.memberPage(team, data.RoleFilter, 1, 0, support.Zone(ctx))
 	page, lastPage, offset, perPage := support.Paginate(ctx, filtered)
 	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}, PerPage: perPage}
-	rows, _ := r.memberPage(team, data.RoleFilter, perPage, offset)
+	rows, _ := r.memberPage(team, data.RoleFilter, perPage, offset, support.Zone(ctx))
 	for _, row := range rows {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
-			Joined: member["joined"].(string), LastLogin: member["lastLogin"].(string),
+			Joined: member["joined"].(support.Stamp), LastLogin: member["lastLogin"].(support.Stamp),
 		})
 	}
 	for _, row := range r.pendingRows(team) {
@@ -486,8 +486,8 @@ func (r *TeamController) routeMember(ctx http.Context, team *models.Team) *model
 }
 
 // memberRows lists team members with their flags for the members table.
-func (r *TeamController) memberRows(team *models.Team) []any {
-	rows, _ := r.memberPage(team, "", 0, 0)
+func (r *TeamController) memberRows(team *models.Team, zone *time.Location) []any {
+	rows, _ := r.memberPage(team, "", 0, 0, zone)
 
 	return rows
 }
@@ -495,7 +495,7 @@ func (r *TeamController) memberRows(team *models.Team) []any {
 // memberPage is one page of the team's members (limit 0 = all), optionally
 // one role ("owner" is the team's owner), and the total of that filter. One
 // query: members join their user rows.
-func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int) ([]any, int64) {
+func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int, zone *time.Location) ([]any, int64) {
 	query := func() contractsorm.Query {
 		q := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").Where("tu.team_id = ?", team.ID)
 		switch {
@@ -541,8 +541,8 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 			"email":     member.Email,
 			"isOwner":   role == services.RoleOwner,
 			"role":      role,
-			"joined":    support.FormatTime(member.JoinedAt, "Y-m-d H:i"),
-			"lastLogin": support.FormatTime(member.LastLoginAt, "Y-m-d H:i"),
+			"joined":    support.StampTime(zone, member.JoinedAt, "Y-m-d H:i"),
+			"lastLogin": support.StampTime(zone, member.LastLoginAt, "Y-m-d H:i"),
 		})
 	}
 
@@ -566,7 +566,7 @@ func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 	tokens, _ := r.apiTokens.Page(team, status, perPage, offset)
 	rows := make([]views.TokenRow, 0, len(tokens))
 	for index := range tokens {
-		rows = append(rows, apiTokenRow(&tokens[index]))
+		rows = append(rows, apiTokenRow(&tokens[index], support.Zone(ctx)))
 	}
 	pager := views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: fmt.Sprintf("/teams/%d/settings/api", team.ID), Query: url.Values{"status": {status}}, PerPage: perPage}
 
@@ -595,7 +595,7 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 	var expiresAt *carbon.DateTime
 	if value := strings.TrimSpace(ctx.Request().Input("expires_at")); value != "" {
 		// A day in the display timezone (its start), stored in UTC.
-		parsed := carbon.Parse(value, support.DisplayZoneName())
+		parsed := carbon.Parse(value, support.Zone(ctx).String())
 		if parsed.HasError() || parsed.IsZero() {
 			support.FlashErrors(ctx, map[string]string{"expires_at": "team.settings.api.expires_invalid"})
 			return ctx.Response().Redirect(http.StatusFound, page)
@@ -658,13 +658,13 @@ func (r *TeamController) canManageTokens(ctx http.Context) bool {
 }
 
 // apiTokenRow shapes one token for the settings table (M14-3).
-func apiTokenRow(token *models.ApiToken) views.TokenRow {
+func apiTokenRow(token *models.ApiToken, zone *time.Location) views.TokenRow {
 	return views.TokenRow{
 		ID:       token.ID,
 		Name:     token.Name,
-		Created:  support.FormatTime(token.CreatedAt, "Y-m-d H:i"),
-		LastUsed: support.FormatTime(token.LastUsedAt, "Y-m-d H:i"),
-		Expires:  support.FormatTime(token.ExpiresAt, "Y-m-d"),
+		Created:  support.StampTime(zone, token.CreatedAt, "Y-m-d H:i"),
+		LastUsed: support.StampTime(zone, token.LastUsedAt, "Y-m-d H:i"),
+		Expires:  support.StampTime(zone, token.ExpiresAt, "Y-m-d"),
 		Revoked:  token.RevokedAt != nil,
 		Expired:  token.RevokedAt == nil && token.ExpiresAt != nil && token.ExpiresAt.Lt(carbon.Now()),
 	}
