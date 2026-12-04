@@ -24,7 +24,7 @@ var MailSettings = []SettingField{
 var RetentionSettings = []SettingField{
 	{Key: "prune.token_grace_hours", Kind: KindInt, Default: "24", Min: 0, Max: 720, Env: "PRUNE_TOKEN_GRACE_HOURS"},
 	{Key: "prune.failed_jobs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650, Env: "PRUNE_FAILED_JOBS_DAYS"},
-	{Key: "prune.activity_logs_days", Kind: KindInt, Default: "0", Min: 0, Max: 3650, Env: "PRUNE_ACTIVITY_LOGS_DAYS"},
+	{Key: "prune.activity_logs_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650, Env: "PRUNE_ACTIVITY_LOGS_DAYS"},
 }
 
 func init() {

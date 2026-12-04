@@ -449,7 +449,7 @@
     },
     "prune_activity_logs_days": {
       "label": "Activity log (days)",
-      "help": "Audit entries older than this are deleted; 0 = keep forever (recommended)."
+      "help": "Audit entries older than this are deleted; 0 = keep forever. The default, a year, keeps the log and its pages fast."
     },
     "backup_disk": {
       "label": "Backup disk",

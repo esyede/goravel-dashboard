@@ -449,7 +449,7 @@
     },
     "prune_activity_logs_days": {
       "label": "Log aktivitas (hari)",
-      "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya (disarankan)."
+      "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya. Bawaannya satu tahun, agar log dan halamannya tetap cepat."
     },
     "backup_disk": {
       "label": "Disk backup",

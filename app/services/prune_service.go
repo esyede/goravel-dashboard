@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -42,20 +43,24 @@ func (r *PruneService) Prune() (PruneResult, error) {
 
 	if days := settings.Int(nil, "prune.notifications_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
-		res, err = facades.Orm().Query().WhereNotNull("read_at").Where("created_at < ?", cutoff).Delete(&models.Notification{})
+		deleted, err := pruneInBatches("notifications", func(query orm.Query) orm.Query {
+			return query.WhereNotNull("read_at").Where("created_at < ?", cutoff)
+		})
 		if err != nil {
 			return result, err
 		}
-		result["notifications"] = res.RowsAffected
+		result["notifications"] = deleted
 	}
 
 	if days := settings.Int(nil, "prune.activity_logs_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
-		res, err = facades.Orm().Query().Where("created_at < ?", cutoff).Delete(&models.ActivityLog{})
+		deleted, err := pruneInBatches("activity_logs", func(query orm.Query) orm.Query {
+			return query.Where("created_at < ?", cutoff)
+		})
 		if err != nil {
 			return result, err
 		}
-		result["activity_logs"] = res.RowsAffected
+		result["activity_logs"] = deleted
 	}
 
 	if days := settings.Int(nil, "prune.failed_jobs_days"); days > 0 {
@@ -68,4 +73,34 @@ func (r *PruneService) Prune() (PruneResult, error) {
 	}
 
 	return result, nil
+}
+
+// PruneBatchSize is how many rows one DELETE removes.
+var PruneBatchSize = 5000
+
+// pruneInBatches deletes the rows matched by where, oldest id first, a
+// batch per statement: a first prune of a large table (millions of
+// activity rows) would otherwise be one statement holding its locks, and on
+// SQLite the write lock, until it ends. Each batch is bounded by the id of
+// its last row, found first (MySQL takes no LIMIT in a DELETE subquery).
+func pruneInBatches(table string, where func(orm.Query) orm.Query) (int64, error) {
+	var total int64
+	for {
+		var bound []struct{ ID uint }
+		if err := where(facades.Orm().Query().Table(table)).Select("id").OrderBy("id").Offset(PruneBatchSize - 1).Limit(1).Get(&bound); err != nil {
+			return total, err
+		}
+		query := where(facades.Orm().Query().Table(table))
+		if len(bound) == 1 {
+			query = query.Where("id <= ?", bound[0].ID)
+		}
+		res, err := query.Delete()
+		if err != nil {
+			return total, err
+		}
+		total += res.RowsAffected
+		if len(bound) == 0 || res.RowsAffected == 0 {
+			return total, nil
+		}
+	}
 }

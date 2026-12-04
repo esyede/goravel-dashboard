@@ -108,6 +108,30 @@ func (s *OperationsTestSuite) TestPruneRemovesStaleRowsOnly() {
 	s.Equal("new read", notifications[1].Title)
 }
 
+// The activity log keeps a year by default and is pruned a batch at a time;
+// every old row goes, whatever the batch size, and newer ones stay.
+func (s *OperationsTestSuite) TestActivityLogPrunedInBatches() {
+	s.Equal(365, services.NewSettingsService().Int(nil, "prune.activity_logs_days"))
+	saved := services.PruneBatchSize
+	services.PruneBatchSize = 4
+	defer func() { services.PruneBatchSize = saved }()
+
+	now := carbon.Now()
+	var rows []models.ActivityLog
+	for i := 0; i < 11; i++ {
+		rows = append(rows, models.ActivityLog{ActorType: "user", Action: "auth.login", CreatedAt: carbon.NewDateTime(now.Copy().SubDays(400 + i))})
+	}
+	rows = append(rows, models.ActivityLog{ActorType: "user", Action: "auth.login", CreatedAt: carbon.NewDateTime(now.Copy().SubDays(10))})
+	s.Nil(facades.Orm().Query().Create(&rows))
+
+	result, err := services.NewPruneService().Prune()
+	s.Nil(err)
+	s.Equal(int64(11), result["activity_logs"])
+	count, err := facades.Orm().Query().Model(&models.ActivityLog{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), count)
+}
+
 // With the database connection, MailService.Send stores a job instead of
 // talking to SMTP inside the request; template errors still fail fast.
 func (s *OperationsTestSuite) TestMailIsQueued() {
