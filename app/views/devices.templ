@@ -102,8 +102,8 @@ templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
 						<span class="product-description">
 							<span class="text-mono">{ device.IP }</span>
 							· { p.Tf("devices.last_active", map[string]string{"time": device.LastSeen}) }
-							· { p.Tf("devices.signed_in", map[string]string{"time": device.SignedIn}) }
 						</span>
+						<span class="product-description">{ p.Tf("devices.signed_in", map[string]string{"time": device.SignedIn}) }</span>
 					</div>
 				</li>
 			}

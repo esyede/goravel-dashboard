@@ -190,6 +190,9 @@
 
 /* Devices list (member page, admin user detail): inset like the inbox. */
 .device-list { padding: 0 16px; }
+.device-list > .item,
+.device-list > .item:first-child,
+.device-list > .item:last-child { padding: 12px 0; }
 .device-list .product-title .label { margin-left: 6px; }
 
 /* Icons missing from AdminLTE Lite (same stroke-mask technique). */
