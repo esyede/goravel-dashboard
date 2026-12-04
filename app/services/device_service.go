@@ -58,7 +58,7 @@ func (r *DeviceService) Register(ctx http.Context, user *models.User, alert bool
 
 	row := models.UserDevice{
 		UserID: user.ID, Browser: browser, OS: os, Fingerprint: fingerprint,
-		UserAgent: ua, IP: ctx.Request().Ip(), LastSeenAt: carbon.NewDateTime(carbon.Now()),
+		UserAgent: ua, IP: support.ClientIP(ctx), LastSeenAt: carbon.NewDateTime(carbon.Now()),
 	}
 	if err := facades.Orm().Query().Create(&row); err != nil {
 		return nil, fmt.Errorf("create device: %w", err)
@@ -142,7 +142,7 @@ func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 	}
 	if row.LastSeenAt == nil || row.LastSeenAt.Lt(carbon.Now().SubSeconds(deviceSeenEvery)) {
 		if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
-			Update(map[string]any{"last_seen_at": carbon.NewDateTime(carbon.Now()), "ip": ctx.Request().Ip()}); err != nil {
+			Update(map[string]any{"last_seen_at": carbon.NewDateTime(carbon.Now()), "ip": support.ClientIP(ctx)}); err != nil {
 			facades.Log().Warning(fmt.Sprintf("device %d last seen: %v", row.ID, err))
 		}
 	}

@@ -22,7 +22,7 @@ func Log(ctx http.Context, action string, subjectType string, subjectID *uint, t
 		SubjectType: subjectType,
 		SubjectID:   subjectID,
 		TeamID:      teamID,
-		IP:          support.Truncate(ctx.Request().Ip(), 45),
+		IP:          support.Truncate(support.ClientIP(ctx), 45),
 		UserAgent:   support.Truncate(ctx.Request().Header("User-Agent"), 255), // varchar(255)
 	}
 

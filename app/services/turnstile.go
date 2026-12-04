@@ -11,6 +11,8 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+
+	"goravel/app/support"
 )
 
 // Cloudflare Turnstile (feature "turnstile") guards the member login form:
@@ -65,7 +67,7 @@ func VerifyTurnstile(ctx http.Context) error {
 		"secret":   {NewSettingsService().String(ctx, "turnstile.secret_key")},
 		"response": {token},
 	}
-	if ip := ctx.Request().Ip(); ip != "" {
+	if ip := support.ClientIP(ctx); ip != "" {
 		form.Set("remoteip", ip)
 	}
 	response, err := turnstileClient.Post(TurnstileVerifyURL, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))

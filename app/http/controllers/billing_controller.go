@@ -217,7 +217,7 @@ func (r *BillingController) GatewayCallback(ctx http.Context) http.Response {
 	case err == nil:
 		return ctx.Response().Json(http.StatusOK, map[string]any{"success": true})
 	case errors.Is(err, services.ErrBillingCallbackSignature):
-		facades.Log().Warning(gateway + " callback: bad signature from " + ctx.Request().Ip())
+		facades.Log().Warning(gateway + " callback: bad signature from " + support.ClientIP(ctx))
 		return ctx.Response().Json(http.StatusUnauthorized, map[string]any{"success": false, "message": "invalid signature"})
 	case errors.Is(err, services.ErrBillingCallbackUnknown):
 		return ctx.Response().Json(http.StatusNotFound, map[string]any{"success": false, "message": "unknown invoice"})

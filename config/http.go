@@ -30,22 +30,23 @@ func init() {
 				// Optional, default is 4096 KB
 				"body_limit":   12288, // KB: room for the two KYC photos (5 MB each)
 				"header_limit": 4096,
-				// Behind a reverse proxy: read the client IP (rate limits, audit
-				// log) from this header, but only for requests coming from
-				// HTTP_TRUSTED_PROXIES (comma-separated IPs/CIDRs). Unset = use
-				// the socket address; the header is never trusted from others.
-				// Without trusted proxies Fiber would take the header from any
-				// client (a spoofed IP per request defeats every rate limit),
-				// so it is only read when HTTP_TRUSTED_PROXIES is set.
-				"proxy_header":               proxyHeader(config.EnvString("HTTP_PROXY_HEADER", ""), trustedProxies),
-				"enable_trusted_proxy_check": len(trustedProxies) > 0,
-				"trusted_proxies":            trustedProxies,
+				// The client IP behind a reverse proxy is read by
+				// support.ClientIP (see http.client_ip): Fiber reports the
+				// socket address only, since it would return a proxy header's
+				// raw value (X-Forwarded-For included) as the IP.
 				"route": func() (route.Route, error) {
 					return fiberfacades.Route("fiber"), nil
 				},
 				// No "template" engine: pages are templ components rendered by
 				// app/views (compiled into the binary), not ctx.Response().View().
 			},
+		},
+		// Client IP behind a reverse proxy (support.ClientIP): the header the
+		// proxy sets (X-Real-IP, X-Forwarded-For, CF-Connecting-IP) is read
+		// only for requests from HTTP_TRUSTED_PROXIES (IPs/CIDRs).
+		"client_ip": map[string]any{
+			"header":          proxyHeader(config.EnvString("HTTP_PROXY_HEADER", ""), trustedProxies),
+			"trusted_proxies": trustedProxies,
 		},
 		// HTTP URL
 		"url": config.Env("APP_URL", "http://localhost"),

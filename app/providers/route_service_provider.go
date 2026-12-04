@@ -51,7 +51,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 			// Same normalisation as the account lookup: " A@b.com" and
 			// "a@b.com" share one bucket.
 			limit.PerMinutes(10, 5).By("email:" + strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))),
-			limit.PerMinutes(10, 20).By("ip:" + ctx.Request().Ip()),
+			limit.PerMinutes(10, 20).By("ip:" + support.ClientIP(ctx)),
 		}
 	})
 
@@ -61,7 +61,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// throttled; the hourly cap per address still stops mail flooding.
 	facades.RateLimiter().ForWithLimits("admin-magic-link", func(ctx http.Context) []http.Limit {
 		email := strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))
-		ip := ctx.Request().Ip()
+		ip := support.ClientIP(ctx)
 
 		return []http.Limit{
 			limit.PerMinutes(10, 5).By("email-ip:" + email + "|" + ip),
@@ -73,7 +73,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// 2FA enable/disable/recovery: codes are 6 digits, so guesses are
 	// capped per session and per IP.
 	facades.RateLimiter().ForWithLimits("two-factor", func(ctx http.Context) []http.Limit {
-		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip())}
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx))}
 		if session := ctx.Request().Session(); session != nil {
 			limits = append(limits, limit.PerMinutes(10, 10).By("session:"+session.GetID()))
 		}
@@ -85,7 +85,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// over with every magic link, so guesses are also capped per account,
 	// across sessions and links, for the hour and the day.
 	facades.RateLimiter().ForWithLimits("two-factor-login", func(ctx http.Context) []http.Limit {
-		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip())}
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx))}
 		if accountType, id, ok := support.TwoFactorChallenge(ctx); ok {
 			account := accountType + ":" + strconv.FormatUint(uint64(id), 10)
 			limits = append(limits,
@@ -100,7 +100,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// so they get their own buckets: per IP, and per link (by its hash).
 	facades.RateLimiter().ForWithLimits("device-revoke", func(ctx http.Context) []http.Limit {
 		return []http.Limit{
-			limit.PerMinutes(10, 30).By("ip:" + ctx.Request().Ip()),
+			limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx)),
 			limit.PerMinutes(10, 10).By("link:" + support.HashToken(ctx.Request().Route("token"))),
 		}
 	})
