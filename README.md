@@ -180,6 +180,11 @@ HTTP_PROXY_HEADER=X-Real-IP           # behind a proxy: real client IP …
 HTTP_TRUSTED_PROXIES=127.0.0.1        # … only from these proxies
 ```
 
+Logs go to `storage/logs` (daily files, 7 kept; `info` and up in production). Set `LOG_STDOUT=true`
+to also write them to stdout for a container or the systemd journal, and `LOG_REQUESTS=true` for one
+line per request. Every response carries an `X-Request-Id` (the proxy's, or a new one); a crash is
+logged with that id and its stack trace.
+
 With `APP_ENV=production` the server refuses to start (exit code 1, the reason on stderr and in
 the log) while `APP_DEBUG` is on, `APP_URL` is missing or points at localhost, or `MAIL_DRIVER` is
 `dev`; a missing or malformed `APP_KEY` is refused in every environment. Other environments only

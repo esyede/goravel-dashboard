@@ -2,6 +2,7 @@ package routes
 
 import (
 	"fmt"
+	"runtime/debug"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/contracts/route"
@@ -21,7 +22,10 @@ func Web() {
 		return views.RenderError(ctx, http.StatusNotFound)
 	})
 	facades.Route().Recover(func(ctx http.Context, err any) {
-		facades.Log().Error(fmt.Sprintf("recover: %v", err))
+		// The stack and the request id lead from a user's report (the id is
+		// in the response's X-Request-Id) to the line that panicked.
+		facades.Log().Error(fmt.Sprintf("panic: %v | %s %s | id=%s\n%s",
+			err, ctx.Request().Method(), ctx.Request().Path(), support.RequestID(ctx), debug.Stack()))
 		_ = views.RenderError(ctx, http.StatusInternalServerError).Render()
 	})
 	authController := controllers.NewAuthController()

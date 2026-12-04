@@ -33,3 +33,19 @@ func (s *SecurityHeadersTestSuite) TestHardeningHeadersOnEveryResponse() {
 		s.Equal("same-origin", headers.Get("Referrer-Policy"), uri)
 	}
 }
+
+// Every response carries a request id: the proxy's when it looks like one,
+// a fresh one otherwise (it ties a report to its log line).
+func (s *SecurityHeadersTestSuite) TestRequestID() {
+	res, err := s.Http(s.T()).Get("/login")
+	s.Nil(err)
+	s.Regexp(`^[0-9a-f]{24}$`, res.Headers().Get("X-Request-Id"))
+
+	res, err = s.Http(s.T()).WithHeader("X-Request-Id", "lb-7f3a9c21e0").Get("/up")
+	s.Nil(err)
+	s.Equal("lb-7f3a9c21e0", res.Headers().Get("X-Request-Id"))
+
+	res, err = s.Http(s.T()).WithHeader("X-Request-Id", "<script>").Get("/up")
+	s.Nil(err)
+	s.Regexp(`^[0-9a-f]{24}$`, res.Headers().Get("X-Request-Id"))
+}
