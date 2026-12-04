@@ -21,8 +21,9 @@ type DayCount struct {
 }
 
 // DailyCounts counts rows of table per day over the last `days` days
-// (today included), one bucket per day, zero-filled. The day boundaries come
-// from carbon (app.timezone) and are compared in the query, so no engine
+// (today included), one bucket per day, zero-filled. The days are those of
+// the display timezone; their boundaries are bound to the query as UTC
+// times, so no engine
 // buckets by its own idea of a day: SQLite's DATE() would turn a stored
 // "+07:00" time into UTC first, and Postgres/MySQL follow the session zone.
 //
@@ -33,7 +34,7 @@ type DayCount struct {
 // table, column and where are code constants — never pass request input.
 // where may be empty; its placeholders are bound from args.
 func DailyCounts(table, column, where string, days int, args ...any) []DayCount {
-	today := carbon.Now().StartOfDay()
+	today := InDisplayZone(nil).StartOfDay()
 	start := today.Copy().SubDays(days - 1)
 
 	closed, cached := []int64{}, false
@@ -76,7 +77,7 @@ func countDays(table, column, where string, start *carbon.Carbon, n int, args []
 		return []int64{}, nil
 	}
 	// Times are bound, not strings (see DayRange.Clauses).
-	bound := func(day int) *carbon.DateTime { return carbon.NewDateTime(start.Copy().AddDays(day)) }
+	bound := func(day int) *carbon.DateTime { return StoredTime(start.Copy().AddDays(day)) }
 
 	selects := make([]string, 0, n)
 	bounds := make([]any, 0, 2*n)
@@ -108,7 +109,7 @@ func countDays(table, column, where string, start *carbon.Carbon, n int, args []
 
 // seriesCacheKey names one series' closed days on one date.
 func seriesCacheKey(table, column, where string, days int, date string, args []any) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%s|%d|%v", table, column, where, days, args))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%s|%d|%v|%s", table, column, where, days, args, DisplayZoneName()))
 
 	return "series." + date + "." + hex.EncodeToString(sum[:12])
 }

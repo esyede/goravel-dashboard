@@ -63,9 +63,11 @@ const (
 // settingSpecs is the strict I12 whitelist; unknown keys are rejected.
 // Feature and system fields register themselves (registerSettingFields).
 var settingSpecs = map[string]SettingField{
-	"app.name":                    {Kind: KindString, Group: "app"},
-	"app.support_email":           {Kind: KindString, Group: "app"},
-	"app.default_locale":          {Kind: KindString, Group: "app", Default: "en"},
+	"app.name":           {Kind: KindString, Group: "app"},
+	"app.support_email":  {Kind: KindString, Group: "app"},
+	"app.default_locale": {Kind: KindString, Group: "app", Default: "en"},
+	// Dates are stored in UTC (app.timezone); this is the zone people read.
+	"app.display_timezone":        {Kind: KindSelect, Group: "app", Default: "UTC", Options: support.Timezones, Env: "APP_DISPLAY_TIMEZONE"},
 	"auth.signup_enabled":         {Kind: KindBool, Group: "access", Default: "true"},
 	"app.maintenance":             {Kind: KindBool, Group: "maintenance", Default: "false"},
 	"security.two_factor_enabled": {Kind: KindBool, Group: "security", Default: "false"},
@@ -202,6 +204,7 @@ func newSettingsSnapshot(raw string, stored map[string]string) *settingsSnapshot
 // the settings table outside Update.
 func ForgetSettingsCache() {
 	facades.Cache().Forget(settingsStoreKey)
+	support.ForgetDisplayZone()
 }
 
 // String returns one setting's effective value: the value saved in the

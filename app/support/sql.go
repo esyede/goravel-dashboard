@@ -29,8 +29,8 @@ func FormatTime(at *carbon.DateTime, layout string) string {
 		return ""
 	}
 
-	// pgx scans timestamptz in the process's local zone: show app.timezone.
-	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).Format(layout)
+	// Stored in UTC, read in the display timezone (Settings › System).
+	return at.Copy().SetLocation(DisplayZone()).Format(layout)
 }
 
 // LocalPath reports whether target is a path on this site, safe to redirect

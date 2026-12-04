@@ -127,8 +127,8 @@ func NewBackupService() *BackupService {
 	return &BackupService{}
 }
 
-// backupZone is app.timezone: archive names and times read the same on
-// every server.
+// backupZone is app.timezone (UTC): archive names read the same on every
+// server and stay put when the display timezone changes; pages convert.
 func backupZone() *time.Location {
 	if zone, err := time.LoadLocation(facades.Config().GetString("app.timezone")); err == nil {
 		return zone

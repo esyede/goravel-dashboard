@@ -166,7 +166,7 @@ func (s *AdminUsersListTestSuite) TestCSVExportStreamsFilteredSetWithoutPaginati
 
 	csvBody, err := res.Content()
 	s.Nil(err)
-	s.Contains(csvBody, "id,name,email,status,teams,last_login_at,created_at")
+	s.Contains(csvBody, "id,name,email,status,teams,last_login_at (UTC),created_at (UTC)")
 	s.Equal(31, strings.Count(csvBody, "@example.com"))
 
 	// Filtered export only carries the matching rows.

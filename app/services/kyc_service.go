@@ -255,7 +255,7 @@ func (r *KYCService) ExportRows(user *models.User) []map[string]any {
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, map[string]any{
-			"status": row.Status, "rejection_reason": row.RejectionReason, "submitted_at": row.CreatedAt, "reviewed_at": row.ReviewedAt,
+			"status": row.Status, "rejection_reason": row.RejectionReason, "submitted_at": support.ExportTime(row.CreatedAt), "reviewed_at": support.ExportTime(row.ReviewedAt),
 		})
 	}
 

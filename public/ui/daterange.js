@@ -3,13 +3,27 @@
  * step; loaded before Alpine so the component exists when Alpine starts.
  *
  * Two months side by side, quick presets on the left, Cancel/Apply below.
- * Days are YYYY-MM-DD strings in the browser's local time; Apply writes them
- * to the hidden from/to inputs and submits the surrounding GET form.
+ * Days are YYYY-MM-DD strings of the app's display timezone (<html
+ * data-timezone>), whatever the browser's own zone; Apply writes them to the
+ * hidden from/to inputs and submits the surrounding GET form.
  */
 (function (d) {
   'use strict';
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+  // now is the wall clock of the display timezone as a local Date: "today"
+  // and the Today button follow the app's zone, not the browser's.
+  var zone = d.documentElement.getAttribute('data-timezone');
+  var wall = null;
+  try {
+    if (zone) wall = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  } catch (e) { wall = null; }
+  function now() {
+    if (!wall) return new Date();
+    var p = {};
+    wall.formatToParts(new Date()).forEach(function (part) { p[part.type] = +part.value; });
+    return new Date(p.year, p.month - 1, p.day, p.hour, p.minute);
+  }
   function iso(date) { return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()); }
   function parse(value) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
@@ -53,7 +67,7 @@
 
   // presets resolve to [from, to] relative to today.
   function presetRange(key) {
-    var t = new Date();
+    var t = now();
     var today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
     switch (key) {
       case 'today': return [today, today];
@@ -76,7 +90,7 @@
       draftTo: to || '',
       hover: '',
       activePreset: '',
-      view: monthStart(new Date()),
+      view: monthStart(now()),
       weekdays: [],
       locale: 'en',
       field: '',
@@ -91,7 +105,7 @@
 
       // The right month shows the end of the range (or this month).
       focus: function () {
-        var end = parse(this.draftTo) || parse(this.draftFrom) || new Date();
+        var end = parse(this.draftTo) || parse(this.draftFrom) || now();
         this.view = addMonths(monthStart(end), -1);
       },
 
@@ -101,14 +115,14 @@
         this.draftTo = this.to;
         this.activePreset = '';
         this.focus();
-        this.focusOn = this.draftTo || this.draftFrom || iso(new Date());
+        this.focusOn = this.draftTo || this.draftFrom || iso(now());
         this.open = true;
         focusDay(this.$root, this.focusOn);
       },
 
       // Keyboard: arrows / Home / End / PageUp / PageDown move, Enter picks.
       key: function (event) {
-        var current = parse(this.focusOn) || new Date();
+        var current = parse(this.focusOn) || now();
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           this.pick(this.focusOn);
@@ -236,7 +250,7 @@
         var to = this.draftTo || (from && this.hover > from ? this.hover : '');
         return {
           'is-out': day.out,
-          'is-today': day.iso === iso(new Date()),
+          'is-today': day.iso === iso(now()),
           'is-start': !day.out && day.iso === from,
           'is-end': !day.out && day.iso === (to || from),
           'is-range': !day.out && from && to && day.iso > from && day.iso < to,
@@ -257,7 +271,7 @@
       withTime: !!withTime,
       hour: '09',
       minute: '00',
-      view: monthStart(new Date()),
+      view: monthStart(now()),
       weekdays: [],
       locale: 'en',
       min: '',
@@ -272,7 +286,7 @@
         for (var i = 0; i < 7; i++) this.weekdays.push(fmt.format(new Date(2026, 10, 29 + i)));
         var parts = this.parts();
         if (parts.hour) { this.hour = parts.hour; this.minute = parts.minute; }
-        this.view = monthStart(parse(parts.date) || new Date());
+        this.view = monthStart(parse(parts.date) || now());
       },
 
       parts: function () {
@@ -286,11 +300,11 @@
       toggle: function () {
         this.open = !this.open;
         if (!this.open) return;
-        this.view = monthStart(parse(this.parts().date) || new Date());
+        this.view = monthStart(parse(this.parts().date) || now());
         var rect = this.$root.getBoundingClientRect();
         var needed = this.withTime ? 430 : 380;
         this.up = window.innerHeight - rect.bottom < needed && rect.top > needed;
-        this.focusOn = this.clamp(this.parts().date || iso(new Date()));
+        this.focusOn = this.clamp(this.parts().date || iso(now()));
         this.view = monthStart(parse(this.focusOn));
         focusDay(this.$root, this.focusOn);
       },
@@ -310,7 +324,7 @@
 
       // Keyboard: arrows / Home / End / PageUp / PageDown move, Enter picks.
       key: function (event) {
-        var current = parse(this.focusOn) || new Date();
+        var current = parse(this.focusOn) || now();
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           this.pick(this.focusOn);
@@ -336,16 +350,16 @@
       },
 
       setTime: function () {
-        var date = this.parts().date || iso(new Date());
+        var date = this.parts().date || iso(now());
         this.value = date + 'T' + this.hour + ':' + this.minute;
       },
 
       today: function () {
-        var now = new Date();
-        if (this.disabled(iso(now))) return;
-        if (this.withTime) { this.hour = pad(now.getHours()); this.minute = pad(now.getMinutes() - now.getMinutes() % 5); }
-        this.view = monthStart(now);
-        this.pick(iso(now));
+        var at = now();
+        if (this.disabled(iso(at))) return;
+        if (this.withTime) { this.hour = pad(at.getHours()); this.minute = pad(at.getMinutes() - at.getMinutes() % 5); }
+        this.view = monthStart(at);
+        this.pick(iso(at));
       },
 
       clear: function () { this.value = ''; this.open = false; },
@@ -371,9 +385,9 @@
       },
 
       years: function () {
-        var now = new Date().getFullYear();
-        var from = Math.min(now - 10, this.view.getFullYear());
-        var to = Math.max(now + 10, this.view.getFullYear());
+        var year = now().getFullYear();
+        var from = Math.min(year - 10, this.view.getFullYear());
+        var to = Math.max(year + 10, this.view.getFullYear());
         var out = [];
         for (var y = from; y <= to; y++) out.push(y);
         return out;
@@ -403,7 +417,7 @@
       dayClass: function (day) {
         var selected = !day.out && day.iso === this.parts().date;
         return {
-          'is-out': day.out, 'is-today': day.iso === iso(new Date()), 'is-start': selected, 'is-end': selected,
+          'is-out': day.out, 'is-today': day.iso === iso(now()), 'is-start': selected, 'is-end': selected,
           'is-disabled': this.disabled(day.iso), 'is-focus': !day.out && day.iso === this.focusOn
         };
       }

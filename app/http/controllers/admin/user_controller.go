@@ -150,7 +150,9 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 		writer := csv.NewWriter(w)
 		defer writer.Flush()
 
-		if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at", "created_at"}); err != nil {
+		// Times are in the display timezone, named in their headers.
+		zone := " (" + support.DisplayZoneName() + ")"
+		if err := writer.Write([]string{"id", "name", "email", "status", "teams", "last_login_at" + zone, "created_at" + zone}); err != nil {
 			return err
 		}
 		// Walk the users by id in batches: the whole table is never held
@@ -460,10 +462,10 @@ func (r *UserController) findUser(ctx http.Context) (*models.User, bool) {
 func (r *UserController) detail(user *models.User) views.UserDetail {
 	detail := views.UserDetail{ID: user.ID, Name: user.Name, Email: user.Email, Locale: user.Locale, Suspended: user.SuspendedAt != nil}
 	if user.EmailVerifiedAt != nil {
-		detail.VerifiedAt = user.EmailVerifiedAt.ToDateTimeString()
+		detail.VerifiedAt = support.FormatTime(user.EmailVerifiedAt, "Y-m-d H:i:s")
 	}
 	if user.LastLoginAt != nil {
-		detail.LastLogin = user.LastLoginAt.ToDateTimeString()
+		detail.LastLogin = support.FormatTime(user.LastLoginAt, "Y-m-d H:i:s")
 	}
 	detail.KYC = "none"
 	if latest := services.NewKYCService().Latest(user); latest != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/testing"
 
+	"goravel/app/support"
 	"goravel/bootstrap"
 )
 
@@ -70,7 +71,7 @@ func (r *TestCase) TruncateAllTables() {
 	}
 	// Cached values (settings, dashboard aggregates, …) must not outlive the
 	// rows they were read from.
-	defer func() { _ = facades.Cache().Flush() }()
+	defer func() { _ = facades.Cache().Flush(); support.ForgetDisplayZone() }()
 	if len(names) == 0 {
 		return
 	}

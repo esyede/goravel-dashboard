@@ -173,7 +173,7 @@ const prefsBoot = `try{var r=document.documentElement,s=localStorage;r.setAttrib
 
 templ document(p *Page, bodyClass string) {
 	<!DOCTYPE html>
-	<html lang={ p.Locale }>
+	<html lang={ p.Locale } data-timezone={ p.Timezone }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>

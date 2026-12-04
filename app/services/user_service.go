@@ -12,6 +12,7 @@ import (
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // ErrUserOwnsTeams blocks deletion while the user is a team head user (I9).
@@ -142,7 +143,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"team_id":   membership.TeamID,
 			"team_name": team.Name,
 			"role":      membership.Role,
-			"joined_at": membership.CreatedAt,
+			"joined_at": support.ExportTime(membership.CreatedAt),
 		})
 	}
 
@@ -158,9 +159,9 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"email":       invitation.Email,
 			"role":        invitation.Role,
 			"invited_by":  invitation.InvitedBy,
-			"expires_at":  invitation.ExpiresAt,
-			"accepted_at": invitation.AcceptedAt,
-			"created_at":  invitation.CreatedAt,
+			"expires_at":  support.ExportTime(invitation.ExpiresAt),
+			"accepted_at": support.ExportTime(invitation.AcceptedAt),
+			"created_at":  support.ExportTime(invitation.CreatedAt),
 		})
 	}
 
@@ -177,8 +178,8 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"title":      notification.Title,
 			"body":       notification.Body,
 			"data":       rawJSON(notification.Data),
-			"read_at":    notification.ReadAt,
-			"created_at": notification.CreatedAt,
+			"read_at":    support.ExportTime(notification.ReadAt),
+			"created_at": support.ExportTime(notification.CreatedAt),
 		})
 	}
 
@@ -194,10 +195,10 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"id":           token.ID,
 			"team_id":      token.TeamID,
 			"name":         token.Name,
-			"last_used_at": token.LastUsedAt,
-			"expires_at":   token.ExpiresAt,
-			"revoked_at":   token.RevokedAt,
-			"created_at":   token.CreatedAt,
+			"last_used_at": support.ExportTime(token.LastUsedAt),
+			"expires_at":   support.ExportTime(token.ExpiresAt),
+			"revoked_at":   support.ExportTime(token.RevokedAt),
+			"created_at":   support.ExportTime(token.CreatedAt),
 		})
 	}
 
@@ -207,8 +208,8 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		passkeyRows = append(passkeyRows, map[string]any{
 			"id":           passkey.ID,
 			"name":         passkey.Name,
-			"last_used_at": passkey.LastUsedAt,
-			"created_at":   passkey.CreatedAt,
+			"last_used_at": support.ExportTime(passkey.LastUsedAt),
+			"created_at":   support.ExportTime(passkey.CreatedAt),
 		})
 	}
 
@@ -228,7 +229,7 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"properties":   rawJSON(row.Properties),
 			"ip":           row.IP,
 			"user_agent":   row.UserAgent,
-			"created_at":   row.CreatedAt,
+			"created_at":   support.ExportTime(row.CreatedAt),
 		})
 	}
 
@@ -239,12 +240,12 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 			"email":             user.Email,
 			"locale":            user.Locale,
 			"current_team_id":   user.CurrentTeamID,
-			"email_verified_at": user.EmailVerifiedAt,
-			"last_login_at":     user.LastLoginAt,
-			"created_at":        user.CreatedAt,
-			"updated_at":        user.UpdatedAt,
+			"email_verified_at": support.ExportTime(user.EmailVerifiedAt),
+			"last_login_at":     support.ExportTime(user.LastLoginAt),
+			"created_at":        support.ExportTime(user.CreatedAt),
+			"updated_at":        support.ExportTime(user.UpdatedAt),
 		},
-		"consents":      map[string]any{"terms_accepted_at": user.TermsAcceptedAt},
+		"consents":      map[string]any{"terms_accepted_at": support.ExportTime(user.TermsAcceptedAt)},
 		"kyc":           NewKYCService().ExportRows(user),
 		"memberships":   memberRows,
 		"invitations":   inviteRows,

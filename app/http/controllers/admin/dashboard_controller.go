@@ -143,10 +143,11 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 // including today; the delta compares against the 30 days before that and
 // stays nil when that period is empty.
 func (r *DashboardController) stats(data *views.AdminDashboardData) {
-	// Window bounds come from carbon (app.timezone), like the chart buckets,
-	// so the KPI and the chart never disagree because of the DB session timezone.
-	current := carbon.NewDateTime(carbon.Now().SubDays(29).StartOfDay())
-	previous := carbon.NewDateTime(carbon.Now().SubDays(59).StartOfDay())
+	// Window bounds are display-timezone days, like the chart buckets, bound
+	// as UTC times: the KPI and the chart never disagree.
+	today := appsupport.InDisplayZone(nil).StartOfDay()
+	current := appsupport.StoredTime(today.Copy().SubDays(29))
+	previous := appsupport.StoredTime(today.Copy().SubDays(59))
 
 	data.TotalUsers, _ = facades.Orm().Query().Table("users").Count()
 	data.NewUsers, _ = facades.Orm().Query().Table("users").Where("created_at >= ?", current).Count()

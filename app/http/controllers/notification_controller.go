@@ -74,7 +74,7 @@ func (r *NotificationController) Index(ctx contractshttp.Context) contractshttp.
 	for _, row := range rows {
 		item := views.InboxItem{ID: row.ID, Title: row.Title, Body: row.Body, Read: row.ReadAt != nil, Type: row.Type}
 		if row.CreatedAt != nil {
-			item.Created = row.CreatedAt.ToDateTimeString()
+			item.Created = support.FormatTime(row.CreatedAt, "Y-m-d H:i:s")
 		}
 		items = append(items, item)
 	}

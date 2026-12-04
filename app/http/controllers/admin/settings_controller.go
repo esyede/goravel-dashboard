@@ -19,6 +19,7 @@ var settingsForm = map[string]string{
 	"name":               "app.name",
 	"support_email":      "app.support_email",
 	"default_locale":     "app.default_locale",
+	"timezone":           "app.display_timezone",
 	"signup_enabled":     "auth.signup_enabled",
 	"maintenance":        "app.maintenance",
 	"two_factor_enabled": "security.two_factor_enabled",
@@ -47,6 +48,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 
 	return views.Render(ctx, http.StatusOK, views.AdminSettings(p, views.SettingsForm{
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
+		Timezone:      r.settings.String(ctx, "app.display_timezone"),
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
 		Passkey:   all["security.passkey_enabled"] == "true",
@@ -76,7 +78,11 @@ func (r *SettingsController) notFound(ctx http.Context) http.Response {
 // Update stores the whitelisted settings and logs the change (§6, M9-1).
 func (r *SettingsController) Update(ctx http.Context) http.Response {
 	values := map[string]string{}
+	posted := ctx.Request().All()
 	for field, key := range settingsForm {
+		if _, sent := posted[field]; field == "timezone" && !sent {
+			continue // an older form without the field keeps the stored zone
+		}
 		values[key] = ctx.Request().Input(field)
 		if slices.Contains(settingsBools, field) && values[key] == "" {
 			values[key] = "false"
@@ -86,7 +92,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	// older form) keeps its stored values.
 	cards := readSettingInputs(ctx, systemCards())
 	for key, value := range cards {
-		if _, sent := ctx.Request().All()[views.SettingFormName(key)]; sent || value == services.ClearSecret {
+		if _, sent := posted[views.SettingFormName(key)]; sent || value == services.ClearSecret {
 			values[key] = value
 		}
 	}
@@ -113,6 +119,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			}
 			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminSettings(p, views.SettingsForm{
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
+				Timezone:      values["app.display_timezone"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
 				Passkey:   values["security.passkey_enabled"] == "true",

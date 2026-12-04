@@ -228,6 +228,7 @@ func (r *NewsController) UploadImage(ctx http.Context) http.Response {
 	return ctx.Response().Json(http.StatusOK, map[string]any{"url": url})
 }
 
+// timezone is the zone the publish time is typed in (the display timezone).
 func timezone() string {
-	return facades.Config().GetString("app.timezone")
+	return support.DisplayZoneName()
 }

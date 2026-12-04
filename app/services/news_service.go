@@ -38,7 +38,7 @@ const (
 )
 
 // NewsInput is the admin form. PublishedAt is the datetime-local value
-// (app timezone); empty while publishing means "now".
+// (display timezone); empty while publishing means "now".
 type NewsInput struct {
 	Title       string
 	Body        string
@@ -77,7 +77,7 @@ func FormatNewsTime(at *carbon.DateTime) string {
 		return ""
 	}
 
-	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).StdTime().Format(newsTimeLayout)
+	return support.InDisplayZone(at.Carbon).StdTime().Format(newsTimeLayout)
 }
 
 // Validate checks the form and returns field → lang key.
@@ -552,12 +552,8 @@ func (r *NewsService) parseTime(value string) *carbon.DateTime {
 	if value == "" {
 		return nil
 	}
-	parsed := carbon.ParseByLayout(value, newsTimeLayout, facades.Config().GetString("app.timezone"))
-	if parsed.Error != nil || !parsed.IsValid() {
-		return nil
-	}
-
-	return carbon.NewDateTime(parsed)
+	// Typed in the display timezone; stored in UTC.
+	return support.StoredTime(support.ParseInDisplayZone(value, newsTimeLayout))
 }
 
 func toAny(ids []uint) []any {

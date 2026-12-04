@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/goravel/framework/facades"
-	"github.com/goravel/framework/support/carbon"
 	"golang.org/x/sync/singleflight"
 
 	"goravel/app/support"
@@ -77,7 +76,7 @@ type TeamSeries struct {
 // team (two GROUP BY queries per dashboard view otherwise).
 func TeamDashboardSeries(teamID uint) TeamSeries {
 	var out TeamSeries
-	key := fmt.Sprintf("team.series.%d.%s", teamID, carbon.Now().ToDateString())
+	key := fmt.Sprintf("team.series.%d.%s.%s", teamID, support.DisplayToday(), support.DisplayZoneName())
 	if err := rememberJSON(key, time.Minute, func() (any, error) {
 		return TeamSeries{
 			Activity: support.DailyCounts("activity_logs", "created_at", "team_id = ?", 30, teamID),

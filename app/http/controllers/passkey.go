@@ -94,7 +94,7 @@ func passkeyTime(at *carbon.DateTime) string {
 		return ""
 	}
 
-	return at.Copy().SetTimezone(facades.Config().GetString("app.timezone")).StdTime().Format("2006-01-02 15:04")
+	return support.FormatTime(at, "Y-m-d H:i")
 }
 
 func passkeyOptionsResponse(ctx http.Context, options []byte) http.Response {

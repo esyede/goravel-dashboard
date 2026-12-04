@@ -94,7 +94,7 @@ func (s *SettingsEnforcementTestSuite) TestDefaultLocaleUsedForGuests() {
 	s.set("app.default_locale", "id")
 
 	body := s.Content(s.Get(nil, "/login"))
-	s.Contains(body, `<html lang="id">`)
+	s.Contains(body, `<html lang="id" `)
 }
 
 // app.name lands in the shared props used by layouts (M9-1).

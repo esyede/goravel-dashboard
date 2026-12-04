@@ -9,8 +9,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
-	"github.com/goravel/framework/support/carbon"
+	"goravel/app/support"
 )
 
 // ErrLogFileNotFound rejects names outside the I11 whitelist or missing files.
@@ -104,7 +105,7 @@ func (r *LogFileService) List() ([]LogFile, error) {
 		files = append(files, LogFile{
 			Name:     entry.Name(),
 			Size:     info.Size(),
-			Modified: carbon.New(info.ModTime()).ToDateTimeString(),
+			Modified: info.ModTime().In(support.DisplayZone()).Format(time.DateTime),
 			First:    first,
 			Last:     last,
 		})

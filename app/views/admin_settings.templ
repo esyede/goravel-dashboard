@@ -1,10 +1,13 @@
 package views
 
+import "goravel/app/support"
+
 // SettingsForm holds the stored (or just submitted) system settings.
 type SettingsForm struct {
 	Name           string
 	SupportEmail   string
 	DefaultLocale  string
+	Timezone       string // display timezone (IANA name)
 	SignupEnabled  bool
 	Maintenance    bool
 	TwoFactor      bool
@@ -34,6 +37,9 @@ templ AdminSettings(p *Page, f SettingsForm) {
 								}
 								@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
 									@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
+								}
+								@FormGroup("timezone", p.T("admin.settings.field_timezone"), p.Errors["timezone"], p.T("admin.settings.field_timezone_hint")) {
+									@Select("timezone", timezoneOptions(), f.Timezone, nil)
 								}
 							}
 						</div>
@@ -268,4 +274,15 @@ templ AdminTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 			</div>
 		</section>
 	}
+}
+
+// timezoneOptions lists every display timezone with its current offset.
+func timezoneOptions() []Option {
+	zones := support.TimezoneChoices()
+	options := make([]Option, len(zones))
+	for i, zone := range zones {
+		options[i] = Option{zone.Name, zone.Name + " (" + zone.Offset + ")"}
+	}
+
+	return options
 }

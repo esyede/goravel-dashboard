@@ -98,7 +98,7 @@ func (r *DeviceService) alert(user *models.User, row *models.UserDevice, raw str
 	link := support.Link("/devices/revoke/", raw)
 	data := map[string]string{
 		"device": DeviceName(row), "ip": row.IP,
-		"time": row.CreatedAt.ToDateTimeString() + " UTC", "link": link,
+		"time": support.FormatTime(row.CreatedAt, "Y-m-d H:i:s") + " " + support.DisplayZoneName(), "link": link,
 	}
 	if err := NewMailService().Send("auth.new_device", user.Locale, user.Email, data); err != nil {
 		facades.Log().Error("new device mail: " + err.Error())

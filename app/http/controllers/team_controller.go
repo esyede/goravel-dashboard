@@ -594,8 +594,9 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 
 	var expiresAt *carbon.DateTime
 	if value := strings.TrimSpace(ctx.Request().Input("expires_at")); value != "" {
-		parsed := carbon.Parse(value)
-		if parsed.IsZero() {
+		// A day in the display timezone (its start), stored in UTC.
+		parsed := carbon.Parse(value, support.DisplayZoneName())
+		if parsed.HasError() || parsed.IsZero() {
 			support.FlashErrors(ctx, map[string]string{"expires_at": "team.settings.api.expires_invalid"})
 			return ctx.Response().Redirect(http.StatusFound, page)
 		}
@@ -604,7 +605,7 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 			return ctx.Response().Redirect(http.StatusFound, page)
 		}
 
-		expiresAt = carbon.NewDateTime(parsed)
+		expiresAt = support.StoredTime(parsed)
 	}
 
 	raw, token, err := r.apiTokens.Create(user, team, strings.TrimSpace(ctx.Request().Input("name")), expiresAt)

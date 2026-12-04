@@ -59,9 +59,12 @@ type Page struct {
 	Title    string
 	Subtitle string
 	// DocTitle overrides Title in the browser tab (the header shows Title).
-	DocTitle     string
-	Path         string
-	Locale       string
+	DocTitle string
+	Path     string
+	Locale   string
+	// Timezone is the display timezone (IANA name): dates on the page and
+	// "today" in the date pickers are in it.
+	Timezone     string
 	AppName      string
 	CSRF         string
 	Crumbs       []Crumb
@@ -108,6 +111,7 @@ func newPage(ctx http.Context) *Page {
 		lang:     lang,
 		Path:     ctx.Request().Path(),
 		Locale:   locale,
+		Timezone: support.DisplayZoneName(),
 		AppName:  settings.String(ctx, "app.name"),
 		Features: services.FeatureStates(ctx),
 	}

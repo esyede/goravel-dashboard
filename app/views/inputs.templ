@@ -2,7 +2,8 @@ package views
 
 import (
 	"fmt"
-	"time"
+
+	"goravel/app/support"
 )
 
 // RichEditor is the news editor (public/ui/editor.js): a toolbar and a
@@ -204,7 +205,8 @@ templ DatePicker(p *Page, id, name, value string, withTime bool, min, max, err s
 	</div>
 }
 
-// tomorrow is the first day a future-only date may take (YYYY-MM-DD).
+// tomorrow is the first day a future-only date may take (YYYY-MM-DD, in
+// the display timezone).
 func tomorrow() string {
-	return time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	return support.InDisplayZone(nil).AddDay().ToDateString()
 }

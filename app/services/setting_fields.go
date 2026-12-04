@@ -2,6 +2,7 @@ package services
 
 import (
 	"goravel/app/jobs"
+	"goravel/app/support"
 )
 
 // System settings without a feature switch, shown as cards on Settings ›
@@ -29,6 +30,9 @@ var RetentionSettings = []SettingField{
 
 func init() {
 	jobs.SMTPSettings = MailSMTP
+	support.DisplayTimezoneSetting = func() string {
+		return NewSettingsService().String(nil, "app.display_timezone")
+	}
 }
 
 // MailSMTP is the effective SMTP connection: a change saved in the admin

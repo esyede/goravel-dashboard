@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -35,10 +36,10 @@ func (r *BackupController) Index(ctx http.Context) http.Response {
 		data.ListError = true
 	}
 	for _, backup := range backups {
-		data.Rows = append(data.Rows, views.BackupRow{Name: backup.Name, Size: backup.Size, CreatedAt: backup.CreatedAt.Format("2006-01-02 15:04:05")})
+		data.Rows = append(data.Rows, views.BackupRow{Name: backup.Name, Size: backup.Size, CreatedAt: backup.CreatedAt.In(support.DisplayZone()).Format(time.DateTime)})
 	}
 	if last := r.backups.Last(); last != nil && last.Error != "" {
-		data.LastError, data.LastAt = last.Error, last.At.Format("2006-01-02 15:04:05")
+		data.LastError, data.LastAt = last.Error, last.At.In(support.DisplayZone()).Format(time.DateTime)
 	}
 
 	p := views.NewAdminPage(ctx)

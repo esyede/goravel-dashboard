@@ -321,7 +321,7 @@ func (r *ActivityLogController) filters(ctx http.Context) activityFilters {
 		// A text search scans every row it may match (names, JSON
 		// properties): without dates it is bounded to the last 30 days,
 		// shown in the date fields so the window is visible and adjustable.
-		days.From = carbon.Now().SubDays(searchWindowDays - 1).ToDateString()
+		days.From = support.InDisplayZone(nil).SubDays(searchWindowDays - 1).ToDateString()
 	}
 	team, _ := strconv.ParseUint(ctx.Request().Query("team"), 10, 64)
 	user, _ := strconv.ParseUint(ctx.Request().Query("user"), 10, 64)

@@ -1,6 +1,8 @@
 package support
 
 import (
+	"time"
+
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/support/carbon"
 )
@@ -32,19 +34,27 @@ func DayRangeFrom(ctx http.Context) DayRange {
 	return r
 }
 
-// Clauses filters column to the range (whole UTC days, end exclusive). Times
-// are bound, not strings: SQLite stores RFC3339 text ("…T…Z"), which never
-// compares right against "YYYY-MM-DD HH:MM:SS".
+// Clauses filters column to the range: whole days of the display timezone,
+// end exclusive, bound as UTC times. Times are bound, not strings: SQLite
+// stores RFC3339 text ("…T…Z"), which never compares right against
+// "YYYY-MM-DD HH:MM:SS".
 func (r DayRange) Clauses(column string) ([]string, []any) {
 	clauses, args := []string{}, []any{}
 	if r.From != "" {
 		clauses = append(clauses, column+" >= ?")
-		args = append(args, carbon.NewDateTime(carbon.Parse(r.From).StartOfDay()))
+		args = append(args, dayStart(r.From, 0))
 	}
 	if r.To != "" {
 		clauses = append(clauses, column+" < ?")
-		args = append(args, carbon.NewDateTime(carbon.Parse(r.To).AddDay().StartOfDay()))
+		args = append(args, dayStart(r.To, 1))
 	}
 
 	return clauses, args
+}
+
+// dayStart is the start of day (a valid YYYY-MM-DD) plus offset days in the
+// display timezone, as the UTC time to bind (days are added on the local
+// calendar: a DST day is 23 or 25 hours long).
+func dayStart(day string, offset int) *carbon.DateTime {
+	return StoredTime(carbon.ParseByLayout(day, time.DateOnly, DisplayZoneName()).AddDays(offset))
 }
