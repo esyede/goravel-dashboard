@@ -7,12 +7,15 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/goravel/framework/contracts/database/driver"
 	"github.com/goravel/framework/facades"
 	mysqlfacades "github.com/goravel/mysql/facades"
 	postgresfacades "github.com/goravel/postgres/facades"
 	sqlitefacades "github.com/goravel/sqlite/facades"
+
+	"goravel/app/support"
 )
 
 func init() {
@@ -182,16 +185,29 @@ func postgresDSN() string {
 }
 
 // mysqlDSN is the driver's own DSN while no statement timeout is set; with
-// one, max_execution_time (SELECT statements only, in ms) is added.
+// one, the server's own bound is added: max_execution_time (ms, SELECT only)
+// on MySQL, max_statement_time (seconds, every statement) on MariaDB. Both
+// use DB_CONNECTION=mysql, so the server is asked which it is, once at boot;
+// when it cannot be reached the timeout is left off with a warning (the
+// wrong variable would refuse every connection, even after it comes up).
 func mysqlDSN() string {
+	config := facades.Config()
 	timeout := statementTimeout()
-	if timeout == 0 {
+	// Built for every connection's map; only the one in use may ask its
+	// server (another engine's port would hold the boot up to the timeout).
+	if timeout == 0 || config.EnvString("DB_CONNECTION", "mysql") != "mysql" {
 		return ""
 	}
-	config := facades.Config()
 
-	return fmt.Sprintf("%s:%s@tcp(%s)/%s?charset=utf8mb4&parseTime=true&loc=%s&multiStatements=true&max_execution_time=%d",
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/%s?charset=utf8mb4&parseTime=true&loc=%s&multiStatements=true",
 		config.EnvString("DB_USERNAME", "forge"), config.EnvString("DB_PASSWORD", ""),
 		net.JoinHostPort(config.EnvString("DB_HOST", "127.0.0.1"), config.EnvString("DB_PORT", "3306")),
-		config.EnvString("DB_DATABASE", "forge"), url.QueryEscape(config.GetString("app.timezone", "UTC")), timeout)
+		config.EnvString("DB_DATABASE", "forge"), url.QueryEscape(config.GetString("app.timezone", "UTC")))
+	version, err := support.MySQLServerVersion(dsn, 5*time.Second)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "config: DB_STATEMENT_TIMEOUT left off: cannot ask the database server its version: %v\n", err)
+		return ""
+	}
+
+	return dsn + "&" + support.MySQLStatementTimeout(version, timeout)
 }

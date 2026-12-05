@@ -20,16 +20,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The engines the app targets; MariaDB runs on the mysql connection.
-        db: [sqlite, mysql, mariadb]
+        # Every supported engine; MariaDB runs on the mysql connection.
+        db: [sqlite, mysql, mariadb, postgres]
     services:
       # Only the matrix entry's own engine starts (an empty image is skipped).
+      # Data lives in memory (tmpfs): throwaway test databases need no fsync,
+      # which roughly halves the suite on MariaDB.
       mysql:
         image: ${{ matrix.db == 'mysql' && 'mysql:8.4' || '' }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
         ports: ["3306:3306"]
         options: >-
+          --tmpfs /var/lib/mysql
           --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 2s --health-timeout 5s --health-retries 30
       mariadb:
         image: ${{ matrix.db == 'mariadb' && 'mariadb:11.4' || '' }}
@@ -37,7 +40,16 @@ jobs:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
         ports: ["3306:3306"]
         options: >-
+          --tmpfs /var/lib/mysql
           --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-timeout 5s --health-retries 30
+      postgres:
+        image: ${{ matrix.db == 'postgres' && 'postgres:17-alpine' || '' }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -46,7 +58,7 @@ jobs:
       # Stale templ output, gofmt, go vet, then every test under -race.
       - run: ./qa.sh
         env:
-          DB_CONNECTION: ${{ matrix.db == 'sqlite' && 'sqlite' || 'mysql' }}
+          DB_CONNECTION: ${{ (matrix.db == 'sqlite' || matrix.db == 'postgres') && matrix.db || 'mysql' }}
           DB_HOST: 127.0.0.1
           DB_DATABASE: ${{ matrix.db == 'sqlite' && format('{0}/ci_test.sqlite', github.workspace) || 'goravel_test' }}
 

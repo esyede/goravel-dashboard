@@ -3,24 +3,23 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# The engines the app targets: mysql (MySQL or MariaDB) and sqlite.
+# Every supported engine: mysql (MySQL or MariaDB), postgres, sqlite.
 DB_CONNECTION="${DB_CONNECTION:-mysql}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
-DB_PORT="${DB_PORT:-3306}"
-DB_USER="${DB_USERNAME:-root}"
 DB_NAME="${DB_DATABASE:-goravel_test}"
 
-# 1) ensure the test database exists (sqlite creates its own file). The
-#    mysql or mariadb client creates it; without either, it must exist.
-if [ "$DB_CONNECTION" = "mysql" ]; then
-	client=$(command -v mysql || command -v mariadb || true)
-	if [ -n "$client" ]; then
-		"$client" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" ${DB_PASSWORD:+-p"$DB_PASSWORD"} \
-			-e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-	else
-		echo "no mysql/mariadb client: assuming database $DB_NAME exists" >&2
-	fi
+# Port and user defaults follow the engine (3306/root vs 5432/postgres).
+if [ "$DB_CONNECTION" = "postgres" ]; then
+	DB_PORT="${DB_PORT:-5432}"
+	DB_USER="${DB_USERNAME:-postgres}"
+else
+	DB_PORT="${DB_PORT:-3306}"
+	DB_USER="${DB_USERNAME:-root}"
 fi
+
+# 1) databases: each test package uses its own, $DB_NAME_<package>
+#    (goravel_test_feature, goravel_test_unit), which the test bootstrap
+#    creates when missing (bootstrap/testdb); no database client needed.
 
 # 2) templ: the generated code is committed (a plain `go build` needs no
 #    codegen), so it must match the .templ sources
@@ -41,6 +40,7 @@ if [ -n "$unformatted" ]; then
 fi
 go vet ./...
 
-# 4) tests under the race detector (migrations run fresh in the test bootstrap)
+# 4) tests under the race detector (migrations run fresh in the test
+#    bootstrap), the packages side by side: each has its own database
 APP_ENV=testing DB_CONNECTION=$DB_CONNECTION DB_HOST=$DB_HOST DB_PORT=$DB_PORT DB_USERNAME=$DB_USER DB_DATABASE=$DB_NAME \
-	go test -race -p 1 ./...
+	go test -race ./...
