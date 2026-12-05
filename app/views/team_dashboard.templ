@@ -26,7 +26,8 @@ func (m MemberRow) Display() string {
 
 // TeamDashboardData is everything the member dashboard shows.
 type TeamDashboardData struct {
-	Members        []MemberRow
+	Members        []MemberRow // the first DashboardMembers
+	MemberTotal    int
 	Pending        int
 	SlotsUsed      int
 	InviteLimit    int
@@ -87,8 +88,8 @@ func (p *Page) busiestDay(s Series) string {
 	return "—"
 }
 
-// DashboardMembers is how many members the dashboard lists (Manage shows
-// them all).
+// DashboardMembers is how many members the dashboard lists and loads
+// (Manage shows them all).
 const DashboardMembers = 5
 
 // TeamActivityLimit is the most activity rows the dashboard can show.
@@ -130,7 +131,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 				</div>
 				<div class="col-lg-4 col-sm-6">
 					@KPI(KPIProps{
-						Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(len(d.Members))),
+						Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(d.MemberTotal)),
 						Caption: p.Count("team.dashboard.kpi_members_caption", int(d.MemberSeries.Total())),
 						Icon: "user", Tone: "success", Trend: d.MemberSeries.Added(p), Spark: d.MemberSeries.Counts(),
 						Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
@@ -142,7 +143,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 							Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
 							Caption: p.Tf("team.dashboard.kpi_seats_desc", map[string]string{"limit": itoa(int64(d.InviteLimit))}), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
 							Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
-							Attrs: templ.Attributes{"data-members": itoa(int64(len(d.Members))), "data-pending": itoa(int64(d.Pending))},
+							Attrs: templ.Attributes{"data-members": itoa(int64(d.MemberTotal)), "data-pending": itoa(int64(d.Pending))},
 							Progress: &Progress{Percent: d.SlotsUsed * 100 / max(1, d.InviteLimit), Tone: p.seatsTrend(d).Tone, Caption: p.Tf("team.dashboard.slots_hint", map[string]string{"used": itoa(int64(d.SlotsUsed)), "limit": itoa(int64(d.InviteLimit))})},
 						})
 					</div>
@@ -172,7 +173,7 @@ templ TeamDashboard(p *Page, d TeamDashboardData) {
 				</div>
 				<div class="col-lg-4">
 					@teamChecklist(p, d)
-					@Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}) {
+					@Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", d.MemberTotal), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}) {
 						<ul class="products-list product-list-in-box">
 							for _, member := range d.shownMembers() {
 								<li class="item">

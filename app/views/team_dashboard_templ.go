@@ -35,7 +35,8 @@ func (m MemberRow) Display() string {
 
 // TeamDashboardData is everything the member dashboard shows.
 type TeamDashboardData struct {
-	Members        []MemberRow
+	Members        []MemberRow // the first DashboardMembers
+	MemberTotal    int
 	Pending        int
 	SlotsUsed      int
 	InviteLimit    int
@@ -96,8 +97,8 @@ func (p *Page) busiestDay(s Series) string {
 	return "—"
 }
 
-// DashboardMembers is how many members the dashboard lists (Manage shows
-// them all).
+// DashboardMembers is how many members the dashboard lists and loads
+// (Manage shows them all).
 const DashboardMembers = 5
 
 // TeamActivityLimit is the most activity rows the dashboard can show.
@@ -175,7 +176,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			templ_7745c5c3_Err = KPI(KPIProps{
-				Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(len(d.Members))),
+				Key: "members", Title: p.T("team.dashboard.members_label"), Value: itoa(int64(d.MemberTotal)),
 				Caption: p.Count("team.dashboard.kpi_members_caption", int(d.MemberSeries.Total())),
 				Icon:    "user", Tone: "success", Trend: d.MemberSeries.Added(p), Spark: d.MemberSeries.Counts(),
 				Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
@@ -196,7 +197,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					Key: "seats", Title: p.T("team.dashboard.kpi_seats"), Value: fmt.Sprintf("%d / %d", d.SlotsUsed, d.InviteLimit),
 					Caption: p.Tf("team.dashboard.kpi_seats_desc", map[string]string{"limit": itoa(int64(d.InviteLimit))}), Icon: "users", Tone: "warning", Trend: p.seatsTrend(d),
 					Href: p.TeamURL("/settings/members"), LinkLabel: p.T("team.dashboard.view_members"),
-					Attrs:    templ.Attributes{"data-members": itoa(int64(len(d.Members))), "data-pending": itoa(int64(d.Pending))},
+					Attrs:    templ.Attributes{"data-members": itoa(int64(d.MemberTotal)), "data-pending": itoa(int64(d.Pending))},
 					Progress: &Progress{Percent: d.SlotsUsed * 100 / max(1, d.InviteLimit), Tone: p.seatsTrend(d).Tone, Caption: p.Tf("team.dashboard.slots_hint", map[string]string{"used": itoa(int64(d.SlotsUsed)), "limit": itoa(int64(d.InviteLimit))})},
 				}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
@@ -272,7 +273,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var5 string
 					templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(p.T("team.dashboard.activity_empty"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 167, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 168, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 					if templ_7745c5c3_Err != nil {
@@ -326,7 +327,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var7 string
 					templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(initials(member.Display()))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 179, Col: 94}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 180, Col: 94}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 					if templ_7745c5c3_Err != nil {
@@ -339,7 +340,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var8 string
 					templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(member.Display())
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 182, Col: 29}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 183, Col: 29}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 					if templ_7745c5c3_Err != nil {
@@ -392,7 +393,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var11 string
 					templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(p.T("ui.roles." + member.Role))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 183, Col: 165}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 184, Col: 165}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 					if templ_7745c5c3_Err != nil {
@@ -405,7 +406,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var12 string
 					templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(member.Email)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 185, Col: 58}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 186, Col: 58}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 					if templ_7745c5c3_Err != nil {
@@ -422,7 +423,7 @@ func TeamDashboard(p *Page, d TeamDashboardData) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", len(d.Members)), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Box(BoxProps{Title: p.T("team.dashboard.members_title"), Subtitle: p.Count("team.dashboard.members_desc", d.MemberTotal), Tools: viewAll(p.TeamURL("/settings/members"), p.T("team.dashboard.manage"))}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -531,7 +532,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(fmt.Sprintf("width: %d%%", done*100/len(steps)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 212, Col: 130}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 213, Col: 130}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 				if templ_7745c5c3_Err != nil {
@@ -549,7 +550,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var18 string
 					templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(step.Key).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 215, Col: 29}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 216, Col: 29}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 					if templ_7745c5c3_Err != nil {
@@ -562,7 +563,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 					var templ_7745c5c3_Var19 string
 					templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprint(step.Done)).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 215, Col: 65}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 216, Col: 65}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
 					if templ_7745c5c3_Err != nil {
@@ -580,7 +581,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 						var templ_7745c5c3_Var20 string
 						templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(step.Label)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 217, Col: 95}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 218, Col: 95}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 						if templ_7745c5c3_Err != nil {
@@ -598,7 +599,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 						var templ_7745c5c3_Var21 string
 						templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(step.Href)).ResolveURL(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 219, Col: 83}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 220, Col: 83}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 						if templ_7745c5c3_Err != nil {
@@ -611,7 +612,7 @@ func teamChecklist(p *Page, d TeamDashboardData) templ.Component {
 						var templ_7745c5c3_Var22 string
 						templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(step.Label)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 219, Col: 98}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `app/views/team_dashboard.templ`, Line: 220, Col: 98}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 						if templ_7745c5c3_Err != nil {

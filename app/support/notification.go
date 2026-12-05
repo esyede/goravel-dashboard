@@ -2,6 +2,7 @@ package support
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/goravel/framework/facades"
 
@@ -32,7 +33,8 @@ func UnreadCount(user *models.User) int64 {
 
 // NotificationBell is the header bell in one query: the newest `limit`
 // notifications plus the unread count as a scalar subquery on each row
-// (no rows means nothing unread either).
+// (no rows means nothing unread either). The subquery names the user
+// instead of the outer row, so it is counted once, not once per row.
 func NotificationBell(user *models.User, limit int) ([]models.Notification, int64) {
 	if user == nil {
 		return nil, 0
@@ -43,7 +45,7 @@ func NotificationBell(user *models.User, limit int) ([]models.Notification, int6
 		Unread int64
 	}
 	if err := facades.Orm().Query().Table("notifications").
-		Select("notifications.*", "(SELECT COUNT(*) FROM notifications u WHERE u.user_id = notifications.user_id AND u.read_at IS NULL) AS unread").
+		Select("notifications.*", fmt.Sprintf("(SELECT COUNT(*) FROM notifications u WHERE u.user_id = %d AND u.read_at IS NULL) AS unread", user.ID)).
 		Where("user_id", user.ID).OrderByDesc("id").Limit(limit).Get(&rows); err != nil || len(rows) == 0 {
 		return nil, 0
 	}

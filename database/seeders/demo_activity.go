@@ -121,9 +121,21 @@ func (d *demo) readArticle(spec *articleSpec, key string, at *carbon.Carbon) {
 	}
 	_, err = facades.Orm().Query().Table("news_reads").Where("news_id", article.ID).Where("user_id", user.ID).Update("created_at", dt(at))
 	d.check(err, "date news read")
-	_, err = facades.Orm().Query().Table("notifications").Where("user_id", user.ID).Where("type", "news.published").
-		Where("data LIKE ?", fmt.Sprintf("%%/news/%d\"%%", article.ID)).Update("read_at", dt(at))
+	// Matched in Go: LIKE on the data column fails on Postgres (jsonb).
+	var rows []models.Notification
+	err = facades.Orm().Query().Where("user_id", user.ID).Where("type", "news.published").Find(&rows)
 	d.check(err, "read news notification")
+	url := fmt.Sprintf("/news/%d", article.ID)
+	for _, row := range rows {
+		var data struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal([]byte(row.Data), &data) != nil || data.URL != url {
+			continue
+		}
+		_, err = facades.Orm().Query().Table("notifications").Where("id", row.ID).Update("read_at", dt(at))
+		d.check(err, "read news notification")
+	}
 }
 
 // planActivity: sign-ins (with their magic links for the last week),

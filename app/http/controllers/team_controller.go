@@ -110,7 +110,8 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		data.News = NewsCards(support.User(ctx), services.NewNewsService().Latest(services.DashboardNewsCount()), 90)
 	}
 
-	for _, row := range r.memberRows(team, support.Zone(ctx)) {
+	data.MemberTotal = int(r.memberCount(team, ""))
+	for _, row := range r.memberPage(team, "", views.DashboardMembers, 0, support.Zone(ctx)) {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
@@ -359,12 +360,15 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		IsAdmin:     role == services.RoleAdmin,
 		RoleFilter:  ctx.Request().Query("role"),
 	}
-	_, all := r.memberPage(team, "", 1, 0, support.Zone(ctx))
+	all := r.memberCount(team, "")
 	data.Total = int(all)
-	_, filtered := r.memberPage(team, data.RoleFilter, 1, 0, support.Zone(ctx))
+	filtered := all
+	if data.RoleFilter != "" {
+		filtered = r.memberCount(team, data.RoleFilter)
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, filtered)
 	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}, PerPage: perPage}
-	rows, _ := r.memberPage(team, data.RoleFilter, perPage, offset, support.Zone(ctx))
+	rows := r.memberPage(team, data.RoleFilter, perPage, offset, support.Zone(ctx))
 	for _, row := range rows {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
@@ -485,31 +489,39 @@ func (r *TeamController) routeMember(ctx http.Context, team *models.Team) *model
 	return &member
 }
 
-// memberRows lists team members with their flags for the members table.
-func (r *TeamController) memberRows(team *models.Team, zone *time.Location) []any {
-	rows, _ := r.memberPage(team, "", 0, 0, zone)
+// memberQuery is the team's members joined to their user rows, optionally
+// one role ("owner" is the team's owner).
+func (r *TeamController) memberQuery(team *models.Team, role string) contractsorm.Query {
+	q := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").Where("tu.team_id = ?", team.ID)
+	switch {
+	case role == services.RoleOwner:
+		q = q.Where("u.id = ?", team.OwnerID)
+	case role != "":
+		q = q.Where("tu.role = ? AND u.id <> ?", role, team.OwnerID)
+	}
 
-	return rows
+	return q
+}
+
+// memberCount is how many members memberQuery finds, from team_user alone:
+// every row has its user (the foreign key cascades), so the join would only
+// make the count slower.
+func (r *TeamController) memberCount(team *models.Team, role string) int64 {
+	q := facades.Orm().Query().Table("team_user").Where("team_id = ?", team.ID)
+	switch {
+	case role == services.RoleOwner:
+		q = q.Where("user_id = ?", team.OwnerID)
+	case role != "":
+		q = q.Where("role = ? AND user_id <> ?", role, team.OwnerID)
+	}
+	total, _ := q.Count()
+
+	return total
 }
 
 // memberPage is one page of the team's members (limit 0 = all), optionally
-// one role ("owner" is the team's owner), and the total of that filter. One
-// query: members join their user rows.
-func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int, zone *time.Location) ([]any, int64) {
-	query := func() contractsorm.Query {
-		q := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").Where("tu.team_id = ?", team.ID)
-		switch {
-		case role == services.RoleOwner:
-			q = q.Where("u.id = ?", team.OwnerID)
-		case role != "":
-			q = q.Where("tu.role = ? AND u.id <> ?", role, team.OwnerID)
-		}
-		return q
-	}
-	var total int64
-	if limit > 0 {
-		total, _ = query().Count() // all rows (limit 0): the total is len(rows)
-	}
+// one role. One query: members join their user rows.
+func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int, zone *time.Location) []any {
 	var members []struct {
 		ID          uint
 		Name        string
@@ -518,15 +530,12 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 		JoinedAt    *carbon.DateTime
 		LastLoginAt *carbon.DateTime
 	}
-	page := query().Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at", "u.last_login_at").OrderBy("tu.id")
+	page := r.memberQuery(team, role).Select("u.id", "u.name", "u.email", "tu.role", "tu.created_at AS joined_at", "u.last_login_at").OrderBy("tu.id")
 	if limit > 0 {
 		page = page.Limit(limit).Offset(offset)
 	}
 	if err := page.Get(&members); err != nil {
-		return []any{}, 0
-	}
-	if limit <= 0 {
-		total = int64(len(members))
+		return []any{}
 	}
 
 	rows := make([]any, 0, len(members))
@@ -546,7 +555,7 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 		})
 	}
 
-	return rows, total
+	return rows
 }
 
 // SettingsApi renders the team's API token page (§6, I15, M14-3) — owner or
