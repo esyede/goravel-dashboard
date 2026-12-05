@@ -501,7 +501,7 @@ type TeamActivityData struct {
 	Days       support.DayRange
 	Member     string // user id, "" = everyone
 	Category   string
-	Members    []Option
+	Members    []Option // the filtered member only; the rest load as one types
 	Categories []string
 }
 
@@ -514,7 +514,7 @@ templ TeamActivity(p *Page, d TeamActivityData) {
 					@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
 						@FilterBar(p, d.Pager.Base, d.Days != (support.DayRange{}) || d.Member != "" || d.Category != "") {
 							@DateRange(p, "activity", d.Days.From, d.Days.To)
-							@FilterSelect("member", p.T("team.activity.filter_member"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member)
+							@FilterRemoteSelect("member", p.T("team.activity.filter_member"), p.TeamURL("/members/options"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member)
 							@FilterSelect("category", p.T("team.activity.filter_category"), p.activityCategoryOptions(d.Categories), d.Category)
 						}
 						<div class="box-body">

@@ -2236,7 +2236,7 @@ type TeamActivityData struct {
 	Days       support.DayRange
 	Member     string // user id, "" = everyone
 	Category   string
-	Members    []Option
+	Members    []Option // the filtered member only; the rest load as one types
 	Categories []string
 }
 
@@ -2305,7 +2305,7 @@ func TeamActivity(p *Page, d TeamActivityData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = FilterSelect("member", p.T("team.activity.filter_member"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = FilterRemoteSelect("member", p.T("team.activity.filter_member"), p.TeamURL("/members/options"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

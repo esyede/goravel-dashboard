@@ -221,7 +221,7 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 	}
 	data := views.TeamActivityData{
 		Entries: entries, Days: filter.Days, Member: memberValue, Category: category,
-		Members: r.memberOptions(team), Categories: categories,
+		Members: r.selectedMember(team, filter.Member), Categories: categories,
 		Pager: views.Pager{
 			Page: page, LastPage: pages, Total: total, Base: fmt.Sprintf("/teams/%d/activity", team.ID),
 			Query:   url.Values{"from": {filter.Days.From}, "to": {filter.Days.To}, "member": {memberValue}, "category": {category}},
@@ -260,26 +260,69 @@ func (r *TeamController) activityCategories(team *models.Team) []string {
 	return categories
 }
 
-// memberOptions lists the team's members (id, display name) for a select.
-func (r *TeamController) memberOptions(team *models.Team) []views.Option {
-	var members []struct {
-		ID    uint
-		Name  string
-		Email string
-	}
-	_ = facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
-		Select("u.id", "u.name", "u.email").Where("tu.team_id = ?", team.ID).OrderBy("u.name").Get(&members)
+// memberOptionsLimit caps one page of remote member-select results.
+const memberOptionsLimit = 20
 
-	options := make([]views.Option, 0, len(members))
+// MemberOptions answers the activity page's member select: up to 20 members
+// whose name or email contains ?q=, by name. JSON {items: [{value, label}],
+// more: bool}, like /admin/teams/options: the page never renders the whole
+// team (thousands of members made it hundreds of kilobytes).
+func (r *TeamController) MemberOptions(ctx http.Context) http.Response {
+	team := support.Team(ctx)
+	builder := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
+		Select("u.id", "u.name", "u.email").Where("tu.team_id = ?", team.ID)
+	if q := strings.TrimSpace(ctx.Request().Query("q")); q != "" {
+		like := "%" + support.EscapeLike(q) + "%"
+		builder = builder.Where("(LOWER(u.name) LIKE LOWER(?) ESCAPE '!' OR LOWER(u.email) LIKE LOWER(?) ESCAPE '!')", like, like)
+	}
+
+	var members []memberOption
+	_ = builder.OrderBy("u.name").OrderBy("u.id").Limit(memberOptionsLimit + 1).Get(&members)
+
+	more := len(members) > memberOptionsLimit
+	if more {
+		members = members[:memberOptionsLimit]
+	}
+	items := make([]map[string]string, 0, len(members))
 	for _, member := range members {
-		name := member.Name
-		if name == "" {
-			name = member.Email
-		}
-		options = append(options, views.Option{Value: strconv.FormatUint(uint64(member.ID), 10), Label: name})
+		option := member.option()
+		items = append(items, map[string]string{"value": option.Value, "label": option.Label})
 	}
 
-	return options
+	return ctx.Response().Header("Cache-Control", "no-store").Json(http.StatusOK, map[string]any{"items": items, "more": more})
+}
+
+// selectedMember is the one <option> the remote member select starts with:
+// the member the trail is filtered by, if they are in the team.
+func (r *TeamController) selectedMember(team *models.Team, id uint) []views.Option {
+	if id == 0 {
+		return nil
+	}
+	var member memberOption
+	if err := facades.Orm().Query().Table("team_user tu").Join("JOIN users u ON u.id = tu.user_id").
+		Select("u.id", "u.name", "u.email").Where("tu.team_id = ? AND u.id = ?", team.ID, id).
+		Scan(&member); err != nil || member.ID == 0 {
+		return nil
+	}
+
+	return []views.Option{member.option()}
+}
+
+// memberOption is a member as a select option: the name, or the email
+// when the name is empty.
+type memberOption struct {
+	ID    uint
+	Name  string
+	Email string
+}
+
+func (m memberOption) option() views.Option {
+	label := m.Name
+	if label == "" {
+		label = m.Email
+	}
+
+	return views.Option{Value: strconv.FormatUint(uint64(m.ID), 10), Label: label}
 }
 
 // teamRenamed reports whether the team row changed since creation (only renames touch it, M5-3).

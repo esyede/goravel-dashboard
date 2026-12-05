@@ -116,12 +116,11 @@ func (s *DashboardWidgetsTestSuite) TestTeamActivityFitsBesideTheMembers() {
 	s.Equal(8, strings.Count(body, `<tr data-action=`))
 }
 
-// Daily buckets follow app.timezone on every engine: a row at 00:30 local
-// time is today's, even where the database would see 17:30 UTC yesterday.
+// Daily buckets follow the display timezone on every engine: a row at
+// 00:30 local time is today's, though it is stored as 17:30 UTC yesterday.
 func (s *DashboardWidgetsTestSuite) TestDailyCountsUseAppTimezone() {
-	carbon.SetTimezone("Asia/Jakarta")
-	defer carbon.SetTimezone(carbon.UTC)
-	today := carbon.Now().StartOfDay()
+	s.Empty(services.NewSettingsService().Update(map[string]string{"app.display_timezone": "Asia/Jakarta"}))
+	today := appsupport.InZone(appsupport.AppZone(), nil).StartOfDay()
 	carbon.SetTestNow(today.Copy().AddHours(10))
 	defer carbon.ClearTestNow()
 
@@ -130,7 +129,8 @@ func (s *DashboardWidgetsTestSuite) TestDailyCountsUseAppTimezone() {
 		"late@example.com":  today.Copy().SubMinutes(30),
 	} {
 		user := s.User("", email)
-		_, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("created_at", carbon.NewDateTime(at))
+		// Stored in UTC, as the app writes every time.
+		_, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("created_at", appsupport.StoredTime(at))
 		s.Nil(err)
 	}
 

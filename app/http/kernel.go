@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/facades"
 	sessionmiddleware "github.com/goravel/framework/session/middleware"
 
 	"goravel/app/http/middleware"
@@ -35,10 +36,23 @@ func (r *webSession) Signature() string {
 }
 
 func (r *webSession) Handle(ctx http.Context) {
-	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/ui/") || path == "/up" || path == "/ready" {
+	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/ui/") || path == "/up" || path == "/ready" ||
+		(readableWithoutSession[path] && isRead(ctx) && ctx.Request().Cookie(facades.Config().GetString("session.cookie")) == "") {
 		ctx.Request().Next()
 		return
 	}
 
 	r.inner.Handle(ctx)
+}
+
+// readableWithoutSession are pages a visitor reads without a session: none
+// is started for a GET that brings no session cookie, so crawlers and link
+// previews do not leave a session file per request. With the cookie (a
+// member, a chosen locale) the page has its session as usual.
+var readableWithoutSession = map[string]bool{"/terms": true, "/privacy": true}
+
+func isRead(ctx http.Context) bool {
+	method := ctx.Request().Method()
+
+	return method == "GET" || method == "HEAD"
 }

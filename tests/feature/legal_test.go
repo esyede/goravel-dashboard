@@ -53,6 +53,18 @@ func (s *LegalTestSuite) TestLegalPagesPublicAndLocalized() {
 	s.Contains(s.Content(s.Get(cookie, "/privacy")), "Kebijakan Privasi")
 }
 
+// A visitor without a session cookie reads the legal pages without one being
+// started (no session file per crawler hit); the sign-in page still needs
+// its session for the form's CSRF token.
+func (s *LegalTestSuite) TestLegalPagesStartNoSessionForNewVisitors() {
+	for _, path := range []string{"/terms", "/privacy"} {
+		res := s.Get(nil, path)
+		res.AssertOk()
+		s.Empty(res.Headers().Values("Set-Cookie"), path)
+	}
+	s.NotEmpty(s.Get(nil, "/login").Headers().Values("Set-Cookie"))
+}
+
 // Acceptance M13-1: a fresh account cannot skip consent.
 func (s *LegalTestSuite) TestOnboardingRequiresConsent() {
 	raw, err := s.auth.RequestMagicLink("baru@example.com")

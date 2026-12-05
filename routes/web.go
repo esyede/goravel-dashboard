@@ -159,6 +159,7 @@ func Web() {
 
 	team.Get("/teams/{team}/dashboard", teamController.Dashboard)
 	team.Get("/teams/{team}/activity", teamController.Activity)
+	team.Get("/teams/{team}/members/options", teamController.MemberOptions)
 	team.Get("/teams/{team}/settings/general", teamController.SettingsGeneral)
 	apiTokens := teamFeature(services.FeatureAPI)
 	apiTokens.Get("/teams/{team}/settings/api", teamController.SettingsApi)

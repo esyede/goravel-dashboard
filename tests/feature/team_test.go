@@ -1,6 +1,7 @@
 package feature
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -422,6 +423,63 @@ func (s *TeamFlowTestSuite) TestActivityFiltersByMemberAndCategory() {
 	// The category select only offers categories the team has.
 	s.Contains(get(""), `<option value="member">`)
 	s.Contains(get("?category=nope"), `data-total="3"`)
+}
+
+// The member filter of the trail never renders the whole team: the page
+// carries "All members" and the current choice; the rest comes from
+// /teams/{team}/members/options as the member types.
+func (s *TeamFlowTestSuite) TestActivityMemberFilterLoadsMembersRemotely() {
+	owner := s.User("Ayu", "ayu@example.com")
+	team, err := s.teams.CreateTeam(owner, "Acme")
+	s.Nil(err)
+	var picked *models.User
+	for i := 1; i <= 25; i++ {
+		member := s.User(fmt.Sprintf("Member %02d", i), fmt.Sprintf("member%02d@example.com", i))
+		s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: team.ID, UserID: member.ID, Role: services.RoleViewer}))
+		if i == 7 {
+			picked = member
+		}
+	}
+	stranger := s.User("Member 99", "member99@example.com")
+	cookie := s.MemberLogin("ayu@example.com")
+	get := func(path string) string {
+		res, err := s.Http(s.T()).WithCookie(cookie).Get(path)
+		s.Nil(err)
+		res.AssertOk()
+		return s.Content(res)
+	}
+	base := fmt.Sprintf("/teams/%d", team.ID)
+
+	page := get(base + "/activity")
+	s.Contains(page, fmt.Sprintf(`data-remote="%s/members/options"`, base))
+	s.NotContains(page, ">Member 01</option>")
+	filtered := get(fmt.Sprintf("%s/activity?member=%d", base, picked.ID))
+	s.Contains(filtered, ">Member 07</option>")
+	s.NotContains(filtered, ">Member 08</option>")
+	// Someone outside the team is no choice, even by id.
+	s.NotContains(get(fmt.Sprintf("%s/activity?member=%d", base, stranger.ID)), ">Member 99</option>")
+
+	type options struct {
+		Items []map[string]string `json:"items"`
+		More  bool                `json:"more"`
+	}
+	var first, search, byEmail options
+	s.Nil(json.Unmarshal([]byte(get(base+"/members/options")), &first))
+	s.Len(first.Items, 20)
+	s.True(first.More)
+	s.Equal("Ayu", first.Items[0]["label"])
+	s.Nil(json.Unmarshal([]byte(get(base+"/members/options?q=member+2")), &search))
+	s.Len(search.Items, 6) // Member 20–25, not Member 99
+	s.False(search.More)
+	s.Nil(json.Unmarshal([]byte(get(base+"/members/options?q=MEMBER07@")), &byEmail))
+	s.Equal([]map[string]string{{"value": fmt.Sprint(picked.ID), "label": "Member 07"}}, byEmail.Items)
+	// LIKE wildcards are literal.
+	s.Contains(get(base+"/members/options?q=%25"), `"items":[]`)
+
+	// Non-members stay out (TeamAccess).
+	outsider, err := s.Http(s.T()).WithCookie(s.MemberLogin("member99@example.com")).Get(base + "/members/options")
+	s.Nil(err)
+	outsider.AssertStatus(403)
 }
 
 // Members: role filter, join date and last sign-in.
