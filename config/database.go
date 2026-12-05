@@ -19,7 +19,7 @@ func init() {
 	config := facades.Config()
 	config.Add("database", map[string]any{
 		// Default database connection name
-		"default": config.Env("DB_CONNECTION", "postgres"),
+		"default": config.Env("DB_CONNECTION", "mysql"),
 
 		// Database connections
 		"connections": map[string]any{

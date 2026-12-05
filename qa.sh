@@ -3,28 +3,23 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-DB_CONNECTION="${DB_CONNECTION:-postgres}"
+# The engines the app targets: mysql (MySQL or MariaDB) and sqlite.
+DB_CONNECTION="${DB_CONNECTION:-mysql}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-3306}"
+DB_USER="${DB_USERNAME:-root}"
 DB_NAME="${DB_DATABASE:-goravel_test}"
 
-# Port and user defaults follow the engine (5432/postgres vs 3306/root).
+# 1) ensure the test database exists (sqlite creates its own file). The
+#    mysql or mariadb client creates it; without either, it must exist.
 if [ "$DB_CONNECTION" = "mysql" ]; then
-	DB_PORT="${DB_PORT:-3306}"
-	DB_USER="${DB_USERNAME:-root}"
-else
-	DB_PORT="${DB_PORT:-5432}"
-	DB_USER="${DB_USERNAME:-postgres}"
-fi
-
-# 1) ensure the test database exists (Postgres/MySQL; sqlite creates its own file)
-if [ "$DB_CONNECTION" = "postgres" ]; then
-	PSQL="psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d postgres"
-	if ! $PSQL -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | grep -q 1; then
-		$PSQL -c "CREATE DATABASE $DB_NAME"
+	client=$(command -v mysql || command -v mariadb || true)
+	if [ -n "$client" ]; then
+		"$client" -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" ${DB_PASSWORD:+-p"$DB_PASSWORD"} \
+			-e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+	else
+		echo "no mysql/mariadb client: assuming database $DB_NAME exists" >&2
 	fi
-elif [ "$DB_CONNECTION" = "mysql" ]; then
-	mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" ${DB_PASSWORD:+-p"$DB_PASSWORD"} \
-		-e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 fi
 
 # 2) templ: the generated code is committed (a plain `go build` needs no

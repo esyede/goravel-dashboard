@@ -22,7 +22,7 @@ source of truth.
 ## Requirements
 
 Go 1.26+ · no database to install: development runs on SQLite (`go run . artisan serve`);
-production uses PostgreSQL or MySQL via `DB_CONNECTION` · no mail catcher to install:
+production uses MySQL/MariaDB (`DB_CONNECTION=mysql`) or SQLite · no mail catcher to install:
 development stores every mail as an HTML file in `storage/mail/` (open it in a browser,
 links work) · optional: [air](https://github.com/air-verse/air) for hot reload.
 
@@ -144,10 +144,12 @@ changes. Which provider serves which method is set per **payment channel**
 ./qa.sh     # templ up to date + go vet + all tests (creates goravel_test if missing)
 ```
 
-Tests run against `goravel_test` with `-p 1` (one shared database). `DB_CONNECTION=mysql ./qa.sh`
-or `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa_test.db ./qa.sh` run the same gate on other engines
-(the name must contain "test": every wipe goes through that guard). CI (`.github/workflows/ci.yml`)
-runs this gate on Postgres, MySQL and SQLite, builds the container image and reports known
+Tests run against `goravel_test` on MySQL/MariaDB (`DB_HOST`, `DB_PORT`, `DB_USERNAME`,
+`DB_PASSWORD`; the mysql or mariadb client creates the database when it is installed) with `-p 1`
+(one shared database). `DB_CONNECTION=sqlite DB_DATABASE=/tmp/qa_test.db ./qa.sh` runs the same
+gate on SQLite (the name must contain "test": every wipe goes through that guard). Without an
+`APP_KEY` the tests make a random one for the run. CI (`.github/workflows/ci.yml`)
+runs this gate on SQLite, MySQL 8.4 and MariaDB 11.4, builds the container image and reports known
 vulnerabilities (govulncheck) on every push to `main` and every pull request.
 
 ## Deploy

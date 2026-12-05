@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -16,6 +18,11 @@ func init() {
 
 	if facades.Config().GetString("app.env") == "testing" {
 		RequireTestDatabase()
+		// CI has no .env: without a key, encrypted settings, signed cookies
+		// and the backup archive all fail. A random one lives for this run.
+		if facades.Config().GetString("app.key") == "" {
+			facades.Config().Add("app.key", testAppKey())
+		}
 		// Seed the schema first when it is empty: migrate:fresh on an empty
 		// database trips a MySQL/MariaDB grammar quirk (DROP TABLE without
 		// tables fails, and the FOREIGN_KEY_CHECKS=0 sent before it stays on
@@ -30,6 +37,16 @@ func init() {
 			panic(err)
 		}
 	}
+}
+
+// testAppKey is a random 32-character APP_KEY for one test run.
+func testAppKey() string {
+	key := make([]byte, 16)
+	if _, err := rand.Read(key); err != nil {
+		panic(err)
+	}
+
+	return hex.EncodeToString(key)
 }
 
 // RequireTestDatabase panics unless the run targets a test database: every
