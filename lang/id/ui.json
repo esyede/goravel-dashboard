@@ -277,6 +277,12 @@
     "per_page_option": ":count / halaman",
     "reset": "Reset"
   },
+  "activity": {
+    "when": "Waktu",
+    "who": "Oleh",
+    "what": "Aktivitas",
+    "code": "Kode"
+  },
   "daterange": {
     "label": "Rentang tanggal",
     "placeholder": "Pilih tanggal",

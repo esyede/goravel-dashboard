@@ -257,13 +257,15 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 	}
 
 	p := r.detailPage(ctx, user)
+	activity, activityPager := r.activityPage(ctx, p, user)
 
 	return views.Render(ctx, http.StatusOK, views.AdminUserShow(p, views.UserShowData{
-		User:        r.detail(user),
-		Form:        views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
-		Memberships: r.membershipRows(user),
-		Activity:    r.activityRows(p, user),
-		Devices:     views.DeviceRows(services.NewDeviceService().Active(user), 0, support.AppZone()),
+		User:          r.detail(user),
+		Form:          views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
+		Memberships:   r.membershipRows(user),
+		Activity:      activity,
+		ActivityPager: activityPager,
+		Devices:       views.DeviceRows(services.NewDeviceService().Active(user), 0, support.AppZone()),
 	}))
 }
 
@@ -506,8 +508,14 @@ func (r *UserController) membershipRows(user *models.User) []views.MembershipRow
 	return memberships
 }
 
-// activityRows lists the user's latest activity entries (M7-2).
-func (r *UserController) activityRows(p *views.Page, user *models.User) []views.ActivityEntry {
+// activityPage is one page (?page=, ?per_page=) of the user's trail: what
+// they did and what was done to their account, newest first (M7-2).
+func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *models.User) ([]views.ActivityEntry, views.Pager) {
+	const mine = "(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)"
+	total, _ := facades.Orm().Query().Table("activity_logs").Where(mine, user.ID, user.ID).Count()
+	page, lastPage, offset, perPage := support.Paginate(ctx, total)
+	pager := views.Pager{Page: page, LastPage: lastPage, Total: total, Base: fmt.Sprintf("/admin/users/%d", user.ID), PerPage: perPage}
+
 	var rows []struct {
 		ID        uint
 		Action    string
@@ -516,8 +524,8 @@ func (r *UserController) activityRows(p *views.Page, user *models.User) []views.
 	}
 	_ = facades.Orm().Query().Table("activity_logs").
 		Select("id", "action", "actor_type", "created_at").
-		Where("(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)", user.ID, user.ID).
-		OrderByDesc("id").Limit(10).Get(&rows)
+		Where(mine, user.ID, user.ID).
+		OrderByDesc("id").Limit(perPage).Offset(offset).Get(&rows)
 
 	activity := make([]views.ActivityEntry, 0, len(rows))
 	for _, row := range rows {
@@ -535,7 +543,7 @@ func (r *UserController) activityRows(p *views.Page, user *models.User) []views.
 		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.AdminStamp(row.CreatedAt, "Y-m-d H:i")))
 	}
 
-	return activity
+	return activity, pager
 }
 
 // attachTeams fills each row's team list (id + name) so the panel can link to

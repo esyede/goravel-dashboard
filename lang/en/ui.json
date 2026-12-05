@@ -277,6 +277,12 @@
     "per_page_option": ":count / page",
     "reset": "Reset"
   },
+  "activity": {
+    "when": "Time",
+    "who": "By",
+    "what": "Activity",
+    "code": "Code"
+  },
   "daterange": {
     "label": "Date range",
     "placeholder": "Pick a date range",

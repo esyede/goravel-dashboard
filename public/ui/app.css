@@ -245,7 +245,8 @@
 .activity-table td { white-space: nowrap; }
 .activity-table .activity-when { width: 1%; font-size: 12px; }
 .activity-table .activity-who { width: 1%; font-weight: 600; }
-.activity-table td:last-child { white-space: normal; }
+.activity-table .activity-what { white-space: normal; }
+.activity-table .activity-code { width: 1%; }
 #dashboard-news .box-body { padding-top: 10px; padding-bottom: 10px; }
 #dashboard-news .news-list > .news-item { padding: 7px 0; }
 #dashboard-news .news-list > .news-item:first-child { padding-top: 0; }

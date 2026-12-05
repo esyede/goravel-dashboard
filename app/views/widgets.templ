@@ -3,7 +3,6 @@ package views
 import (
 	"goravel/app/support"
 	"fmt"
-	"strings"
 )
 
 // KPIProps configures one stat card (AdminLTE small-box).
@@ -122,33 +121,12 @@ templ LineChart(p *Page, id, label string, series Series, height int) {
 	</details>
 }
 
-// ActivityEntry is one audit row in a timeline.
+// ActivityEntry is one row of the audit trail.
 type ActivityEntry struct {
 	Actor  string
 	Action string
 	Label  string
 	At     support.Stamp // "Y-m-d H:i"
-	Icon   string
-	Tone   string
-}
-
-// activityIcon picks a timeline icon + color from the action's namespace.
-func activityIcon(action string) (string, string) {
-	switch {
-	case strings.HasPrefix(action, "project."):
-		// The projects module is retired; its old audit rows still render.
-		return "folder", "bg-success"
-	case strings.HasPrefix(action, "invite.") || strings.HasPrefix(action, "member."):
-		return "user-plus", "bg-primary"
-	case strings.HasPrefix(action, "team."):
-		return "briefcase", "bg-info"
-	case strings.HasPrefix(action, "admin.") || strings.HasPrefix(action, "impersonation."):
-		return "shield", "bg-warning"
-	case strings.HasPrefix(action, "auth.") || strings.HasPrefix(action, "2fa."):
-		return "key", "bg-purple"
-	}
-
-	return "circle-o", "bg-gray"
 }
 
 // NewActivityEntry translates an action into a readable verb phrase.
@@ -157,53 +135,38 @@ func (p *Page) NewActivityEntry(actor, action string, at support.Stamp) Activity
 	if label == "activity."+action {
 		label = action
 	}
-	icon, tone := activityIcon(action)
 
-	return ActivityEntry{Actor: actor, Action: action, Label: label, At: at, Icon: icon, Tone: tone}
+	return ActivityEntry{Actor: actor, Action: action, Label: label, At: at}
 }
 
-// Timeline groups entries by day (newest first, as given).
-templ Timeline(entries []ActivityEntry, showAction bool) {
-	<ul class="timeline">
-		for i, entry := range entries {
-			if i == 0 || dayOf(entry.At) != dayOf(entries[i-1].At) {
-				<li class="time-label"><span>{ dayOf(entry.At) }</span></li>
-			}
-			<li data-action={ entry.Action }>
-				<i class={ "fa fa-" + entry.Icon, entry.Tone }></i>
-				<div class="timeline-item">
-					<span class="time">
-						if entry.At.UTC != "" {
-							<time datetime={ entry.At.ISO } title={ entry.At.UTC }>{ timeOf(entry.At.Text) }</time>
-						} else {
-							<time datetime={ entry.At.ISO }>{ timeOf(entry.At.Text) }</time>
-						}
-					</span>
-					<h3 class="timeline-header"><strong>{ entry.Actor }</strong> { entry.Label }</h3>
+// ActivityLog is the audit trail as a table, one line per entry (when, who,
+// what) under column headings: denser than a timeline. showAction adds the
+// action code (admin pages).
+templ ActivityLog(p *Page, entries []ActivityEntry, showAction bool) {
+	<table class="table table-hover activity-table">
+		<thead>
+			<tr>
+				<th>{ p.T("ui.activity.when") }</th>
+				<th>{ p.T("ui.activity.who") }</th>
+				<th>{ p.T("ui.activity.what") }</th>
+				if showAction {
+					<th class="hidden-xs">{ p.T("ui.activity.code") }</th>
+				}
+			</tr>
+		</thead>
+		<tbody>
+			for _, entry := range entries {
+				<tr data-action={ entry.Action }>
+					<td class="text-muted activity-when">@When(entry.At)</td>
+					<td class="activity-who">{ entry.Actor }</td>
+					<td class="activity-what">{ entry.Label }</td>
 					if showAction {
-						<div class="timeline-body text-mono text-muted"><small>{ entry.Action }</small></div>
+						<td class="hidden-xs activity-code"><small class="text-mono text-muted">{ entry.Action }</small></td>
 					}
-				</div>
-			</li>
-		}
-	</ul>
-}
-
-// dayOf is the timeline's day label ("Y-m-d" of a "Y-m-d H:i" stamp).
-func dayOf(at support.Stamp) string {
-	if len(at.Text) >= 10 {
-		return at.Text[:10]
-	}
-
-	return at.Text
-}
-
-func timeOf(at string) string {
-	if len(at) >= 16 {
-		return at[11:16]
-	}
-
-	return at
+				</tr>
+			}
+		</tbody>
+	</table>
 }
 
 // ActivityTable is the compact form of the audit trail for a dashboard box:
@@ -216,7 +179,7 @@ templ ActivityTable(entries []ActivityEntry) {
 				<tr data-action={ entry.Action }>
 					<td class="text-muted activity-when">@When(entry.At)</td>
 					<td class="activity-who">{ entry.Actor }</td>
-					<td>{ entry.Label }</td>
+					<td class="activity-what">{ entry.Label }</td>
 				</tr>
 			}
 		</tbody>

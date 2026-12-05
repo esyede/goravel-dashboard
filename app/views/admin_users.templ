@@ -260,11 +260,21 @@ type UserForm struct {
 }
 
 type UserShowData struct {
-	User        UserDetail
-	Form        UserForm
-	Memberships []MembershipRow
-	Activity    []ActivityEntry
-	Devices     []DeviceRow // signed-in devices (feature "devices")
+	User          UserDetail
+	Form          UserForm
+	Memberships   []MembershipRow
+	Activity      []ActivityEntry // one page of the user's trail
+	ActivityPager Pager
+	Devices       []DeviceRow // signed-in devices (feature "devices")
+}
+
+// activityFooter pages the user's trail; none while it is empty.
+func (d UserShowData) activityFooter(p *Page) templ.Component {
+	if d.ActivityPager.Total == 0 {
+		return nil
+	}
+
+	return Pagination(p, d.ActivityPager)
 }
 
 var permissionFlags = []string{"manage_members", "manage_settings"}
@@ -310,11 +320,11 @@ templ AdminUserShow(p *Page, d UserShowData) {
 							</table>
 						}
 					}
-					@Box(BoxProps{Title: p.T("admin.users.activity_title")}) {
+					@Box(BoxProps{Title: p.T("admin.users.activity_title"), ID: "user-activity", NoPadding: len(d.Activity) > 0, PlainFooter: true, Footer: d.activityFooter(p)}) {
 						if len(d.Activity) == 0 {
 							<p class="text-muted">{ p.T("admin.users.activity_empty") }</p>
 						} else {
-							@Timeline(d.Activity, true)
+							@ActivityLog(p, d.Activity, true)
 						}
 					}
 				</div>

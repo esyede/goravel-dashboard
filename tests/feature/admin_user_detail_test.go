@@ -54,6 +54,36 @@ func (s *AdminUserDetailTestSuite) TestShowRendersProfileMembershipsActivity() {
 	s.NotZero(team.ID)
 }
 
+// The user's trail is a table (one line per entry, no timeline), paged in
+// the database: what they did and what was done to their account only.
+func (s *AdminUserDetailTestSuite) TestActivityIsAPagedTable() {
+	s.Admin("Root", "admin@saas.test")
+	cookie := s.AdminLogin("admin@saas.test")
+	user := s.User("Budi", "budi@example.com")
+	other := s.User("Citra", "citra@example.com")
+	for i := 0; i < 12; i++ {
+		s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &user.ID, Action: "auth.login"}))
+	}
+	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "admin", Action: "admin.user_suspended", SubjectType: "user", SubjectID: &user.ID}))
+	s.Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &other.ID, Action: "team.create"}))
+	total, err := facades.Orm().Query().Table("activity_logs").
+		Where("(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)", user.ID, user.ID).Count()
+	s.Nil(err)
+	s.GreaterOrEqual(total, int64(13))
+
+	first := s.Content(s.Get(cookie, s.path(user.ID)))
+	s.Contains(first, `class="table table-hover activity-table"`)
+	s.NotContains(first, `class="timeline"`)
+	s.Equal(10, strings.Count(first, `<tr data-action=`))
+	s.Contains(first, fmt.Sprintf(`data-total="%d"`, total))
+	s.Contains(first, `<tr data-action="admin.user_suspended">`) // newest first
+	s.NotContains(first, `data-action="team.create"`)
+
+	last := s.Content(s.Get(cookie, s.path(user.ID)+"?page=2"))
+	s.Equal(int(total)-10, strings.Count(last, `<tr data-action=`))
+	s.Equal(int(total), strings.Count(s.Content(s.Get(cookie, s.path(user.ID)+"?per_page=25")), `<tr data-action=`))
+}
+
 func (s *AdminUserDetailTestSuite) TestEditSetsVerifiedAtOnAdminEmailChange() {
 	s.Admin("Root", "admin@saas.test")
 	cookie := s.AdminLogin("admin@saas.test")

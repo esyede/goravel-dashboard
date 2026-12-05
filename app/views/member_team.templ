@@ -517,13 +517,13 @@ templ TeamActivity(p *Page, d TeamActivityData) {
 							@FilterRemoteSelect("member", p.T("team.activity.filter_member"), p.TeamURL("/members/options"), append([]Option{{"", p.T("team.activity.member_any")}}, d.Members...), d.Member)
 							@FilterSelect("category", p.T("team.activity.filter_category"), p.activityCategoryOptions(d.Categories), d.Category)
 						}
-						<div class="box-body">
-							if len(d.Entries) == 0 {
+						if len(d.Entries) == 0 {
+							<div class="box-body">
 								@EmptyState("file-text-o", p.T("team.activity.empty"), "", nil)
-							} else {
-								@Timeline(d.Entries, false)
-							}
-						</div>
+							</div>
+						} else {
+							@ActivityLog(p, d.Entries, false)
+						}
 					}
 				</div>
 			</div>
