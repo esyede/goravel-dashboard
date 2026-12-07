@@ -47,6 +47,7 @@ func Web() {
 	healthController := controllers.NewHealthController()
 	facades.Route().Get(controllers.HealthPath, healthController.Show)
 	facades.Route().Get(controllers.ReadyPath, healthController.Ready)
+	facades.Route().Get(support.LiveReloadPath, controllers.LiveReload) // dev only: 404 unless air
 
 	facades.Route().Get("/locale/{locale}", localeController.Switch)
 

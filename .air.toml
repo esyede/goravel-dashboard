@@ -10,7 +10,7 @@ tmp_dir = "storage/temp"
   exclude_regex = ["_templ\\.go$"]
   exclude_unchanged = false
   follow_symlink = false
-  full_bin = ""
+  full_bin = "DEV_LIVE_RELOAD=true ./storage/temp/main.exe"
   include_dir = []
   include_ext = ["go", "templ", "tmpl", "json", "css", "js"]
   kill_delay = "0s"

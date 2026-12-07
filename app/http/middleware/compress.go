@@ -5,6 +5,8 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+
+	"goravel/app/support"
 )
 
 type compressResponses struct {
@@ -33,7 +35,8 @@ func (r *compressResponses) Signature() string {
 
 func (r *compressResponses) Handle(ctx http.Context) {
 	native, ok := ctx.(interface{ Instance() fiber.Ctx })
-	if r.handler == nil || !ok {
+	// The dev event stream must reach the browser as it is written.
+	if r.handler == nil || !ok || ctx.Request().Path() == support.LiveReloadPath {
 		ctx.Request().Next()
 		return
 	}

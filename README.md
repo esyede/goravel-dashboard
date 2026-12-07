@@ -38,6 +38,12 @@ go run . artisan migrate:fresh --seed # wipe the database and rebuild the demo d
 `storage/dev.sqlite`); an existing `.env` is used as it is, database included. It sets `APP_KEY`
 when missing and runs the migrations on every start, then serves on <http://localhost:3000>.
 
+**While coding, run `./air.sh` instead** (needs `go install github.com/air-verse/air@latest`):
+it regenerates templ, rebuilds and restarts the server whenever a `.go`, `.templ`, `.tmpl`,
+`.json`, `.css` or `.js` file changes, and open pages reload themselves once the new server is
+up (`DEV_LIVE_RELOAD`, honoured only with `APP_ENV=local`). Run `serve` once first, and again
+after adding a migration: air starts the server directly, without `serve`'s setup and migrations.
+
 Log in as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
 `admin@saas.test`. Links arrive as HTML files in `storage/mail/` — open the newest one
 in a browser and click through.

@@ -8,6 +8,7 @@ import (
 	sessionmiddleware "github.com/goravel/framework/session/middleware"
 
 	"goravel/app/http/middleware"
+	"goravel/app/support"
 )
 
 type Kernel struct {
@@ -36,7 +37,7 @@ func (r *webSession) Signature() string {
 }
 
 func (r *webSession) Handle(ctx http.Context) {
-	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/ui/") || path == "/up" || path == "/ready" ||
+	if path := ctx.Request().Path(); strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/ui/") || path == "/up" || path == "/ready" || path == support.LiveReloadPath ||
 		(readableWithoutSession[path] && isRead(ctx) && ctx.Request().Cookie(facades.Config().GetString("session.cookie")) == "") {
 		ctx.Request().Next()
 		return

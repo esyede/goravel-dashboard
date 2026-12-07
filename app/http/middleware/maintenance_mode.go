@@ -6,6 +6,7 @@ import (
 	"github.com/goravel/framework/contracts/http"
 
 	"goravel/app/services"
+	"goravel/app/support"
 	"goravel/app/views"
 )
 
@@ -42,7 +43,7 @@ func (r *maintenanceMode) Handle(ctx http.Context) {
 }
 
 func maintenanceAllowed(path string) bool {
-	if path == "/up" || path == "/ready" {
+	if path == "/up" || path == "/ready" || path == support.LiveReloadPath {
 		return true
 	}
 

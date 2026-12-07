@@ -3,6 +3,7 @@ package feature
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,52 @@ func (s *OperationsTestSuite) TestHealthProbe() {
 			s.Nil(json.Unmarshal([]byte(body), &payload))
 			s.Equal("ok", payload["status"], path)
 		}
+	}
+}
+
+// Live reload (air) only with APP_ENV=local and DEV_LIVE_RELOAD=true: the
+// event stream sends the boot id and pages load dev-reload.js; otherwise
+// the stream is a 404 and pages load nothing. /up never tells the boot.
+func (s *OperationsTestSuite) TestLiveReloadOnlyLocal() {
+	config := facades.Config()
+	env := config.GetString("app.env")
+	defer config.Add("app.env", env)
+	streamFor := support.LiveReloadStreamFor
+	support.LiveReloadStreamFor = 0 // the stream ends after its first event
+	defer func() { support.LiveReloadStreamFor = streamFor }()
+
+	cases := []struct {
+		env, flag string
+		on        bool
+	}{
+		{"testing", "", false},
+		{"production", "true", false},
+		{"local", "", false},
+		{"local", "true", true},
+	}
+	for _, c := range cases {
+		name := c.env + " " + c.flag
+		config.Add("app.env", c.env)
+		s.T().Setenv("DEV_LIVE_RELOAD", c.flag)
+
+		stream, err := s.Http(s.T()).Get(support.LiveReloadPath)
+		s.Nil(err)
+		if c.on {
+			stream.AssertOk()
+			s.Equal("text/event-stream", stream.Headers().Get("Content-Type"), name)
+			s.Equal("retry: 500\ndata: "+support.BootID+"\n\n", s.Content(stream), name)
+			s.Empty(stream.Headers().Get("Set-Cookie"), "no session for the stream")
+		} else {
+			stream.AssertNotFound()
+		}
+
+		up, err := s.Http(s.T()).Get("/up")
+		s.Nil(err)
+		s.NotContains(s.Content(up), support.BootID, name)
+
+		login, err := s.Http(s.T()).Get("/login")
+		s.Nil(err)
+		s.Equal(c.on, strings.Contains(s.Content(login), "/ui/dev-reload.js"), name)
 	}
 }
 
