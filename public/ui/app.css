@@ -572,3 +572,14 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .toast-danger { --c-fg: var(--danger-fg); }
 .toast .toast-icon { width: auto; height: 20px; background: none; color: var(--c-fg, var(--c)); }
 .toast .toast-body { color: var(--text); }
+
+/* Login form trap field (services.LoginHoneypotField): off screen, so
+   people never see or fill it; display:none would tip off simple bots. */
+.login-trap {
+	position: absolute;
+	left: -10000px;
+	top: auto;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}

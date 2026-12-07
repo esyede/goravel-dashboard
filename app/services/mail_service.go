@@ -57,6 +57,13 @@ func Placeholders(key string) []string {
 // Unknown placeholders become empty and are logged; data["app"] defaults to
 // the runtime app name (M9-1).
 func (r *MailService) Send(key, locale, to string, data map[string]string) error {
+	// The mail server refused this address for good: sending again only
+	// bounces (MailSuppressionService).
+	if NewMailSuppressionService().Suppressed(to) {
+		facades.Log().Info(fmt.Sprintf("mail %s not sent: %s is suppressed", key, to))
+		return nil
+	}
+
 	subject, htmlBody, err := r.compose(key, locale, data)
 	if err != nil {
 		return err

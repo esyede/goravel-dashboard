@@ -27,6 +27,8 @@ func NewAuthController() *AuthController {
 
 // ShowLogin renders the magic-link login page (D1).
 func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
+	services.StampLoginForm(ctx)
+
 	return renderLogin(ctx, "/login/magic-link", "auth.login", services.TurnstileSiteKey(ctx))
 }
 
@@ -48,6 +50,32 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	// The Turnstile token was checked by the route's middleware, before the
 	// rate limit counted this request.
 	email := services.NormalizeEmail(ctx.Request().Input("email"))
+
+	// A filled trap field is a bot: it is told the link went out, so it
+	// learns nothing, and no mail is sent.
+	if services.LoginHoneypotFilled(ctx) {
+		facades.Log().Info(fmt.Sprintf("login: honeypot filled by %s, no mail sent", support.ClientIP(ctx)))
+		support.FlashSuccess(ctx, "auth.magic_link_sent")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	if services.LoginPostedTooFast(ctx) {
+		support.FlashError(ctx, "auth.login.too_fast")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	if !services.EmailDomainAcceptsMail(ctx, email) {
+		support.FlashErrors(ctx, map[string]string{"email": "auth.login.domain_rejected"})
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	// A suppressed address (it bounced before) gets no mail and spends no
+	// budget; the visitor sees the usual answer.
+	if services.NewMailSuppressionService().Suppressed(email) {
+		support.FlashSuccess(ctx, "auth.magic_link_sent")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	if !services.TakeLoginMail(ctx) {
+		support.FlashError(ctx, "auth.login.daily_cap")
+		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
 
 	raw, err := r.auth.RequestMagicLink(email)
 	if err != nil {
@@ -429,6 +457,9 @@ func renderLogin(ctx http.Context, action, prefix, turnstileSiteKey string) http
 	p := views.NewPage(ctx)
 	p.Title = p.T(prefix + ".title")
 	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError, TurnstileSiteKey: turnstileSiteKey}
+	if action == "/login/magic-link" {
+		data.Honeypot = services.LoginHoneypotField
+	}
 	p.FlashSuccess, p.FlashError = "", ""
 
 	return views.Render(ctx, http.StatusOK, views.Login(p, data))

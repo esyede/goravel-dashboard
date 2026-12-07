@@ -54,12 +54,14 @@
     "mail_tested": "sent a test email",
     "backup_started": "started a backup",
     "backup_downloaded": "downloaded a backup",
-    "backup_deleted": "deleted a backup"
+    "backup_deleted": "deleted a backup",
+    "mail_suppression_removed": "took an address off the suppression list"
   },
   "auth": {
     "login": "signed in",
     "logout": "signed out",
-    "magic_link": "requested a login link"
+    "magic_link": "requested a login link",
+    "login_mail_cap_reached": "reached the daily login email cap"
   },
   "impersonation": {
     "start": "started impersonating a user",

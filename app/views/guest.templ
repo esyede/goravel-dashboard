@@ -47,6 +47,9 @@ type LoginData struct {
 	// TurnstileSiteKey renders the Cloudflare Turnstile widget (member
 	// login, feature "turnstile"); empty = no challenge.
 	TurnstileSiteKey string
+	// Honeypot names a trap field people never see (member login); a bot
+	// that fills it gets no mail. Empty = none.
+	Honeypot string
 }
 
 templ Login(p *Page, d LoginData) {
@@ -77,6 +80,12 @@ templ Login(p *Page, d LoginData) {
 							<p class="help-block" id="email-error">{ p.Errors["email"] }</p>
 						}
 					</div>
+					if d.Honeypot != "" {
+						<div class="login-trap" aria-hidden="true">
+							<label for={ d.Honeypot }>{ p.T("auth.login.trap_label") }</label>
+							<input type="text" id={ d.Honeypot } name={ d.Honeypot } value="" tabindex="-1" autocomplete="off"/>
+						</div>
+					}
 					if d.TurnstileSiteKey != "" {
 						<div class="form-group turnstile" data-turnstile={ d.TurnstileSiteKey } data-language={ p.Locale }></div>
 					}

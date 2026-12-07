@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -37,7 +38,16 @@ func (r *SendMail) Handle(args ...any) error {
 		return fmt.Errorf("send_mail: arguments must be strings")
 	}
 
-	return Deliver(to, subject, body)
+	err := Deliver(to, subject, body)
+	// A mailbox that does not exist will not exist on the next try either:
+	// the job ends here (Deliver suppressed the address).
+	var rejected *RecipientRejectedError
+	if errors.As(err, &rejected) {
+		facades.Log().Warning(rejected.Error() + "; the address is suppressed")
+		return nil
+	}
+
+	return err
 }
 
 // ShouldRetry retries SMTP failures with backoff (queue.JobWithShouldRetry).
@@ -64,6 +74,10 @@ type SMTP struct {
 // saved in the admin panel applies to the next mail without a restart.
 var SMTPSettings func() SMTP
 
+// OnRecipientRejected records an address the mail server refused for good
+// (set by the services package: the mail suppression list).
+var OnRecipientRejected func(to, reason string)
+
 // Deliver hands a rendered HTML mail to the configured driver ("dev" stores
 // it as a file under storage/mail, "smtp" delivers it over SMTP).
 func Deliver(to, subject, html string) error {
@@ -87,5 +101,11 @@ func Deliver(to, subject, html string) error {
 		settings = SMTPSettings()
 	}
 
-	return sendSMTP(settings, to, subject, html)
+	err := sendSMTP(settings, to, subject, html)
+	var rejected *RecipientRejectedError
+	if errors.As(err, &rejected) && OnRecipientRejected != nil {
+		OnRecipientRejected(rejected.To, rejected.Reason)
+	}
+
+	return err
 }

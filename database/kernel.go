@@ -47,6 +47,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000034AddNewsNotifyProgress{},
 		&migrations.M20210101000035AddSubscriptionUpdatedIndex{},
 		&migrations.M20210101000036AddUserTimezone{},
+		&migrations.M20210101000037CreateMailSuppressionsTable{},
 	}
 }
 

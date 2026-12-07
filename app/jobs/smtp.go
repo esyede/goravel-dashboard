@@ -2,10 +2,13 @@ package jobs
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
+	"strings"
 	"time"
 
 	goravelmail "github.com/goravel/framework/mail"
@@ -78,6 +81,9 @@ func sendSMTP(settings SMTP, to, subject, html string) error {
 		return err
 	}
 	if err := client.Rcpt(to); err != nil {
+		if rejected := recipientRejection(to, err); rejected != nil {
+			return rejected
+		}
 		return err
 	}
 	writer, err := client.Data()
@@ -92,4 +98,37 @@ func sendSMTP(settings SMTP, to, subject, html string) error {
 	}
 
 	return client.Quit()
+}
+
+// RecipientRejectedError is a mail server's final "no" to one address: the
+// mailbox does not exist (or cannot exist). Trying again cannot help, so
+// the job is not retried and the address is suppressed (OnRecipientRejected).
+type RecipientRejectedError struct {
+	To     string
+	Reason string
+}
+
+func (r *RecipientRejectedError) Error() string {
+	return fmt.Sprintf("smtp: %s rejected: %s", r.To, r.Reason)
+}
+
+// recipientRejection reads an RCPT TO refusal: 550, 551 or 553 say the
+// mailbox is unknown or unusable, unless the enhanced status code puts the
+// blame elsewhere. 5.7.x is policy (the sender is blocked, a spam
+// filter): the address is fine, so it is not suppressed. Temporary (4xx)
+// and other errors are retried as before.
+func recipientRejection(to string, err error) *RecipientRejectedError {
+	var reply *textproto.Error
+	if !errors.As(err, &reply) {
+		return nil
+	}
+	if reply.Code != 550 && reply.Code != 551 && reply.Code != 553 {
+		return nil
+	}
+	message := strings.TrimSpace(reply.Msg)
+	if strings.HasPrefix(message, "5.") && !strings.HasPrefix(message, "5.1.") {
+		return nil
+	}
+
+	return &RecipientRejectedError{To: to, Reason: fmt.Sprintf("%d %s", reply.Code, message)}
 }

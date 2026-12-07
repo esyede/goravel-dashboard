@@ -9,6 +9,7 @@ import (
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/http/controllers"
+	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
 	"goravel/app/views"
@@ -51,15 +52,26 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		Timezone:      r.settings.String(ctx, "app.display_timezone"),
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
-		Passkey:   all["security.passkey_enabled"] == "true",
-		Mail:      settingInputs(ctx, p, services.MailSettings, nil, nil),
-		Retention: settingInputs(ctx, p, services.RetentionSettings, nil, nil),
+		Passkey:    all["security.passkey_enabled"] == "true",
+		Mail:       settingInputs(ctx, p, services.MailSettings, nil, nil),
+		Retention:  settingInputs(ctx, p, services.RetentionSettings, nil, nil),
+		Login:      settingInputs(ctx, p, services.LoginGuardSettings, nil, nil),
+		Suppressed: suppressedCount(),
 	}))
+}
+
+// suppressedCount is the number of addresses on the mail suppression list.
+func suppressedCount() int64 {
+	count, _ := facades.Orm().Query().Model(&models.MailSuppression{}).Count()
+
+	return count
 }
 
 // systemCards are the field lists of the System page's cards.
 func systemCards() []services.SettingField {
-	return append(slices.Clone(services.MailSettings), services.RetentionSettings...)
+	cards := append(slices.Clone(services.MailSettings), services.RetentionSettings...)
+
+	return append(cards, services.LoginGuardSettings...)
 }
 
 func (r *SettingsController) page(ctx http.Context) *views.Page {
@@ -88,11 +100,22 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			values[key] = "false"
 		}
 	}
-	// The Mail and Retention cards; a card left out of the request (an
+	// The Mail, Retention and Login protection cards; a card left out of the request (an
 	// older form) keeps its stored values.
 	cards := readSettingInputs(ctx, systemCards())
+	// An unchecked switch is not posted: it counts as sent (false) when
+	// another field of its card is.
+	postedCards := map[string]bool{}
+	for _, field := range systemCards() {
+		if _, sent := posted[views.SettingFormName(field.Key)]; sent {
+			spec, _ := services.SettingSpec(field.Key)
+			postedCards[spec.Group] = true
+		}
+	}
 	for key, value := range cards {
-		if _, sent := posted[views.SettingFormName(key)]; sent || value == services.ClearSecret {
+		spec, _ := services.SettingSpec(key)
+		_, sent := posted[views.SettingFormName(key)]
+		if sent || value == services.ClearSecret || (spec.Kind == services.KindBool && postedCards[spec.Group]) {
 			values[key] = value
 		}
 	}
@@ -122,9 +145,11 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				Timezone:      values["app.display_timezone"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
-				Passkey:   values["security.passkey_enabled"] == "true",
-				Mail:      settingInputs(ctx, p, services.MailSettings, values, errors),
-				Retention: settingInputs(ctx, p, services.RetentionSettings, values, errors),
+				Passkey:    values["security.passkey_enabled"] == "true",
+				Mail:       settingInputs(ctx, p, services.MailSettings, values, errors),
+				Retention:  settingInputs(ctx, p, services.RetentionSettings, values, errors),
+				Login:      settingInputs(ctx, p, services.LoginGuardSettings, values, errors),
+				Suppressed: suppressedCount(),
 			}))
 		}
 		for _, field := range systemCards() {

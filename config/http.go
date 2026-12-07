@@ -78,6 +78,10 @@ func init() {
 		// only under APP_ENV=testing so suites can post without tokens;
 		// tests/feature/csrf_test.go switches it on.
 		"csrf": config.Env("HTTP_CSRF", config.Env("APP_ENV", "production") != "testing"),
+		// The member login's timing and MX checks (services.LoginBotChecks):
+		// off under APP_ENV=testing, where suites post the form without
+		// loading it and must not query DNS; their own tests switch them on.
+		"bot_checks": config.Env("HTTP_BOT_CHECKS", config.Env("APP_ENV", "production") != "testing"),
 		// HTTPS Configuration
 		"tls": map[string]any{
 			// HTTPS Host

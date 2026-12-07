@@ -54,12 +54,14 @@
     "mail_tested": "mengirim email uji",
     "backup_started": "menjalankan backup",
     "backup_downloaded": "mengunduh backup",
-    "backup_deleted": "menghapus backup"
+    "backup_deleted": "menghapus backup",
+    "mail_suppression_removed": "menghapus alamat dari daftar blokir email"
   },
   "auth": {
     "login": "masuk",
     "logout": "keluar",
-    "magic_link": "meminta tautan login"
+    "magic_link": "meminta tautan login",
+    "login_mail_cap_reached": "mencapai batas harian email login"
   },
   "impersonation": {
     "start": "mulai menyamar sebagai pengguna",

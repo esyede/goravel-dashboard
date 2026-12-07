@@ -307,7 +307,8 @@
       "activity": "Tanggal aktivitas",
       "log": "Tanggal log",
       "received": "Tanggal diterima",
-      "submitted": "Tanggal dikirim"
+      "submitted": "Tanggal dikirim",
+      "suppressed": "Tanggal diblokir"
     },
     "any": ":field: semua"
   },
@@ -510,6 +511,38 @@
     "gdrive_oauth_client_secret": {
       "label": "Google OAuth client secret",
       "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
+    },
+    "login_limit_email_10m": {
+      "label": "Per alamat, tiap 10 menit",
+      "help": "Jumlah tautan login yang bisa diminta untuk satu alamat email dalam 10 menit."
+    },
+    "login_limit_email_hour": {
+      "label": "Per alamat, per jam",
+      "help": "Mencegah banjir tautan ke kotak masuk satu orang."
+    },
+    "login_limit_email_day": {
+      "label": "Per alamat, per hari",
+      "help": "Jumlah tautan terbanyak yang diterima satu kotak masuk dalam sehari."
+    },
+    "login_limit_ip_10m": {
+      "label": "Per IP, tiap 10 menit",
+      "help": "Jumlah request dari satu alamat IP dalam 10 menit, apa pun emailnya."
+    },
+    "login_limit_ip_day": {
+      "label": "Per IP, per hari",
+      "help": "Jumlah request dari satu alamat IP dalam sehari."
+    },
+    "login_daily_cap": {
+      "label": "Batas harian, seluruh aplikasi",
+      "help": "Total email login yang dikirim aplikasi per hari (UTC): kerugian terburuk kalau dibanjiri dari banyak IP. Setelah tercapai, tautan login berhenti sampai tengah malam UTC dan dashboard menampilkan peringatan. 0 = tanpa batas."
+    },
+    "login_min_fill_seconds": {
+      "label": "Waktu isi minimum (detik)",
+      "help": "Form yang terkirim lebih cepat dari ini setelah halaman dibuka dianggap bot dan diminta mengulang. 0 = mati."
+    },
+    "login_check_mx": {
+      "label": "Periksa domain email",
+      "help": "Sebelum mengirim, cek apakah domainnya bisa menerima email (MX record). Salah ketik dan domain asal-asalan mendapat pesan error, bukan email yang mental."
     }
   },
   "timezone": {

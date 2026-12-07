@@ -1,0 +1,31 @@
+package jobs
+
+import (
+	"errors"
+	"net/textproto"
+	"testing"
+)
+
+// Only a final "no such mailbox" suppresses an address: policy refusals
+// (5.7.x) and temporary errors do not.
+func TestRecipientRejection(t *testing.T) {
+	cases := []struct {
+		err      error
+		suppress bool
+	}{
+		{&textproto.Error{Code: 550, Msg: "5.1.1 <a@b.test>: Recipient address rejected: User unknown"}, true},
+		{&textproto.Error{Code: 550, Msg: "No such user here"}, true},
+		{&textproto.Error{Code: 553, Msg: "5.1.3 Bad recipient address syntax"}, true},
+		{&textproto.Error{Code: 551, Msg: "User not local"}, true},
+		{&textproto.Error{Code: 550, Msg: "5.7.1 Service unavailable; client host blocked"}, false},
+		{&textproto.Error{Code: 552, Msg: "5.2.2 Mailbox full"}, false},
+		{&textproto.Error{Code: 450, Msg: "4.2.1 Try again later"}, false},
+		{errors.New("connection reset"), false},
+	}
+	for _, c := range cases {
+		got := recipientRejection("a@b.test", c.err)
+		if (got != nil) != c.suppress {
+			t.Errorf("%v: suppress = %v, want %v", c.err, got != nil, c.suppress)
+		}
+	}
+}

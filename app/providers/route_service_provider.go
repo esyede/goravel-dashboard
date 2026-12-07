@@ -13,6 +13,7 @@ import (
 
 	apphttp "goravel/app/http"
 	"goravel/app/http/middleware"
+	"goravel/app/services"
 	"goravel/app/support"
 	"goravel/routes"
 )
@@ -46,12 +47,34 @@ func (receiver *RouteServiceProvider) Boot(app foundation.Application) {
 }
 
 func (receiver *RouteServiceProvider) configureRateLimiting() {
+	// The member login (and the email change, which mails the new address):
+	// the numbers come from Settings › System › Login protection
+	// (services.LoginGuardSettings), read on every request.
 	facades.RateLimiter().ForWithLimits("magic-link", func(ctx http.Context) []http.Limit {
+		settings := services.NewSettingsService()
+		// Same normalisation as the account lookup: " A@b.com" and
+		// "a@b.com" share one bucket.
+		email := strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))
+		ip := support.ClientIP(ctx)
+		// A bucket keeps the size it was made with, so the size is part of
+		// its key: a changed setting starts fresh buckets at once instead
+		// of after the old ones expire.
+		sized := func(setting, bucket string) (int, string) {
+			n := settings.Int(ctx, setting)
+			return n, bucket + ":" + strconv.Itoa(n) + ":"
+		}
+		email10m, email10mKey := sized("login.limit_email_10m", "email")
+		emailHour, emailHourKey := sized("login.limit_email_hour", "email-hour")
+		emailDay, emailDayKey := sized("login.limit_email_day", "email-day")
+		ip10m, ip10mKey := sized("login.limit_ip_10m", "ip")
+		ipDay, ipDayKey := sized("login.limit_ip_day", "ip-day")
+
 		return []http.Limit{
-			// Same normalisation as the account lookup: " A@b.com" and
-			// "a@b.com" share one bucket.
-			limit.PerMinutes(10, 5).By("email:" + strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))),
-			limit.PerMinutes(10, 20).By("ip:" + support.ClientIP(ctx)),
+			limit.PerMinutes(10, email10m).By(email10mKey + email),
+			limit.PerHour(emailHour).By(emailHourKey + email),
+			limit.PerDay(emailDay).By(emailDayKey + email),
+			limit.PerMinutes(10, ip10m).By(ip10mKey + ip),
+			limit.PerDay(ipDay).By(ipDayKey + ip),
 		}
 	})
 

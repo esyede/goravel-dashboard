@@ -39,6 +39,7 @@ func (r *DashboardController) Index(ctx http.Context) http.Response {
 	data.SignupOpen = settings.Bool(ctx, "auth.signup_enabled")
 	data.LogSize = services.NewLogFileService().TotalSize()
 	data.Version = appsupport.AppVersion + " · Goravel " + support.Version
+	data.LoginMailsRefused = services.LoginCapReachedToday()
 
 	return views.Render(ctx, http.StatusOK, views.AdminDashboard(p, data))
 }

@@ -1,0 +1,71 @@
+package views
+
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
+
+// SuppressionRow is one address on the mail suppression list.
+type SuppressionRow struct {
+	ID           uint
+	Email        string
+	Reason       string
+	SuppressedAt support.Stamp
+}
+
+// SuppressionsData is the suppression list page: filters, rows, pager.
+type SuppressionsData struct {
+	Rows  []SuppressionRow
+	Pager Pager
+	Query string
+	Days  support.DayRange
+}
+
+func suppressionURL(id uint) string {
+	return fmt.Sprintf("/admin/mail-suppressions/%d", id)
+}
+
+// AdminSuppressions lists the addresses no mail goes to; removing one lets
+// mail go there again.
+templ AdminSuppressions(p *Page, d SuppressionsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("suppressed"))}) {
+				@FilterBar(p, "/admin/mail-suppressions", d.Query != "" || d.Days != (support.DayRange{})) {
+					@FilterSearch("q", d.Query, p.T("admin.suppressions.search_placeholder"))
+					@DateRange(p, "suppressed", d.Days.From, d.Days.To)
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("envelope", p.T("admin.suppressions.empty"), p.T("admin.suppressions.empty_body"), nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>{ p.T("admin.suppressions.column_email") }</th>
+									<th class="hidden-xs">{ p.T("admin.suppressions.column_reason") }</th>
+									<th class="hidden-xs">{ p.T("admin.suppressions.column_suppressed") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-suppression={ fmt.Sprint(row.ID) }>
+										<td><strong>{ row.Email }</strong></td>
+										<td class="hidden-xs text-muted"><small>{ row.Reason }</small></td>
+										<td class="hidden-xs text-muted text-mono">@When(row.SuppressedAt)</td>
+										<td class="text-right" style="white-space:nowrap">
+											@RowDelete(p.T("admin.suppressions.remove"), confirmAction("DELETE", suppressionURL(row.ID), p.T("admin.suppressions.remove_title"), p.Tf("admin.suppressions.remove_body", map[string]string{"email": row.Email}), p.T("admin.suppressions.remove")))
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+	}
+}

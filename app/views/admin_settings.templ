@@ -19,6 +19,8 @@ type SettingsForm struct {
 	Passkey        bool
 	Mail           []SettingInput // SMTP (services.MailSettings)
 	Retention      []SettingInput // app:prune windows (services.RetentionSettings)
+	Login          []SettingInput // login abuse guards (services.LoginGuardSettings)
+	Suppressed     int64          // addresses on the mail suppression list
 }
 
 // AdminSettings: the cards are a masonry, split as they measure on a wide
@@ -86,6 +88,16 @@ templ AdminSettings(p *Page, f SettingsForm) {
 									<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
 									<div id="mail-test-result" aria-live="polite"></div>
 								</div>
+								<hr/>
+								<div class="form-group no-margin">
+									@LinkButton("/admin/mail-suppressions", "btn-default btn-sm", "ban", p.Tf("admin.settings.suppressions_link", map[string]string{"count": fmt.Sprint(f.Suppressed)}))
+									<p class="help-block">{ p.T("admin.settings.suppressions_help") }</p>
+								</div>
+							}
+						</div>
+						<div data-order="6" style={ masonryOrder(6) }>
+							@Box(BoxProps{Title: p.T("admin.settings.group_login_guard"), Subtitle: p.T("admin.settings.group_login_guard_desc")}) {
+								@SettingInputs(p, f.Login)
 							}
 						</div>
 					</div>

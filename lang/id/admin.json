@@ -51,7 +51,11 @@
     "group_retention": "Retensi",
     "group_retention_desc": "Berapa lama app:prune menyimpan data lama (berjalan setiap hari).",
     "field_passkey_enabled": "Passkey tersedia",
-    "field_passkey_enabled_hint": "Nonaktif secara default: akun yang sudah memakai 2FA bisa menambahkan passkey (sidik jari, wajah, PIN perangkat) sebagai pengganti kode aplikasi. Passkey terikat ke domain APP_URL."
+    "field_passkey_enabled_hint": "Nonaktif secara default: akun yang sudah memakai 2FA bisa menambahkan passkey (sidik jari, wajah, PIN perangkat) sebagai pengganti kode aplikasi. Passkey terikat ke domain APP_URL.",
+    "group_login_guard": "Perlindungan login",
+    "group_login_guard_desc": "Batas untuk form login member, yang mengirim tautan ke alamat mana pun. Perubahan berlaku untuk request berikutnya.",
+    "suppressions_link": "Alamat diblokir (:count)",
+    "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."
@@ -113,7 +117,10 @@
     "system_title": "Sistem",
     "system_desc": "Status runtime",
     "recent_signups_desc": "Akun terbaru di atas",
-    "recent_activity_desc": "Kejadian audit terbaru"
+    "recent_activity_desc": "Kejadian audit terbaru",
+    "login_cap_title": "Batas harian email login tercapai",
+    "login_cap_body": "{1} 1 email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.|[2,*] :count email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.",
+    "login_cap_action": "Perlindungan login"
   },
   "login": {
     "title": "Masuk admin",
@@ -423,5 +430,20 @@
     "footer": "Disk: {disk} · menyimpan {keep} terbaru · jadwal: {schedule}",
     "local_warning": "di server yang sama dengan aplikasi; sebaiknya s3 agar backup tidak ikut hilang bersama servernya",
     "busy": "Backup atau restore sedang berjalan; coba lagi setelah selesai."
+  },
+  "suppressions": {
+    "title": "Alamat diblokir",
+    "subtitle": "Server email menolak alamat ini secara permanen, jadi tidak dikirimi email.",
+    "search_placeholder": "Cari email atau alasan",
+    "empty": "Tidak ada alamat yang diblokir",
+    "empty_body": "Alamat masuk ke sini saat server email menyatakan kotak suratnya tidak ada.",
+    "column_email": "Email",
+    "column_reason": "Balasan server",
+    "column_suppressed": "Diblokir",
+    "remove": "Hapus",
+    "remove_title": "Kirim email ke alamat ini lagi?",
+    "remove_body": "Email akan dikirim lagi ke :email. Hapus hanya kalau kotak suratnya sudah aktif. Kalau belum, email akan mental dan alamat ini masuk daftar lagi.",
+    "removed": "Alamat ini dikirimi email lagi.",
+    "not_found": "Alamat itu tidak ada di daftar."
   }
 }

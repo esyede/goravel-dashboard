@@ -307,7 +307,8 @@
       "activity": "Activity date",
       "log": "Log date",
       "received": "Received",
-      "submitted": "Submitted"
+      "submitted": "Submitted",
+      "suppressed": "Suppressed"
     },
     "any": ":field: any date"
   },
@@ -510,6 +511,38 @@
     "gdrive_oauth_client_secret": {
       "label": "Google OAuth client secret",
       "help": "Stored encrypted; leave empty to keep the current secret."
+    },
+    "login_limit_email_10m": {
+      "label": "Per address, every 10 minutes",
+      "help": "Login links one email address can request in 10 minutes."
+    },
+    "login_limit_email_hour": {
+      "label": "Per address, per hour",
+      "help": "Stops a flood of links to one person's inbox."
+    },
+    "login_limit_email_day": {
+      "label": "Per address, per day",
+      "help": "The most links one inbox gets in a day."
+    },
+    "login_limit_ip_10m": {
+      "label": "Per IP, every 10 minutes",
+      "help": "Requests from one IP address in 10 minutes, whatever the email."
+    },
+    "login_limit_ip_day": {
+      "label": "Per IP, per day",
+      "help": "Requests from one IP address in a day."
+    },
+    "login_daily_cap": {
+      "label": "Daily cap, whole app",
+      "help": "Login emails the app sends per day (UTC) in total: the worst case of a flood from many IPs. When reached, login links stop until midnight UTC and the dashboard warns. 0 = no cap."
+    },
+    "login_min_fill_seconds": {
+      "label": "Minimum fill time (seconds)",
+      "help": "A form sent sooner than this after the page opened is treated as a bot and asked to try again. 0 = off."
+    },
+    "login_check_mx": {
+      "label": "Check the email domain",
+      "help": "Before sending, look up whether the domain can receive mail (MX record). Typos and made-up domains get an error instead of a bouncing email."
     }
   },
   "timezone": {

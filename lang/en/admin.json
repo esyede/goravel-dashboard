@@ -51,7 +51,11 @@
     "group_retention": "Retention",
     "group_retention_desc": "How long app:prune keeps old rows (runs daily).",
     "field_passkey_enabled": "Passkeys available",
-    "field_passkey_enabled_hint": "Off by default: lets accounts with 2FA add a passkey (fingerprint, face, device PIN) to use instead of the app code. Passkeys are bound to the APP_URL domain."
+    "field_passkey_enabled_hint": "Off by default: lets accounts with 2FA add a passkey (fingerprint, face, device PIN) to use instead of the app code. Passkeys are bound to the APP_URL domain.",
+    "group_login_guard": "Login protection",
+    "group_login_guard_desc": "Limits on the member login form, which mails a link to any address. Changes apply to the next request.",
+    "suppressions_link": "Suppressed addresses (:count)",
+    "suppressions_help": "Addresses the mail server refused for good (no such mailbox). They get no more mail."
   },
   "two_factor": {
     "required": "Set up two-factor authentication to continue using the admin panel."
@@ -113,7 +117,10 @@
     "system_title": "System",
     "system_desc": "Runtime status",
     "recent_signups_desc": "Newest accounts first",
-    "recent_activity_desc": "Latest audit events"
+    "recent_activity_desc": "Latest audit events",
+    "login_cap_title": "Daily sign-in email limit reached",
+    "login_cap_body": "{1} 1 sign-in email was refused today. New sign-in links resume at 00:00 UTC.|[2,*] :count sign-in emails were refused today. New sign-in links resume at 00:00 UTC.",
+    "login_cap_action": "Login protection"
   },
   "login": {
     "title": "Admin log in",
@@ -423,5 +430,20 @@
     "footer": "Disk: {disk} · keeps the newest {keep} · schedule: {schedule}",
     "local_warning": "on the same server as the app; prefer s3 so a lost server does not take the backups with it",
     "busy": "A backup or restore is running; try again when it has finished."
+  },
+  "suppressions": {
+    "title": "Suppressed addresses",
+    "subtitle": "The mail server refused these addresses for good; no mail goes to them.",
+    "search_placeholder": "Search email or reason",
+    "empty": "No suppressed addresses",
+    "empty_body": "An address lands here when the mail server says its mailbox does not exist.",
+    "column_email": "Email",
+    "column_reason": "Server reply",
+    "column_suppressed": "Suppressed",
+    "remove": "Remove",
+    "remove_title": "Send mail to this address again?",
+    "remove_body": "Mail goes to :email again. Remove it only once the mailbox works, or it bounces and lands back here.",
+    "removed": "The address gets mail again.",
+    "not_found": "That address is not on the list."
   }
 }

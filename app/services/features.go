@@ -144,6 +144,7 @@ func init() {
 	}
 	registerSettingFields("mail", MailSettings)
 	registerSettingFields("retention", RetentionSettings)
+	registerSettingFields("login_guard", LoginGuardSettings)
 }
 
 // IsFeature reports whether key is a registered feature.
