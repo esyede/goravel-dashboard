@@ -66,6 +66,9 @@ var settingSpecs = map[string]SettingField{
 	"app.name":           {Kind: KindString, Group: "app"},
 	"app.support_email":  {Kind: KindString, Group: "app"},
 	"app.default_locale": {Kind: KindString, Group: "app", Default: "en"},
+	// Every page and email in the default locale; the language switchers
+	// are hidden and members' own choice is ignored (LockedLocale).
+	"app.lock_locale": {Kind: KindBool, Group: "app", Default: "false"},
 	// Dates are stored in UTC (app.timezone); this is the zone people read.
 	"app.display_timezone":        {Kind: KindSelect, Group: "app", Default: "UTC", Options: support.Timezones, Env: "APP_DISPLAY_TIMEZONE"},
 	"auth.signup_enabled":         {Kind: KindBool, Group: "access", Default: "true"},
@@ -472,4 +475,20 @@ func decodeSettingValue(raw models.JSON) string {
 // it ships disabled and hidden until an admin turns it on (default off).
 func TwoFactorEnabled(ctx http.Context) bool {
 	return NewSettingsService().Bool(ctx, "security.two_factor_enabled")
+}
+
+// LockedLocale returns the default locale while the app is locked to it
+// (app.lock_locale): pages, emails and every member then use it, whatever
+// they chose.
+func LockedLocale(ctx http.Context) (string, bool) {
+	settings := NewSettingsService()
+	if !settings.Bool(ctx, "app.lock_locale") {
+		return "", false
+	}
+	locale := settings.String(ctx, "app.default_locale")
+	if !support.IsAllowedLocale(locale) {
+		return "", false
+	}
+
+	return locale, true
 }

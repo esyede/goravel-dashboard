@@ -107,6 +107,10 @@ func (r *MailService) Render(key, locale string, data map[string]string) (string
 	if locale == "" {
 		locale = "en"
 	}
+	// Locked to one language: every mail in it, whatever the recipient chose.
+	if locked, ok := LockedLocale(nil); ok {
+		locale = locked
+	}
 
 	subject, body, err := resolveTemplate(key, locale)
 	if err != nil {

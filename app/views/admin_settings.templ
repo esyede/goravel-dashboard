@@ -11,6 +11,7 @@ type SettingsForm struct {
 	Name           string
 	SupportEmail   string
 	DefaultLocale  string
+	LockLocale     bool // every page and email in DefaultLocale
 	Timezone       string // display timezone (IANA name)
 	SignupEnabled  bool
 	Maintenance    bool
@@ -44,6 +45,9 @@ templ AdminSettings(p *Page, f SettingsForm) {
 								@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
 									@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
 								}
+								<div class="form-group">
+									@settingSwitch(p, "lock_locale", "admin.settings.field_lock_locale", f.LockLocale, nil)
+								</div>
 								@FormGroup("timezone", p.T("admin.settings.field_timezone"), p.Errors["timezone"], p.T("admin.settings.field_timezone_hint")) {
 									@ZoneSelect(p, timezoneOptions(), f.Timezone)
 								}

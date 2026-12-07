@@ -172,9 +172,7 @@ templ Profile(p *Page, form ProfileForm) {
 									}
 								</div>
 								<div class="col-sm-5">
-									@FormGroup("locale", p.T("settings.profile.locale"), p.Errors["locale"], "") {
-										@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, form.Locale, nil)
-									}
+									@LocaleField(p, "locale", p.T("settings.profile.locale"), p.Errors["locale"], form.Locale)
 								</div>
 							</div>
 							<div class="row">

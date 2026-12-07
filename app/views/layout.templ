@@ -421,11 +421,13 @@ templ preferencesPanel(p *Page) {
 					<button type="button" data-set-pref="density:default">{ p.T("ui.prefs.comfortable") }</button>
 					<button type="button" data-set-pref="density:compact">{ p.T("ui.prefs.compact") }</button>
 				</div>
-				<h3 class="control-sidebar-heading">{ p.T("ui.prefs.language") }</h3>
-				<div class="btn-group btn-group-justified" role="group" aria-label={ p.T("ui.prefs.language") }>
-					<a href="/locale/en" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "en") } hx-boost="false">English</a>
-					<a href="/locale/id" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "id") } hx-boost="false">Indonesia</a>
-				</div>
+				if !p.LocaleLocked {
+					<h3 class="control-sidebar-heading">{ p.T("ui.prefs.language") }</h3>
+					<div class="btn-group btn-group-justified" role="group" aria-label={ p.T("ui.prefs.language") }>
+						<a href="/locale/en" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "en") } hx-boost="false">English</a>
+						<a href="/locale/id" class={ "btn btn-default btn-sm", templ.KV("active", p.Locale == "id") } hx-boost="false">Indonesia</a>
+					</div>
+				}
 			</div>
 		</div>
 	</aside>

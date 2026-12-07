@@ -20,6 +20,7 @@ var settingsForm = map[string]string{
 	"name":               "app.name",
 	"support_email":      "app.support_email",
 	"default_locale":     "app.default_locale",
+	"lock_locale":        "app.lock_locale",
 	"timezone":           "app.display_timezone",
 	"signup_enabled":     "auth.signup_enabled",
 	"maintenance":        "app.maintenance",
@@ -40,7 +41,7 @@ func NewSettingsController() *SettingsController {
 
 // settingsBools are switches: an unchecked box is not posted, so a missing
 // value means "false".
-var settingsBools = []string{"signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa", "passkey_enabled"}
+var settingsBools = []string{"lock_locale", "signup_enabled", "maintenance", "two_factor_enabled", "require_admin_2fa", "passkey_enabled"}
 
 // Index renders the grouped system settings form (§6, M9-1).
 func (r *SettingsController) Index(ctx http.Context) http.Response {
@@ -49,6 +50,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 
 	return views.Render(ctx, http.StatusOK, views.AdminSettings(p, views.SettingsForm{
 		Name: all["app.name"], SupportEmail: all["app.support_email"], DefaultLocale: all["app.default_locale"],
+		LockLocale:    all["app.lock_locale"] == "true",
 		Timezone:      r.settings.String(ctx, "app.display_timezone"),
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
@@ -142,6 +144,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			}
 			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminSettings(p, views.SettingsForm{
 				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
+				LockLocale:    values["app.lock_locale"] == "true",
 				Timezone:      values["app.display_timezone"],
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",

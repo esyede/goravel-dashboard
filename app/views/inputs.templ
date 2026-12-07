@@ -210,3 +210,17 @@ templ DatePicker(p *Page, id, name, value string, withTime bool, min, max, err s
 func tomorrow(p *Page) string {
 	return support.InZone(p.TimeZone(), nil).AddDay().ToDateString()
 }
+
+// LocaleField is a language select; while the app is locked to one
+// language (app.lock_locale) it is a hidden field keeping the stored
+// choice, so the forms still validate and nothing is lost when the lock
+// is lifted.
+templ LocaleField(p *Page, name, label, err, value string) {
+	if p.LocaleLocked {
+		<input type="hidden" name={ name } value={ orDefault(value, p.Locale) }/>
+	} else {
+		@FormGroup(name, label, err, "") {
+			@Select(name, []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, value, nil)
+		}
+	}
+}

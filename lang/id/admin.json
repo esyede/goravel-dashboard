@@ -55,7 +55,9 @@
     "group_login_guard": "Perlindungan login",
     "group_login_guard_desc": "Batas untuk form login member, yang mengirim tautan ke alamat mana pun. Perubahan berlaku untuk request berikutnya.",
     "suppressions_link": "Alamat diblokir (:count)",
-    "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi."
+    "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi.",
+    "field_lock_locale": "Kunci ke bahasa default",
+    "field_lock_locale_hint": "Semua halaman dan email memakai bahasa default; pemilih bahasa disembunyikan dan pilihan bahasa member diabaikan (tetap tersimpan untuk saat kunci dimatikan)."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

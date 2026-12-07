@@ -5,6 +5,7 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 
+	"goravel/app/services"
 	"goravel/app/support"
 )
 
@@ -20,6 +21,12 @@ func (r *LocaleController) Switch(ctx http.Context) http.Response {
 	locale := ctx.Request().Route("locale")
 	if !support.IsAllowedLocale(locale) {
 		return ctx.Response().Redirect(http.StatusFound, "/")
+	}
+
+	// Locked to one language: nothing to switch, and the member's stored
+	// choice stays for when the lock is lifted.
+	if _, locked := services.LockedLocale(ctx); locked {
+		return ctx.Response().Redirect(http.StatusFound, backURL(ctx))
 	}
 
 	support.SwitchLocale(ctx, locale)

@@ -63,6 +63,9 @@ type Page struct {
 	DocTitle string
 	Path     string
 	Locale   string
+	// LocaleLocked: the app is locked to its default language
+	// (app.lock_locale); no language switcher or choice is shown.
+	LocaleLocked bool
 	// Zone is the display timezone (the member's own, else the app's):
 	// dates on the page and "today" in the date pickers are in it.
 	Zone         *time.Location
@@ -104,17 +107,22 @@ type Page struct {
 func newPage(ctx http.Context) *Page {
 	settings := services.NewSettingsService()
 	locale := support.ResolveLocale(ctx, settings.String(ctx, "app.default_locale"))
+	locked, isLocked := services.LockedLocale(ctx)
+	if isLocked {
+		locale = locked
+	}
 	lang := facades.Lang(ctx)
 	lang.SetLocale(locale)
 
 	p := &Page{
-		ctx:      ctx,
-		lang:     lang,
-		Path:     ctx.Request().Path(),
-		Locale:   locale,
-		Zone:     support.Zone(ctx),
-		AppName:  settings.String(ctx, "app.name"),
-		Features: services.FeatureStates(ctx),
+		ctx:          ctx,
+		lang:         lang,
+		Path:         ctx.Request().Path(),
+		Locale:       locale,
+		LocaleLocked: isLocked,
+		Zone:         support.Zone(ctx),
+		AppName:      settings.String(ctx, "app.name"),
+		Features:     services.FeatureStates(ctx),
 	}
 	p.Features["two_factor"] = services.TwoFactorEnabled(ctx)
 

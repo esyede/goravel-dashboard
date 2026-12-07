@@ -16,11 +16,14 @@ templ GuestShell(p *Page, wide bool) {
 			</div>
 			<p class="text-center text-muted" style="margin-top:16px">
 				<small>
-					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a> ·
-					if p.Locale == "id" {
-						<a href="/locale/en" hx-boost="false">English</a>
-					} else {
-						<a href="/locale/id" hx-boost="false">Indonesia</a>
+					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a>
+					if !p.LocaleLocked {
+						·
+						if p.Locale == "id" {
+							<a href="/locale/en" hx-boost="false">English</a>
+						} else {
+							<a href="/locale/id" hx-boost="false">Indonesia</a>
+						}
 					}
 				</small>
 			</p>
@@ -175,9 +178,7 @@ templ Onboarding(p *Page, locale string) {
 			@FormGroup("name", p.T("auth.onboarding.name"), p.Errors["name"], "") {
 				@Input(InputProps{ID: "name", MaxLength: 255, Required: true, Autofocus: true, Err: p.Errors["name"]})
 			}
-			@FormGroup("locale", p.T("app.locale.label"), "", "") {
-				@Select("locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, locale, nil)
-			}
+			@LocaleField(p, "locale", p.T("app.locale.label"), "", locale)
 			<div class={ "form-group", templ.KV("has-error", p.Errors["terms"] != "") }>
 				<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
 					<input type="checkbox" name="terms" value="1" required/>
