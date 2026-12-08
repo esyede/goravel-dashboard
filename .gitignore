@@ -9,3 +9,6 @@ storage/mail
 storage/*.sqlite*
 bin/
 tests/*/storage
+
+# SQLite test databases (qa.sh with DB_CONNECTION=sqlite)
+tests/*/goravel_test_*
