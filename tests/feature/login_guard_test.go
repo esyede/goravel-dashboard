@@ -189,6 +189,14 @@ func (s *LoginGuardTestSuite) TestMXCheck() {
 	s.Contains(s.post(nil, url.Values{"email": {"a@outage.test"}}), "data-login-sent")
 	s.Equal(int64(1), s.links("a@outage.test"))
 
+	// Locally, the demo's reserved test domains pass without a lookup.
+	env := facades.Config().GetString("app.env")
+	facades.Config().Add("app.env", "local")
+	before = s.dns.lookups
+	s.Contains(s.post(nil, url.Values{"email": {"d@nowhere.test"}}), "data-login-sent")
+	s.Equal(before, s.dns.lookups)
+	facades.Config().Add("app.env", env)
+
 	// Switched off: no lookups at all.
 	s.set(map[string]string{"login.check_mx": "false"})
 	before = s.dns.lookups

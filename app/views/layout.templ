@@ -337,7 +337,7 @@ templ notificationsMenu(p *Page) {
 					<ul class="menu">
 						for _, n := range p.Notifications {
 							<li>
-								<a href={ templ.SafeURL(n.URL) }>
+								<a href={ templ.SafeURL(n.URL) } hx-post={ "/notifications/" + strconv.FormatUint(uint64(n.ID), 10) + "/read" }>
 									<i class={ "fa", templ.KV("fa-circle text-primary", !n.Read), templ.KV("fa-circle-o text-muted", n.Read) }></i> { n.Title }
 									if n.Body != "" {
 										<br/><small class="text-muted">{ n.Body }</small>

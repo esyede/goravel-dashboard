@@ -45,6 +45,10 @@ func EmailDomainAcceptsMail(ctx http.Context, email string) bool {
 		return false
 	}
 
+	if localDemoDomain(domain) {
+		return true
+	}
+
 	key := "mx:" + domain
 	switch facades.Cache().GetString(key) {
 	case "1":
@@ -69,6 +73,22 @@ func EmailDomainAcceptsMail(ctx http.Context, email string) bool {
 	_ = facades.Cache().Put(key, value, ttl)
 
 	return accepts
+}
+
+// localDemoDomain: on a local machine the demo accounts use reserved
+// test TLDs (RFC 2606, demo@saas.test), which never have MX records.
+// Elsewhere they are checked like any domain, and refused.
+func localDemoDomain(domain string) bool {
+	if facades.Config().GetString("app.env") != "local" {
+		return false
+	}
+	for _, tld := range []string{".test", ".example", ".localhost"} {
+		if strings.HasSuffix(domain, tld) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // lookupMailDomain answers whether domain takes mail; known is false when

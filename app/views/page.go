@@ -46,6 +46,7 @@ type Team struct {
 
 // NotificationItem is one entry of the header bell.
 type NotificationItem struct {
+	ID    uint
 	Title string
 	Body  string
 	URL   string
@@ -232,7 +233,7 @@ func NewPage(ctx http.Context) *Page {
 			if url == "" {
 				url = "/notifications"
 			}
-			p.Notifications = append(p.Notifications, NotificationItem{Title: row.Title, Body: row.Body, URL: url, Read: row.ReadAt != nil})
+			p.Notifications = append(p.Notifications, NotificationItem{ID: row.ID, Title: row.Title, Body: row.Body, URL: url, Read: row.ReadAt != nil})
 		}
 	}
 

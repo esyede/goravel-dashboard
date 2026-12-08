@@ -21,6 +21,18 @@ func (receiver *AppServiceProvider) Register(app foundation.Application) {
 
 func (receiver *AppServiceProvider) Boot(app foundation.Application) {
 	preloadTranslations()
+	warnProcessLocalCache()
+}
+
+// warnProcessLocalCache: the memory store lives in one process, so with
+// more than one instance the rate limits, the backup lock and the
+// scheduler's OnOneServer each count per instance. Fine on one server,
+// wrong behind a load balancer; say so where production logs are read.
+func warnProcessLocalCache() {
+	if facades.Config().GetString("app.env") == "production" && facades.Config().GetString("cache.default") == "memory" {
+		facades.Log().Warning("cache: CACHE_STORE=memory keeps rate limits, locks and OnOneServer per process; " +
+			"use redis when running more than one instance")
+	}
 }
 
 // preloadTranslations loads every lang/{locale}/{group}.json once at boot.

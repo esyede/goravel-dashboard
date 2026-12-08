@@ -50,8 +50,11 @@ func (s *NotificationsTestSuite) TestInviteShowsBellBadge() {
 	s.Contains(body, `data-unread="1"`)
 	s.Contains(body, "Team invitation")
 	s.Contains(body, "invited you to join")
-	// The bell preview deep-links to the invitation landing page (M11-2).
+	// The bell preview deep-links to the invitation landing page (M11-2),
+	// and a click marks the notification read on the way (htmx).
 	s.Contains(body, "/invitations/")
+	rows := s.rowsFor(budi)
+	s.Contains(body, `hx-post="/notifications/`+nid(rows[0].ID)+`/read"`)
 }
 
 // Acceptance: clicking through marks read and follows the deep link.
