@@ -1,0 +1,68 @@
+# Deployment
+
+```bash
+./prod.sh            # → bin/server-linux-amd64 (./prod.sh arm64 for arm64)
+```
+
+Ship the binary, `.env` and a writable, persistent `storage/` (sessions, logs and, with the
+default `FILESYSTEM_DISK=local`, the uploads under `storage/app`: encrypted KYC files, banner and
+news images). With `FILESYSTEM_DISK=s3` the uploads go to an S3-compatible bucket instead (AWS
+S3, Cloudflare R2, MinIO; `AWS_*` in `.env.example`); keep it private. Switching disk does not
+move existing files: copy `storage/app/{kyc,banners,news-images}` to the bucket under the same
+keys first. On every release:
+
+```bash
+./bin/server-linux-amd64 artisan migrate
+./bin/server-linux-amd64 artisan admin:create admin@example.com "Your Name"   # first deploy only
+```
+
+Or as a container image (distroless, non-root, the same static binary):
+
+```bash
+docker build --build-arg VERSION=$(git describe --tags --always) -t saas-starter .
+docker run --rm --env-file prod.env -v app-storage:/app/storage saas-starter artisan migrate
+docker run -d --env-file prod.env -v app-storage:/app/storage -p 3000:3000 --stop-timeout 75 saas-starter
+```
+
+The image is configured through environment variables (the keys below; no `.env` file inside) and
+logs to stdout. `/app/storage` is its only writable path: keep it on a volume, or use `FILESYSTEM_DISK=s3`
+and a server database. Give it 75 seconds to stop so running jobs finish.
+
+Production `.env` essentials:
+
+```ini
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://your-domain.example   # magic links and email links are built from it; passkeys are bound to its domain
+APP_KEY=…                             # keep stable and backed up: 2FA secrets, KYC files and stored keys/passwords depend on it
+DB_*=…                                # SMTP, gateways, limits: Admin → Settings
+SESSION_SECURE=true
+QUEUE_CONNECTION=database
+HTTP_PROXY_HEADER=X-Real-IP           # behind a proxy: real client IP …
+HTTP_TRUSTED_PROXIES=127.0.0.1        # … only from these proxies
+```
+
+Logs go to `storage/logs` (daily files, 7 kept; `info` and up in production). Set `LOG_STDOUT=true`
+to also write them to stdout for a container or the systemd journal, and `LOG_REQUESTS=true` for one
+line per request. Every response carries an `X-Request-Id` (the proxy's, or a new one); a crash is
+logged with that id and its stack trace.
+
+With `APP_ENV=production` the server refuses to start (exit code 1, the reason on stderr and in
+the log) while `APP_DEBUG` is on, `APP_URL` is missing or points at localhost, or `MAIL_DRIVER` is
+`dev`; a missing or malformed `APP_KEY` is refused in every environment. Other environments only
+log a warning.
+
+The binary also runs the mail queue worker and the daily scheduler; for extra web replicas set
+`RUN_QUEUE_WORKER=false RUN_SCHEDULER=false`. More than one instance needs `CACHE_STORE=redis` and
+`SESSION_DRIVER=redis`: the memory cache and file sessions are per instance, so rate limits would
+multiply and sign-ins would not follow a visitor across instances (production logs a warning while
+they are left on). Backups, restores and archive deletions take a lock in the database and never
+overlap, whatever the cache store. Put a TLS proxy (nginx, Caddy) in front of the
+app port. Probes: `GET /up` is liveness (`200` while the process serves, nothing else checked),
+`GET /ready` is readiness (`503` once shutdown begins or while the database does not answer). Point
+the load balancer at `/ready` and restarts at `/up`; `SHUTDOWN_DRAIN_SECONDS` (e.g. `5`) keeps serving
+that long after SIGTERM so the balancer sees `/ready` fail first.
+
+---
+
+[← Back to README](../README.md)

@@ -1,0 +1,68 @@
+# Backups and Restore
+
+Switch on **Backup** in Admin → Settings → Features and choose its disk (`s3` keeps the archives
+off the server; `gdrive` sends them to a Google Drive; `local` puts them in
+`storage/app/backups`). The modal is a four-step wizard (disk, settings, test, save) that shows
+only the chosen disk's settings. The `s3` bucket (AWS S3, R2,
+MinIO, …: access key, secret, region, bucket, endpoint) is set there and stored in the database,
+the uploads' `AWS_*` values the fallback for empty fields; a bucket of its own keeps the backups
+apart from the uploads. **Test connection** (every disk; Google Drive once connected) writes, finds
+and deletes a small file in the backup folder, so a wrong key or bucket shows before the first
+backup; the s3 test uses the values as filled in, saved or not. The scheduler then runs `artisan app:backup` on `BACKUP_SCHEDULE`
+(default `30 2 * * *`) and keeps the newest archives (7 by default); Admin → Backups lists them,
+runs one now, downloads and deletes. Each `backup-YYYYMMDD-HHMMSS.zip` holds
+`database/<table>.jsonl` (every row, read through the Goravel query builder: no `pg_dump` /
+`mysqldump` needed) and `manifest.json`. Tables are read one after another, so run backups in
+quiet hours.
+
+**Uploads are incremental**, on every disk: each file is stored once as `backups/blobs/<sha256>`
+and a run only sends the files no kept backup has yet. `backup-….json` beside each archive lists
+the blobs it needs; pruning or deleting an archive deletes the blobs no other archive needs. Every
+backup still restores on its own, and **Download** builds a self-contained zip with the uploads
+inside.
+
+**Google Drive** (the aaPanel way). Google requires every app that reaches Drive to have its own
+OAuth client, and its name is what Google's sign-in page shows. The starter kit ships none: as
+the developer of your app, make one once (free, about 5 minutes) with the app owner's Google
+account:
+
+1. [Create a project](https://console.cloud.google.com/projectcreate) in the Google Cloud Console.
+2. [Enable the Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+3. [Branding](https://console.cloud.google.com/auth/branding): *Get started*, the app name users
+   will see, a support email, Audience *External*, a contact email, *Create*. Leave *App domain*
+   and *Authorized domains* empty (localhost is refused there and none is needed).
+4. [Audience](https://console.cloud.google.com/auth/audience): *Publish app* so the status is
+   *In production* (in *Testing* the connection drops every 7 days). The `drive.file` scope
+   (only the files the app makes) needs no Google verification.
+5. [Create a client](https://console.cloud.google.com/auth/clients/create) of type **Desktop app**
+   (no redirect URI needed).
+6. Put its Client ID and secret in `.env` as `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` (or
+   build them in with `-ldflags "-X goravel/app/services.GDriveClientID=… -X
+   goravel/app/services.GDriveClientSecret=…"`). An installation can also save its own client in
+   the Backup settings, which shows these same steps.
+
+Every installation of your app then only clicks **Connect Google Drive**: it opens Google's
+sign-in in a new tab; pick the account, allow access, copy the `http://127.0.0.1/?state=…&code=…` address Google lands on (the page does not
+load) and paste it back, then **Confirm**. The app makes a `<app name>_backup` folder in My Drive
+and switches backups on with Google Drive as their disk. The token and folder live in the
+settings table (encrypted with `APP_KEY`), so the connection moves with the database.
+
+**`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
+it: keep it in a password manager, apart from the backups, and restore with the same key.
+
+```bash
+# a backup on the backup disk, or a downloaded .zip
+./server artisan app:restore backup-20261202-023000.zip
+./server artisan app:restore /path/to/backup-20261202-023000.zip --force   # no prompt
+```
+
+`app:restore` runs the migrations, then replaces every row in one transaction (a failure leaves
+the database as it was) and writes the uploads back to the uploads disk — from the zip when it
+carries them (a download), else from the blobs on the backup disk (checked before anything is
+replaced). Stop every app server first: running servers announce themselves in the database, and
+`app:restore` refuses while any is up (one that died stops counting within 90 seconds;
+`--while-running` overrides). Start the app again afterwards.
+
+---
+
+[← Back to README](../README.md)
