@@ -83,6 +83,9 @@ var Features = []FeatureSpec{
 	{Key: FeatureKYC, Group: "account", Settings: []SettingField{
 		// Per photo; two photos must fit the 12 MB request body limit.
 		{Key: "kyc.max_upload_mb", Kind: KindInt, Default: "5", Min: 1, Max: 5},
+		// The reject dialog's choices; empty = the standard list in the
+		// admin's language (admin.kyc.default_reasons).
+		{Key: "kyc.rejection_reasons", Kind: KindLines},
 	}},
 	{Key: FeatureDevices, Group: "account", Settings: []SettingField{
 		// Signed-in devices per account; 0 = unlimited (the least recently

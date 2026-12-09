@@ -12,7 +12,7 @@ import (
 type SettingInput struct {
 	Key     string // setting key, e.g. mail.host
 	Name    string // form field name (SettingFormName)
-	Kind    string // string | int | bool | select | secret
+	Kind    string // string | int | bool | select | secret | lines
 	Value   string // current or just-posted value (never a secret's)
 	Hint    string // secret: "••••1a2b" when one is stored
 	Min     int
@@ -79,6 +79,8 @@ templ settingInput(p *Page, f SettingInput) {
 						<input type="checkbox" name={ f.Name + "__clear" } value="1"/> { p.T("ui.settings_fields.secret_clear") }
 					</label>
 				}
+			case "lines":
+				<textarea id={ f.Name } name={ f.Name } rows="7" maxlength="4000" class="form-control">{ f.Value }</textarea>
 			default:
 				if f.Email {
 					@Input(InputProps{ID: f.Name, Type: "email", Value: f.Value, MaxLength: 255, Err: f.Err})

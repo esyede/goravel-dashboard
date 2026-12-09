@@ -114,6 +114,10 @@ func (s *KYCTestSuite) TestAdminApprovesByHand() {
 	queue := s.Content(s.Get(admin, "/admin/kyc"))
 	s.Contains(queue, fmt.Sprintf(`data-kyc="%d"`, row.ID))
 	s.Contains(queue, "budi@example.com")
+	s.Contains(queue, "data-kyc-approve")
+	s.Contains(queue, "data-kyc-reject")
+	s.Contains(queue, `id="detail-kyc-modal"`)
+	s.Contains(queue, "The ID photo is blurry or unreadable. Please take it again.")
 
 	file := s.Get(admin, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID))
 	file.AssertOk()
@@ -153,6 +157,7 @@ func (s *KYCTestSuite) TestAdminApprovesByHand() {
 }
 
 // A rejection needs a reason, which the member sees; they can then submit again.
+// The dialog returns to the list it was opened on.
 func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
 	budi := s.User("Budi", "budi@example.com")
 	member := s.MemberLogin("budi@example.com")
@@ -162,11 +167,19 @@ func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
 	s.Admin("Root", "admin@saas.test")
 	admin := s.AdminLogin("admin@saas.test")
 
-	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=").AssertFound()
+	blank := s.rejectFrom(admin, "http://localhost/admin/kyc?status=all", row.ID, "reason=other&other_reason=+")
+	blank.AssertFound()
+	s.Equal("/admin/kyc?status=all", blank.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(admin, "/admin/kyc?status=all")), flashed("admin.kyc.reason_required"))
 	s.Equal(models.KYCPending, s.kyc.Latest(budi).Status)
 
-	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=ID+is+blurry").AssertFound()
+	other := s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=other&other_reason=ID+is+blurry")
+	other.AssertFound()
+	s.Equal("/admin/kyc", other.Headers().Get("Location"))
 	s.Equal(models.KYCRejected, s.kyc.Latest(budi).Status)
+	notified, err := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", budi.ID).Where("type", "kyc.rejected").Count()
+	s.Nil(err)
+	s.Equal(int64(1), notified)
 
 	page := s.Content(s.Get(member, "/settings/kyc"))
 	s.Contains(page, `data-kyc-status="rejected"`)
@@ -175,6 +188,31 @@ func (s *KYCTestSuite) TestRejectWithReasonAllowsResubmission() {
 
 	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
 	s.Equal(models.KYCPending, s.kyc.Latest(budi).Status)
+}
+
+// The reject dialog offers the reasons admins set on the KYC feature
+// instead of the standard list.
+func (s *KYCTestSuite) TestRejectDialogListsReasonsSetByAdmins() {
+	budi := s.User("Budi", "budi@example.com")
+	member := s.MemberLogin("budi@example.com")
+	s.submit(member, map[string][]byte{"document": pngBytes(), "selfie": pngBytes()}).AssertFound()
+	s.Equal("admin.settings.errors.too_long", services.NewSettingsService().Update(map[string]string{"kyc.rejection_reasons": strings.Repeat("x", 4001)})["kyc.rejection_reasons"])
+	s.Empty(services.NewSettingsService().Update(map[string]string{"kyc.rejection_reasons": "Too dark\n\nWrong document"}))
+
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+
+	queue := s.Content(s.Get(admin, "/admin/kyc"))
+	s.Contains(queue, `value="Too dark"`)
+	s.Contains(queue, `value="Wrong document"`)
+	s.NotContains(queue, "The ID photo is blurry")
+
+	row := s.kyc.Latest(budi)
+	s.PostForm(admin, fmt.Sprintf("/admin/kyc/%d/reject", row.ID), "reason=Too+dark").AssertFound()
+	row = s.kyc.Latest(budi)
+	s.Equal(models.KYCRejected, row.Status)
+	s.Require().NotNil(row.RejectionReason)
+	s.Equal("Too dark", *row.RejectionReason)
 }
 
 // Deleting the account removes the encrypted files too.
@@ -199,6 +237,15 @@ func pngBytes() []byte {
 	_ = png.Encode(&buf, img)
 
 	return buf.Bytes()
+}
+
+// rejectFrom rejects from the list page referer.
+func (s *KYCTestSuite) rejectFrom(cookie *http.Cookie, referer string, id uint, form string) testinghttp.Response {
+	res, err := s.Http(s.T()).WithCookie(cookie).WithHeader("Content-Type", "application/x-www-form-urlencoded").
+		WithHeader("Referer", referer).Post(fmt.Sprintf("/admin/kyc/%d/reject", id), strings.NewReader(form))
+	s.Require().Nil(err)
+
+	return res
 }
 
 func (s *KYCTestSuite) submit(cookie *http.Cookie, files map[string][]byte) testinghttp.Response {

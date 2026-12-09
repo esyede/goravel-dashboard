@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
@@ -58,6 +59,8 @@ const (
 	KindInt    = "int"
 	KindSelect = "select"
 	KindSecret = "secret"
+	// KindLines is several lines of text, one entry per line.
+	KindLines = "lines"
 )
 
 // settingSpecs is the strict I12 whitelist; unknown keys are rejected.
@@ -421,6 +424,11 @@ func validateSetting(key, value string) string {
 		return ""
 	case KindSecret:
 		if len(value) > 2000 {
+			return "admin.settings.errors.too_long"
+		}
+		return ""
+	case KindLines:
+		if utf8.RuneCountInString(value) > 4000 {
 			return "admin.settings.errors.too_long"
 		}
 		return ""

@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -158,6 +160,24 @@ func (r *KYCService) Submit(user *models.User, input KYCInput) (*models.KycSubmi
 // Approve marks a pending submission approved and notifies the member.
 func (r *KYCService) Approve(admin *models.Admin, row *models.KycSubmission) error {
 	return r.review(admin, row, models.KYCApproved, "")
+}
+
+// RejectionReasons are the choices of the reject dialog: the KYC feature's
+// list, one per line, or defaults (the standard list in the admin's
+// language) while it is empty.
+func (r *KYCService) RejectionReasons(ctx http.Context, defaults string) []string {
+	text := NewSettingsService().String(ctx, "kyc.rejection_reasons")
+	if strings.TrimSpace(text) == "" {
+		text = defaults
+	}
+	reasons := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			reasons = append(reasons, line)
+		}
+	}
+
+	return reasons
 }
 
 // Reject marks a pending submission rejected with a reason the member sees.

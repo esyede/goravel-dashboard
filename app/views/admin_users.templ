@@ -356,7 +356,7 @@ templ AdminUserShow(p *Page, d UserShowData) {
 									{ p.T("ui.admin.kyc") }
 									<span class="pull-right">
 										if d.User.KYCID > 0 {
-											<a href={ templ.SafeURL(kycURL(d.User.KYCID, "")) }>@KYCStatusLabel(p, d.User.KYC)</a>
+											<a href={ templ.SafeURL(kycSearchURL(d.User.Email)) }>@KYCStatusLabel(p, d.User.KYC)</a>
 										} else {
 											@KYCStatusLabel(p, d.User.KYC)
 										}

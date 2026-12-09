@@ -73,7 +73,6 @@ func Admin() {
 	backups.Delete("/admin/backups/{backup}", backupController.Destroy)
 	kyc := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureKYC))
 	kyc.Get("/admin/kyc", kycController.Index)
-	kyc.Get("/admin/kyc/{kyc}", kycController.Show)
 	kyc.Get("/admin/kyc/{kyc}/files/{kind}", kycController.File)
 	kyc.Post("/admin/kyc/{kyc}/approve", kycController.Approve)
 	kyc.Post("/admin/kyc/{kyc}/reject", kycController.Reject)
