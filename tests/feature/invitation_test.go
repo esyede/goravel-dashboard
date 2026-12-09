@@ -94,7 +94,9 @@ func (s *InvitationFlowTestSuite) TestInviteEndToEnd() {
 	s.NotNil(invitation.AcceptedAt)
 }
 
-func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
+// An invitee without an account signs up from the landing page and is
+// sent back to the invitation.
+func (s *InvitationFlowTestSuite) TestInviteeSignsUpAndAccepts() {
 	cookie := s.MemberLogin("ayu@example.com")
 
 	raw := s.inviteViaHTTP(cookie, "baru@example.com", services.RoleAdmin)
@@ -102,9 +104,11 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 	landing, err := s.Http(s.T()).Get("/invitations/" + raw)
 	s.Nil(err)
 	landing.AssertOk()
+	s.Contains(s.Content(landing), "Log in to accept")
+	s.Contains(s.Content(landing), `href="/register"`)
 	guest := s.SessionCookie(landing.Cookies())
 
-	magic, err := s.auth.RequestMagicLink("baru@example.com")
+	magic, err := s.auth.RequestSignupLink("baru@example.com", "Baru")
 	s.Nil(err)
 
 	consumed, err := s.Http(s.T()).WithCookie(guest).Post("/login/magic/"+magic, nil)
@@ -118,6 +122,7 @@ func (s *InvitationFlowTestSuite) TestUnknownEmailAutoRegistersAndAccepts() {
 
 	var baru models.User
 	s.Nil(facades.Orm().Query().Where("email", "baru@example.com").FirstOrFail(&baru))
+	s.Equal("Baru", baru.Name)
 
 	var membership models.TeamUser
 	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).Where("user_id", baru.ID).FirstOrFail(&membership))

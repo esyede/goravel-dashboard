@@ -19,8 +19,11 @@ const (
 	MagicLinkTTL = 15 * time.Minute
 	// EmailChangeTTL is how long an email-change confirmation works (the
 	// new mailbox may be one the member opens later).
-	EmailChangeTTL     = 30 * time.Minute
-	PurposeLogin       = "login"
+	EmailChangeTTL = 30 * time.Minute
+	PurposeLogin   = "login"
+	// PurposeSignup is the register form's link: the only one that makes
+	// an account.
+	PurposeSignup      = "signup"
 	PurposeEmailChange = "email_change"
 )
 
@@ -39,8 +42,21 @@ func NewAuthService() *AuthService {
 	return &AuthService{}
 }
 
-// RequestMagicLink stores a single-use login token and returns its raw value (D1, I5).
+// RequestMagicLink stores a single-use login token and returns its raw
+// value (D1, I5). Only an existing account can use it.
 func (r *AuthService) RequestMagicLink(email string) (string, error) {
+	return r.storeLink(email, PurposeLogin, nil)
+}
+
+// RequestSignupLink stores a single-use link that makes the account of the
+// register form, carrying the name typed there, and returns its raw value.
+func (r *AuthService) RequestSignupLink(email, name string) (string, error) {
+	name = strings.TrimSpace(name)
+
+	return r.storeLink(email, PurposeSignup, &name)
+}
+
+func (r *AuthService) storeLink(email, purpose string, name *string) (string, error) {
 	email = NormalizeEmail(email)
 
 	raw, hash, err := support.GenerateToken()
@@ -50,7 +66,8 @@ func (r *AuthService) RequestMagicLink(email string) (string, error) {
 
 	token := models.AuthToken{
 		Email:     email,
-		Purpose:   PurposeLogin,
+		Purpose:   purpose,
+		Name:      name,
 		TokenHash: hash,
 		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(MagicLinkTTL.Minutes()))),
 	}
@@ -67,14 +84,17 @@ func (r *AuthService) RequestMagicLink(email string) (string, error) {
 	return raw, nil
 }
 
-// ConsumeMagicLink marks the token used and auto-registers unknown emails (D2, I5, I6, I9).
-func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
+// ConsumeMagicLink uses a login or signup link and returns the account and
+// whether it is new (I5, I6, I9). Only a signup link makes an account, with
+// the register form's name, the terms accepted and locale; one whose
+// address got an account in the meantime signs in to it.
+func (r *AuthService) ConsumeMagicLink(raw, locale string) (models.User, bool, error) {
 	var token models.AuthToken
 
 	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
 		return models.User{}, false, ErrInvalidLink
 	}
-	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || token.Purpose != PurposeLogin {
+	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || (token.Purpose != PurposeLogin && token.Purpose != PurposeSignup) {
 		return models.User{}, false, ErrInvalidLink
 	}
 
@@ -84,7 +104,11 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 	isNew := false
 	exists := facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil
 
-	// D2 auto-register hook: closed signups refuse unknown emails (M9-1).
+	// A login link never makes an account.
+	if !exists && token.Purpose == PurposeLogin {
+		return models.User{}, false, ErrInvalidLink
+	}
+	// Closed signups refuse a signup link mailed before they closed (M9-1).
 	if !exists && !NewSettingsService().Bool(nil, "auth.signup_enabled") {
 		return models.User{}, false, ErrSignupOff
 	}
@@ -97,15 +121,24 @@ func (r *AuthService) ConsumeMagicLink(raw string) (models.User, bool, error) {
 	}
 
 	if !exists {
-		// The team is created later (/teams/create) or joined via invitation (D3).
+		if !support.IsAllowedLocale(locale) {
+			locale = "en"
+		}
+		name := ""
+		if token.Name != nil {
+			name = *token.Name
+		}
+		now := carbon.NewDateTime(carbon.Now())
 		user = models.User{
 			Email:           email,
-			Locale:          "en",
-			EmailVerifiedAt: carbon.NewDateTime(carbon.Now()),
-			LastLoginAt:     carbon.NewDateTime(carbon.Now()),
+			Name:            name,
+			Locale:          locale,
+			TermsAcceptedAt: now,
+			EmailVerifiedAt: now,
+			LastLoginAt:     now,
 		}
 		if err := facades.Orm().Query().Create(&user); err != nil {
-			return models.User{}, false, fmt.Errorf("auto-register user: %w", err)
+			return models.User{}, false, fmt.Errorf("register user: %w", err)
 		}
 		isNew = true
 	} else {

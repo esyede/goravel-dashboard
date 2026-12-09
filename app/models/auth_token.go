@@ -8,7 +8,8 @@ type AuthToken struct {
 	ID        uint `gorm:"primaryKey"`
 	UserID    *uint
 	Email     string
-	Purpose   string
+	Purpose   string  // login, signup or email_change
+	Name      *string // the register form's name, on a signup link
 	TokenHash string
 	ExpiresAt *carbon.DateTime
 	UsedAt    *carbon.DateTime

@@ -65,8 +65,10 @@ func (s *LegalTestSuite) TestLegalPagesStartNoSessionForNewVisitors() {
 	s.NotEmpty(s.Get(nil, "/login").Headers().Values("Set-Cookie"))
 }
 
-// Acceptance M13-1: a fresh account cannot skip consent.
+// Acceptance M13-1: an account without a name or consent cannot skip
+// onboarding.
 func (s *LegalTestSuite) TestOnboardingRequiresConsent() {
+	s.Nil(facades.Orm().Query().Create(&models.User{Email: "baru@example.com", Locale: "en"}))
 	raw, err := s.auth.RequestMagicLink("baru@example.com")
 	s.Nil(err)
 

@@ -71,7 +71,7 @@ func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
 	}
 
-	return controllers.RenderMagicConfirm(ctx, "/admin/login/magic/"+raw, false, email)
+	return controllers.RenderMagicConfirm(ctx, "/admin/login/magic/"+raw, services.PurposeLogin, email)
 }
 
 func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {

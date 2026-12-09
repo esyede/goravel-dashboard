@@ -492,3 +492,13 @@ func LockedLocale(ctx http.Context) (string, bool) {
 
 	return locale, true
 }
+
+// VisitorLocale is the language a request is shown in: the locked locale,
+// else the account's, the session's or the app default (support.ResolveLocale).
+func VisitorLocale(ctx http.Context) string {
+	if locked, ok := LockedLocale(ctx); ok {
+		return locked
+	}
+
+	return support.ResolveLocale(ctx, NewSettingsService().String(ctx, "app.default_locale"))
+}

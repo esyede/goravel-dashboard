@@ -82,6 +82,10 @@ func (s *LoginGuardTestSuite) SetupTest() {
 		hosts: map[string][]string{"bare.test": {"192.0.2.1"}},
 	}
 	services.LookupMX, services.LookupHost = s.dns.lookupMX, s.dns.lookupHost
+	// Only an account gets a link from the login form.
+	for _, email := range []string{"ayu@example.com", "a@example.com", "a@bare.test", "a@outage.test"} {
+		s.User("Member", email)
+	}
 }
 
 func (s *LoginGuardTestSuite) TearDownTest() {
@@ -130,6 +134,34 @@ func (s *LoginGuardTestSuite) TestHoneypot() {
 	page = s.post(nil, url.Values{"email": {"ayu@example.com"}, services.LoginHoneypotField: {""}})
 	s.Contains(page, "data-login-sent")
 	s.Equal(int64(1), s.links("ayu@example.com"))
+}
+
+// The register form has the same trap: the usual answer, no mail, no link.
+func (s *LoginGuardTestSuite) TestRegisterHoneypot() {
+	mails := s.QueueMails()
+	s.Contains(s.Content(s.Get(nil, "/register")), `name="`+services.LoginHoneypotField+`"`)
+
+	form := url.Values{"name": {"Bot"}, "email": {"bot@example.com"}, "terms": {"1"}, services.LoginHoneypotField: {"spam"}}
+	res := s.PostForm(nil, "/register", form.Encode())
+	res.AssertFound()
+	s.Equal("/register", res.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/register")), "data-register-sent")
+	s.Empty(mails())
+	s.Equal(int64(0), s.links("bot@example.com"))
+}
+
+// The register form runs the same bot checks and sends a failure back to
+// itself.
+func (s *LoginGuardTestSuite) TestRegisterMinimumFillTime() {
+	facades.Config().Add("http.bot_checks", true)
+	s.set(map[string]string{"login.min_fill_seconds": "1", "login.check_mx": "false"})
+
+	form := url.Values{"name": {"Fresh"}, "email": {"fresh@example.com"}, "terms": {"1"}}
+	res := s.PostForm(nil, "/register", form.Encode())
+	res.AssertFound()
+	s.Equal("/register", res.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/register")), "faster than a person can type")
+	s.Equal(int64(0), s.links("fresh@example.com"))
 }
 
 // The admin login form carries no trap field.

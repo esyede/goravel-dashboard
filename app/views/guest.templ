@@ -53,6 +53,8 @@ type LoginData struct {
 	// Honeypot names a trap field people never see (member login); a bot
 	// that fills it gets no mail. Empty = none.
 	Honeypot string
+	// RegisterLink links the member login to the register form (signups open).
+	RegisterLink bool
 }
 
 templ Login(p *Page, d LoginData) {
@@ -83,17 +85,80 @@ templ Login(p *Page, d LoginData) {
 							<p class="help-block" id="email-error">{ p.Errors["email"] }</p>
 						}
 					</div>
-					if d.Honeypot != "" {
-						<div class="login-trap" aria-hidden="true">
-							<label for={ d.Honeypot }>{ p.T("auth.login.trap_label") }</label>
-							<input type="text" id={ d.Honeypot } name={ d.Honeypot } value="" tabindex="-1" autocomplete="off"/>
-						</div>
-					}
-					if d.TurnstileSiteKey != "" {
-						<div class="form-group turnstile" data-turnstile={ d.TurnstileSiteKey } data-language={ p.Locale }></div>
-					}
+					@mailFormTrap(p, d.Honeypot, d.TurnstileSiteKey)
 					<button type="submit" class="btn btn-primary btn-block">{ p.T(d.Prefix + ".submit") }</button>
 				</form>
+				if d.RegisterLink {
+					<p class="text-center" style="margin-top:15px" data-register-link>
+						{ p.T("auth.login.no_account") } <a href="/register">{ p.T("auth.login.register_link") }</a>
+					</p>
+				}
+			</div>
+		</div>
+	}
+}
+
+// mailFormTrap renders the honeypot and the Turnstile widget the member
+// login and register forms share.
+templ mailFormTrap(p *Page, honeypot, turnstileSiteKey string) {
+	if honeypot != "" {
+		<div class="login-trap" aria-hidden="true">
+			<label for={ honeypot }>{ p.T("auth.login.trap_label") }</label>
+			<input type="text" id={ honeypot } name={ honeypot } value="" tabindex="-1" autocomplete="off"/>
+		</div>
+	}
+	if turnstileSiteKey != "" {
+		<div class="form-group turnstile" data-turnstile={ turnstileSiteKey } data-language={ p.Locale }></div>
+	}
+}
+
+// ---- Register (member) ------------------------------------------------
+
+// RegisterData drives the member register form; Name and Email refill it
+// after a failed post.
+type RegisterData struct {
+	Sent             string
+	Problem          string
+	Name             string
+	Email            string
+	Honeypot         string
+	TurnstileSiteKey string
+}
+
+templ Register(p *Page, d RegisterData) {
+	@GuestShell(p, false) {
+		<div x-data={ fmt.Sprintf("{ retry: %t }", d.Sent == "") }>
+			if d.Sent != "" {
+				<div x-show="!retry" data-register-sent>
+					<p class="login-box-msg"><strong>{ p.T("auth.login.check_email_title") }</strong></p>
+					<p class="text-muted">{ p.T("auth.login.check_email_body") }</p>
+					@guestAlert("success", d.Sent)
+					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
+						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }
+					</button>
+				</div>
+			}
+			<div x-show="retry" x-cloak?={ d.Sent != "" }>
+				<p class="login-box-msg">
+					<strong>{ p.T("auth.register.title") }</strong>
+					<br/><small class="text-muted">{ p.T("auth.register.subtitle") }</small>
+				</p>
+				@guestAlert("danger", d.Problem)
+				<form method="post" action="/register" hx-boost="false" novalidate>
+					@CSRFField(p)
+					@FormGroup("name", p.T("auth.register.name"), p.Errors["name"], "") {
+						@Input(InputProps{ID: "name", Value: d.Name, MaxLength: 255, Required: true, Autofocus: true, Err: p.Errors["name"]})
+					}
+					@FormGroup("email", p.T("auth.login.email"), p.Errors["email"], "") {
+						@Input(InputProps{ID: "email", Type: "email", Value: d.Email, Placeholder: "you@example.com", Required: true, Err: p.Errors["email"]})
+					}
+					@termsField(p)
+					@mailFormTrap(p, d.Honeypot, d.TurnstileSiteKey)
+					<button type="submit" class="btn btn-primary btn-block">{ p.T("auth.register.submit") }</button>
+				</form>
+				<p class="text-center" style="margin-top:15px" data-login-link>
+					{ p.T("auth.register.have_account") } <a href="/login">{ p.T("auth.register.login_link") }</a>
+				</p>
 			</div>
 		</div>
 	}
@@ -179,21 +244,26 @@ templ Onboarding(p *Page, locale string) {
 				@Input(InputProps{ID: "name", MaxLength: 255, Required: true, Autofocus: true, Err: p.Errors["name"]})
 			}
 			@LocaleField(p, "locale", p.T("app.locale.label"), "", locale)
-			<div class={ "form-group", templ.KV("has-error", p.Errors["terms"] != "") }>
-				<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
-					<input type="checkbox" name="terms" value="1" required/>
-					<span>
-						{ p.T("auth.onboarding.consent") }
-						<a href="/terms" target="_blank">{ p.T("ui.footer.terms") }</a> &amp; <a href="/privacy" target="_blank">{ p.T("ui.footer.privacy") }</a>
-					</span>
-				</label>
-				if p.Errors["terms"] != "" {
-					<p class="help-block" id="terms-error">{ p.Errors["terms"] }</p>
-				}
-			</div>
+			@termsField(p)
 			<button type="submit" class="btn btn-primary btn-block">{ p.T("auth.onboarding.submit") }</button>
 		</form>
 	}
+}
+
+// termsField is the consent checkbox of the register and onboarding forms (I17).
+templ termsField(p *Page) {
+	<div class={ "form-group", templ.KV("has-error", p.Errors["terms"] != "") }>
+		<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
+			<input type="checkbox" name="terms" value="1" required/>
+			<span>
+				{ p.T("auth.onboarding.consent") }
+				<a href="/terms" target="_blank">{ p.T("ui.footer.terms") }</a> &amp; <a href="/privacy" target="_blank">{ p.T("ui.footer.privacy") }</a>
+			</span>
+		</label>
+		if p.Errors["terms"] != "" {
+			<p class="help-block" id="terms-error">{ p.Errors["terms"] }</p>
+		}
+	</div>
 }
 
 // ---- Invitation landing -----------------------------------------------
@@ -206,6 +276,8 @@ type InvitationView struct {
 	Mismatch    bool
 	HasTeam     bool
 	ViewerEmail string
+	// SignupOpen offers a signed-out visitor the register form too.
+	SignupOpen bool
 }
 
 templ InvitationShow(p *Page, inv InvitationView) {
@@ -228,7 +300,10 @@ templ InvitationShow(p *Page, inv InvitationView) {
 				<button type="submit" class="btn btn-primary btn-block">{ p.T("invitation.show.accept_cta") }</button>
 			</form>
 		} else {
-			<a href="/login" class="btn btn-primary btn-block">{ p.T("invitation.show.login_cta") }</a>
+			<a href="/login" class="btn btn-primary btn-block" data-login-cta>{ p.T("invitation.show.login_cta") }</a>
+			if inv.SignupOpen {
+				<a href="/register" class="btn btn-default btn-block" data-register-cta>{ p.T("invitation.show.register_cta") }</a>
+			}
 		}
 		if !inv.Mismatch {
 			<form method="post" action={ templ.SafeURL(inv.Base + "/decline") } hx-boost="false" style="margin-top:8px">

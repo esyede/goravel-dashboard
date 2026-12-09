@@ -107,11 +107,8 @@ type Page struct {
 
 func newPage(ctx http.Context) *Page {
 	settings := services.NewSettingsService()
-	locale := support.ResolveLocale(ctx, settings.String(ctx, "app.default_locale"))
-	locked, isLocked := services.LockedLocale(ctx)
-	if isLocked {
-		locale = locked
-	}
+	locale := services.VisitorLocale(ctx)
+	_, isLocked := services.LockedLocale(ctx)
 	lang := facades.Lang(ctx)
 	lang.SetLocale(locale)
 

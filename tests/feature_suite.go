@@ -53,6 +53,22 @@ func (s *FeatureSuite) User(name, email string) *models.User {
 	return user
 }
 
+// QueueMails sends mail to the jobs table for the rest of the test (instead
+// of delivering it) and returns a reader of the queued mails' payloads:
+// recipient, subject and body.
+func (s *FeatureSuite) QueueMails() func() []string {
+	previous := facades.Config().GetString("queue.default")
+	facades.Config().Add("queue.default", "database")
+	s.T().Cleanup(func() { facades.Config().Add("queue.default", previous) })
+
+	return func() []string {
+		var payloads []string
+		s.Require().Nil(facades.DB().Table("jobs").OrderBy("id").Pluck("payload", &payloads))
+
+		return payloads
+	}
+}
+
 // Admin creates a platform admin.
 func (s *FeatureSuite) Admin(name, email string) *models.Admin {
 	admin := &models.Admin{Name: name, Email: email, Locale: "en"}

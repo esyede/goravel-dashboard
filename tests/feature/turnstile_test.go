@@ -74,6 +74,8 @@ func (s *TurnstileTestSuite) SetupTest() {
 	s.cloudflare.mu.Lock()
 	s.cloudflare.status, s.cloudflare.calls = http.StatusOK, nil
 	s.cloudflare.mu.Unlock()
+	// Only an account gets a link from the login form.
+	s.User("Ayu", "ayu@example.com")
 }
 
 func (s *TurnstileTestSuite) configure(enabled bool, siteKey, secret string) {
@@ -138,6 +140,25 @@ func (s *TurnstileTestSuite) TestChallengesTheMemberLogin() {
 	s.Equal("secret-key", s.cloudflare.calls[1].Get("secret"))
 	s.Equal("pass", s.cloudflare.calls[1].Get("response"))
 	s.NotEmpty(s.cloudflare.calls[1].Get("remoteip"))
+}
+
+// The register form is challenged the same way, and a failure goes back to
+// it, not to the login page.
+func (s *TurnstileTestSuite) TestChallengesTheRegisterForm() {
+	s.configure(true, "site-key", "secret-key")
+	s.Contains(s.Content(s.Get(nil, "/register")), `data-turnstile="site-key"`)
+
+	form := url.Values{"name": {"Fresh"}, "email": {"fresh@example.com"}, "terms": {"1"}, services.TurnstileField: {"bot"}}
+	res := s.PostForm(nil, "/register", form.Encode())
+	res.AssertFound()
+	s.Equal("/register", res.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/register")), "Please complete the security check")
+	s.Equal(int64(0), s.linksFor("fresh@example.com"))
+
+	form.Set(services.TurnstileField, "pass")
+	res = s.PostForm(nil, "/register", form.Encode())
+	s.Equal("/register", res.Headers().Get("Location"))
+	s.Equal(int64(1), s.linksFor("fresh@example.com"))
 }
 
 // Cloudflare down: the request is refused (fail closed) with its own message.

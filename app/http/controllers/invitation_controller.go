@@ -303,6 +303,7 @@ func (r *InvitationController) renderAt(ctx http.Context, base string, invitatio
 	return views.Render(ctx, http.StatusOK, views.InvitationShow(p, views.InvitationView{
 		Base: base, TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
 		Mismatch: mismatch, HasTeam: hasTeam, ViewerEmail: viewerEmail,
+		SignupOpen: viewer == nil && services.NewSettingsService().Bool(ctx, "auth.signup_enabled"),
 	}))
 }
 

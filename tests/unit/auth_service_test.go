@@ -40,28 +40,53 @@ func (s *AuthServiceTestSuite) TestRequestMagicLinkStoresHashedToken() {
 	s.NotNil(facades.Orm().Query().Where("token_hash", raw).FirstOrFail(&models.AuthToken{}))
 }
 
-func (s *AuthServiceTestSuite) TestConsumeValidTokenAutoRegisters() {
-	raw, err := s.auth.RequestMagicLink("new@example.com")
+func (s *AuthServiceTestSuite) TestRequestSignupLinkStoresTheName() {
+	_, err := s.auth.RequestSignupLink("New@Example.com", "  Ayu ")
 	s.Nil(err)
 
-	user, isNew, err := s.auth.ConsumeMagicLink(raw)
+	var token models.AuthToken
+	s.Nil(facades.Orm().Query().Where("email", "new@example.com").FirstOrFail(&token))
+	s.Equal(services.PurposeSignup, token.Purpose)
+	s.Require().NotNil(token.Name)
+	s.Equal("Ayu", *token.Name)
+}
+
+func (s *AuthServiceTestSuite) TestSignupLinkRegisters() {
+	raw, err := s.auth.RequestSignupLink("new@example.com", "Ayu")
+	s.Nil(err)
+
+	user, isNew, err := s.auth.ConsumeMagicLink(raw, "id")
 	s.Nil(err)
 	s.True(isNew)
 	s.Equal("new@example.com", user.Email)
-	s.Equal("en", user.Locale)
-	s.Equal("", user.Name)
+	s.Equal("id", user.Locale)
+	s.Equal("Ayu", user.Name)
+	s.NotNil(user.TermsAcceptedAt)
 	s.NotNil(user.EmailVerifiedAt)
 	s.NotNil(user.LastLoginAt)
 
-	same, isNew, err := s.auth.ConsumeMagicLink(raw)
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Equal(services.ErrInvalidLink, err)
 
 	rawTwo, err := s.auth.RequestMagicLink("new@example.com")
 	s.Nil(err)
-	same, isNew, err = s.auth.ConsumeMagicLink(rawTwo)
+	same, isNew, err := s.auth.ConsumeMagicLink(rawTwo, "en")
 	s.Nil(err)
 	s.False(isNew)
 	s.Equal(user.ID, same.ID)
+}
+
+// A login link never makes an account; it stays unused.
+func (s *AuthServiceTestSuite) TestLoginLinkNeverRegisters() {
+	raw, err := s.auth.RequestMagicLink("stranger@example.com")
+	s.Nil(err)
+
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
+	s.Equal(services.ErrInvalidLink, err)
+
+	total, err := facades.Orm().Query().Model(&models.User{}).Count()
+	s.Nil(err)
+	s.Equal(int64(0), total)
 }
 
 func (s *AuthServiceTestSuite) TestConsumeExpiredToken() {
@@ -75,35 +100,35 @@ func (s *AuthServiceTestSuite) TestConsumeExpiredToken() {
 		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(-1)),
 	}))
 
-	_, _, err = s.auth.ConsumeMagicLink(raw)
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Equal(services.ErrInvalidLink, err)
 }
 
 func (s *AuthServiceTestSuite) TestConsumeReusedToken() {
-	raw, err := s.auth.RequestMagicLink("reuse@example.com")
+	raw, err := s.auth.RequestSignupLink("reuse@example.com", "Reuse")
 	s.Nil(err)
 
-	_, _, err = s.auth.ConsumeMagicLink(raw)
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Nil(err)
 
-	_, _, err = s.auth.ConsumeMagicLink(raw)
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Equal(services.ErrInvalidLink, err)
 }
 
 func (s *AuthServiceTestSuite) TestConsumeUnknownToken() {
-	_, _, err := s.auth.ConsumeMagicLink("deadbeef")
+	_, _, err := s.auth.ConsumeMagicLink("deadbeef", "en")
 	s.Equal(services.ErrInvalidLink, err)
 }
 
 func (s *AuthServiceTestSuite) TestUnknownEmailCreatesAccountExactlyOnce() {
-	rawOne, err := s.auth.RequestMagicLink("once@example.com")
+	rawOne, err := s.auth.RequestSignupLink("once@example.com", "Once")
 	s.Nil(err)
-	rawTwo, err := s.auth.RequestMagicLink("ONCE@example.com")
+	rawTwo, err := s.auth.RequestSignupLink("ONCE@example.com", "Once")
 	s.Nil(err)
 
-	userOne, _, err := s.auth.ConsumeMagicLink(rawOne)
+	userOne, _, err := s.auth.ConsumeMagicLink(rawOne, "en")
 	s.Nil(err)
-	userTwo, _, err := s.auth.ConsumeMagicLink(rawTwo)
+	userTwo, _, err := s.auth.ConsumeMagicLink(rawTwo, "en")
 	s.Nil(err)
 	s.Equal(userOne.ID, userTwo.ID)
 
@@ -112,12 +137,13 @@ func (s *AuthServiceTestSuite) TestUnknownEmailCreatesAccountExactlyOnce() {
 	s.Equal(int64(1), total)
 }
 
-// D3: auto-registration creates no team — the user creates one or joins by invitation.
-func (s *AuthServiceTestSuite) TestAutoRegistrationCreatesNoTeam() {
-	raw, err := s.auth.RequestMagicLink("personal@example.com")
+// The service makes no team: the controller sets it up after the sign-in
+// (D3), so an invitee joins by link instead.
+func (s *AuthServiceTestSuite) TestRegistrationCreatesNoTeam() {
+	raw, err := s.auth.RequestSignupLink("personal@example.com", "Personal")
 	s.Nil(err)
 
-	user, isNew, err := s.auth.ConsumeMagicLink(raw)
+	user, isNew, err := s.auth.ConsumeMagicLink(raw, "en")
 	s.Nil(err)
 	s.True(isNew)
 	s.Nil(services.TeamOf(&user))
@@ -137,7 +163,7 @@ func (s *AuthServiceTestSuite) TestConsumeRejectsSuspendedUser() {
 	raw, err := s.auth.RequestMagicLink("banned@example.com")
 	s.Nil(err)
 
-	_, _, err = s.auth.ConsumeMagicLink(raw)
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Equal(services.ErrSuspended, err)
 }
 
@@ -147,7 +173,7 @@ func (s *AuthServiceTestSuite) TestConsumeVerifiesExistingUser() {
 	raw, err := s.auth.RequestMagicLink("old@example.com")
 	s.Nil(err)
 
-	user, isNew, err := s.auth.ConsumeMagicLink(raw)
+	user, isNew, err := s.auth.ConsumeMagicLink(raw, "en")
 	s.Nil(err)
 	s.False(isNew)
 	s.NotNil(user.EmailVerifiedAt)

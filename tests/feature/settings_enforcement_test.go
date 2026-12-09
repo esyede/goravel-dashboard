@@ -39,8 +39,8 @@ func (s *SettingsEnforcementTestSuite) TestSignupDisabledBlocksNewButNotExisting
 
 	s.set("auth.signup_enabled", "false")
 
-	// New email: magic link consumed → signup refused with lang message.
-	raw, err := s.auth.RequestMagicLink("baru@example.com")
+	// New email: a signup link mailed before signups closed is refused.
+	raw, err := s.auth.RequestSignupLink("baru@example.com", "Baru")
 	s.Nil(err)
 	res, err := s.Http(s.T()).Post("/login/magic/"+raw, nil)
 	s.Nil(err)

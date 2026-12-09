@@ -32,7 +32,11 @@ func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
 	return renderLogin(ctx, "/login/magic-link", "auth.login", services.TurnstileSiteKey(ctx))
 }
 
-// MagicLink sends a single-use login link (D1, I5).
+// MagicLink answers the login form (D1, I5). It always says "check your
+// email", so the form never reveals which addresses have an account: an
+// account gets its login link, an unknown address a note that points to
+// the register form (while signups are open). Bots and bounced addresses
+// get the same answer without a mail.
 func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	validator, err := ctx.Request().Validate(map[string]any{
 		"email": "required|email",
@@ -50,45 +54,77 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	// The Turnstile token was checked by the route's middleware, before the
 	// rate limit counted this request.
 	email := services.NormalizeEmail(ctx.Request().Input("email"))
-
-	// A filled trap field is a bot: it is told the link went out, so it
-	// learns nothing, and no mail is sent.
-	if services.LoginHoneypotFilled(ctx) {
-		facades.Log().Info(fmt.Sprintf("login: honeypot filled by %s, no mail sent", support.ClientIP(ctx)))
-		support.FlashSuccess(ctx, "auth.magic_link_sent")
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-	if services.LoginPostedTooFast(ctx) {
-		support.FlashError(ctx, "auth.login.too_fast")
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-	if !services.EmailDomainAcceptsMail(ctx, email) {
-		support.FlashErrors(ctx, map[string]string{"email": "auth.login.domain_rejected"})
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-	// A suppressed address (it bounced before) gets no mail and spends no
-	// budget; the visitor sees the usual answer.
-	if services.NewMailSuppressionService().Suppressed(email) {
-		support.FlashSuccess(ctx, "auth.magic_link_sent")
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-	if !services.TakeLoginMail(ctx) {
-		support.FlashError(ctx, "auth.login.daily_cap")
-		return ctx.Response().Redirect(http.StatusFound, "/login")
+	if answer := screenMailForm(ctx, email, "/login"); answer != nil {
+		return answer
 	}
 
-	raw, err := r.auth.RequestMagicLink(email)
-	if err != nil {
-		support.FlashError(ctx, "app.errors.server")
-		return ctx.Response().Redirect(http.StatusFound, "/login")
-	}
-
-	if err := r.sendMagicLinkMail(email, raw); err != nil {
-		facades.Log().Error(fmt.Sprintf("send magic link mail: %v", err))
+	var user models.User
+	if facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil {
+		if err := mailLoginLink(&user); err != nil {
+			facades.Log().Error(fmt.Sprintf("send magic link mail: %v", err))
+		}
+	} else if services.NewSettingsService().Bool(ctx, "auth.signup_enabled") {
+		if err := services.NewMailService().Send("auth.no_account", services.VisitorLocale(ctx), email, map[string]string{
+			"link": support.AppURL() + "/register",
+		}); err != nil {
+			facades.Log().Error(fmt.Sprintf("send no account mail: %v", err))
+		}
 	}
 
 	support.FlashSuccess(ctx, "auth.magic_link_sent")
 	return ctx.Response().Redirect(http.StatusFound, "/login")
+}
+
+// screenMailForm runs the checks the login and register forms share before
+// any mail, in order: the honeypot, the fill time, the mail domain, the
+// suppression list and the day's mail budget. It returns the answer to give
+// instead (a redirect to back, the form's page), nil when the post passes.
+func screenMailForm(ctx http.Context, email, back string) http.Response {
+	sent := func() http.Response {
+		support.FlashSuccess(ctx, "auth.magic_link_sent")
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+	refuse := func(key string) http.Response {
+		support.FlashError(ctx, key)
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+
+	// A filled trap field is a bot: it is told the link went out, so it
+	// learns nothing, and no mail is sent.
+	if services.LoginHoneypotFilled(ctx) {
+		facades.Log().Info(fmt.Sprintf("%s: honeypot filled by %s, no mail sent", back, support.ClientIP(ctx)))
+		return sent()
+	}
+	if services.LoginPostedTooFast(ctx) {
+		return refuse("auth.login.too_fast")
+	}
+	if !services.EmailDomainAcceptsMail(ctx, email) {
+		support.FlashErrors(ctx, map[string]string{"email": "auth.login.domain_rejected"})
+		return ctx.Response().Redirect(http.StatusFound, back)
+	}
+	// A suppressed address (it bounced before) gets no mail and spends no
+	// budget; the visitor sees the usual answer.
+	if services.NewMailSuppressionService().Suppressed(email) {
+		return sent()
+	}
+	if !services.TakeLoginMail(ctx) {
+		return refuse("auth.login.daily_cap")
+	}
+
+	return nil
+}
+
+// mailLoginLink mails an account its login link, in its own language
+// (§4.5, M10-2).
+func mailLoginLink(user *models.User) error {
+	raw, err := services.NewAuthService().RequestMagicLink(user.Email)
+	if err != nil {
+		return err
+	}
+
+	return services.NewMailService().Send("auth.magic_link", user.Locale, user.Email, map[string]string{
+		"link": support.Link("/login/magic/", raw),
+	})
 }
 
 // ShowMagic is the page a magic link opens: it shows what the link does
@@ -103,23 +139,25 @@ func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
 
-	return RenderMagicConfirm(ctx, "/login/magic/"+raw, purpose == services.PurposeEmailChange, email)
+	return RenderMagicConfirm(ctx, "/login/magic/"+raw, purpose, email)
 }
 
-// RenderMagicConfirm renders the confirm-before-use page of a magic link.
-func RenderMagicConfirm(ctx http.Context, action string, emailChange bool, email string) http.Response {
+// RenderMagicConfirm renders the confirm-before-use page of a magic link;
+// the wording follows the link's purpose (login, signup or email_change).
+func RenderMagicConfirm(ctx http.Context, action, purpose, email string) http.Response {
 	p := views.NewPage(ctx)
-	replace := map[string]string{"email": email}
+	title, body, submit := "login_title", "login_body", "submit"
+	switch purpose {
+	case services.PurposeEmailChange:
+		title, body, submit = "email_change_title", "email_change_body", "email_change_submit"
+	case services.PurposeSignup:
+		title, body, submit = "signup_title", "signup_body", "signup_submit"
+	}
 	data := views.MagicConfirmData{
 		Action: action,
-		Title:  p.T("auth.magic_confirm.login_title"),
-		Body:   p.Tf("auth.magic_confirm.login_body", replace),
-		Submit: p.T("auth.magic_confirm.submit"),
-	}
-	if emailChange {
-		data.Title = p.T("auth.magic_confirm.email_change_title")
-		data.Body = p.Tf("auth.magic_confirm.email_change_body", replace)
-		data.Submit = p.T("auth.magic_confirm.email_change_submit")
+		Title:  p.T("auth.magic_confirm." + title),
+		Body:   p.Tf("auth.magic_confirm."+body, map[string]string{"email": email}),
+		Submit: p.T("auth.magic_confirm." + submit),
 	}
 	p.Title = data.Title
 	ctx.Response().Header("Cache-Control", "no-store")
@@ -156,10 +194,16 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
 
-	user, _, err := r.auth.ConsumeMagicLink(raw)
+	user, isNew, err := r.auth.ConsumeMagicLink(raw, services.VisitorLocale(ctx))
 	if err != nil {
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	if isNew {
+		if err := services.Log(ctx, "user.registered", "user", &user.ID, nil, nil); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+		setUpTeam(ctx, &user)
 	}
 
 	// 2FA accounts pass a second factor before the session starts (I16,
@@ -283,13 +327,22 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 
-	// The head user gets their team right away (D2); invitees are skipped and
-	// join by link instead (D3).
+	if !setUpTeam(ctx, user) {
+		support.FlashError(ctx, "app.errors.server")
+		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
+}
+
+// setUpTeam gives a newly set-up account its own team right away (D2);
+// invitees are skipped and join by link instead (D3). False on a failure.
+func setUpTeam(ctx http.Context, user *models.User) bool {
 	team, err := services.NewTeamService().AutoCreateTeam(user)
 	// A double submit races the first one to the team: it already exists.
 	if err != nil && !errors.Is(err, services.ErrAlreadyInTeam) {
-		support.FlashError(ctx, "app.errors.server")
-		return ctx.Response().Redirect(http.StatusFound, "/onboarding")
+		facades.Log().Error(fmt.Sprintf("auto-create team: %v", err))
+		return false
 	}
 	if team != nil {
 		if err := services.Log(ctx, "team.create", "team", &team.ID, &team.ID, nil); err != nil {
@@ -298,20 +351,7 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 		support.FlashSuccess(ctx, "team.created")
 	}
 
-	return ctx.Response().Redirect(http.StatusFound, "/dashboard")
-}
-
-// sendMagicLinkMail sends the link mail through the template engine (§4.5, M10-2).
-func (r *AuthController) sendMagicLinkMail(email, raw string) error {
-	locale := "en"
-	var user models.User
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&user); err == nil && user.Locale != "" {
-		locale = user.Locale
-	}
-
-	return services.NewMailService().Send("auth.magic_link", locale, email, map[string]string{
-		"link": support.Link("/login/magic/", raw),
-	})
+	return true
 }
 
 // ShowTwoFactor renders the shared TOTP challenge for users and admins (§6, I16).
@@ -459,6 +499,7 @@ func renderLogin(ctx http.Context, action, prefix, turnstileSiteKey string) http
 	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError, TurnstileSiteKey: turnstileSiteKey}
 	if action == "/login/magic-link" {
 		data.Honeypot = services.LoginHoneypotField
+		data.RegisterLink = services.NewSettingsService().Bool(ctx, "auth.signup_enabled")
 	}
 	p.FlashSuccess, p.FlashError = "", ""
 

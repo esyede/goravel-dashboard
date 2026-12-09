@@ -21,11 +21,13 @@ import (
 var ErrTemplateMissing = errors.New("mail.template_missing")
 
 // TemplateKeys lists every mail template key (D16).
-var TemplateKeys = []string{"auth.magic_link", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test"}
+var TemplateKeys = []string{"auth.magic_link", "auth.signup", "auth.no_account", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test"}
 
 // templatePlaceholders whitelists the {{placeholders}} allowed per key (I18).
 var templatePlaceholders = map[string][]string{
 	"auth.magic_link":    {"app", "link"},
+	"auth.signup":        {"app", "link"},
+	"auth.no_account":    {"app", "link"},
 	"auth.email_change":  {"app", "link"},
 	"auth.email_changed": {"app", "email"},
 	"admin.magic_link":   {"app", "link"},

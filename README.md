@@ -17,7 +17,7 @@ Start your next SaaS with teams, billing, an admin panel and an API already in p
 
 ## Features
 
-- **Authentication**: Passwordless magic links for members and admins, optional 2FA (TOTP and recovery codes) and passkeys.
+- **Authentication**: Passwordless magic links for members and admins, with separate member login and register forms, optional 2FA (TOTP and recovery codes) and passkeys.
 - **Login Protection**: Rate limits, a daily mail cap, bot traps, MX check, mail suppression list and Cloudflare Turnstile.
 - **Teams**: One team per user, roles (`admin` / `editor` / `viewer`), email and link invitations.
 - **Content**: Dashboard banner carousel and news with drafts, scheduling and reader counts.
