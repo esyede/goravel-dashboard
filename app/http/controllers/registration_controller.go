@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -46,6 +47,7 @@ func (r *RegistrationController) Show(ctx http.Context) http.Response {
 		Problem:          p.FlashError,
 		Honeypot:         services.LoginHoneypotField,
 		TurnstileSiteKey: services.TurnstileSiteKey(ctx),
+		Minutes:          services.LinkMinutes(),
 	}
 	p.FlashSuccess, p.FlashError = "", ""
 	if old, ok := ctx.Request().Session().Pull(registerOldKey).(map[string]any); ok {
@@ -99,7 +101,8 @@ func (r *RegistrationController) Store(ctx http.Context) http.Response {
 			return ctx.Response().Redirect(http.StatusFound, "/register")
 		}
 		if err := services.NewMailService().Send("auth.signup", services.VisitorLocale(ctx), email, map[string]string{
-			"link": support.Link("/login/magic/", raw),
+			"link":    support.Link("/login/magic/", raw),
+			"minutes": strconv.Itoa(services.LinkMinutes()),
 		}); err != nil {
 			facades.Log().Error(fmt.Sprintf("send signup link mail: %v", err))
 		}

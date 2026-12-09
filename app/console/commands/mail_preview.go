@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"strconv"
+
 	"github.com/goravel/framework/contracts/console"
 	"github.com/goravel/framework/contracts/console/command"
 
@@ -32,7 +34,8 @@ func (r *MailPreview) Handle(ctx console.Context) error {
 	}
 
 	err := services.NewMailService().SendNow("auth.magic_link", "en", to, map[string]string{
-		"link": support.Link("/login/magic/", "sample"),
+		"link":    support.Link("/login/magic/", "sample"),
+		"minutes": strconv.Itoa(services.LinkMinutes()),
 	})
 	if err != nil {
 		return err

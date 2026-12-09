@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
@@ -123,7 +124,8 @@ func mailLoginLink(user *models.User) error {
 	}
 
 	return services.NewMailService().Send("auth.magic_link", user.Locale, user.Email, map[string]string{
-		"link": support.Link("/login/magic/", raw),
+		"link":    support.Link("/login/magic/", raw),
+		"minutes": strconv.Itoa(services.LinkMinutes()),
 	})
 }
 
@@ -496,7 +498,7 @@ func challengeAccount(accountType string, id uint) (services.TwoFactorAccount, b
 func renderLogin(ctx http.Context, action, prefix, turnstileSiteKey string) http.Response {
 	p := views.NewPage(ctx)
 	p.Title = p.T(prefix + ".title")
-	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError, TurnstileSiteKey: turnstileSiteKey}
+	data := views.LoginData{Action: action, Prefix: prefix, Sent: p.FlashSuccess, Problem: p.FlashError, TurnstileSiteKey: turnstileSiteKey, Minutes: services.LinkMinutes()}
 	if action == "/login/magic-link" {
 		data.Honeypot = services.LoginHoneypotField
 		data.RegisterLink = services.NewSettingsService().Bool(ctx, "auth.signup_enabled")

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
@@ -127,7 +128,8 @@ func (r *SettingsController) RequestEmailChange(ctx http.Context) http.Response 
 
 	// The confirmation mail goes to the new address in the actor's locale (M5-1).
 	if err := services.NewMailService().Send("auth.email_change", user.Locale, email, map[string]string{
-		"link": support.Link("/login/magic/", raw),
+		"link":    support.Link("/login/magic/", raw),
+		"minutes": strconv.Itoa(services.EmailChangeMinutes()),
 	}); err != nil {
 		facades.Log().Error("send email change mail: " + err.Error())
 	}

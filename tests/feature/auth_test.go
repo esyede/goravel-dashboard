@@ -399,3 +399,31 @@ func (s *AuthFlowTestSuite) TestClosedSignups() {
 	s.Equal("/login", refused.Headers().Get("Location"))
 	s.Contains(s.Content(s.Get(s.SessionCookie(refused.Cookies()), "/login")), alerted("danger", "auth.signup_disabled"))
 }
+
+// Link lifetimes follow the Login protection settings: the mail, the
+// login page's sent state and the tokens' expiry.
+func (s *AuthFlowTestSuite) TestLinkLifetimesFollowLoginProtectionSettings() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{
+		"login.link_minutes": "45", "login.email_change_minutes": "90",
+	}))
+	user := s.User("Ayu", "member@example.com")
+	mails := s.QueueMails()
+
+	res := s.postForm("/login/magic-link", url.Values{"email": {"member@example.com"}})
+	sent := mailTo(mails(), "member@example.com")
+	s.Require().Len(sent, 1)
+	s.Contains(sent[0], "expires in 45 minutes")
+	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/login")), "It expires in 45 minutes.")
+
+	var login models.AuthToken
+	s.Nil(facades.Orm().Query().Where("email = ? AND purpose = ?", "member@example.com", services.PurposeLogin).FirstOrFail(&login))
+	left := login.ExpiresAt.Timestamp() - carbon.Now().Timestamp()
+	s.InDelta(45*60, left, 60, "%d seconds left", left)
+
+	_, err := s.auth.RequestEmailChange(user, "new@example.com")
+	s.Nil(err)
+	var change models.AuthToken
+	s.Nil(facades.Orm().Query().Where("purpose = ?", services.PurposeEmailChange).FirstOrFail(&change))
+	left = change.ExpiresAt.Timestamp() - carbon.Now().Timestamp()
+	s.InDelta(90*60, left, 60, "%d seconds left", left)
+}

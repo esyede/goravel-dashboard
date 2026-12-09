@@ -44,7 +44,7 @@ func (r *AdminAuthService) RequestMagicLink(email string) (string, error) {
 	token := models.AdminAuthToken{
 		Email:     email,
 		TokenHash: hash,
-		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(MagicLinkTTL.Minutes()))),
+		ExpiresAt: expiresIn(LinkMinutes()),
 		AdminID:   &admin.ID,
 	}
 

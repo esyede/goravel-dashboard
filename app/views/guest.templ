@@ -1,6 +1,9 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 // GuestShell is the centered card layout for signed-out pages (login,
 // 2FA challenge, onboarding, invitations, legal pages, errors).
@@ -55,6 +58,8 @@ type LoginData struct {
 	Honeypot string
 	// RegisterLink links the member login to the register form (signups open).
 	RegisterLink bool
+	// Minutes is how long the mailed link works (login.link_minutes).
+	Minutes int
 }
 
 templ Login(p *Page, d LoginData) {
@@ -63,7 +68,7 @@ templ Login(p *Page, d LoginData) {
 			if d.Sent != "" {
 				<div x-show="!retry" data-login-sent>
 					<p class="login-box-msg"><strong>{ p.T(d.Prefix + ".check_email_title") }</strong></p>
-					<p class="text-muted">{ p.T(d.Prefix + ".check_email_body") }</p>
+					<p class="text-muted">{ p.Tf(d.Prefix+".check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}) }</p>
 					@guestAlert("success", d.Sent)
 					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
 						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }
@@ -123,6 +128,7 @@ type RegisterData struct {
 	Email            string
 	Honeypot         string
 	TurnstileSiteKey string
+	Minutes          int
 }
 
 templ Register(p *Page, d RegisterData) {
@@ -131,7 +137,7 @@ templ Register(p *Page, d RegisterData) {
 			if d.Sent != "" {
 				<div x-show="!retry" data-register-sent>
 					<p class="login-box-msg"><strong>{ p.T("auth.login.check_email_title") }</strong></p>
-					<p class="text-muted">{ p.T("auth.login.check_email_body") }</p>
+					<p class="text-muted">{ p.Tf("auth.login.check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}) }</p>
 					@guestAlert("success", d.Sent)
 					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
 						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }

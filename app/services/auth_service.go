@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -14,13 +13,7 @@ import (
 )
 
 const (
-	// MagicLinkTTL is how long a sign-in link works: long enough for a slow
-	// mail, short enough that an old mail is no key to the account.
-	MagicLinkTTL = 15 * time.Minute
-	// EmailChangeTTL is how long an email-change confirmation works (the
-	// new mailbox may be one the member opens later).
-	EmailChangeTTL = 30 * time.Minute
-	PurposeLogin   = "login"
+	PurposeLogin = "login"
 	// PurposeSignup is the register form's link: the only one that makes
 	// an account.
 	PurposeSignup      = "signup"
@@ -34,6 +27,23 @@ var (
 	ErrWrongBrowser = errors.New("auth.email_change.wrong_browser")
 	ErrEmailTaken   = errors.New("auth.email_change.taken")
 )
+
+// LinkMinutes is how long a member login, signup or admin login link
+// works (Login protection).
+func LinkMinutes() int {
+	return NewSettingsService().Int(nil, "login.link_minutes")
+}
+
+// EmailChangeMinutes is how long an email-change confirmation works
+// (Login protection).
+func EmailChangeMinutes() int {
+	return NewSettingsService().Int(nil, "login.email_change_minutes")
+}
+
+// expiresIn is when a link made now for minutes stops working.
+func expiresIn(minutes int) *carbon.DateTime {
+	return carbon.NewDateTime(carbon.Now().AddMinutes(max(minutes, 1)))
+}
 
 type AuthService struct {
 }
@@ -69,7 +79,7 @@ func (r *AuthService) storeLink(email, purpose string, name *string) (string, er
 		Purpose:   purpose,
 		Name:      name,
 		TokenHash: hash,
-		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(MagicLinkTTL.Minutes()))),
+		ExpiresAt: expiresIn(LinkMinutes()),
 	}
 
 	var user models.User
@@ -188,7 +198,7 @@ func (r *AuthService) RequestEmailChange(user *models.User, newEmail string) (st
 		Email:     newEmail,
 		Purpose:   PurposeEmailChange,
 		TokenHash: hash,
-		ExpiresAt: carbon.NewDateTime(carbon.Now().AddMinutes(int(EmailChangeTTL.Minutes()))),
+		ExpiresAt: expiresIn(EmailChangeMinutes()),
 	}
 	if err := facades.Orm().Query().Create(&token); err != nil {
 		return "", fmt.Errorf("create email change token: %w", err)

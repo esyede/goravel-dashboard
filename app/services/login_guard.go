@@ -25,6 +25,10 @@ var LoginGuardSettings = []SettingField{
 	// A form posted sooner than this after the page was shown is a bot's.
 	{Key: "login.min_fill_seconds", Kind: KindInt, Default: "2", Min: 0, Max: 60},
 	{Key: "login.check_mx", Kind: KindBool, Default: "true"},
+	// How long a member login, signup or admin login link works, and an
+	// email-change confirmation (the new mailbox may be opened later).
+	{Key: "login.link_minutes", Kind: KindInt, Default: "15", Min: 5, Max: 1440},
+	{Key: "login.email_change_minutes", Kind: KindInt, Default: "30", Min: 5, Max: 10080},
 }
 
 // LoginHoneypotField is a form field people never see or fill (hidden off

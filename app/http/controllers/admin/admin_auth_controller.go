@@ -2,6 +2,7 @@ package admin
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -116,6 +117,7 @@ func (r *AuthController) sendMagicLinkMail(email, raw string) error {
 	}
 
 	return services.NewMailService().Send("admin.magic_link", locale, email, map[string]string{
-		"link": support.Link("/admin/login/magic/", raw),
+		"link":    support.Link("/admin/login/magic/", raw),
+		"minutes": strconv.Itoa(services.LinkMinutes()),
 	})
 }
