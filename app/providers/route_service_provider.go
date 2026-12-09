@@ -51,23 +51,15 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// the numbers come from Settings › System › Login protection
 	// (services.LoginGuardSettings), read on every request.
 	facades.RateLimiter().ForWithLimits("magic-link", func(ctx http.Context) []http.Limit {
-		settings := services.NewSettingsService()
 		// Same normalisation as the account lookup: " A@b.com" and
 		// "a@b.com" share one bucket.
 		email := strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))
 		ip := support.ClientIP(ctx)
-		// A bucket keeps the size it was made with, so the size is part of
-		// its key: a changed setting starts fresh buckets at once instead
-		// of after the old ones expire.
-		sized := func(setting, bucket string) (int, string) {
-			n := settings.Int(ctx, setting)
-			return n, bucket + ":" + strconv.Itoa(n) + ":"
-		}
-		email10m, email10mKey := sized("login.limit_email_10m", "email")
-		emailHour, emailHourKey := sized("login.limit_email_hour", "email-hour")
-		emailDay, emailDayKey := sized("login.limit_email_day", "email-day")
-		ip10m, ip10mKey := sized("login.limit_ip_10m", "ip")
-		ipDay, ipDayKey := sized("login.limit_ip_day", "ip-day")
+		email10m, email10mKey := sizedBucket(ctx, "login.limit_email_10m", "email")
+		emailHour, emailHourKey := sizedBucket(ctx, "login.limit_email_hour", "email-hour")
+		emailDay, emailDayKey := sizedBucket(ctx, "login.limit_email_day", "email-day")
+		ip10m, ip10mKey := sizedBucket(ctx, "login.limit_ip_10m", "ip")
+		ipDay, ipDayKey := sizedBucket(ctx, "login.limit_ip_day", "ip-day")
 
 		return []http.Limit{
 			limit.PerMinutes(10, email10m).By(email10mKey + email),
@@ -85,11 +77,14 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	facades.RateLimiter().ForWithLimits("admin-magic-link", func(ctx http.Context) []http.Limit {
 		email := strings.ToLower(strings.TrimSpace(ctx.Request().Input("email")))
 		ip := support.ClientIP(ctx)
+		emailIP, emailIPKey := sizedBucket(ctx, "login.admin_email_ip_10m", "email-ip")
+		emailHour, emailHourKey := sizedBucket(ctx, "login.admin_email_hour", "email")
+		ip10m, ip10mKey := sizedBucket(ctx, "login.admin_ip_10m", "ip")
 
 		return []http.Limit{
-			limit.PerMinutes(10, 5).By("email-ip:" + email + "|" + ip),
-			limit.PerHour(30).By("email:" + email),
-			limit.PerMinutes(10, 20).By("ip:" + ip),
+			limit.PerMinutes(10, emailIP).By(emailIPKey + email + "|" + ip),
+			limit.PerHour(emailHour).By(emailHourKey + email),
+			limit.PerMinutes(10, ip10m).By(ip10mKey + ip),
 		}
 	})
 
@@ -111,9 +106,11 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx))}
 		if accountType, id, ok := support.TwoFactorChallenge(ctx); ok {
 			account := accountType + ":" + strconv.FormatUint(uint64(id), 10)
+			hour, hourKey := sizedBucket(ctx, "login.two_factor_account_hour", "account")
+			day, dayKey := sizedBucket(ctx, "login.two_factor_account_day", "account-day")
 			limits = append(limits,
-				limit.PerHour(10).By("account:"+account),
-				limit.PerDay(20).By("account-day:"+account))
+				limit.PerHour(hour).By(hourKey+account),
+				limit.PerDay(day).By(dayKey+account))
 		}
 
 		return limits
@@ -128,11 +125,22 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		}
 	})
 
-	// 60 requests / minute / token (§4.7); the key is a hash, never the raw secret.
+	// api.rate_per_minute requests / minute / token (60 by default, §4.7);
+	// the key is a hash, never the raw secret.
 	facades.RateLimiter().ForWithLimits("api", func(ctx http.Context) []http.Limit {
 		raw := strings.TrimSpace(strings.TrimPrefix(ctx.Request().Header("Authorization"), "Bearer "))
+		perMinute, key := sizedBucket(ctx, "api.rate_per_minute", "token")
 		return []http.Limit{
-			limit.PerMinutes(1, 60).By("token:" + support.HashToken(raw)),
+			limit.PerMinutes(1, perMinute).By(key + support.HashToken(raw)),
 		}
 	})
+}
+
+// sizedBucket reads a bucket size from a setting and returns it with the
+// bucket's key prefix. A bucket keeps the size it was made with, so the size
+// is part of its key: a changed setting starts fresh buckets at once instead
+// of after the old ones expire.
+func sizedBucket(ctx http.Context, setting, bucket string) (int, string) {
+	n := max(services.NewSettingsService().Int(ctx, setting), 1)
+	return n, bucket + ":" + strconv.Itoa(n) + ":"
 }

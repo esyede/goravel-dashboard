@@ -60,14 +60,18 @@ var Features = []FeatureSpec{
 	}},
 	{Key: FeatureBanners, Group: "content", Settings: []SettingField{
 		{Key: "banners.dashboard_count", Kind: KindInt, Default: "3", Min: 1, Max: 10},
+		{Key: "banners.image_max_mb", Kind: KindInt, Default: "2", Min: 1, Max: 10},
 	}},
 	{Key: FeatureNews, Group: "content", Settings: []SettingField{
 		{Key: "news.dashboard_count", Kind: KindInt, Default: "4", Min: 1, Max: 8},
+		// Images added in the article editor.
+		{Key: "news.image_max_mb", Kind: KindInt, Default: "2", Min: 1, Max: 10},
 	}},
 	{Key: FeatureAPI, Group: "integrations", Settings: []SettingField{
 		// Longest lifetime of a new token in days (0 = no limit): a leaked
 		// token should not work forever.
 		{Key: "api.max_token_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650},
+		{Key: "api.rate_per_minute", Kind: KindInt, Default: "60", Min: 1, Max: 10000},
 	}},
 	{Key: FeatureNotifications, Group: "account", Settings: []SettingField{
 		// Read notifications older than this are pruned (0 = keep forever).

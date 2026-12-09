@@ -26,8 +26,6 @@ const (
 	NewsFormatText = "text"
 	NewsFormatHTML = "html"
 
-	// NewsImageMaxBytes bounds an image uploaded from the editor.
-	NewsImageMaxBytes = 2 << 20
 	// NewsImagePath is where uploaded images are served.
 	NewsImagePath = "/media/news/"
 )
@@ -92,10 +90,16 @@ func NewsBodyHTML(body, format string) string {
 func NewsRowPlain(row *models.News) string { return NewsPlainText(row.Body, row.Format) }
 func NewsRowHTML(row *models.News) string  { return NewsBodyHTML(row.Body, row.Format) }
 
-// StoreNewsImage saves an editor upload (JPG/PNG/WebP up to 2 MB, checked
-// from the bytes) and returns its URL.
+// NewsImageMaxMB is the largest editor image (news.image_max_mb); the
+// too-large message fills it into :mb.
+func NewsImageMaxMB() int {
+	return max(NewSettingsService().Int(nil, "news.image_max_mb"), 1)
+}
+
+// StoreNewsImage saves an editor upload (JPG/PNG/WebP up to
+// news.image_max_mb, checked from the bytes) and returns its URL.
 func StoreNewsImage(data []byte) (string, error) {
-	mime, problem := support.SniffImage(data, NewsImageMaxBytes)
+	mime, problem := support.SniffImage(data, NewsImageMaxMB()<<20)
 	if problem != "" {
 		return "", errors.New("news.errors.image_" + problem)
 	}

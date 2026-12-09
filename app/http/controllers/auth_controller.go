@@ -212,7 +212,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	// M12-2) — even after the feature is switched off: the switch hides
 	// enrolment, it never drops a factor an account already relies on.
 	if user.TOTPConfirmedAt != nil {
-		support.StartTwoFactorChallenge(ctx, "user", user.ID)
+		services.StartTwoFactorChallenge(ctx, "user", user.ID)
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
 

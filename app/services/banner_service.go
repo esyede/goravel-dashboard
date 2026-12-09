@@ -24,9 +24,8 @@ import (
 var ErrBannerNotFound = errors.New("banners.not_found")
 
 const (
-	BannerMaxImageBytes = 2 << 20
-	BannerTitleMax      = 150
-	BannerLinkMax       = 500
+	BannerTitleMax = 150
+	BannerLinkMax  = 500
 )
 
 // BannerInput is the admin form. Image nil keeps the current image (edit).
@@ -149,10 +148,16 @@ func ValidBannerLink(link string) bool {
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
+// BannerImageMaxMB is the largest banner image (banners.image_max_mb); the
+// too-large message and the form hint fill it into :mb.
+func BannerImageMaxMB() int {
+	return max(NewSettingsService().Int(nil, "banners.image_max_mb"), 1)
+}
+
 // SniffBannerImage checks size and the real content type (JPG, PNG or WebP).
 // It returns the content type or a lang key.
 func SniffBannerImage(data []byte) (string, string) {
-	mime, problem := support.SniffImage(data, BannerMaxImageBytes)
+	mime, problem := support.SniffImage(data, BannerImageMaxMB()<<20)
 	if problem != "" {
 		return "", bannerImageProblems[problem]
 	}

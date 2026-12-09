@@ -58,7 +58,7 @@ func (r *BannerController) Index(ctx http.Context) http.Response {
 
 // Create shows an empty form.
 func (r *BannerController) Create(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusOK, views.AdminBannerPage(r.formPage(ctx, nil), views.BannerForm{SortOrder: "0", Active: true}))
+	return views.Render(ctx, http.StatusOK, views.AdminBannerPage(r.formPage(ctx, nil), views.BannerForm{SortOrder: "0", Active: true, MaxMB: services.BannerImageMaxMB()}))
 }
 
 // Store saves a new banner (multipart: title, image, link_url, sort_order, is_active).
@@ -193,13 +193,13 @@ func (r *BannerController) invalid(ctx http.Context, row *models.Banner, errs ma
 	form := views.BannerForm{
 		Title: ctx.Request().Input("title"), LinkURL: ctx.Request().Input("link_url"),
 		SortOrder: ctx.Request().Input("sort_order"), Active: ctx.Request().Input("is_active") == "true",
-		Errors: map[string]string{},
+		Errors: map[string]string{}, MaxMB: services.BannerImageMaxMB(),
 	}
 	if row != nil {
 		form.ID, form.Image = row.ID, AdminBannerImageURL(row)
 	}
 	for field, key := range errs {
-		form.Errors[field] = p.T(key)
+		form.Errors[field] = p.Tf(key, map[string]string{"mb": strconv.Itoa(form.MaxMB)})
 	}
 	if views.IsHtmx(ctx) {
 		return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminBannerForm(p, form))
@@ -211,7 +211,7 @@ func (r *BannerController) invalid(ctx http.Context, row *models.Banner, errs ma
 func (r *BannerController) form(row *models.Banner) views.BannerForm {
 	form := views.BannerForm{
 		ID: row.ID, Title: row.Title, SortOrder: strconv.Itoa(row.SortOrder), Active: row.IsActive,
-		Image: AdminBannerImageURL(row), Errors: map[string]string{},
+		Image: AdminBannerImageURL(row), Errors: map[string]string{}, MaxMB: services.BannerImageMaxMB(),
 	}
 	if row.LinkURL != nil {
 		form.LinkURL = *row.LinkURL

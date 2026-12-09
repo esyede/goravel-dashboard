@@ -24,7 +24,8 @@ Authorization: Bearer sk_…
 
 ## Rate limit
 
-60 requests per minute per token. Exceeding it returns `429`:
+60 requests per minute per token by default (Admin › Settings › Features ›
+API). Exceeding it returns `429`:
 
 ```json
 { "error": { "message": "Too many requests.", "code": "rate_limited" } }
@@ -52,7 +53,7 @@ All errors use one envelope:
 | 403 | `forbidden` | token lacks the permission for a write (reserved for write endpoints) |
 | 404 | `not_found` | missing row **or** a team outside the token's team |
 | 422 | `validation_failed` | invalid input (see `error.details`; reserved for write endpoints) |
-| 429 | `rate_limited` | more than 60 requests in one minute |
+| 429 | `rate_limited` | more requests in one minute than the rate limit allows |
 | 500 | `server_error` | unexpected failure |
 
 ## Pagination

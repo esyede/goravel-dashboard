@@ -10,12 +10,12 @@ import (
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/suite"
 
 	"goravel/app/models"
 	"goravel/app/services"
-	"goravel/app/support"
 	"goravel/tests"
 )
 
@@ -82,7 +82,8 @@ func (s *TwoFactorTestSuite) TestLoginRequiresCodeAfterEnable() {
 	s.Contains(body, "budi@example.com")
 }
 
-// I16: five wrong codes burn the challenge; a fresh magic link is needed.
+// I16: five wrong codes (login.two_factor_attempts) burn the challenge; a
+// fresh magic link is needed.
 func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
 	budi := s.User("Budi", "budi@example.com")
 	cookie := s.MemberLogin("budi@example.com")
@@ -94,7 +95,7 @@ func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
 	s.Nil(err)
 	pending := s.session(s.ConsumeMagic(nil, "/login/magic/"+raw))
 
-	for attempt := 0; attempt < support.TwoFactorMaxAttempts; attempt++ {
+	for attempt := 0; attempt < 5; attempt++ {
 		s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
 	}
 
@@ -117,7 +118,7 @@ func (s *TwoFactorTestSuite) TestGuessesAreCappedPerAccountAcrossLinks() {
 		raw, err := s.auth.RequestMagicLink(budi.Email)
 		s.Nil(err)
 		pending := s.session(s.ConsumeMagic(nil, "/login/magic/"+raw))
-		for attempt := 0; attempt < support.TwoFactorMaxAttempts-1 && guesses < 10; attempt++ {
+		for attempt := 0; attempt < 4 && guesses < 10; attempt++ {
 			s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
 			guesses++
 		}
@@ -129,6 +130,49 @@ func (s *TwoFactorTestSuite) TestGuessesAreCappedPerAccountAcrossLinks() {
 		}
 	}
 	s.Fail("never reached the account cap")
+}
+
+// The wrong codes one challenge allows come from Login protection.
+func (s *TwoFactorTestSuite) TestWrongCodesAllowedFollowLoginProtection() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"login.two_factor_attempts": "2"}))
+	pending, secret := s.pendingChallenge("budi@example.com")
+
+	wrong := s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode())
+	s.Equal("/login/2fa", wrong.Headers().Get("Location"))
+	s.Contains(s.Content(s.get(pending, "/login/2fa")), alerted("danger", "auth.two_factor.invalid_code"))
+
+	s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).AssertFound()
+	late := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
+	s.Equal("/login", late.Headers().Get("Location"))
+}
+
+// The 2FA step waits login.two_factor_minutes, then sends the visitor back
+// to request a new link.
+func (s *TwoFactorTestSuite) TestStepExpiresAfterItsSetting() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"login.two_factor_minutes": "2"}))
+	pending, _ := s.pendingChallenge("budi@example.com")
+	s.get(pending, "/login/2fa").AssertOk()
+
+	carbon.SetTestNow(carbon.Now().AddMinutes(3))
+	defer carbon.ClearTestNow()
+	late := s.get(pending, "/login/2fa")
+	late.AssertFound()
+	s.Equal("/login", late.Headers().Get("Location"))
+}
+
+// pendingChallenge arms 2FA for a new member and opens the login challenge;
+// it returns the pending session and the TOTP secret.
+func (s *TwoFactorTestSuite) pendingChallenge(email string) (*http.Cookie, string) {
+	s.User("Budi", email)
+	cookie := s.MemberLogin(email)
+	s.post(cookie, "/settings/two-factor/enable", "").AssertFound()
+	secret := s.extractSecret(s.Content(s.get(cookie, "/settings/two-factor")))
+	s.post(cookie, "/settings/two-factor/enable", url.Values{"code": {s.code(secret, time.Now().Add(-30*time.Second))}}.Encode()).AssertFound()
+
+	raw, err := s.auth.RequestMagicLink(email)
+	s.Nil(err)
+
+	return s.session(s.ConsumeMagic(nil, "/login/magic/"+raw)), secret
 }
 
 // I16: re-running setup cannot silently disarm an active 2FA.

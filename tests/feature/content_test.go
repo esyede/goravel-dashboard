@@ -449,6 +449,21 @@ func (s *ContentTestSuite) TestRichTextIsSanitized() {
 	s.NotContains(list, "&lt;strong")
 }
 
+// The editor's image limit and the banner hint follow their features'
+// settings.
+func (s *ContentTestSuite) TestImageLimitsFollowTheirSettings() {
+	s.Contains(s.Content(s.Get(s.admin, "/admin/banners/create")), "max 2 MB")
+	s.Empty(services.NewSettingsService().Update(map[string]string{"news.image_max_mb": "1", "banners.image_max_mb": "3"}))
+	s.Contains(s.Content(s.Get(s.admin, "/admin/banners/create")), "max 3 MB")
+
+	big := append(pngBytes(), make([]byte, 1100<<10)...)
+	res := s.multipart(s.admin, "POST", "/admin/news/images", nil, big)
+	res.AssertStatus(http.StatusUnprocessableEntity)
+	var answer map[string]string
+	s.Nil(json.Unmarshal([]byte(s.Content(res)), &answer))
+	s.Equal("The image must be 1 MB or smaller.", answer["error"])
+}
+
 // The dashboard lists the 4 latest articles, no pager; the rest are under
 // View all.
 func (s *ContentTestSuite) TestDashboardListsTheLatestFourArticles() {

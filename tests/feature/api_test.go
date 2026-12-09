@@ -188,6 +188,17 @@ func (s *ApiTestSuite) TestProjectEndpointsGone() {
 	s.request("Bearer "+s.raw, "GET", fmt.Sprintf("/api/v1/teams/%d/projects/1", s.team.ID), "").AssertNotFound()
 }
 
+// The requests a token may make per minute come from the API feature.
+func (s *ApiTestSuite) TestRateFollowsItsSetting() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"api.rate_per_minute": "2"}))
+	for range 2 {
+		res := s.request("Basic one", "GET", "/api/v1/me", "")
+		res.AssertUnauthorized()
+		s.Equal("2", res.Headers().Get("X-RateLimit-Limit"))
+	}
+	s.request("Basic one", "GET", "/api/v1/me", "").AssertTooManyRequests()
+}
+
 func (s *ApiTestSuite) user(name, email string) *models.User {
 	user := &models.User{Name: name, Email: email, Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(user))

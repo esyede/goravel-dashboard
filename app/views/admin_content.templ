@@ -4,6 +4,7 @@ import (
 	"goravel/app/support"
 	"encoding/json"
 	"fmt"
+	"strconv"
 )
 
 // ---- Banners -------------------------------------------------------------
@@ -27,6 +28,7 @@ type BannerForm struct {
 	Active    bool
 	Image     string // current image URL (edit)
 	Errors    map[string]string
+	MaxMB     int // banners.image_max_mb, for the hint
 }
 
 // jsString quotes s for an Alpine expression.
@@ -199,7 +201,7 @@ templ bannerUpload(p *Page, form BannerForm) {
 		if err != "" {
 			<p class="help-block" id="image-error">{ err }</p>
 		} else {
-			<p class="help-block" id="image-hint">{ p.T("banners.admin.image_hint") }</p>
+			<p class="help-block" id="image-hint">{ p.Tf("banners.admin.image_hint", map[string]string{"mb": strconv.Itoa(form.MaxMB)}) }</p>
 		}
 	</div>
 }

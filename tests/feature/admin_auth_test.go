@@ -86,6 +86,25 @@ func (s *AdminAuthFlowTestSuite) TestMagicLinkPOSTCreatesToken() {
 	s.Contains(s.Content(follow), alerted("success", "admin.magic_link_sent"))
 }
 
+// The admin login buckets come from Login protection.
+func (s *AdminAuthFlowTestSuite) TestLoginLimitsFollowLoginProtection() {
+	s.Admin("Root", "limits@saas.test")
+	s.Empty(services.NewSettingsService().Update(map[string]string{"login.admin_email_ip_10m": "2"}))
+	request := func() testinghttp.Response {
+		form := url.Values{"email": {"limits@saas.test"}}.Encode()
+		res, err := s.Http(s.T()).WithHeader("Content-Type", "application/x-www-form-urlencoded").
+			Post("/admin/login/magic-link", strings.NewReader(form))
+		s.Require().Nil(err)
+		return res
+	}
+	for range 2 {
+		res := request()
+		res.AssertFound()
+		s.Equal("/admin/login", res.Headers().Get("Location"))
+	}
+	request().AssertTooManyRequests()
+}
+
 func (s *AdminAuthFlowTestSuite) TestGuestsAndMembersBlocked() {
 	// Guest: straight to the admin login.
 	guest, err := s.Http(s.T()).Get("/admin/dashboard")

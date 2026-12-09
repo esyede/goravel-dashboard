@@ -85,7 +85,7 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	// 2FA accounts pass a second factor before the session starts (I16, M12-3).
 	// Enrolled admins are challenged even while the feature is off.
 	if admin.TOTPConfirmedAt != nil {
-		support.StartTwoFactorChallenge(ctx, "admin", admin.ID)
+		services.StartTwoFactorChallenge(ctx, "admin", admin.ID)
 		return ctx.Response().Redirect(http.StatusFound, "/login/2fa")
 	}
 

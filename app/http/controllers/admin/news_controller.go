@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -222,7 +223,8 @@ func (r *NewsController) UploadImage(ctx http.Context) http.Response {
 	}
 	url, err := services.StoreNewsImage(data)
 	if err != nil {
-		return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"error": facades.Lang(ctx).Get(err.Error())})
+		message := facades.Lang(ctx).Get(err.Error(), translation.Option{Replace: map[string]string{"mb": strconv.Itoa(services.NewsImageMaxMB())}})
+		return ctx.Response().Json(http.StatusUnprocessableEntity, map[string]any{"error": message})
 	}
 
 	return ctx.Response().Json(http.StatusOK, map[string]any{"url": url})

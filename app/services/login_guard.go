@@ -7,11 +7,14 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+
+	"goravel/app/support"
 )
 
 // LoginGuardSettings are the abuse guards of the member login form (the
 // only public form that sends mail to any address): rate limits, the daily
-// budget of login mails, the bot traps and the MX check. They live on
+// budget of login mails, the bot traps and the MX check; plus the link
+// lifetimes, the 2FA step and the admin login limits. They live on
 // Settings › System and apply to the next request, no restart needed.
 var LoginGuardSettings = []SettingField{
 	{Key: "login.limit_email_10m", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
@@ -29,6 +32,24 @@ var LoginGuardSettings = []SettingField{
 	// email-change confirmation (the new mailbox may be opened later).
 	{Key: "login.link_minutes", Kind: KindInt, Default: "15", Min: 5, Max: 1440},
 	{Key: "login.email_change_minutes", Kind: KindInt, Default: "30", Min: 5, Max: 10080},
+	// The 2FA step after a login link: how long it waits, the wrong codes
+	// one challenge allows, and the guesses per account across challenges.
+	{Key: "login.two_factor_minutes", Kind: KindInt, Default: "10", Min: 2, Max: 60},
+	{Key: "login.two_factor_attempts", Kind: KindInt, Default: "5", Min: 1, Max: 20},
+	{Key: "login.two_factor_account_hour", Kind: KindInt, Default: "10", Min: 1, Max: 1000},
+	{Key: "login.two_factor_account_day", Kind: KindInt, Default: "20", Min: 1, Max: 10000},
+	// The admin login's own buckets (route_service_provider.go).
+	{Key: "login.admin_email_ip_10m", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
+	{Key: "login.admin_email_hour", Kind: KindInt, Default: "30", Min: 1, Max: 1000},
+	{Key: "login.admin_ip_10m", Kind: KindInt, Default: "20", Min: 1, Max: 10000},
+}
+
+// StartTwoFactorChallenge opens the 2FA step with the Login protection
+// lifetime and wrong codes allowed.
+func StartTwoFactorChallenge(ctx http.Context, accountType string, id uint) {
+	settings := NewSettingsService()
+	support.StartTwoFactorChallenge(ctx, accountType, id,
+		settings.Int(ctx, "login.two_factor_minutes"), settings.Int(ctx, "login.two_factor_attempts"))
 }
 
 // LoginHoneypotField is a form field people never see or fill (hidden off
