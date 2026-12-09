@@ -177,8 +177,15 @@ templ Profile(p *Page, form ProfileForm) {
 							</div>
 							<div class="row">
 								<div class="col-sm-7">
-									@FormGroup("timezone", p.T("settings.profile.timezone"), p.Errors["timezone"], p.T("settings.profile.timezone_help")) {
-										@ZoneSelect(p, memberTimezoneOptions(p), form.Timezone)
+									if p.TimezoneLocked {
+										{{ app := support.AppZone() }}
+										@FormGroup("timezone", p.T("settings.profile.timezone"), "", p.T("settings.profile.timezone_locked")) {
+											<p class="form-control-static" id="timezone" data-timezone-locked>{ app.String() + " (" + support.ZoneOffset(app) + ")" }</p>
+										}
+									} else {
+										@FormGroup("timezone", p.T("settings.profile.timezone"), p.Errors["timezone"], p.T("settings.profile.timezone_help")) {
+											@ZoneSelect(p, memberTimezoneOptions(p), form.Timezone)
+										}
 									}
 								</div>
 							</div>

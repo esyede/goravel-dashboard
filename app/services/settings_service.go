@@ -73,7 +73,10 @@ var settingSpecs = map[string]SettingField{
 	// are hidden and members' own choice is ignored (LockedLocale).
 	"app.lock_locale": {Kind: KindBool, Group: "app", Default: "false"},
 	// Dates are stored in UTC (app.timezone); this is the zone people read.
-	"app.display_timezone":        {Kind: KindSelect, Group: "app", Default: "UTC", Options: support.Timezones, Env: "APP_DISPLAY_TIMEZONE"},
+	"app.display_timezone": {Kind: KindSelect, Group: "app", Default: "UTC", Options: support.Timezones, Env: "APP_DISPLAY_TIMEZONE"},
+	// Every member reads times in the display timezone; their own zone is
+	// ignored and kept (support.MemberZone).
+	"app.lock_timezone":           {Kind: KindBool, Group: "app", Default: "false"},
 	"auth.signup_enabled":         {Kind: KindBool, Group: "access", Default: "true"},
 	"app.maintenance":             {Kind: KindBool, Group: "maintenance", Default: "false"},
 	"security.two_factor_enabled": {Kind: KindBool, Group: "security", Default: "false"},

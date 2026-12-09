@@ -18,7 +18,8 @@ import (
 
 // The database and every computation keep UTC (app.timezone); only what a
 // person reads is shown in a display timezone: the member's own (profile),
-// else the app's (Settings › System). That covers dates on pages, mails and
+// else the app's (Settings › System); while app.lock_timezone is on, the
+// app's for everyone. That covers dates on pages, mails and
 // exports, and the days the date filters and daily charts are cut on. Never
 // bind a display-zone time to a query or store it: carbon writes a time in
 // its own zone, and SQLite compares the text.
@@ -27,9 +28,14 @@ import (
 // the admin setting.
 var DisplayTimezoneSetting = func() string { return carbon.UTC }
 
+// TimezoneLockedSetting reads app.lock_timezone; services points it at the
+// admin setting.
+var TimezoneLockedSetting = func() bool { return false }
+
 type displayZoneCache struct {
-	loc   *time.Location
-	until time.Time
+	loc    *time.Location
+	locked bool
+	until  time.Time
 }
 
 var displayZone atomic.Pointer[displayZoneCache]
@@ -41,22 +47,33 @@ const displayZoneTTL = 5 * time.Second
 // AppZone is the app's display timezone (UTC when the setting is unusable):
 // admin pages, and members who have not picked their own.
 func AppZone() *time.Location {
+	return displaySettings().loc
+}
+
+// TimezoneLocked reports whether every member reads times in the app's zone
+// (app.lock_timezone), whatever they picked.
+func TimezoneLocked() bool {
+	return displaySettings().locked
+}
+
+func displaySettings() *displayZoneCache {
 	cached := displayZone.Load()
 	if cached != nil && time.Now().Before(cached.until) {
-		return cached.loc
+		return cached
 	}
 
 	loc, ok := LoadZone(DisplayTimezoneSetting())
 	if !ok {
 		loc = time.UTC
 	}
-	displayZone.Store(&displayZoneCache{loc: loc, until: time.Now().Add(displayZoneTTL)})
+	cached = &displayZoneCache{loc: loc, locked: TimezoneLockedSetting(), until: time.Now().Add(displayZoneTTL)}
+	displayZone.Store(cached)
 
-	return loc
+	return cached
 }
 
-// ForgetDisplayZone makes the next date read the setting again (after it
-// was saved).
+// ForgetDisplayZone makes the next date read the settings again (after
+// they were saved).
 func ForgetDisplayZone() {
 	displayZone.Store(nil)
 }
@@ -71,10 +88,11 @@ func LoadZone(name string) (*time.Location, bool) {
 	return loc, err == nil
 }
 
-// ZoneNamed is a member's zone by name: the app's for "" (or a name that is
-// no longer valid).
-func ZoneNamed(name string) *time.Location {
-	if name != "" {
+// MemberZone is the zone a member reads times in, given the zone they
+// picked: the app's while it is locked, else theirs, else the app's (for ""
+// or a name that is no longer valid).
+func MemberZone(name string) *time.Location {
+	if name != "" && !TimezoneLocked() {
 		if loc, ok := LoadZone(name); ok {
 			return loc
 		}
@@ -239,5 +257,5 @@ func UserZone(user *models.User) *time.Location {
 		return AppZone()
 	}
 
-	return ZoneNamed(user.Timezone)
+	return MemberZone(user.Timezone)
 }

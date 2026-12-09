@@ -128,7 +128,7 @@ func (r *UserService) Delete(user *models.User) error {
 // Export assembles the JSON data bundle of the user's own data (I17, D15).
 func (r *UserService) Export(user *models.User) (map[string]any, error) {
 	// Times are written in the member's own display timezone.
-	zone := support.ZoneNamed(user.Timezone)
+	zone := support.MemberZone(user.Timezone)
 	var memberships []models.TeamUser
 	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&memberships); err != nil {
 		return nil, fmt.Errorf("export memberships: %w", err)

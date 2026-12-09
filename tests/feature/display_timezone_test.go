@@ -176,6 +176,35 @@ func (s *DisplayTimezoneTestSuite) TestMemberPicksTheirOwnZone() {
 	s.Contains(s.Content(s.Get(cookie, "/settings/profile")), `data-timezone="Asia/Jakarta"`)
 }
 
+// A locked zone wins over the member's own: their pages read the app's,
+// the profile shows it without a choice, and their own is kept for when
+// the lock is lifted.
+func (s *DisplayTimezoneTestSuite) TestALockedTimezoneWinsOverTheMembersOwn() {
+	user := s.member()
+	_, err := facades.Orm().Query().Table("users").Where("id", user.ID).Update("timezone", "Asia/Jakarta")
+	s.Require().Nil(err)
+	s.Empty(services.NewSettingsService().Update(map[string]string{"app.display_timezone": "Asia/Tokyo", "app.lock_timezone": "true"}))
+	cookie := s.MemberLogin("budi@example.com")
+
+	body := s.Content(s.Get(cookie, "/settings/profile"))
+	s.Contains(body, `data-timezone="Asia/Tokyo"`)
+	s.Contains(body, "data-timezone-locked")
+	s.NotContains(body, `x-data="zoneField"`)
+	s.Contains(body, `<span class="text-muted footer-zone" title="Your administrator shows every time in this zone.">`)
+	s.NotContains(body, `<a href="/settings/profile" class="text-muted footer-zone"`)
+
+	form := url.Values{"name": {"Budi"}, "locale": {"en"}, "timezone": {"Europe/London"}}
+	s.PatchForm(cookie, "/settings/profile", form.Encode()).AssertFound()
+	var stored models.User
+	s.Nil(facades.Orm().Query().Where("id", user.ID).FirstOrFail(&stored))
+	s.Equal("Asia/Jakarta", stored.Timezone)
+
+	s.Empty(services.NewSettingsService().Update(map[string]string{"app.lock_timezone": "false"}))
+	body = s.Content(s.Get(cookie, "/settings/profile"))
+	s.Contains(body, `data-timezone="Asia/Jakarta"`)
+	s.Contains(body, `x-data="zoneField"`)
+}
+
 // Every date on a page carries its instant; in the admin panel also its UTC
 // time as a tooltip while the zone is not UTC (members see the time alone).
 // The footer names the zone.

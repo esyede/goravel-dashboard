@@ -76,13 +76,16 @@ type Page struct {
 	LocaleLocked bool
 	// Zone is the display timezone (the member's own, else the app's):
 	// dates on the page and "today" in the date pickers are in it.
-	Zone         *time.Location
-	AppName      string
-	CSRF         string
-	Crumbs       []Crumb
-	FlashSuccess string
-	FlashError   string
-	Features     map[string]bool
+	Zone *time.Location
+	// TimezoneLocked: every member reads the app's zone
+	// (app.lock_timezone); their own zone cannot be picked.
+	TimezoneLocked bool
+	AppName        string
+	CSRF           string
+	Crumbs         []Crumb
+	FlashSuccess   string
+	FlashError     string
+	Features       map[string]bool
 	// Errors are per-field validation messages flashed by a redirect.
 	Errors map[string]string
 	// One-shot secrets shown once after a redirect (2FA setup, codes, links).
@@ -125,14 +128,15 @@ func newPage(ctx http.Context) *Page {
 	lang.SetLocale(locale)
 
 	p := &Page{
-		ctx:          ctx,
-		lang:         lang,
-		Path:         ctx.Request().Path(),
-		Locale:       locale,
-		LocaleLocked: isLocked,
-		Zone:         support.Zone(ctx),
-		AppName:      settings.String(ctx, "app.name"),
-		Features:     services.FeatureStates(ctx),
+		ctx:            ctx,
+		lang:           lang,
+		Path:           ctx.Request().Path(),
+		Locale:         locale,
+		LocaleLocked:   isLocked,
+		Zone:           support.Zone(ctx),
+		TimezoneLocked: support.TimezoneLocked(),
+		AppName:        settings.String(ctx, "app.name"),
+		Features:       services.FeatureStates(ctx),
 	}
 	p.Features["two_factor"] = services.TwoFactorEnabled(ctx)
 

@@ -41,6 +41,9 @@ func init() {
 	support.DisplayTimezoneSetting = func() string {
 		return NewSettingsService().String(nil, "app.display_timezone")
 	}
+	support.TimezoneLockedSetting = func() bool {
+		return NewSettingsService().Bool(nil, "app.lock_timezone")
+	}
 }
 
 // MailSMTP is the effective SMTP connection: a change saved in the admin

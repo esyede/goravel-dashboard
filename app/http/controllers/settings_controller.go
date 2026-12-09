@@ -53,8 +53,10 @@ func (r *SettingsController) UpdateProfile(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
 
-	// "" follows the app's zone; a form without the field keeps the stored one.
+	// "" follows the app's zone; a form without the field keeps the stored
+	// one, and so does a locked zone (it is not the member's to change).
 	timezone, sent := ctx.Request().All()["timezone"]
+	sent = sent && !support.TimezoneLocked()
 	zone := strings.TrimSpace(fmt.Sprint(timezone))
 	if _, ok := support.LoadZone(zone); sent && zone != "" && !ok {
 		support.FlashErrors(ctx, map[string]string{"timezone": "settings.profile.timezone_invalid"})

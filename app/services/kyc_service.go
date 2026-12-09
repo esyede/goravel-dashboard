@@ -272,7 +272,7 @@ func (r *KYCService) ExportRows(user *models.User) []map[string]any {
 	var rows []models.KycSubmission
 	_ = facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&rows)
 
-	zone := support.ZoneNamed(user.Timezone)
+	zone := support.MemberZone(user.Timezone)
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, map[string]any{

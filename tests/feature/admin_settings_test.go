@@ -34,6 +34,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	body := s.Content(s.Get(cookie, "/admin/settings"))
 	s.Contains(body, `id="settings-form"`)
 	s.Contains(body, `name="support_email"`)
+	s.Contains(body, `name="lock_timezone"`)
 
 	form := url.Values{
 		"name":               {"SaaS Starter"},
@@ -43,6 +44,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 		"maintenance":        {"false"},
 		"two_factor_enabled": {"true"},
 		"require_admin_2fa":  {"true"},
+		"lock_timezone":      {"true"},
 	}.Encode()
 	res, err := s.Http(s.T()).WithCookie(cookie).
 		WithHeader("Content-Type", "application/x-www-form-urlencoded").
@@ -54,6 +56,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	var name models.Setting
 	s.Nil(facades.Orm().Query().Where("key", "app.name").FirstOrFail(&name))
 	s.Equal("SaaS Starter", strings.Trim(string(name.Value), `"`))
+	s.True(services.NewSettingsService().Bool(nil, "app.lock_timezone"))
 
 	// require_admin_2fa is now enforced (I16): the panel bounces to the setup
 	// route, which is where the flash lands.

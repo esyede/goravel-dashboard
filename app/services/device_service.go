@@ -96,7 +96,7 @@ func (r *DeviceService) IssueRevokeToken(row *models.UserDevice) (string, error)
 // logged, never block the sign-in.
 func (r *DeviceService) alert(user *models.User, row *models.UserDevice, raw string) {
 	link := support.Link("/devices/revoke/", raw)
-	zone := support.ZoneNamed(user.Timezone)
+	zone := support.MemberZone(user.Timezone)
 	data := map[string]string{
 		"device": DeviceName(row), "ip": row.IP,
 		"time": support.FormatTime(zone, row.CreatedAt, "Y-m-d H:i:s") + " " + zone.String(), "link": link,
