@@ -42,7 +42,7 @@ func (s *SettingsServiceTestSuite) TestDefaultsWhenRowsMissing() {
 	s.Equal("en", s.settings.String(nil, "app.default_locale"))
 	s.True(s.settings.Bool(nil, "auth.signup_enabled"))
 	s.False(s.settings.Bool(nil, "app.maintenance"))
-	s.True(s.settings.Bool(nil, "security.require_admin_2fa"))
+	s.False(s.settings.Bool(nil, "security.require_admin_2fa"))
 }
 
 func (s *SettingsServiceTestSuite) TestTypedGettersReadRows() {

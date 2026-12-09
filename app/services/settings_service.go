@@ -80,7 +80,7 @@ var settingSpecs = map[string]SettingField{
 	"auth.signup_enabled":         {Kind: KindBool, Group: "access", Default: "true"},
 	"app.maintenance":             {Kind: KindBool, Group: "maintenance", Default: "false"},
 	"security.two_factor_enabled": {Kind: KindBool, Group: "security", Default: "true"},
-	"security.require_admin_2fa":  {Kind: KindBool, Group: "security", Default: "true"},
+	"security.require_admin_2fa":  {Kind: KindBool, Group: "security", Default: "false"},
 	"security.passkey_enabled":    {Kind: KindBool, Group: "security", Default: "false"},
 }
 
