@@ -93,6 +93,26 @@ func CanCreateTeam(user *models.User) bool {
 	return ownedTeams(facades.Orm().Query(), user) < int64(NewSettingsService().Int(nil, "limits.teams_per_user"))
 }
 
+// CanJoinTeam reports whether the user may join another team by invitation:
+// the teams they belong to without owning stay under
+// limits.teams_joined_per_user.
+func CanJoinTeam(user *models.User) bool {
+	return joinedTeams(facades.Orm().Query(), user) < int64(NewSettingsService().Int(nil, "limits.teams_joined_per_user"))
+}
+
+func joinedTeams(query orm.Query, user *models.User) int64 {
+	memberships, err := query.Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
+	if err != nil {
+		return math.MaxInt64
+	}
+	owned, err := query.Model(&models.Team{}).Where("owner_id", user.ID).Count()
+	if err != nil {
+		return math.MaxInt64
+	}
+
+	return memberships - owned
+}
+
 func ownedTeams(query orm.Query, user *models.User) int64 {
 	total, err := query.Model(&models.Team{}).Where("owner_id", user.ID).Count()
 	if err != nil {

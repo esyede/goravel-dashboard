@@ -411,3 +411,52 @@ func (s *InvitationFlowTestSuite) TestNotificationLinkWorksOnlyForInvitee() {
 	res.AssertFound()
 	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), res.Headers().Get("Location"))
 }
+
+// A team sends at most limits.team_invites_per_day invitation mails in 24
+// hours; a resend takes one too.
+func (s *InvitationFlowTestSuite) TestTeamSendsLimitedInvitationMailsADay() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.team_invites_per_day": "2"}))
+	_, err := s.invitations.Invite(s.owner, s.team, "a@example.com", services.RoleEditor)
+	s.Nil(err)
+	_, err = s.invitations.Invite(s.owner, s.team, "b@example.com", services.RoleEditor)
+	s.Nil(err)
+
+	_, err = s.invitations.Invite(s.owner, s.team, "c@example.com", services.RoleEditor)
+	s.Equal(services.ErrInvitationDailyLimit, err)
+	var pending models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("email", "a@example.com").First(&pending))
+	_, err = s.invitations.Resend(s.owner, s.team, &pending)
+	s.Equal(services.ErrInvitationDailyLimit, err)
+}
+
+// A member joins at most limits.teams_joined_per_user teams by invitation;
+// teams they own do not count, and a refused invitation stays open.
+func (s *InvitationFlowTestSuite) TestMemberJoinsLimitedNumberOfTeams() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_joined_per_user": "1"}))
+	secondOwner := s.User("Dewi", "dewi@example.com")
+	second, err := s.teams.CreateTeam(secondOwner, "Globex")
+	s.Nil(err)
+	member := s.User("Budi", "budi@example.com")
+	_, err = s.teams.CreateTeam(member, "Budi's team")
+	s.Nil(err)
+
+	raw, err := s.invitations.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+	_, err = s.invitations.Accept(member, raw)
+	s.Nil(err, "teams they own do not count")
+
+	raw, err = s.invitations.Invite(secondOwner, second, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+	landing := s.Get(s.MemberLogin("budi@example.com"), "/invitations/"+raw)
+	landing.AssertOk()
+	page := s.Content(landing)
+	s.Contains(page, "data-join-limit")
+	s.NotContains(page, `/accept"`)
+
+	_, err = s.invitations.Accept(member, raw)
+	s.Equal(services.ErrInvitationJoinLimit, err)
+	s.False(services.IsMember(second, member))
+	var invitation models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&invitation))
+	s.Nil(invitation.AcceptedAt)
+}

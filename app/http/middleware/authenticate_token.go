@@ -1,10 +1,14 @@
 package middleware
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/http/limit"
+	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
 	"goravel/app/services"
@@ -61,9 +65,43 @@ func (r *authenticateToken) Handle(ctx http.Context) {
 		return
 	}
 
+	if !takeTeamRate(ctx, &team) {
+		return
+	}
+
 	services.NewApiTokenService().Touch(token)
 
 	ctx.WithValue("api_token", token)
 	ctx.WithValue("api_user", user)
 	ctx.Request().Next()
+}
+
+// takeTeamRate spends one of the requests a minute shared by all of the
+// team's tokens (TeamLimit LimitAPITeamRate), on top of each token's own
+// "api" throttle. Over it, the answer is the throttle's 429 with the team's
+// numbers in the X-RateLimit headers, which replace the per-token ones the
+// outer throttle set.
+func takeTeamRate(ctx http.Context, team *models.Team) bool {
+	perMinute := max(services.TeamLimit(team, services.LimitAPITeamRate), 1)
+	// The size is part of the key: a changed limit starts a fresh bucket.
+	key := fmt.Sprintf("api:team:%d:%d", perMinute, team.ID)
+	tokens, remaining, reset, ok, err := limit.PerMinute(perMinute).GetStore().Take(ctx, key)
+	if err != nil {
+		facades.Log().Error("api team rate: " + err.Error())
+		return true
+	}
+	if ok {
+		return true
+	}
+
+	resetAt := carbon.FromTimestampNano(int64(reset)).SetTimezone(carbon.UTC)
+	ctx.Response().Header("X-RateLimit-Limit", strconv.FormatUint(tokens, 10))
+	ctx.Response().Header("X-RateLimit-Remaining", strconv.FormatUint(remaining, 10))
+	ctx.Response().Header("X-RateLimit-Reset", strconv.FormatInt(resetAt.Timestamp(), 10))
+	ctx.Response().Header("Retry-After", strconv.FormatInt(carbon.Now().DiffInSeconds(resetAt), 10))
+	ctx.Response().Json(http.StatusTooManyRequests, support.APIErrorBody(
+		"rate_limited", facades.Lang(ctx).Get("api.errors.rate_limited"), nil,
+	)).Render()
+
+	return false
 }

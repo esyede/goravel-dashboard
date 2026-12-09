@@ -31,7 +31,7 @@ type PlanEntitlements struct {
 }
 
 // PlanLimitKeys are the limits a plan can set (core limit keys).
-var PlanLimitKeys = []string{LimitTeamInvites, LimitAPITokens}
+var PlanLimitKeys = []string{LimitTeamInvites, LimitAPITokens, LimitAPITeamRate}
 
 // PlanInput is the admin plan form. Code is ignored on update.
 type PlanInput struct {

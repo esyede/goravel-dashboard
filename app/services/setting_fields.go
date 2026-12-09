@@ -20,10 +20,11 @@ var MailSettings = []SettingField{
 	{Key: "mail.from_name", Kind: KindString, Default: "SaaS Starter", Env: "MAIL_FROM_NAME"},
 }
 
-// TeamSettings: how many teams one member may start (joining others by
-// invitation is not counted).
+// TeamSettings: how many teams one member may start, and how many others
+// they may join by invitation (teams they own do not count as joined).
 var TeamSettings = []SettingField{
 	{Key: "limits.teams_per_user", Kind: KindInt, Default: "1", Min: 1, Max: 100},
+	{Key: "limits.teams_joined_per_user", Kind: KindInt, Default: "10", Min: 1, Max: 100},
 }
 
 // RetentionSettings drive app:prune (read notifications are pruned by the

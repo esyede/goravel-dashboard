@@ -204,6 +204,26 @@ func (s *ApiTestSuite) TestRateFollowsItsSetting() {
 	s.NotEmpty(limited.Headers().Get("Retry-After"))
 }
 
+// A team's tokens share limits.api_team_rate_per_minute besides their own
+// rate; the 429 carries the team's limit.
+func (s *ApiTestSuite) TestTeamTokensShareOneRate() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.api_team_rate_per_minute": "3"}))
+	second, _, err := s.tokens.Create(s.owner, s.team, "Two", nil)
+	s.Nil(err)
+
+	for _, raw := range []string{s.raw, second, s.raw} {
+		s.request("Bearer "+raw, "GET", "/api/v1/me", "").AssertOk()
+	}
+	limited := s.request("Bearer "+second, "GET", "/api/v1/me", "")
+	limited.AssertTooManyRequests()
+	s.Equal("3", limited.Headers().Get("X-RateLimit-Limit"))
+	s.Equal("0", limited.Headers().Get("X-RateLimit-Remaining"))
+	s.NotEmpty(limited.Headers().Get("Retry-After"))
+	body, err := limited.Json()
+	s.Nil(err)
+	s.Equal(map[string]any{"message": "Too many requests. Slow down.", "code": "rate_limited"}, body["error"])
+}
+
 func (s *ApiTestSuite) user(name, email string) *models.User {
 	user := &models.User{Name: name, Email: email, Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(user))

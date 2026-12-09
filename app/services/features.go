@@ -48,6 +48,8 @@ var Features = []FeatureSpec{
 		// invitations (a plan's entitlement may override it, D24).
 		{Key: "limits.team_invites", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
 		{Key: "invitations.expiry_days", Kind: KindInt, Default: "7", Min: 1, Max: 90},
+		// Invitations sent or resent by one team in 24 hours, against spam.
+		{Key: "limits.team_invites_per_day", Kind: KindInt, Default: "20", Min: 1, Max: 1000},
 	}},
 	{Key: FeatureBilling, Group: "team", Off: true, Settings: []SettingField{
 		// D25: free trial length (0 = no trial), days a lapsed paid plan
@@ -70,6 +72,9 @@ var Features = []FeatureSpec{
 	{Key: FeatureAPI, Group: "integrations", Settings: []SettingField{
 		// Working tokens per team at once (a plan's entitlement may override it, D24).
 		{Key: "limits.api_tokens", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
+		// Requests a minute shared by all of a team's tokens, on top of
+		// api.rate_per_minute per token (a plan may override it, D24).
+		{Key: "limits.api_team_rate_per_minute", Kind: KindInt, Default: "300", Min: 1, Max: 100000},
 		// Longest lifetime of a new token in days (0 = no limit): a leaked
 		// token should not work forever.
 		{Key: "api.max_token_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650},

@@ -1,12 +1,14 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/http/limit"
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
@@ -27,6 +29,8 @@ var (
 	ErrInvitationPending       = errors.New("invitation.pending")
 	ErrInvitationAlreadyMember = errors.New("invitation.already_member")
 	ErrTeamMemberLimit         = errors.New("team.member_limit")
+	ErrInvitationDailyLimit    = errors.New("invitation.daily_limit")
+	ErrInvitationJoinLimit     = errors.New("invitation.join_limit")
 )
 
 // InvitationService owns the invitation rules (I3–I5).
@@ -86,6 +90,9 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		if slotsUsedIn(tx, team) >= limit {
 			return ErrTeamMemberLimit
 		}
+		if err := spendDailyInviteMail(team); err != nil {
+			return err
+		}
 		if err := tx.Create(&invitation); err != nil {
 			return fmt.Errorf("create invitation: %w", err)
 		}
@@ -126,6 +133,9 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= int64(TeamLimit(team, LimitTeamInvites)) {
 		return "", ErrTeamMemberLimit
 	}
+	if err := spendDailyInviteMail(team); err != nil {
+		return "", err
+	}
 
 	raw, hash, err := support.GenerateToken()
 	if err != nil {
@@ -143,6 +153,23 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 	invitation.ExpiresAt = expiresAt
 
 	return raw, nil
+}
+
+// spendDailyInviteMail takes one of the team's invitation mails for the last
+// 24 hours (limits.team_invites_per_day), so a team cannot be used to send
+// spam. The size is part of the key: a changed setting starts a fresh bucket.
+func spendDailyInviteMail(team *models.Team) error {
+	perDay := max(NewSettingsService().Int(nil, "limits.team_invites_per_day"), 1)
+	key := fmt.Sprintf("invites:team:%d:%d", perDay, team.ID)
+	_, _, _, ok, err := limit.PerDay(perDay).GetStore().Take(context.Background(), key)
+	if err != nil {
+		return fmt.Errorf("invitation mail limit: %w", err)
+	}
+	if !ok {
+		return ErrInvitationDailyLimit
+	}
+
+	return nil
 }
 
 // Revoke deletes a pending invitation (manage_members, §5 matrix).
@@ -291,7 +318,17 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 	}
 
 	limit := int64(TeamLimit(&team, LimitTeamInvites))
+	joinLimit := int64(NewSettingsService().Int(nil, "limits.teams_joined_per_user"))
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// The member's row lock serialises their accepts, so two invitations
+		// accepted at once cannot pass the join limit.
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+			return fmt.Errorf("lock user: %w", err)
+		}
+		if joinedTeams(tx, user) >= joinLimit {
+			return ErrInvitationJoinLimit
+		}
 		// The team row lock serialises accepts and invites, so the seat
 		// count below cannot be raced past the cap (I4).
 		if err := lockTeam(tx, team.ID); err != nil {
