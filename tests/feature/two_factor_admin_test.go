@@ -87,6 +87,23 @@ func (s *TwoFactorAdminTestSuite) TestAdminChallengeRedirectsToPanel() {
 	s.get(s.session(good), "/admin/dashboard").AssertOk()
 }
 
+// A wrong code at the shared challenge is logged against the pending admin.
+func (s *TwoFactorAdminTestSuite) TestAdminWrongCodeIsLogged() {
+	admin := s.Admin("Root", "admin@saas.test")
+	s.enable(admin)
+
+	raw, err := s.auth.RequestMagicLink("admin@saas.test")
+	s.Nil(err)
+	pending := s.session(s.ConsumeMagic(nil, "/admin/login/magic/"+raw))
+	s.Equal("/login/2fa", s.post(pending, "/login/2fa", url.Values{"code": {"000000"}}.Encode()).Headers().Get("Location"))
+
+	var failed models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "auth.2fa_failed").FirstOrFail(&failed))
+	s.Equal("admin", failed.ActorType)
+	s.Equal(admin.ID, *failed.ActorID)
+	s.Equal("admin", failed.SubjectType)
+}
+
 // I13: maintenance must not lock 2FA admins out of the challenge step.
 func (s *TwoFactorAdminTestSuite) TestMaintenanceAllowsAdminChallenge() {
 	admin := s.Admin("Root", "admin@saas.test")

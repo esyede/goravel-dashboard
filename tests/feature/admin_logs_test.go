@@ -84,6 +84,11 @@ func (s *AdminLogsTestSuite) TestDownloadStreamsFile() {
 	body, err := res.Content()
 	s.Nil(err)
 	s.Contains(body, "download me")
+
+	var row models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.log_downloaded").FirstOrFail(&row))
+	s.Equal("admin", row.ActorType)
+	s.JSONEq(`{"file":"m8-fe.log"}`, string(row.Properties))
 }
 
 // TestPathTraversalRejected is the M8-3 acceptance: ../, absolute paths and

@@ -125,6 +125,12 @@ func (s *KYCTestSuite) TestAdminApprovesByHand() {
 	s.Nil(err)
 	s.True(strings.HasPrefix(body, "\x89PNG"))
 	s.Equal("no-store", file.Headers().Get("Cache-Control"))
+	var viewed models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.kyc_file_viewed").FirstOrFail(&viewed))
+	s.Equal("admin", viewed.ActorType)
+	s.Equal("kyc", viewed.SubjectType)
+	s.Equal(row.ID, *viewed.SubjectID)
+	s.JSONEq(`{"file":"document"}`, string(viewed.Properties))
 
 	// Members never reach the files.
 	s.Get(member, fmt.Sprintf("/admin/kyc/%d/files/document", row.ID)).AssertFound()

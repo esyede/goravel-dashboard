@@ -137,6 +137,7 @@ func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
 	raw := ctx.Request().Route("token")
 	purpose, email, ok := r.auth.PreviewMagicLink(raw)
 	if !ok {
+		support.SecurityWarning(ctx, "magic_link_invalid", "member")
 		support.FlashServiceError(ctx, services.ErrInvalidLink)
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
@@ -198,6 +199,9 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 
 	user, isNew, err := r.auth.ConsumeMagicLink(raw, services.VisitorLocale(ctx))
 	if err != nil {
+		if errors.Is(err, services.ErrInvalidLink) {
+			support.SecurityWarning(ctx, "magic_link_invalid", "member")
+		}
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/login")
 	}
@@ -381,8 +385,12 @@ func (r *AuthController) VerifyTwoFactor(ctx http.Context) http.Response {
 	twoFactor := services.NewTwoFactorService()
 	code := ctx.Request().Input("code")
 	recovery := ctx.Request().Input("use_recovery") != ""
+	method := "totp"
+	if recovery {
+		method = "recovery"
+	}
 
-	return ctx.Response().Redirect(http.StatusFound, r.completeChallenge(ctx, "auth.two_factor.invalid_code", func(account services.TwoFactorAccount) error {
+	return ctx.Response().Redirect(http.StatusFound, r.completeChallenge(ctx, method, "auth.two_factor.invalid_code", func(account services.TwoFactorAccount) error {
 		if recovery {
 			return twoFactor.VerifyRecovery(account, code)
 		}
@@ -420,7 +428,7 @@ func (r *AuthController) VerifyPasskey(ctx http.Context) http.Response {
 	session.Forget(passkeyLoginKey)
 	response := []byte(ctx.Request().Input("credential"))
 
-	location := r.completeChallenge(ctx, services.ErrPasskeyFailed.Error(), func(account services.TwoFactorAccount) error {
+	location := r.completeChallenge(ctx, "passkey", services.ErrPasskeyFailed.Error(), func(account services.TwoFactorAccount) error {
 		return services.NewPasskeyService().FinishLogin(account, state, response)
 	})
 
@@ -429,8 +437,9 @@ func (r *AuthController) VerifyPasskey(ctx http.Context) http.Response {
 
 // completeChallenge runs a second-factor check for the pending login and
 // returns where to go: the signed-in landing page, the challenge again
-// (flashing failKey), or /login once the challenge is gone or burnt.
-func (r *AuthController) completeChallenge(ctx http.Context, failKey string, verify func(services.TwoFactorAccount) error) string {
+// (flashing failKey), or /login once the challenge is gone or burnt. Every
+// failure is logged against the pending account, and so is the burn.
+func (r *AuthController) completeChallenge(ctx http.Context, method, failKey string, verify func(services.TwoFactorAccount) error) string {
 	accountType, id, ok := support.TwoFactorChallenge(ctx)
 	if !ok {
 		return "/login"
@@ -441,7 +450,14 @@ func (r *AuthController) completeChallenge(ctx http.Context, failKey string, ver
 	}
 
 	if err := verify(account); err != nil {
+		props := map[string]any{"method": method}
+		if err := services.LogAs(ctx, accountType, &id, "auth.2fa_failed", accountType, &id, nil, props); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
 		if support.RecordTwoFactorFailure(ctx) {
+			if err := services.LogAs(ctx, accountType, &id, "auth.2fa_locked", accountType, &id, nil, props); err != nil {
+				facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+			}
 			support.FlashError(ctx, "auth.two_factor.too_many_attempts")
 		} else {
 			support.FlashError(ctx, failKey)

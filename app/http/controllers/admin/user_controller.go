@@ -142,6 +142,19 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
 
+	// The filters go in the log without the search text (a name or an email).
+	rows, _ := facades.Orm().Query().Table("users u").Where(where, args...).Count()
+	logged := map[string]any{}
+	for key, value := range filters.Values() {
+		logged[key] = value[0]
+	}
+	if filters.Query != "" {
+		logged["q"] = true
+	}
+	if err := services.Log(ctx, "admin.users_exported", "", nil, nil, map[string]any{"rows": rows, "filters": logged}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+
 	ctx.Response().
 		Header("Content-Type", "text/csv; charset=utf-8").
 		Header("Content-Disposition", `attachment; filename="users.csv"`)

@@ -184,12 +184,12 @@ func (s *BackupTestSuite) TestDownloadRestoresOnItsOwn() {
 	s.Equal(pngBytes(), s.readArchive(path)["uploads/banners/"+banner.ImageFile])
 
 	s.Nil(os.RemoveAll(filepath.Join(s.backups, services.BackupBlobFolder)))
-	_, err = services.NewBackupService().Restore(filepath.Join(s.backups, services.BackupFolder, result.Name))
+	_, err = services.NewBackupService().Restore(filepath.Join(s.backups, services.BackupFolder, result.Name), false)
 	s.Require().Error(err, "the archive alone needs its blobs")
 	s.Contains(err.Error(), "downloaded zip")
 
 	s.Nil(os.Remove(filepath.Join(s.uploads, services.BannerFolder, banner.ImageFile)))
-	restored, err := services.NewBackupService().Restore(path)
+	restored, err := services.NewBackupService().Restore(path, true)
 	s.Require().Nil(err)
 	s.Equal(1, restored.Uploads)
 	data, err := os.ReadFile(filepath.Join(s.uploads, services.BannerFolder, banner.ImageFile))
@@ -357,7 +357,7 @@ func (s *BackupTestSuite) TestRestoreRefusesOtherZips() {
 	s.Nil(archive.Close())
 	s.Nil(file.Close())
 
-	_, err = services.NewBackupService().Restore(path)
+	_, err = services.NewBackupService().Restore(path, true)
 	s.Require().Error(err)
 	s.Contains(err.Error(), "manifest.json")
 	count, err := facades.Orm().Query().Model(&models.User{}).Count()
@@ -400,7 +400,10 @@ func (s *BackupTestSuite) TestExpiredLockIsTakenOver() {
 	s.Nil(err)
 }
 
+// readArchive reads the entries of a zip, opening a sealed archive first.
 func (s *BackupTestSuite) readArchive(path string) map[string][]byte {
+	path, err := services.NewBackupService().Unseal(path, s.T().TempDir(), true)
+	s.Require().Nil(err)
 	archive, err := zip.OpenReader(path)
 	s.Require().Nil(err)
 	defer archive.Close()
@@ -441,4 +444,114 @@ func (s *BackupTestSuite) TestRestoreRefusesWhileServersRun() {
 	running, err := services.RunningInstances()
 	s.Nil(err)
 	s.Empty(running)
+}
+
+// The stored archive is sealed: it starts with the magic and none of the
+// rows read through.
+func (s *BackupTestSuite) TestStoredArchiveIsEncrypted() {
+	s.User("Budi", "budi.sealed@example.com")
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+
+	stored, err := os.ReadFile(filepath.Join(s.backups, services.BackupFolder, result.Name))
+	s.Require().Nil(err)
+	s.Equal([]byte{0x42, 0x4B, 0x45, 0x4E, 0x43, 0x00, 0x00, 0x01}, stored[:8])
+	s.Equal(int64(len(stored)), result.Size)
+	s.NotContains(string(stored), "budi.sealed@example.com")
+	s.NotContains(string(stored), "manifest.json")
+	_, err = zip.NewReader(bytes.NewReader(stored), int64(len(stored)))
+	s.Error(err, "not a zip as stored")
+
+	entries := s.readArchive(filepath.Join(s.backups, services.BackupFolder, result.Name))
+	s.Contains(string(entries["database/users.jsonl"]), "budi.sealed@example.com")
+	s.Contains(string(entries["manifest.json"]), `"format": 4`)
+}
+
+// One byte changed anywhere, or the archive cut short, and the restore
+// stops before any row is touched.
+func (s *BackupTestSuite) TestTamperedArchiveIsRefused() {
+	s.User("Budi", "budi@example.com")
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.User("Later", "later@example.com")
+	path := filepath.Join(s.backups, services.BackupFolder, result.Name)
+	stored, err := os.ReadFile(path)
+	s.Require().Nil(err)
+
+	flipped := bytes.Clone(stored)
+	flipped[len(flipped)/2] ^= 0x01
+	header := bytes.Clone(stored)
+	header[10] ^= 0x01
+	for name, data := range map[string][]byte{
+		"flipped":   flipped,
+		"header":    header,
+		"truncated": stored[:len(stored)-1],
+		"no chunks": stored[:15],
+	} {
+		s.Require().Nil(os.WriteFile(path, data, 0o600))
+		err := facades.Artisan().Call("app:restore --force " + result.Name)
+		s.Require().Error(err, name)
+		s.ErrorIs(err, services.ErrBackupSeal, name)
+		count, err := facades.Orm().Query().Model(&models.User{}).Count()
+		s.Nil(err)
+		s.Equal(int64(2), count, name)
+	}
+}
+
+// A plain zip (an older backup, or a download) is refused unless the
+// operator allows it.
+func (s *BackupTestSuite) TestPlainZipNeedsAllowUnencrypted() {
+	s.User("Budi", "budi@example.com")
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	plain := filepath.Join(s.T().TempDir(), result.Name)
+	file, err := os.Create(plain)
+	s.Require().Nil(err)
+	s.Require().Nil(services.NewBackupService().Export(result.Name, file))
+	s.Nil(file.Close())
+	s.User("Later", "later@example.com")
+
+	err = facades.Artisan().Call("app:restore --force " + plain)
+	s.Require().Error(err)
+	s.ErrorIs(err, services.ErrBackupUnencrypted)
+	count, err := facades.Orm().Query().Model(&models.User{}).Count()
+	s.Nil(err)
+	s.Equal(int64(2), count)
+
+	s.Nil(facades.Artisan().Call("app:restore --force --allow-unencrypted " + plain))
+	count, err = facades.Orm().Query().Model(&models.User{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), count)
+
+	// A legacy plain archive on the disk still downloads.
+	data, err := os.ReadFile(plain)
+	s.Require().Nil(err)
+	s.Require().Nil(os.WriteFile(filepath.Join(s.backups, services.BackupFolder, "backup-20200101-000000.zip"), data, 0o600))
+	var download bytes.Buffer
+	s.Require().Nil(services.NewBackupService().Export("backup-20200101-000000.zip", &download))
+	_, err = zip.NewReader(bytes.NewReader(download.Bytes()), int64(download.Len()))
+	s.Nil(err)
+}
+
+// After APP_KEY is rotated, an archive sealed under the old key still
+// opens while OLD_APP_KEY holds it.
+func (s *BackupTestSuite) TestArchiveOpensWithThePreviousKey() {
+	s.User("Budi", "budi@example.com")
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.User("Later", "later@example.com")
+
+	old := facades.Config().GetString("app.key")
+	facades.Config().Add("app.key", "NEWKEY0123456789abcdefghijklmnop")
+	defer facades.Config().Add("app.key", old)
+
+	err = facades.Artisan().Call("app:restore --force " + result.Name)
+	s.Require().Error(err)
+	s.ErrorIs(err, services.ErrBackupSeal)
+
+	s.T().Setenv("OLD_APP_KEY", old)
+	s.Nil(facades.Artisan().Call("app:restore --force " + result.Name))
+	count, err := facades.Orm().Query().Model(&models.User{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), count)
 }

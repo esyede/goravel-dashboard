@@ -62,11 +62,11 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		ipDay, ipDayKey := sizedBucket(ctx, "login.limit_ip_day", "ip-day")
 
 		return []http.Limit{
-			limit.PerMinutes(10, email10m).By(email10mKey + email),
-			limit.PerHour(emailHour).By(emailHourKey + email),
-			limit.PerDay(emailDay).By(emailDayKey + email),
-			limit.PerMinutes(10, ip10m).By(ip10mKey + ip),
-			limit.PerDay(ipDay).By(ipDayKey + ip),
+			limit.PerMinutes(10, email10m).By(email10mKey + email).Response(throttled("magic-link", "email")),
+			limit.PerHour(emailHour).By(emailHourKey + email).Response(throttled("magic-link", "email-hour")),
+			limit.PerDay(emailDay).By(emailDayKey + email).Response(throttled("magic-link", "email-day")),
+			limit.PerMinutes(10, ip10m).By(ip10mKey + ip).Response(throttled("magic-link", "ip")),
+			limit.PerDay(ipDay).By(ipDayKey + ip).Response(throttled("magic-link", "ip-day")),
 		}
 	})
 
@@ -82,18 +82,18 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		ip10m, ip10mKey := sizedBucket(ctx, "login.admin_ip_10m", "ip")
 
 		return []http.Limit{
-			limit.PerMinutes(10, emailIP).By(emailIPKey + email + "|" + ip),
-			limit.PerHour(emailHour).By(emailHourKey + email),
-			limit.PerMinutes(10, ip10m).By(ip10mKey + ip),
+			limit.PerMinutes(10, emailIP).By(emailIPKey + email + "|" + ip).Response(throttled("admin-magic-link", "email-ip")),
+			limit.PerHour(emailHour).By(emailHourKey + email).Response(throttled("admin-magic-link", "email")),
+			limit.PerMinutes(10, ip10m).By(ip10mKey + ip).Response(throttled("admin-magic-link", "ip")),
 		}
 	})
 
 	// 2FA enable/disable/recovery: codes are 6 digits, so guesses are
 	// capped per session and per IP.
 	facades.RateLimiter().ForWithLimits("two-factor", func(ctx http.Context) []http.Limit {
-		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx))}
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx)).Response(throttled("two-factor", "ip"))}
 		if session := ctx.Request().Session(); session != nil {
-			limits = append(limits, limit.PerMinutes(10, 10).By("session:"+session.GetID()))
+			limits = append(limits, limit.PerMinutes(10, 10).By("session:"+session.GetID()).Response(throttled("two-factor", "session")))
 		}
 		return limits
 	})
@@ -103,14 +103,14 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// over with every magic link, so guesses are also capped per account,
 	// across sessions and links, for the hour and the day.
 	facades.RateLimiter().ForWithLimits("two-factor-login", func(ctx http.Context) []http.Limit {
-		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx))}
+		limits := []http.Limit{limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx)).Response(throttled("two-factor-login", "ip"))}
 		if accountType, id, ok := support.TwoFactorChallenge(ctx); ok {
 			account := accountType + ":" + strconv.FormatUint(uint64(id), 10)
 			hour, hourKey := sizedBucket(ctx, "login.two_factor_account_hour", "account")
 			day, dayKey := sizedBucket(ctx, "login.two_factor_account_day", "account-day")
 			limits = append(limits,
-				limit.PerHour(hour).By(hourKey+account),
-				limit.PerDay(day).By(dayKey+account))
+				limit.PerHour(hour).By(hourKey+account).Response(throttled("two-factor-login", "account")),
+				limit.PerDay(day).By(dayKey+account).Response(throttled("two-factor-login", "account-day")))
 		}
 
 		return limits
@@ -120,17 +120,17 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 	// so they get their own buckets: per IP, and per link (by its hash).
 	facades.RateLimiter().ForWithLimits("device-revoke", func(ctx http.Context) []http.Limit {
 		return []http.Limit{
-			limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx)),
-			limit.PerMinutes(10, 10).By("link:" + support.HashToken(ctx.Request().Route("token"))),
+			limit.PerMinutes(10, 30).By("ip:" + support.ClientIP(ctx)).Response(throttled("device-revoke", "ip")),
+			limit.PerMinutes(10, 10).By("link:" + support.HashToken(ctx.Request().Route("token"))).Response(throttled("device-revoke", "link")),
 		}
 	})
 
 	// Starting a trial, a checkout or a payment calls the gateway, so each is
 	// capped per member and per team.
 	facades.RateLimiter().ForWithLimits("billing", func(ctx http.Context) []http.Limit {
-		limits := []http.Limit{limit.PerMinutes(10, 20).By("team:" + ctx.Request().Route("team"))}
+		limits := []http.Limit{limit.PerMinutes(10, 20).By("team:" + ctx.Request().Route("team")).Response(throttled("billing", "team"))}
 		if user := support.User(ctx); user != nil {
-			limits = append(limits, limit.PerMinutes(10, 10).By("user:"+strconv.FormatUint(uint64(user.ID), 10)))
+			limits = append(limits, limit.PerMinutes(10, 10).By("user:"+strconv.FormatUint(uint64(user.ID), 10)).Response(throttled("billing", "user")))
 		}
 		return limits
 	})
@@ -155,10 +155,21 @@ func sizedBucket(ctx http.Context, setting, bucket string) (int, string) {
 	return n, bucket + ":" + strconv.Itoa(n) + ":"
 }
 
+// throttled answers a throttled request with the throttle's plain 429 and
+// logs the hit (support.SecurityWarning: never an activity row, never the
+// address or the token behind the bucket).
+func throttled(limiter, bucket string) func(http.Context) {
+	return func(ctx http.Context) {
+		support.SecurityWarning(ctx, "rate_limited", limiter+":"+bucket)
+		ctx.Request().Abort(http.StatusTooManyRequests)
+	}
+}
+
 // apiRateLimited answers a throttled API call in the API's error envelope
 // (docs/api.md); the throttle has already set Retry-After and the
 // X-RateLimit headers.
 func apiRateLimited(ctx http.Context) {
+	support.SecurityWarning(ctx, "rate_limited", "api:token")
 	ctx.Response().Json(http.StatusTooManyRequests, support.APIErrorBody(
 		"rate_limited", facades.Lang(ctx).Get("api.errors.rate_limited"), nil,
 	)).Abort()

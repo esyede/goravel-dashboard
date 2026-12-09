@@ -97,6 +97,9 @@ func (r *LogController) Download(ctx http.Context) http.Response {
 	if err != nil {
 		return r.notFound(ctx)
 	}
+	if err := services.Log(ctx, "admin.log_downloaded", "", nil, nil, map[string]any{"file": name}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
 
 	ctx.Response().
 		Header("Content-Type", "text/plain; charset=utf-8").

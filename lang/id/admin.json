@@ -421,7 +421,7 @@
     "not_found": "Backup tidak ditemukan.",
     "deleted": "Backup dihapus.",
     "key_title": "Simpan APP_KEY terpisah dari backup",
-    "key_body": "Secret 2FA, foto KYC dan kunci yang tersimpan di backup dienkripsi dengan APP_KEY, yang tidak pernah ikut di arsip. Tanpa kunci yang sama, backup yang dipulihkan tidak bisa membacanya: simpan di password manager, jangan di tempat yang sama dengan backup.",
+    "key_body": "Arsip dienkripsi dengan kunci turunan APP_KEY, begitu pula secret 2FA, foto KYC dan kunci yang tersimpan di dalamnya; APP_KEY tidak pernah ikut di arsip. Tanpa kunci yang sama, backup tidak bisa dipulihkan: simpan di password manager, jangan di tempat yang sama dengan backup. Salinan yang diambil langsung dari disk hanya bisa dibuka lewat app:restore atau Unduh.",
     "failed_title": "Backup terakhir gagal ({at})",
     "list_title": "Arsip",
     "empty": "Belum ada backup.",

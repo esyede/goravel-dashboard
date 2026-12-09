@@ -15,6 +15,15 @@ runs one now, downloads and deletes. Each `backup-YYYYMMDD-HHMMSS.zip` holds
 `mysqldump` needed) and `manifest.json`. Tables are read one after another, so run backups in
 quiet hours.
 
+**Archives are encrypted and authenticated at rest.** The zip is sealed before it leaves the
+server (AES-256-GCM in 64 KiB chunks, with a key derived from `APP_KEY`), so whoever can read the
+bucket or folder sees no data, and whoever can write to it cannot edit an archive (say, add an
+admin): `app:restore` refuses an archive that was changed, cut short or sealed with another key,
+before it touches a single row. The stored `backup-….zip` is therefore not a zip you can open: a
+raw copy from the bucket goes through `app:restore` (or **Download** in the panel, which opens it
+and serves a normal zip). The `backup-….json` blob indexes and the upload blobs are not
+encrypted (KYC photos already are; the restore checks every blob against the sealed manifest).
+
 **Uploads are incremental**, on every disk: each file is stored once as `backups/blobs/<sha256>`
 and a run only sends the files no kept backup has yet. `backup-….json` beside each archive lists
 the blobs it needs; pruning or deleting an archive deletes the blobs no other archive needs. Every
@@ -47,14 +56,21 @@ load) and paste it back, then **Confirm**. The app makes a `<app name>_backup` f
 and switches backups on with Google Drive as their disk. The token and folder live in the
 settings table (encrypted with `APP_KEY`), so the connection moves with the database.
 
-**`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys are encrypted with
-it: keep it in a password manager, apart from the backups, and restore with the same key.
+**`APP_KEY` is not in the archive, and losing it loses the backups.** The archives themselves,
+2FA secrets, KYC photos and stored keys are all encrypted with it: keep it in a password
+manager, apart from the backups, and restore with the same key. After `app:rotate-key`, archives
+made before the rotation still open while `OLD_APP_KEY` holds the previous key.
 
 ```bash
-# a backup on the backup disk, or a downloaded .zip
+# a backup on the backup disk, or a raw copy of one
 ./server artisan app:restore backup-20261202-023000.zip
 ./server artisan app:restore /path/to/backup-20261202-023000.zip --force   # no prompt
+# a plain zip (a download from the panel, or a backup made before encryption)
+./server artisan app:restore /path/to/download.zip --allow-unencrypted
 ```
+
+A plain zip carries no proof that nobody edited it, so `app:restore` refuses one unless
+`--allow-unencrypted` is given: only pass it for a file you kept safe yourself.
 
 `app:restore` runs the migrations, then replaces every row in one transaction (a failure leaves
 the database as it was) and writes the uploads back to the uploads disk — from the zip when it

@@ -126,6 +126,12 @@ func (s *PasskeyTestSuite) TestWrongKeyCountsAsFailedAttempt() {
 
 	// A replayed (already used) challenge is refused too.
 	s.Equal("/login/2fa", s.redirect(s.PostForm(pending, "/login/2fa/passkey", url.Values{"credential": {key.assert(options, 2)}}.Encode())))
+
+	var failed []models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "auth.2fa_failed").Find(&failed))
+	s.Len(failed, 2)
+	s.Equal(budi.ID, *failed[0].ActorID)
+	s.JSONEq(`{"method":"passkey"}`, string(failed[0].Properties))
 }
 
 // Turning 2FA off drops the passkeys; removing one keeps 2FA on.

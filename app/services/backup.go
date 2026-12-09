@@ -31,9 +31,11 @@ import (
 // goes up, so every blob is listed somewhere and a blob no kept archive
 // lists is deleted (prune, delete). A download rebuilds a self-contained
 // zip with the uploads inside; `artisan app:restore` takes either.
-// APP_KEY is never in it: without the key the encrypted data of a restored
-// backup (2FA secrets, KYC photos, stored keys) cannot be read, so it is
-// kept apart.
+// The archive is stored sealed with a key derived from APP_KEY
+// (backup_crypt.go): the disk alone neither reads nor forges a backup.
+// APP_KEY is never in it: without the key neither the archive nor the
+// encrypted data of a restored backup (2FA secrets, KYC photos, stored
+// keys) can be read, so it is kept apart.
 
 // BackupFolder holds the archives on the backup disk, BackupBlobFolder the
 // uploads they share.
@@ -89,7 +91,8 @@ type BackupLast struct {
 
 // backupManifest is manifest.json inside an archive. Database is the driver
 // the dump was read from. Files maps each upload key to its blob (format
-// 3); a format 2 archive carries the uploads inside instead.
+// 3, and 4: the same zip, stored sealed); a format 2 archive carries the
+// uploads inside instead.
 type backupManifest struct {
 	Format     int               `json:"format"`
 	App        string            `json:"app"`
@@ -108,7 +111,7 @@ type backupIndex struct {
 }
 
 const (
-	backupFormat       = 3
+	backupFormat       = 4
 	backupManifestName = "manifest.json"
 	uploadsFolder      = "uploads/"
 )
@@ -288,12 +291,16 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 	if err := writeBackupArchive(archive, &manifest); err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(archive)
+	sealed, err := sealBackupFile(archive)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(sealed)
 	if err != nil {
 		return nil, err
 	}
 	size := info.Size()
-	if err := putFileStream(diskName, BackupFolder+"/"+name, archive); err != nil {
+	if err := putFileStream(diskName, BackupFolder+"/"+name, sealed); err != nil {
 		return nil, fmt.Errorf("backup store: %w", err)
 	}
 
@@ -602,16 +609,21 @@ func (r *BackupService) Has(name string) error {
 	return nil
 }
 
-// Export writes a self-contained copy of an archive to w: its entries plus
-// uploads/<key> for every blob it needs (what a download gets; it restores
-// without the backup disk).
+// Export writes a self-contained plain copy of an archive to w: its
+// entries plus uploads/<key> for every blob it needs (what a download gets;
+// it restores without the backup disk). The archive is opened into a temp
+// file first, so nothing reaches w unless it authenticates.
 func (r *BackupService) Export(name string, w io.Writer) error {
 	work, err := os.MkdirTemp("", "backup-export-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(work)
-	path, err := r.Fetch(name, work)
+	sealed, err := r.Fetch(name, work)
+	if err != nil {
+		return err
+	}
+	path, err := r.Unseal(sealed, work, true)
 	if err != nil {
 		return err
 	}
@@ -689,8 +701,8 @@ type RestoreResult struct {
 	Uploads   int
 }
 
-// Fetch copies an archive from the backup disk into dir and returns its
-// path (a restore reads the zip from a local file).
+// Fetch copies an archive, as stored, from the backup disk into dir and
+// returns its path (Unseal then opens it).
 func (r *BackupService) Fetch(name, dir string) (string, error) {
 	stream, _, err := r.Open(name)
 	if err != nil {
@@ -711,15 +723,25 @@ func (r *BackupService) Fetch(name, dir string) (string, error) {
 }
 
 // Restore replaces the database rows and the uploads with the archive at
-// path; the schema must be migrated first (app:restore does it). The rows
-// go in one transaction; the uploads after it, onto the uploads disk.
-func (r *BackupService) Restore(path string) (*RestoreResult, error) {
+// path; the schema must be migrated first (app:restore does it). The whole
+// archive is opened and authenticated (Unseal) before any row is touched; a
+// plain zip only goes in when allowPlain. The rows go in one transaction;
+// the uploads after it, onto the uploads disk.
+func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, error) {
 	lock := backupLock()
 	if !lock.Get() {
 		return nil, ErrBackupRunning
 	}
 	defer lock.Release()
 
+	work, err := os.MkdirTemp("", "restore-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	if path, err = r.Unseal(path, work, allowPlain); err != nil {
+		return nil, err
+	}
 	archive, err := zip.OpenReader(path)
 	if err != nil {
 		return nil, fmt.Errorf("open backup: %w", err)
@@ -764,8 +786,8 @@ func readManifest(archive *zip.Reader) (*backupManifest, error) {
 	if err := json.NewDecoder(entry).Decode(&manifest); err != nil {
 		return nil, fmt.Errorf("manifest.json: %w", err)
 	}
-	if manifest.Format != backupFormat && manifest.Format != 2 {
-		return nil, fmt.Errorf("backup format %d is not supported (this version reads 2 and %d)", manifest.Format, backupFormat)
+	if manifest.Format < 2 || manifest.Format > backupFormat {
+		return nil, fmt.Errorf("backup format %d is not supported (this version reads 2 to %d)", manifest.Format, backupFormat)
 	}
 	for key, hash := range manifest.Files {
 		if !validUploadKey(key) || !blobNamePattern.MatchString(hash) {

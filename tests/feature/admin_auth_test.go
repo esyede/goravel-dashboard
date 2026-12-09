@@ -59,6 +59,10 @@ func (s *AdminAuthFlowTestSuite) TestAdminLoginLogoutFlow() {
 	s.Nil(err)
 	logout.AssertFound()
 	s.Equal("/admin/login", logout.Headers().Get("Location"))
+	var signedOut models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.logout").FirstOrFail(&signedOut))
+	s.Equal("admin", signedOut.ActorType)
+	s.Equal(admin.ID, *signedOut.ActorID)
 
 	// The panel is gone for the logged-out session.
 	after := s.Get(cookie, "/admin/dashboard")

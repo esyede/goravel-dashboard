@@ -101,6 +101,18 @@ func (s *TwoFactorTestSuite) TestChallengeLocksAfterTooManyAttempts() {
 
 	late := s.post(pending, "/login/2fa", url.Values{"code": {s.code(secret, time.Now())}}.Encode())
 	s.Equal("/login", late.Headers().Get("Location"))
+
+	// Each wrong code is logged against the pending account, and so is the burn.
+	var failed []models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "auth.2fa_failed").Find(&failed))
+	s.Len(failed, 5)
+	s.Equal("user", failed[0].ActorType)
+	s.Equal(budi.ID, *failed[0].ActorID)
+	s.NotEmpty(failed[0].IP)
+	s.JSONEq(`{"method":"totp"}`, string(failed[0].Properties))
+	var locked models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "auth.2fa_locked").FirstOrFail(&locked))
+	s.Equal(budi.ID, *locked.ActorID)
 }
 
 // A fresh magic link resets the per-challenge counter, so the account itself
@@ -214,6 +226,10 @@ func (s *TwoFactorTestSuite) TestRecoveryCodeWorksOnce() {
 	s.Equal("/login/2fa", second.Headers().Get("Location"))
 	s.Contains(s.Content(s.get(session2, "/login/2fa")), alerted("danger", "auth.two_factor.invalid_code"))
 	s.NotEmpty(secret)
+
+	var failed models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "auth.2fa_failed").FirstOrFail(&failed))
+	s.JSONEq(`{"method":"recovery"}`, string(failed.Properties))
 }
 
 // Acceptance M12-2: disabling needs a valid code and logs 2fa.disabled.

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -68,6 +69,7 @@ func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
 	raw := ctx.Request().Route("token")
 	email, ok := r.auth.PreviewMagicLink(raw)
 	if !ok {
+		support.SecurityWarning(ctx, "magic_link_invalid", "admin")
 		support.FlashServiceError(ctx, services.ErrAdminInvalidLink)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
 	}
@@ -78,6 +80,9 @@ func (r *AuthController) ShowMagic(ctx http.Context) http.Response {
 func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 	admin, err := r.auth.ConsumeMagicLink(ctx.Request().Route("token"))
 	if err != nil {
+		if errors.Is(err, services.ErrAdminInvalidLink) {
+			support.SecurityWarning(ctx, "magic_link_invalid", "admin")
+		}
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/login")
 	}
@@ -100,6 +105,11 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 
 // Logout ends the admin session (§6, M6-2).
 func (r *AuthController) Logout(ctx http.Context) http.Response {
+	if admin := support.Admin(ctx); admin != nil {
+		if err := services.Log(ctx, "admin.logout", "admin", &admin.ID, nil, nil); err != nil {
+			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+		}
+	}
 	if err := ctx.Request().Session().Invalidate(); err != nil {
 		support.FlashError(ctx, "app.errors.server")
 		return ctx.Response().Redirect(http.StatusFound, "/admin/dashboard")

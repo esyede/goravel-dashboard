@@ -111,6 +111,9 @@ func (r *KYCController) File(ctx http.Context) http.Response {
 		facades.Log().Error("kyc file: " + err.Error())
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
+	if err := services.Log(ctx, "admin.kyc_file_viewed", "kyc", &row.ID, nil, map[string]any{"file": kind}); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
 
 	return ctx.Response().
 		Header("Cache-Control", "no-store").

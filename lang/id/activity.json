@@ -55,13 +55,19 @@
     "backup_started": "menjalankan backup",
     "backup_downloaded": "mengunduh backup",
     "backup_deleted": "menghapus backup",
-    "mail_suppression_removed": "menghapus alamat dari daftar blokir email"
+    "mail_suppression_removed": "menghapus alamat dari daftar blokir email",
+    "logout": "keluar dari panel admin",
+    "kyc_file_viewed": "membuka foto verifikasi identitas",
+    "users_exported": "mengekspor daftar pengguna",
+    "log_downloaded": "mengunduh file log"
   },
   "auth": {
     "login": "masuk",
     "logout": "keluar",
     "magic_link": "meminta tautan login",
-    "login_mail_cap_reached": "mencapai batas harian email login"
+    "login_mail_cap_reached": "mencapai batas harian email login",
+    "2fa_failed": "memasukkan kode verifikasi dua langkah yang salah",
+    "2fa_locked": "terkunci dari verifikasi dua langkah"
   },
   "impersonation": {
     "start": "mulai menyamar sebagai pengguna",

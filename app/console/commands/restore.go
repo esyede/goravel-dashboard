@@ -18,7 +18,11 @@ import (
 // row and the uploads with the archive's. Stop the app first: it refuses
 // while servers are running (see services.RunningInstances). The database may be another
 // engine than the one the backup was taken on. APP_KEY must be the key of
-// the server the backup came from, or the encrypted data stays unreadable.
+// the server the backup came from (or OLD_APP_KEY, after a rotation): the
+// archive is sealed with it, and opened and authenticated whole before the
+// migrations run or any row is touched. A plain zip (a backup older than
+// format 4, or a download from the panel) is refused unless
+// --allow-unencrypted: nothing proves it was not edited.
 //
 //	./server artisan app:restore backup-20260101-023000.zip   (on the backup disk)
 //	./server artisan app:restore /path/to/backup-....zip      (a local file)
@@ -37,6 +41,7 @@ func (r *Restore) Extend() command.Extend {
 	return command.Extend{
 		Flags: []command.Flag{
 			&command.BoolFlag{Name: "force", Usage: "do not ask for confirmation"},
+			&command.BoolFlag{Name: "allow-unencrypted", Usage: "restore a plain zip (an older backup, or a download), which nothing authenticates"},
 			&command.BoolFlag{Name: "while-running", Usage: "restore even though app servers are running (they keep stale caches and may write during the restore)"},
 		},
 	}
@@ -59,16 +64,19 @@ func (r *Restore) Handle(ctx console.Context) error {
 	}
 
 	backups := services.NewBackupService()
+	work, err := os.MkdirTemp("", "restore-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
 	path := source
 	if _, err := os.Stat(source); err != nil {
-		work, err := os.MkdirTemp("", "restore-*")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(work)
 		if path, err = backups.Fetch(source, work); err != nil {
 			return fmt.Errorf("%s is not a file nor a backup on disk %q: %w", source, services.BackupDiskName(), err)
 		}
+	}
+	if path, err = backups.Unseal(path, work, ctx.OptionBool("allow-unencrypted")); err != nil {
+		return fmt.Errorf("%s: %w", source, err)
 	}
 	if !ctx.OptionBool("force") && !ctx.Confirm(fmt.Sprintf(
 		"Every row of database %q and the uploads will be replaced with %s. Continue?",
@@ -81,7 +89,7 @@ func (r *Restore) Handle(ctx console.Context) error {
 	if err := facades.Artisan().Call("migrate"); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	result, err := backups.Restore(path)
+	result, err := backups.Restore(path, true) // opened above
 	if errors.Is(err, services.ErrBackupRunning) {
 		ctx.Warning("A backup or restore is running; try again when it ends.")
 		return nil

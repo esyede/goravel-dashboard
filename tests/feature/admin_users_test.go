@@ -176,6 +176,16 @@ func (s *AdminUsersListTestSuite) TestCSVExportStreamsFilteredSetWithoutPaginati
 	s.Nil(err)
 	s.Contains(filteredBody, "citra@example.com")
 	s.NotContains(filteredBody, "user0@example.com")
+
+	// Each export is logged with its row count and filters, never the search text.
+	s.Get(cookie, "/admin/users/export?status=suspended&q=citra%40example.com").AssertOk()
+	var exports []models.ActivityLog
+	s.Nil(facades.Orm().Query().Where("action", "admin.users_exported").Order("id").Find(&exports))
+	s.Require().Len(exports, 3)
+	s.Equal("admin", exports[0].ActorType)
+	s.JSONEq(`{"rows":31,"filters":{}}`, string(exports[0].Properties))
+	s.JSONEq(`{"rows":1,"filters":{"status":"suspended"}}`, string(exports[1].Properties))
+	s.JSONEq(`{"rows":1,"filters":{"status":"suspended","q":true}}`, string(exports[2].Properties))
 }
 
 func (s *AdminUsersListTestSuite) TestGuestsRedirectedToAdminLogin() {
