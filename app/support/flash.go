@@ -10,6 +10,12 @@ import (
 // langKey matches the dotted lang keys that service sentinel errors carry.
 var langKey = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$`)
 
+// IsLangKey reports whether a flashed message is a lang key (translated when
+// shown) rather than text already translated with its placeholders filled.
+func IsLangKey(message string) bool {
+	return langKey.MatchString(message)
+}
+
 // FlashSuccess queues a success lang key for the next rendered page (PRD §4.4).
 func FlashSuccess(ctx http.Context, key string) {
 	if session := ctx.Request().Session(); session != nil {
@@ -31,7 +37,7 @@ func FlashServiceError(ctx http.Context, err error) {
 	if err == nil {
 		return
 	}
-	if langKey.MatchString(err.Error()) {
+	if IsLangKey(err.Error()) {
 		FlashError(ctx, err.Error())
 		return
 	}

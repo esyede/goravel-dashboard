@@ -19,7 +19,7 @@ Start your next SaaS with teams, billing, an admin panel and an API already in p
 
 - **Authentication**: Passwordless magic links for members and admins, with separate member login and register forms, optional 2FA (TOTP and recovery codes) and passkeys.
 - **Login Protection**: Rate limits, a daily mail cap, bot traps, MX check, mail suppression list and Cloudflare Turnstile.
-- **Teams**: One team per user, roles (`admin` / `editor` / `viewer`), email and link invitations.
+- **Teams**: members switch between the teams they own or joined (how many they may start is an admin setting), roles (`admin` / `editor` / `viewer`), email and link invitations.
 - **Content**: Dashboard banner carousel and news with drafts, scheduling and reader counts.
 - **Account**: Profile, English and Indonesian, email change, notifications, devices, KYC, data export and account deletion.
 - **Billing**: Optional paid plans with TriPay invoices (VA, QRIS, e-wallet, retail), trials, renewals and grace periods.

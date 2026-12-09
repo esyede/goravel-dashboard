@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
@@ -19,7 +20,7 @@ var (
 	ErrTeamOwnerProtected = errors.New("team.owner_protected")
 	ErrTeamNotFound       = errors.New("team.not_found")
 	ErrTeamInvalidRole    = errors.New("team.invalid_role")
-	ErrAlreadyInTeam      = errors.New("team.already_in_team")
+	ErrTeamLimitReached   = errors.New("team.limit_reached")
 )
 
 // TeamService owns every team rule (I1–I2) so controllers never re-implement them.
@@ -30,15 +31,15 @@ func NewTeamService() *TeamService {
 	return &TeamService{}
 }
 
-// TeamOf returns the single team the user owns or belongs to (D3), nil when none.
+// TeamOf returns the team the user works in (see TeamAndRoleOf), nil when none.
 func TeamOf(user *models.User) *models.Team {
 	team, _ := TeamAndRoleOf(user)
 
 	return team
 }
 
-// TeamAndRoleOf is TeamOf plus the user's role in it, from the same
-// membership row (saves the separate RoleFor lookup on every page).
+// TeamAndRoleOf is the team the user works in and their role there: the
+// current one while they still belong to it, else the first they joined (D3).
 func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 	if user == nil {
 		return nil, ""
@@ -51,7 +52,9 @@ func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 	}
 	if err := facades.Orm().Query().Table("teams").Select("teams.*", "team_user.role AS member_role").
 		Join("JOIN team_user ON team_user.team_id = teams.id").
-		Where("team_user.user_id = ?", user.ID).Limit(1).Get(&rows); err != nil || len(rows) == 0 {
+		Where("team_user.user_id = ?", user.ID).
+		OrderByRaw(fmt.Sprintf("CASE WHEN team_user.team_id = %d THEN 0 ELSE 1 END, team_user.id", user.CurrentTeamID)).
+		Limit(1).Get(&rows); err != nil || len(rows) == 0 {
 		return nil, ""
 	}
 	team := rows[0].Team
@@ -62,11 +65,41 @@ func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 	return &team, rows[0].MemberRole
 }
 
+// TeamsOf lists every team the user owns or belongs to, by name.
+func TeamsOf(user *models.User) []models.Team {
+	var teams []models.Team
+	if user == nil {
+		return teams
+	}
+	if err := facades.Orm().Query().
+		Where("id IN (SELECT team_id FROM team_user WHERE user_id = ?)", user.ID).
+		OrderByRaw("LOWER(name), id").Get(&teams); err != nil {
+		return nil
+	}
+
+	return teams
+}
+
 // HasTeam reports whether the user already owns or belongs to a team.
 func HasTeam(user *models.User) bool {
 	total, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
 
 	return err != nil || total > 0
+}
+
+// CanCreateTeam reports whether the user may start another team: the teams
+// they own stay under limits.teams_per_user (joined teams do not count).
+func CanCreateTeam(user *models.User) bool {
+	return ownedTeams(facades.Orm().Query(), user) < int64(NewSettingsService().Int(nil, "limits.teams_per_user"))
+}
+
+func ownedTeams(query orm.Query, user *models.User) int64 {
+	total, err := query.Model(&models.Team{}).Where("owner_id", user.ID).Count()
+	if err != nil {
+		return math.MaxInt64
+	}
+
+	return total
 }
 
 // AutoCreateTeam creates the user's default team right after onboarding (D2).
@@ -87,28 +120,43 @@ func (r *TeamService) AutoCreateTeam(user *models.User) (*models.Team, error) {
 		name = user.Name
 	}
 
-	return r.CreateTeam(user, name)
+	return r.createTeam(user, name, true)
 }
 
-// CreateTeam makes the actor the head user (D11). A user holds one team only (D3).
+// CreateTeam makes the actor the head user (D11) of a new team, their
+// current one, while they own fewer than limits.teams_per_user.
 func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, error) {
-	if HasTeam(user) {
-		return nil, ErrAlreadyInTeam
-	}
+	return r.createTeam(user, name, false)
+}
 
+// createTeam checks the limit under the user's row lock, so a double submit
+// cannot start two teams; first also refuses anyone already in a team.
+func (r *TeamService) createTeam(user *models.User, name string, first bool) (*models.Team, error) {
 	team := models.Team{
 		Name:    name,
 		OwnerID: user.ID,
 	}
+	limit := int64(NewSettingsService().Int(nil, "limits.teams_per_user"))
 
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+			return fmt.Errorf("lock user: %w", err)
+		}
+		if ownedTeams(tx, user) >= limit {
+			return ErrTeamLimitReached
+		}
+		if first {
+			joined, err := tx.Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
+			if err != nil || joined > 0 {
+				return ErrTeamLimitReached
+			}
+		}
 		if err := tx.Create(&team); err != nil {
 			return fmt.Errorf("create team: %w", err)
 		}
-
-		// unique(team_user.user_id) closes the race between HasTeam and this insert.
 		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: RoleOwner}); err != nil {
-			return ErrAlreadyInTeam
+			return fmt.Errorf("add owner: %w", err)
 		}
 		if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
 			return fmt.Errorf("set current team: %w", err)
@@ -121,11 +169,20 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 	}
 	user.CurrentTeamID = team.ID
 
-	// Becoming a team head voids any pending invitations (D3): they can never
-	// be accepted now, so drop them and let the inviter know.
-	NewInvitationService().CancelPendingForEmail(user.Email)
-
 	return &team, nil
+}
+
+// SwitchTo makes team the one /dashboard and the header open.
+func (r *TeamService) SwitchTo(user *models.User, team *models.Team) error {
+	if user.CurrentTeamID == team.ID {
+		return nil
+	}
+	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
+		return fmt.Errorf("switch team: %w", err)
+	}
+	user.CurrentTeamID = team.ID
+
+	return nil
 }
 
 // RenameTeam needs owner or manage_settings (§5 matrix).

@@ -342,7 +342,7 @@ func (r *AuthController) CompleteOnboarding(ctx http.Context) http.Response {
 func setUpTeam(ctx http.Context, user *models.User) bool {
 	team, err := services.NewTeamService().AutoCreateTeam(user)
 	// A double submit races the first one to the team: it already exists.
-	if err != nil && !errors.Is(err, services.ErrAlreadyInTeam) {
+	if err != nil && !errors.Is(err, services.ErrTeamLimitReached) {
 		facades.Log().Error(fmt.Sprintf("auto-create team: %v", err))
 		return false
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/goravel/framework/contracts/database/orm"
 	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
+	"github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -35,9 +36,11 @@ func NewTeamController() *TeamController {
 	}
 }
 
-// ShowCreate renders the create-team page (§6) — only for users without a team (D3).
+// ShowCreate renders the create-team page (§6) while the user owns fewer
+// teams than limits.teams_per_user (D3).
 func (r *TeamController) ShowCreate(ctx http.Context) http.Response {
-	if services.HasTeam(support.User(ctx)) {
+	if !services.CanCreateTeam(support.User(ctx)) {
+		support.FlashError(ctx, services.ErrTeamLimitReached.Error())
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	}
 
@@ -65,7 +68,7 @@ func (r *TeamController) Store(ctx http.Context) http.Response {
 
 	user := support.User(ctx)
 	team, err := r.teams.CreateTeam(user, strings.TrimSpace(ctx.Request().Input("name")))
-	if errors.Is(err, services.ErrAlreadyInTeam) {
+	if errors.Is(err, services.ErrTeamLimitReached) {
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
 	}
@@ -82,9 +85,13 @@ func (r *TeamController) Store(ctx http.Context) http.Response {
 	return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/teams/%d/dashboard", team.ID))
 }
 
-// Dashboard renders the team overview (§6, M5-3).
+// Dashboard renders the team overview (§6, M5-3) and makes the team the
+// member's current one (D6).
 func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	team := support.Team(ctx)
+	if err := r.teams.SwitchTo(support.User(ctx), team); err != nil {
+		facades.Log().Error(fmt.Sprintf("switch team: %v", err))
+	}
 
 	p := views.NewPage(ctx)
 	p.Title = team.Name
@@ -622,7 +629,10 @@ func (r *TeamController) SettingsApi(ctx http.Context) http.Response {
 	}
 	pager := views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: fmt.Sprintf("/teams/%d/settings/api", team.ID), Query: url.Values{"status": {status}}, PerPage: perPage}
 
-	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{Rows: rows, Status: status, Total: int(r.apiTokens.Count(team)), Pager: pager}))
+	return views.Render(ctx, http.StatusOK, views.TeamAPI(r.teamPage(ctx, "team.settings.api.title", "team.settings.api.subtitle"), views.TokensData{
+		Rows: rows, Status: status, Total: int(r.apiTokens.Count(team)), Pager: pager,
+		Active: int(r.apiTokens.ActiveCount(team)), Limit: services.TeamLimit(team, services.LimitAPITokens),
+	}))
 }
 
 // StoreApiToken mints a token; the raw value flashes exactly once (I15, M14-3).
@@ -661,6 +671,13 @@ func (r *TeamController) StoreApiToken(ctx http.Context) http.Response {
 	}
 
 	raw, token, err := r.apiTokens.Create(user, team, strings.TrimSpace(ctx.Request().Input("name")), expiresAt)
+	var full *services.TokenLimitError
+	if errors.As(err, &full) {
+		lang := facades.Lang(ctx)
+		lang.SetLocale(services.VisitorLocale(ctx))
+		support.FlashError(ctx, lang.Get(full.Error(), translation.Option{Replace: map[string]string{"n": strconv.Itoa(full.Limit)}}))
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
 	if err != nil {
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, page)

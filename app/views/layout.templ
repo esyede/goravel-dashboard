@@ -1,6 +1,7 @@
 package views
 
 import (
+	"fmt"
 	"strconv"
 
 	"goravel/app/support"
@@ -248,6 +249,9 @@ templ layout(p *Page, nav []navGroup) {
 					<a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label={ p.T("ui.nav.toggle") }></a>
 					<div class="navbar-custom-menu">
 						<ul class="nav navbar-nav">
+							if p.showTeamMenu() {
+								@teamMenu(p)
+							}
 							if !p.IsAdmin && p.Feature("notifications") {
 								@notificationsMenu(p)
 							}
@@ -320,6 +324,41 @@ templ layout(p *Page, nav []navGroup) {
 			@preferencesPanel(p)
 		</div>
 	}
+}
+
+// showTeamMenu: a member with several teams, or one who may start another.
+func (p *Page) showTeamMenu() bool {
+	return !p.IsAdmin && p.Onboarded && (len(p.MyTeams) > 1 || (len(p.MyTeams) > 0 && p.CanCreateTeam))
+}
+
+templ teamMenu(p *Page) {
+	<li class="dropdown team-menu" data-team-menu>
+		<a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label={ p.T("ui.teams.switch") }>
+			<i class="fa fa-briefcase"></i> <span class="hidden-xs">{ p.T("ui.teams.switch") }</span>
+		</a>
+		<ul class="dropdown-menu">
+			<li class="header">{ p.T("ui.teams.yours") }</li>
+			<li>
+				<ul class="menu">
+					for _, team := range p.MyTeams {
+						<li>
+							<a
+								href={ templ.SafeURL(fmt.Sprintf("/teams/%d/dashboard", team.ID)) }
+								if team.Current {
+									aria-current="true"
+								}
+							>
+								<i class={ "fa", templ.KV("fa-check-circle text-primary", team.Current), templ.KV("fa-circle-o text-muted", !team.Current) }></i> { team.Name }
+							</a>
+						</li>
+					}
+				</ul>
+			</li>
+			if p.CanCreateTeam {
+				<li class="footer"><a href="/teams/create" data-create-team><i class="fa fa-plus"></i> { p.T("ui.nav.create_team") }</a></li>
+			}
+		</ul>
+	</li>
 }
 
 templ notificationsMenu(p *Page) {

@@ -275,13 +275,15 @@ templ termsField(p *Page) {
 // ---- Invitation landing -----------------------------------------------
 
 type InvitationView struct {
-	Base        string // /invitations/{token} or /invitations/received/{id}
-	TeamName    string
-	Email       string
-	Role        string
-	Mismatch    bool
-	HasTeam     bool
-	ViewerEmail string
+	Base     string // /invitations/{token} or /invitations/received/{id}
+	TeamID   uint
+	TeamName string
+	Email    string
+	Role     string
+	Mismatch bool
+	// AlreadyMember: the viewer belongs to the team already.
+	AlreadyMember bool
+	ViewerEmail   string
 	// SignupOpen offers a signed-out visitor the register form too.
 	SignupOpen bool
 }
@@ -298,8 +300,10 @@ templ InvitationShow(p *Page, inv InvitationView) {
 		</div>
 		if inv.Mismatch {
 			@guestAlert("danger", p.Tf("invitation.show.mismatch", map[string]string{"email": inv.ViewerEmail}))
-		} else if inv.HasTeam {
-			@guestAlert("danger", p.T("invitation.show.has_team"))
+		} else if inv.AlreadyMember {
+			<div class="alert alert-info" role="alert" data-alert="info">
+				{ p.T("invitation.show.already_member") } <a href={ templ.SafeURL(fmt.Sprintf("/teams/%d/dashboard", inv.TeamID)) }>{ p.T("invitation.show.open_dashboard") }</a>
+			</div>
 		} else if inv.ViewerEmail != "" {
 			<form method="post" action={ templ.SafeURL(inv.Base + "/accept") } hx-boost="false">
 				@CSRFField(p)

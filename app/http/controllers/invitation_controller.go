@@ -291,18 +291,18 @@ func (r *InvitationController) render(ctx http.Context, invitation *models.TeamI
 
 func (r *InvitationController) renderAt(ctx http.Context, base string, invitation *models.TeamInvitation, team *models.Team, viewer *models.User, mismatch bool) http.Response {
 	viewerEmail := ""
-	hasTeam := false
+	alreadyMember := false
 	if viewer != nil {
 		viewerEmail = viewer.Email
-		hasTeam = !mismatch && services.HasTeam(viewer)
+		alreadyMember = !mismatch && services.IsMember(team, viewer)
 	}
 
 	p := views.NewPage(ctx)
 	p.Title = p.Tf("invitation.show.title", map[string]string{"team": team.Name})
 
 	return views.Render(ctx, http.StatusOK, views.InvitationShow(p, views.InvitationView{
-		Base: base, TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
-		Mismatch: mismatch, HasTeam: hasTeam, ViewerEmail: viewerEmail,
+		Base: base, TeamID: team.ID, TeamName: team.Name, Email: invitation.Email, Role: invitation.Role,
+		Mismatch: mismatch, AlreadyMember: alreadyMember, ViewerEmail: viewerEmail,
 		SignupOpen: viewer == nil && services.NewSettingsService().Bool(ctx, "auth.signup_enabled"),
 	}))
 }

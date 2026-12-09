@@ -68,7 +68,7 @@ type PlanForm struct {
 // planLimitKeys / planCapabilities mirror services.PlanLimitKeys and
 // services.TeamCapabilities (the form shows every one).
 func planLimitKeys() []string {
-	return []string{"team_invites"}
+	return []string{"team_invites", "api_tokens"}
 }
 
 func planCapabilities() []string {

@@ -283,6 +283,60 @@ func (s *InvitationFlowTestSuite) TestInviteRequiresManageMembers() {
 	s.Equal(int64(0), total)
 }
 
+// D3: duplicates are refused, but a member of another team can be invited
+// and join; joining makes that team current, and the landing page then
+// points to its dashboard.
+func (s *InvitationFlowTestSuite) TestDuplicatesRefusedButMembersOfOtherTeamsJoin() {
+	busy := s.User("Budi", "budi@example.com")
+	own, err := s.teams.CreateTeam(busy, "Budi's own")
+	s.Nil(err)
+	cookie := s.MemberLogin("ayu@example.com")
+
+	raw := s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+	_, err = s.invitations.Invite(s.owner, s.team, "BUDI@example.com", services.RoleEditor)
+	s.Equal(services.ErrInvitationPending, err)
+
+	member := s.MemberLogin("budi@example.com")
+	res := s.acceptAfterLogin(member, raw)
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), res.Headers().Get("Location"))
+
+	var stored models.User
+	s.Nil(facades.Orm().Query().Where("id", busy.ID).First(&stored))
+	s.Equal(s.team.ID, stored.CurrentTeamID)
+	s.Len(services.TeamsOf(&stored), 2)
+	s.Equal(services.RoleOwner, services.RoleFor(own, &stored))
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", s.team.ID), s.Get(member, "/dashboard").Headers().Get("Location"))
+
+	_, err = s.invitations.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Equal(services.ErrInvitationAlreadyMember, err)
+
+	// A second link to the same team (sent before the first was accepted).
+	second := strings.Repeat("ab", 32)
+	s.Nil(facades.Orm().Query().Create(&models.TeamInvitation{
+		TeamID: s.team.ID, Email: "budi@example.com", Role: services.RoleViewer, TokenHash: support.HashToken(second),
+		InvitedBy: s.owner.ID, ExpiresAt: carbon.NewDateTime(carbon.Now().AddDay()),
+	}))
+	landing := s.Content(s.Get(member, "/invitations/"+second))
+	s.Contains(landing, "You already belong to this team.")
+	s.Contains(landing, fmt.Sprintf(`href="/teams/%d/dashboard"`, s.team.ID))
+	s.NotContains(landing, `/accept"`)
+}
+
+// Starting a team of one's own keeps pending invitations to other teams.
+func (s *InvitationFlowTestSuite) TestStartingATeamKeepsPendingInvitations() {
+	raw, err := s.invitations.Invite(s.owner, s.team, "later@example.com", services.RoleEditor)
+	s.Nil(err)
+	invitee := s.User("Later", "later@example.com")
+
+	_, err = s.teams.CreateTeam(invitee, "Mine")
+	s.Nil(err)
+	s.True(s.invitations.HasPendingForEmail("later@example.com"))
+
+	_, err = s.invitations.Accept(invitee, raw)
+	s.Nil(err)
+	s.Len(services.TeamsOf(invitee), 2)
+}
+
 // inviteViaHTTP posts an invite and returns the one-time copied link (M3-2/M3-3).
 func (s *InvitationFlowTestSuite) inviteViaHTTP(cookie *http.Cookie, email string, role string) string {
 	form := url.Values{

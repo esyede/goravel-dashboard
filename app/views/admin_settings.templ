@@ -18,6 +18,7 @@ type SettingsForm struct {
 	TwoFactor      bool
 	RequireAdmin2F bool
 	Passkey        bool
+	Teams          []SettingInput // teams per member (services.TeamSettings)
 	Mail           []SettingInput // SMTP (services.MailSettings)
 	Retention      []SettingInput // app:prune windows (services.RetentionSettings)
 	Login          []SettingInput // login abuse guards (services.LoginGuardSettings)
@@ -56,6 +57,10 @@ templ AdminSettings(p *Page, f SettingsForm) {
 						<div data-order="1" style={ masonryOrder(1) }>
 							@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
 								@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
+								<hr/>
+								<div data-card="teams">
+									@SettingInputs(p, f.Teams)
+								</div>
 							}
 						</div>
 						<div data-order="2" style={ masonryOrder(2) }>

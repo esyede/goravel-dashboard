@@ -22,6 +22,15 @@ var (
 	ErrTokenTooLong = errors.New("team.settings.api.expires_too_far")
 )
 
+// TokenLimitError: the team already holds limit working tokens.
+type TokenLimitError struct {
+	Limit int
+}
+
+func (e *TokenLimitError) Error() string {
+	return "team.settings.api.limit_reached"
+}
+
 type ApiTokenService struct {
 }
 
@@ -62,8 +71,23 @@ func (r *ApiTokenService) Create(actor *models.User, team *models.Team, name str
 		ExpiresAt: expiresAt,
 	}
 
-	if err := facades.Orm().Query().Create(&token); err != nil {
-		return "", nil, fmt.Errorf("create api token: %w", err)
+	// Counted and created under the team row lock: two creates at once
+	// cannot both take the last slot.
+	limit := TeamLimit(team, LimitAPITokens)
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := lockTeam(tx, team.ID); err != nil {
+			return err
+		}
+		if activeTokensIn(tx, team) >= int64(limit) {
+			return &TokenLimitError{Limit: limit}
+		}
+		if err := tx.Create(&token); err != nil {
+			return fmt.Errorf("create api token: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", nil, err
 	}
 
 	// The creator hears about their new credential (M11 catalog, M14-3).
@@ -187,6 +211,25 @@ func (r *ApiTokenService) Page(team *models.Team, status string, limit, offset i
 	_ = query().OrderByDesc("id").Limit(limit).Offset(offset).Get(&tokens)
 
 	return tokens, total
+}
+
+// ActiveCount is how many of the team's tokens still work (neither revoked
+// nor expired); TeamLimit(team, LimitAPITokens) caps it.
+func (r *ApiTokenService) ActiveCount(team *models.Team) int64 {
+	return activeTokensIn(facades.Orm().Query(), team)
+}
+
+func activeTokensIn(query orm.Query, team *models.Team) int64 {
+	total, err := query.Model(&models.ApiToken{}).
+		Where("team_id", team.ID).
+		WhereNull("revoked_at").
+		Where("(expires_at IS NULL OR expires_at > ?)", carbon.NewDateTime(carbon.Now())).
+		Count()
+	if err != nil {
+		return 0
+	}
+
+	return total
 }
 
 // Count is how many tokens the team has (any status).

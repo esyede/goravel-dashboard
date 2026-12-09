@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"slices"
+	"strconv"
 
 	"goravel/app/support"
 )
@@ -365,11 +366,14 @@ type TokensData struct {
 	Status string // "" | active | expired | revoked
 	Total  int
 	Pager  Pager
+	// Active working tokens against the team's Limit (TeamLimit api_tokens).
+	Active int
+	Limit  int
 }
 
 templ TeamAPI(p *Page, d TokensData) {
 	@Shell(p) {
-		@ContentHeader(p, apiActions(p))
+		@ContentHeader(p, apiActions(p, d))
 		<section class="content">
 			if p.APIToken != "" {
 				<div class="alert alert-warning" x-data="{ copied: false }">
@@ -451,10 +455,17 @@ templ TeamAPI(p *Page, d TokensData) {
 	}
 }
 
-templ apiActions(p *Page) {
-	<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal">
-		<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
-	</button>
+templ apiActions(p *Page, d TokensData) {
+	<span class="text-muted small" data-token-usage>{ p.Tf("team.settings.api.usage", map[string]string{"used": strconv.Itoa(d.Active), "limit": strconv.Itoa(d.Limit)}) }</span>
+	if d.Active >= d.Limit {
+		<button type="button" class="btn btn-primary btn-sm" disabled title={ p.Tf("team.settings.api.limit_reached", map[string]string{"n": strconv.Itoa(d.Limit)}) }>
+			<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
+		</button>
+	} else {
+		<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal">
+			<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
+		</button>
+	}
 }
 
 templ tokenModal(p *Page) {

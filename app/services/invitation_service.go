@@ -26,8 +26,6 @@ var (
 	ErrInvitationEmailMismatch = errors.New("invitation.email_mismatch")
 	ErrInvitationPending       = errors.New("invitation.pending")
 	ErrInvitationAlreadyMember = errors.New("invitation.already_member")
-	ErrInvitationInOtherTeam   = errors.New("invitation.in_other_team")
-	ErrInvitationHasTeam       = errors.New("invitation.has_team")
 	ErrTeamMemberLimit         = errors.New("team.member_limit")
 )
 
@@ -58,10 +56,6 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 	if invitee, err := FindUserByEmail(email); err == nil {
 		if IsMember(team, invitee) {
 			return "", ErrInvitationAlreadyMember
-		}
-		// One team per user (D3): someone already in another team cannot join.
-		if HasTeam(invitee) {
-			return "", ErrInvitationInOtherTeam
 		}
 	}
 
@@ -237,32 +231,6 @@ func (r *InvitationService) decline(invitation *models.TeamInvitation) (*models.
 	return invitation, nil
 }
 
-// CancelPendingForEmail voids every pending invitation for the email (D3): the
-// user just became a team head and can never accept them.
-func (r *InvitationService) CancelPendingForEmail(email string) {
-	var invitations []models.TeamInvitation
-	_ = facades.Orm().Query().
-		Where("email", NormalizeEmail(email)).
-		WhereNull("accepted_at").
-		Get(&invitations)
-
-	for i := range invitations {
-		// Expired invites were never live for this user: remove them quietly
-		// rather than telling the inviter they were declined.
-		if support.TokenExpired(invitations[i].ExpiresAt) {
-			if _, err := facades.Orm().Query().
-				Where("id", invitations[i].ID).WhereNull("accepted_at").
-				Delete(&models.TeamInvitation{}); err != nil {
-				facades.Log().Error(fmt.Sprintf("cancel expired invitation: %v", err))
-			}
-			continue
-		}
-		if err := r.dropInvitation(&invitations[i]); err != nil {
-			facades.Log().Error(fmt.Sprintf("cancel invitation: %v", err))
-		}
-	}
-}
-
 // dropInvitation deletes one pending invitation and notifies its inviter (M11-1).
 func (r *InvitationService) dropInvitation(invitation *models.TeamInvitation) error {
 	result, err := facades.Orm().Query().
@@ -316,9 +284,6 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 	if IsMember(&team, user) {
 		return nil, ErrInvitationAlreadyMember
 	}
-	if HasTeam(user) {
-		return nil, ErrInvitationHasTeam
-	}
 
 	role := NormalizeRole(invitation.Role)
 	if role == "" {
@@ -351,9 +316,9 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 			return ErrTeamMemberLimit
 		}
 
-		// unique(team_user.user_id) rejects a concurrent second team (D3).
+		// unique(team_id, user_id) turns away a second accept meanwhile.
 		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: role}); err != nil {
-			return ErrInvitationHasTeam
+			return ErrInvitationAlreadyMember
 		}
 
 		return nil
@@ -366,10 +331,6 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
 		return nil, fmt.Errorf("set current team: %w", err)
 	}
-
-	// Membership voids every other pending invitation (D3): they can never be
-	// accepted now, so drop them and let those inviters know.
-	r.CancelPendingForEmail(user.Email)
 
 	// M11-1 triggers: the inviter hears back, the owner sees the join.
 	name := user.Name

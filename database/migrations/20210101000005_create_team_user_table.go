@@ -20,7 +20,7 @@ func (r *M20210101000005CreateTeamUserTable) Up() error {
 		table.UnsignedBigInteger("user_id")
 		table.String("role", 20)
 		table.TimestampsTz()
-		// One team per user (D3): a user owns or joins exactly one team.
+		// Replaced by unique(team_id, user_id) in 20210101000039 (D3).
 		table.Unique("user_id")
 		table.Foreign("team_id").References("id").On("teams").CascadeOnDelete()
 		table.Foreign("user_id").References("id").On("users").CascadeOnDelete()

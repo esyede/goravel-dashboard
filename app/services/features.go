@@ -68,6 +68,8 @@ var Features = []FeatureSpec{
 		{Key: "news.image_max_mb", Kind: KindInt, Default: "2", Min: 1, Max: 10},
 	}},
 	{Key: FeatureAPI, Group: "integrations", Settings: []SettingField{
+		// Working tokens per team at once (a plan's entitlement may override it, D24).
+		{Key: "limits.api_tokens", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
 		// Longest lifetime of a new token in days (0 = no limit): a leaked
 		// token should not work forever.
 		{Key: "api.max_token_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650},
@@ -149,6 +151,7 @@ func init() {
 		settingSpecs[FeatureSettingKey(feature.Key)] = SettingField{Kind: KindBool, Group: "features", Default: value}
 		registerSettingFields(feature.Key, feature.Settings)
 	}
+	registerSettingFields("teams", TeamSettings)
 	registerSettingFields("mail", MailSettings)
 	registerSettingFields("retention", RetentionSettings)
 	registerSettingFields("login_guard", LoginGuardSettings)

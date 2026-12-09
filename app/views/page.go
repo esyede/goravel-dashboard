@@ -44,6 +44,13 @@ type Team struct {
 	Allows map[string]bool
 }
 
+// TeamChoice is one entry of the header team menu.
+type TeamChoice struct {
+	ID      uint
+	Name    string
+	Current bool
+}
+
 // NotificationItem is one entry of the header bell.
 type NotificationItem struct {
 	ID    uint
@@ -91,6 +98,11 @@ type Page struct {
 	UserTwoFactor bool // 2FA is on for this user (and the feature is on)
 	KYCMaxMB      int  // per-photo upload limit (kyc.max_upload_mb)
 	Team          *Team
+	// MyTeams are the member's teams by name (the header team menu) and
+	// CanCreateTeam whether they may start another (limits.teams_per_user).
+	MyTeams       []TeamChoice
+	CanCreateTeam bool
+	Onboarded     bool
 	Unread        int64
 	KYCPending    int64  // admin: submissions waiting for review (sidebar badge)
 	KYCStatus     string // member: none | pending | approved | rejected ("" while KYC is off)
@@ -130,7 +142,10 @@ func newPage(ctx http.Context) *Page {
 			p.FlashSuccess = p.T(key)
 		}
 		if key, ok := session.Pull("flash.error").(string); ok {
-			p.FlashError = p.T(key)
+			p.FlashError = key
+			if support.IsLangKey(key) {
+				p.FlashError = p.T(key)
+			}
 		}
 		p.Errors = map[string]string{}
 		if values, ok := session.Pull("errors").(map[string]any); ok {
@@ -198,8 +213,8 @@ func NewPage(ctx http.Context) *Page {
 	permissions, _ := ctx.Value("teamPermissions").(map[string]any)
 	role, _ := ctx.Value("teamRole").(string)
 	if team == nil {
-		// Pages outside /teams/{team} (profile, notifications, 2FA) still
-		// show the user's team in the shell (one team per user, D3).
+		// Pages outside /teams/{team} (profile, notifications, 2FA) show
+		// the member's current team in the shell (D6).
 		team, role = services.TeamAndRoleOf(user)
 		if team != nil {
 			permissions = services.RolePermissions(role).Map()
@@ -214,6 +229,14 @@ func NewPage(ctx http.Context) *Page {
 			CanManageSettings: permissions["manage_settings"] == true,
 			Allows:            services.TeamAllowances(ctx, team),
 		}
+	}
+
+	p.Onboarded = user.Name != "" && user.TermsAcceptedAt != nil
+	if p.Onboarded {
+		for _, own := range services.TeamsOf(user) {
+			p.MyTeams = append(p.MyTeams, TeamChoice{ID: own.ID, Name: own.Name, Current: p.Team != nil && p.Team.ID == own.ID})
+		}
+		p.CanCreateTeam = services.CanCreateTeam(user)
 	}
 
 	if p.Feature(services.FeatureKYC) {

@@ -23,6 +23,7 @@ import (
 // Limit keys (per team). The default is the setting "limits.<key>".
 const (
 	LimitTeamInvites = "team_invites" // invited seats besides the owner
+	LimitAPITokens   = "api_tokens"   // working API tokens at once
 )
 
 // TeamCapabilities are the features a provider may grant or withhold per

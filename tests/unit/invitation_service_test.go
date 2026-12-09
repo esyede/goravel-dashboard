@@ -180,29 +180,25 @@ func (s *InvitationServiceTestSuite) TestInviteRequiresManageMembers() {
 	s.Equal(services.ErrTeamInvalidRole, err)
 }
 
-// D3: a user in another team can be neither invited nor accept.
-func (s *InvitationServiceTestSuite) TestOneTeamPerUser() {
+// D3: members of other teams can be invited and join; joining makes the team current.
+func (s *InvitationServiceTestSuite) TestMembersOfOtherTeamsCanJoin() {
 	raw, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
 	s.Nil(err)
 
 	budi := s.invitee("budi@example.com")
-	_, err = services.NewTeamService().CreateTeam(budi, "Budi's own")
+	own, err := services.NewTeamService().CreateTeam(budi, "Budi's own")
 	s.Nil(err)
 
-	// Becoming a team head voids the pending invitation (D3).
-	_, err = s.invites.Accept(budi, raw)
-	s.Equal(services.ErrInvitationNotFound, err)
+	// Starting a team keeps the pending invitation.
+	joined, err := s.invites.Accept(budi, raw)
+	s.Nil(err)
+	s.Equal(s.team.ID, joined.ID)
+	s.Equal(s.team.ID, budi.CurrentTeamID)
+	s.Len(services.TeamsOf(budi), 2)
+	s.Equal(services.RoleOwner, services.RoleFor(own, budi))
 
 	_, err = s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
-	s.NotNil(err)
-
-	s.invitee("citra@example.com")
-	citra, err := services.FindUserByEmail("citra@example.com")
-	s.Nil(err)
-	_, err = services.NewTeamService().CreateTeam(citra, "Citra's own")
-	s.Nil(err)
-	_, err = s.invites.Invite(s.owner, s.team, "citra@example.com", services.RoleEditor)
-	s.Equal(services.ErrInvitationInOtherTeam, err)
+	s.Equal(services.ErrInvitationAlreadyMember, err)
 }
 
 // D3: declining frees the seat and tells the inviter (M11-1).
@@ -233,21 +229,6 @@ func (s *InvitationServiceTestSuite) TestDeclineExpiredRejected() {
 
 	count, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("email", "budi@example.com").Count()
 	s.Equal(int64(1), count)
-}
-
-// D3: becoming a head user drops expired invites without a false "declined".
-func (s *InvitationServiceTestSuite) TestCancelPendingSkipsNotifyForExpired() {
-	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
-	s.Nil(err)
-	s.Nil(s.expireInvitations())
-
-	s.invites.CancelPendingForEmail("budi@example.com")
-
-	count, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("email", "budi@example.com").Count()
-	s.Equal(int64(0), count)
-	notified, _ := facades.Orm().Query().Model(&models.Notification{}).
-		Where("user_id", s.owner.ID).Where("type", "invite.declined").Count()
-	s.Equal(int64(0), notified)
 }
 
 // I4: an expired invitation frees its seat, so resending it must fit the cap.

@@ -55,6 +55,7 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 		SignupEnabled: all["auth.signup_enabled"] == "true", Maintenance: all["app.maintenance"] == "true",
 		TwoFactor: all["security.two_factor_enabled"] == "true", RequireAdmin2F: all["security.require_admin_2fa"] == "true",
 		Passkey:    all["security.passkey_enabled"] == "true",
+		Teams:      settingInputs(ctx, p, services.TeamSettings, nil, nil),
 		Mail:       settingInputs(ctx, p, services.MailSettings, nil, nil),
 		Retention:  settingInputs(ctx, p, services.RetentionSettings, nil, nil),
 		Login:      settingInputs(ctx, p, services.LoginGuardSettings, nil, nil),
@@ -71,7 +72,8 @@ func suppressedCount() int64 {
 
 // systemCards are the field lists of the System page's cards.
 func systemCards() []services.SettingField {
-	cards := append(slices.Clone(services.MailSettings), services.RetentionSettings...)
+	cards := append(slices.Clone(services.TeamSettings), services.MailSettings...)
+	cards = append(cards, services.RetentionSettings...)
 
 	return append(cards, services.LoginGuardSettings...)
 }
@@ -102,7 +104,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			values[key] = "false"
 		}
 	}
-	// The Mail, Retention and Login protection cards; a card left out of the request (an
+	// The Teams, Mail, Retention and Login protection cards; a card left out of the request (an
 	// older form) keeps its stored values.
 	cards := readSettingInputs(ctx, systemCards())
 	// An unchecked switch is not posted: it counts as sent (false) when
@@ -149,6 +151,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
 				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
 				Passkey:    values["security.passkey_enabled"] == "true",
+				Teams:      settingInputs(ctx, p, services.TeamSettings, values, errors),
 				Mail:       settingInputs(ctx, p, services.MailSettings, values, errors),
 				Retention:  settingInputs(ctx, p, services.RetentionSettings, values, errors),
 				Login:      settingInputs(ctx, p, services.LoginGuardSettings, values, errors),

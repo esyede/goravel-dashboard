@@ -93,27 +93,70 @@ func (s *TeamFlowTestSuite) TestSharedAuthTeamsListed() {
 	res.AssertSee([]string{"<b>Acme</b>", "· Owner"}, false)
 }
 
-// D3: a user holds one team — the create page redirects once they have one.
-func (s *TeamFlowTestSuite) TestCreatePageOnlyWithoutTeam() {
+// D3: members start teams up to the admin limit and switch between them.
+func (s *TeamFlowTestSuite) TestMembersStartTeamsUpToTheLimitAndSwitch() {
 	owner := s.User("Ayu", "ayu@example.com")
-	_, err := s.teams.CreateTeam(owner, "Acme")
+	first, err := s.teams.CreateTeam(owner, "First")
 	s.Nil(err)
 	cookie := s.MemberLogin("ayu@example.com")
 
-	res, err := s.Http(s.T()).WithCookie(cookie).Get("/teams/create")
-	s.Nil(err)
+	res := s.Get(cookie, "/teams/create")
 	res.AssertFound()
 	s.Equal("/dashboard", res.Headers().Get("Location"))
+	res = s.PostForm(cookie, "/teams", "name=Second")
+	s.Equal("/dashboard", res.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/dashboard", first.ID))), flashed("team.limit_reached"))
+	s.Equal(int64(1), s.teamCount())
 
-	res, err = s.Http(s.T()).WithCookie(cookie).
-		WithHeader("Content-Type", "application/x-www-form-urlencoded").
-		Post("/teams", strings.NewReader("name=Second"))
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_per_user": "2"}))
+	body := s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/dashboard", first.ID)))
+	s.Contains(body, "data-team-menu")
+	s.Contains(body, "data-create-team")
+
+	res = s.PostForm(cookie, "/teams", "name=Second")
+	var second models.Team
+	s.Nil(facades.Orm().Query().Where("name", "Second").FirstOrFail(&second))
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", second.ID), res.Headers().Get("Location"))
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", second.ID), s.Get(cookie, "/dashboard").Headers().Get("Location"))
+
+	// Opening a team makes it current; the menu lists both, the current one checked.
+	body = s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/dashboard", first.ID)))
+	s.Contains(body, "data-team-menu")
+	s.Contains(body, fmt.Sprintf(`<a href="/teams/%d/dashboard" aria-current="true"><i class="fa fa-check-circle text-primary"></i> First</a>`, first.ID))
+	s.Contains(body, fmt.Sprintf(`<a href="/teams/%d/dashboard"><i class="fa fa-circle-o text-muted"></i> Second</a>`, second.ID))
+	s.NotContains(body, "data-create-team")
+	s.Equal(fmt.Sprintf("/teams/%d/dashboard", first.ID), s.Get(cookie, "/dashboard").Headers().Get("Location"))
+
+	s.Equal("/dashboard", s.PostForm(cookie, "/teams", "name=Third").Headers().Get("Location"))
+	s.Equal(int64(2), s.teamCount())
+}
+
+// A member of someone else's team sees that team's role on its pages.
+func (s *TeamFlowTestSuite) TestTeamPagesUseTheRoleInThatTeam() {
+	owner := s.User("Ayu", "ayu@example.com")
+	acme, err := s.teams.CreateTeam(owner, "Acme")
 	s.Nil(err)
-	res.AssertFound()
+	budi := s.User("Budi", "budi@example.com")
+	own, err := s.teams.CreateTeam(budi, "Budi's own")
+	s.Nil(err)
+	s.Nil(facades.Orm().Query().Create(&models.TeamUser{TeamID: acme.ID, UserID: budi.ID, Role: services.RoleViewer}))
+	cookie := s.MemberLogin("budi@example.com")
 
+	body := s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/dashboard", acme.ID)))
+	s.Contains(body, "<b>Acme</b>")
+	s.Contains(body, "· Viewer")
+	s.Get(cookie, fmt.Sprintf("/teams/%d/settings/api", acme.ID)).AssertStatus(403)
+
+	body = s.Content(s.Get(cookie, fmt.Sprintf("/teams/%d/dashboard", own.ID)))
+	s.Contains(body, "· Owner")
+	s.Get(cookie, fmt.Sprintf("/teams/%d/settings/api", own.ID)).AssertOk()
+}
+
+func (s *TeamFlowTestSuite) teamCount() int64 {
 	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
 	s.Nil(err)
-	s.Equal(int64(1), total)
+
+	return total
 }
 
 func (s *TeamFlowTestSuite) TestCreateRenameDeleteFlow() {

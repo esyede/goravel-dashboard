@@ -198,3 +198,49 @@ func (s *ApiTokensUITestSuite) TestTokensFilterByStatus() {
 	s.Contains(onlyActive, fmt.Sprintf(`data-token="%d"`, active.ID))
 	s.NotContains(onlyActive, fmt.Sprintf(`data-token="%d"`, expired.ID))
 }
+
+// A team holds up to its limit of working tokens: revoked and expired ones
+// free a slot, and a plan's limit overrides the admin setting (D24).
+func (s *ApiTokensUITestSuite) TestTeamHoldsUpToItsLimitOfWorkingTokens() {
+	cookie := s.MemberLogin("budi@example.com")
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.api_tokens": "2"}))
+	_, first, err := s.tokens.Create(s.owner, s.team, "One", nil)
+	s.Nil(err)
+	_, _, err = s.tokens.Create(s.owner, s.team, "Two", nil)
+	s.Nil(err)
+
+	body := s.Content(s.Get(cookie, s.page))
+	s.Contains(body, "2 of 2 active keys")
+	s.Contains(body, `disabled title="This team already has 2 active API keys`)
+
+	res := s.PostForm(cookie, s.page, "name=Three")
+	s.Equal(s.page, res.Headers().Get("Location"))
+	s.Contains(s.Content(s.Get(cookie, s.page)),
+		`data-message="This team already has 2 active API keys, the most it may hold. Revoke one first."`)
+	s.Equal(int64(2), s.tokens.Count(s.team))
+
+	s.Nil(s.tokens.Revoke(s.owner, s.team, first))
+	s.PostForm(cookie, s.page, "name=Three").AssertFound()
+	s.Contains(s.Content(s.Get(cookie, s.page)), flashed("team.api.created"))
+
+	// An expired token does not count either.
+	_, err = facades.Orm().Query().Model(&models.ApiToken{}).Where("name", "Two").Update("expires_at", carbon.NewDateTime(carbon.Now().SubDay()))
+	s.Nil(err)
+	s.Equal(int64(1), s.tokens.ActiveCount(s.team))
+
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): "true"}))
+	s.T().Cleanup(services.ForgetBillingCache)
+	_, err = services.NewPlanService().Create(services.PlanInput{Code: "free", Name: "Free", Active: true, Default: true,
+		Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitAPITokens: 3}}})
+	s.Require().Nil(err)
+	services.ForgetBillingCache()
+
+	_, _, err = s.tokens.Create(s.owner, s.team, "Four", nil)
+	s.Nil(err)
+	_, _, err = s.tokens.Create(s.owner, s.team, "Five", nil)
+	s.Nil(err)
+	_, _, err = s.tokens.Create(s.owner, s.team, "Six", nil)
+	var full *services.TokenLimitError
+	s.Require().ErrorAs(err, &full)
+	s.Equal(3, full.Limit)
+}

@@ -94,24 +94,42 @@ func (s *TeamServiceTestSuite) TestAutoCreateTeamSkipsUnnamedUser() {
 	s.Nil(team)
 }
 
-// D3: a user owns or belongs to one team only.
-func (s *TeamServiceTestSuite) TestOneTeamPerUser() {
+// D3: a member starts up to limits.teams_per_user teams; joined ones do not count.
+func (s *TeamServiceTestSuite) TestTeamsPerUserLimit() {
 	_, err := s.teams.CreateTeam(s.owner, "Second")
-	s.Equal(services.ErrAlreadyInTeam, err)
+	s.Equal(services.ErrTeamLimitReached, err)
+	s.False(services.CanCreateTeam(s.owner))
 
 	member := s.member("budi@example.com", services.RoleEditor)
-	_, err = s.teams.CreateTeam(member, "Budi's own")
-	s.Equal(services.ErrAlreadyInTeam, err)
-
-	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
-	s.Nil(err)
-	s.Equal(int64(1), total)
-
-	// Leaving frees the user to start their own team.
-	s.Nil(s.teams.LeaveTeam(member, s.team))
 	own, err := s.teams.CreateTeam(member, "Budi's own")
 	s.Nil(err)
 	s.Equal(own.ID, services.TeamOf(member).ID)
+	s.Len(services.TeamsOf(member), 2)
+
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_per_user": "2"}))
+	second, err := s.teams.CreateTeam(s.owner, "Second")
+	s.Nil(err)
+	s.Equal(second.ID, s.owner.CurrentTeamID)
+	s.False(services.CanCreateTeam(s.owner))
+}
+
+// D6: the current team leads while the member still belongs to it, else
+// the first team they joined.
+func (s *TeamServiceTestSuite) TestTeamOfFollowsCurrentTeam() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_per_user": "2"}))
+	second, err := s.teams.CreateTeam(s.owner, "Second")
+	s.Nil(err)
+	s.Equal(second.ID, services.TeamOf(s.owner).ID)
+
+	s.Nil(s.teams.SwitchTo(s.owner, s.team))
+	var stored models.User
+	s.Nil(facades.Orm().Query().Where("id", s.owner.ID).First(&stored))
+	s.Equal(s.team.ID, stored.CurrentTeamID)
+	s.Equal(s.team.ID, services.TeamOf(&stored).ID)
+
+	s.Nil(s.teams.DeleteTeam(s.owner, s.team))
+	stored.CurrentTeamID = 0
+	s.Equal(second.ID, services.TeamOf(&stored).ID)
 }
 
 func (s *TeamServiceTestSuite) TestRolePermissions() {

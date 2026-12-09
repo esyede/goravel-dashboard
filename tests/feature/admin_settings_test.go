@@ -86,6 +86,20 @@ func (s *AdminSettingsTestSuite) TestInvalidValuesFlashedAsFieldErrors() {
 	s.Contains(body, fieldError("signup_enabled", "admin.settings.errors.invalid"))
 }
 
+// The Access card sets how many teams one member may start.
+func (s *AdminSettingsTestSuite) TestAccessCardSetsTeamsPerMember() {
+	cookie := s.login()
+	body := s.Content(s.Get(cookie, "/admin/settings"))
+	s.Contains(body, `data-card="teams"`)
+	s.Contains(body, `name="limits__teams_per_user" value="1"`)
+
+	s.PatchForm(cookie, "/admin/settings", "name=SaaS+Starter&default_locale=en&limits__teams_per_user=3").AssertFound()
+	s.Equal(3, services.NewSettingsService().Int(nil, "limits.teams_per_user"))
+
+	s.PatchForm(cookie, "/admin/settings", "name=SaaS+Starter&default_locale=en&limits__teams_per_user=0")
+	s.Equal(3, services.NewSettingsService().Int(nil, "limits.teams_per_user"))
+}
+
 func (s *AdminSettingsTestSuite) TestGuestsRedirected() {
 	res, err := s.Http(s.T()).Get("/admin/settings")
 	s.Nil(err)

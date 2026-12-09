@@ -78,7 +78,7 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	cookie := s.MemberLogin("budi@example.com")
 
 	s.Get(cookie, "/dashboard").AssertFound()
-	// One team per user (D3): the create page and a second team bounce back.
+	// At the teams-per-member limit (D3) the create page and a second team bounce back.
 	s.Equal("/dashboard", s.Get(cookie, "/teams/create").Headers().Get("Location"))
 	s.Equal("/dashboard", s.post(cookie, "/teams", "name=Side").Headers().Get("Location"))
 	s.Get(cookie, base+"/dashboard").AssertOk()
