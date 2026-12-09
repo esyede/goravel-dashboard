@@ -29,3 +29,17 @@ func TestRecipientRejection(t *testing.T) {
 		}
 	}
 }
+
+// Only a server on this machine may take mail without TLS.
+func TestIsLoopback(t *testing.T) {
+	for _, host := range []string{"localhost", "127.0.0.1", "127.0.0.2", "::1", "[::1]"} {
+		if !isLoopback(host) {
+			t.Errorf("%s: want loopback", host)
+		}
+	}
+	for _, host := range []string{"smtp.example.com", "10.0.0.5", "localhost.evil.test", "0.0.0.0"} {
+		if isLoopback(host) {
+			t.Errorf("%s: want remote", host)
+		}
+	}
+}

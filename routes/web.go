@@ -185,12 +185,12 @@ func Web() {
 	// Billing (D25, owner only — checked in the controller and services).
 	billing := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(services.FeatureBilling))
 	billing.Get("/teams/{team}/billing", billingController.Show)
-	billing.Post("/teams/{team}/billing/trial", billingController.Trial)
-	billing.Post("/teams/{team}/billing/checkout", billingController.Checkout)
+	billing.Middleware(frameworkmiddleware.Throttle("billing")).Post("/teams/{team}/billing/trial", billingController.Trial)
+	billing.Middleware(frameworkmiddleware.Throttle("billing")).Post("/teams/{team}/billing/checkout", billingController.Checkout)
 	billing.Post("/teams/{team}/billing/cancel", billingController.Cancel)
 	billing.Post("/teams/{team}/billing/resume", billingController.Resume)
 	billing.Get("/teams/{team}/billing/invoices/{invoice}", billingController.Invoice)
-	billing.Post("/teams/{team}/billing/invoices/{invoice}/pay", billingController.Pay)
+	billing.Middleware(frameworkmiddleware.Throttle("billing")).Post("/teams/{team}/billing/invoices/{invoice}/pay", billingController.Pay)
 	billing.Post("/teams/{team}/billing/invoices/{invoice}/cancel", billingController.CancelInvoice)
 	// Payment gateway callbacks (/api/webhooks/{gateway}): never
 	// feature-gated (a payment that arrives after billing was switched off

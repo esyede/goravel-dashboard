@@ -14,6 +14,7 @@ import (
 var maintenanceExemptPathPrefixes = []string{
 	"/admin",
 	"/api/v1",
+	"/api/webhooks/",
 	"/impersonation/exit",
 	"/locale/",
 	"/ui/",

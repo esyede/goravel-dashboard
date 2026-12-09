@@ -33,7 +33,7 @@ func TestAdminHtmxTestSuite(t *testing.T) {
 
 func (s *AdminHtmxTestSuite) SetupTest() {
 	s.TruncateAllTables()
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "root@example.com", Locale: "en"}))
+	s.Admin("Root", "root@example.com")
 	raw, err := services.NewAdminAuthService().RequestMagicLink("root@example.com")
 	s.Nil(err)
 	res, err := s.Http(s.T()).Post("/admin/login/magic/"+raw, nil)

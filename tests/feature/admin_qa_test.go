@@ -37,7 +37,7 @@ func (s *AdminQATestSuite) SetupTest() {
 
 func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 	// Seed: admin + a member with a team so detail pages have content.
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 	user := &models.User{TermsAcceptedAt: carbon.NewDateTime(carbon.Now()), Name: "Budi", Email: "budi@example.com", Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(user))
 	team, err := services.NewTeamService().CreateTeam(user, "Acme")

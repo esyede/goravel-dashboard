@@ -44,9 +44,13 @@ var (
 	ErrBillingTrialUsed     = errors.New("billing.errors.trial_used")
 	ErrBillingInvoice       = errors.New("billing.errors.invoice_closed")
 	ErrBillingChannel       = errors.New("billing.errors.channel")
+	ErrBillingAttempts      = errors.New("billing.errors.too_many_attempts")
 	ErrBillingNoChange      = errors.New("billing.errors.no_change")
 	ErrBillingNotSubscribed = errors.New("billing.errors.not_subscribed")
 )
+
+// MaxPaymentAttempts caps the gateway transactions one invoice may open.
+const MaxPaymentAttempts = 10
 
 // TeamBilling is a team's billing situation.
 type TeamBilling struct {
@@ -465,6 +469,11 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 	}
 	if r.TransactionLive(invoice) && deref(invoice.PaymentMethod) == channel.Code {
 		return nil
+	}
+	// Each attempt opens a real transaction at the gateway; switching methods
+	// without end would flood the merchant account.
+	if invoice.Attempts >= MaxPaymentAttempts {
+		return ErrBillingAttempts
 	}
 	gateway, found := FindPaymentGateway(channel.Gateway)
 	if !found || !gateway.Configured() {

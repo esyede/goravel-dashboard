@@ -346,7 +346,7 @@ func (r *BillingController) uintInput(ctx http.Context, key string) uint {
 func (r *BillingController) flashError(ctx http.Context, err error) {
 	for _, known := range []error{
 		services.ErrBillingForbidden, services.ErrBillingPlan, services.ErrBillingTrialUsed, services.ErrBillingInvoice,
-		services.ErrBillingChannel, services.ErrBillingNotSubscribed,
+		services.ErrBillingChannel, services.ErrBillingAttempts, services.ErrBillingNotSubscribed,
 	} {
 		if errors.Is(err, known) {
 			support.FlashError(ctx, known.Error())

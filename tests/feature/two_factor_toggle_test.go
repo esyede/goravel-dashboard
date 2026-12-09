@@ -37,10 +37,12 @@ func (s *TwoFactorToggleTestSuite) SetupTest() {
 	s.twoFactor = services.NewTwoFactorService()
 }
 
-// Default: the 2FA feature is off — pages 404 and nothing is prompted.
-func (s *TwoFactorToggleTestSuite) TestDefaultsHideTwoFactor() {
+// With the 2FA feature off (it is on by default), pages 404 and nothing is
+// prompted.
+func (s *TwoFactorToggleTestSuite) TestSwitchedOffHidesTwoFactor() {
 	s.User("Budi", "budi@example.com")
 	s.Admin("Root", "admin@saas.test")
+	s.Empty(s.settings.Update(map[string]string{"security.two_factor_enabled": "false"}))
 
 	cookie := s.MemberLogin("budi@example.com")
 	s.get(cookie, "/settings/two-factor").AssertNotFound()
@@ -75,6 +77,7 @@ func (s *TwoFactorToggleTestSuite) TestSwitchOffKeepsEnrolledAccountsProtected()
 	admin := s.Admin("Root", "admin@saas.test")
 	s.arm(user)
 	s.arm(admin)
+	s.Empty(s.settings.Update(map[string]string{"security.two_factor_enabled": "false"}))
 
 	s.assertNotChallenged(false, "budi@example.com", "/login/2fa")
 	s.assertNotChallenged(true, "admin@saas.test", "/login/2fa")

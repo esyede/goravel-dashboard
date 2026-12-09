@@ -614,6 +614,41 @@ func (s *BillingTestSuite) TestFeatureOffKeepsTheCallback() {
 	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
 }
 
+// A payment made during maintenance is still recorded: a callback refused
+// then may never be retried.
+func (s *BillingTestSuite) TestMaintenanceKeepsTheCallback() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+
+	s.Empty(services.NewSettingsService().Update(map[string]string{"app.maintenance": "true"}))
+	s.Get(s.ownerCookie, s.url("/billing")).AssertStatus(http.StatusServiceUnavailable)
+	body := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
+}
+
+// Each attempt opens a real gateway transaction, so an invoice allows only
+// so many.
+func (s *BillingTestSuite) TestPaymentAttemptsAreCapped() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	_, err = facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Update("attempts", services.MaxPaymentAttempts)
+	s.Require().Nil(err)
+
+	s.PostForm(s.ownerCookie, s.invoiceURL(invoice)+"/pay", "method=BRIVA").AssertFound()
+	s.Empty(s.tripay.created)
+	s.ErrorIs(s.billing.Pay(s.owner, s.team, s.lastInvoice(), "BRIVA"), services.ErrBillingAttempts)
+}
+
+// Trials, checkouts and payments are capped per member and per team.
+func (s *BillingTestSuite) TestCheckoutsAreThrottled() {
+	for range 10 {
+		s.PostForm(s.ownerCookie, s.url("/billing/checkout"), "plan=0&period=monthly").AssertFound()
+	}
+	s.PostForm(s.ownerCookie, s.url("/billing/checkout"), "plan=0&period=monthly").AssertStatus(http.StatusTooManyRequests)
+}
+
 // ---- helpers ----------------------------------------------------------------
 
 func (s *BillingTestSuite) plan(plans *services.PlanService, input services.PlanInput) *models.Plan {

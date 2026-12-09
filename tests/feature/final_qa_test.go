@@ -228,10 +228,7 @@ func (s *FinalQATestSuite) logFiles() []string {
 }
 
 func (s *FinalQATestSuite) admin() *models.Admin {
-	admin := &models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}
-	s.Nil(facades.Orm().Query().Create(admin))
-
-	return admin
+	return s.Admin("Root", "admin@saas.test")
 }
 
 func (s *FinalQATestSuite) invitation(team *models.Team, by *models.User, email string) models.TeamInvitation {

@@ -62,11 +62,16 @@ func sendSMTP(settings SMTP, to, subject, html string) error {
 	if err := client.Hello("localhost"); err != nil {
 		return err
 	}
+	// A relay reached in the clear would expose the password and every
+	// sign-in link to the network; only a server on this machine may go
+	// without TLS.
 	if settings.Port != 465 {
 		if ok, _ := client.Extension("STARTTLS"); ok {
 			if err := client.StartTLS(tlsConfig); err != nil {
 				return fmt.Errorf("smtp starttls: %w", err)
 			}
+		} else if !isLoopback(settings.Host) {
+			return fmt.Errorf("smtp: %s does not offer STARTTLS", addr)
 		}
 	}
 	if settings.Username != "" {
@@ -131,4 +136,13 @@ func recipientRejection(to string, err error) *RecipientRejectedError {
 	}
 
 	return &RecipientRejectedError{To: to, Reason: fmt.Sprintf("%d %s", reply.Code, message)}
+}
+
+func isLoopback(host string) bool {
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

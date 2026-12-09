@@ -69,8 +69,11 @@ func (s *FeatureSuite) QueueMails() func() []string {
 	}
 }
 
-// Admin creates a platform admin.
+// Admin creates a platform admin who signs in with a link alone: the
+// required 2FA (on by default) is switched off, so tests reach the panel
+// without setting it up. Tests of the requirement switch it back on.
 func (s *FeatureSuite) Admin(name, email string) *models.Admin {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"security.require_admin_2fa": "false"}))
 	admin := &models.Admin{Name: name, Email: email, Locale: "en"}
 	s.Nil(facades.Orm().Query().Create(admin))
 

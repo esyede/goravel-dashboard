@@ -3,10 +3,8 @@ package feature
 import (
 	"testing"
 
-	"github.com/goravel/framework/facades"
 	"github.com/stretchr/testify/suite"
 
-	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/tests"
 )
@@ -45,7 +43,7 @@ func (s *LimitsTestSuite) TestDefaultsAndValidation() {
 // The limits are edited in their features' settings modal (Settings ›
 // Features); the System page no longer has them.
 func (s *LimitsTestSuite) TestAdminEditsLimits() {
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 	admin := s.AdminLogin("admin@saas.test")
 
 	s.NotContains(s.Content(s.Get(admin, "/admin/settings")), "team_invite_limit")

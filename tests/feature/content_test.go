@@ -54,7 +54,7 @@ func (s *ContentTestSuite) SetupTest() {
 	s.team = team
 	s.member = s.MemberLogin("budi@example.com")
 
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 	s.admin = s.AdminLogin("admin@saas.test")
 }
 

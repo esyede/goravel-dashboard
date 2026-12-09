@@ -168,7 +168,7 @@ func (s *DevicesTestSuite) TestEmailLinksAreThrottledPerLink() {
 func (s *DevicesTestSuite) TestAdminSignsUserOutEverywhere() {
 	budi := s.User("Budi", "budi@example.com")
 	phone := s.login("budi@example.com", uaIPhone)
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 	admin := s.adminLogin("admin@saas.test")
 
 	detail := s.Content(s.get(admin, uaMacChrome, fmt.Sprintf("/admin/users/%d", budi.ID)))
@@ -207,7 +207,7 @@ func (s *DevicesTestSuite) TestFeatureOff() {
 // Impersonation is the admin's session, not one of the member's devices.
 func (s *DevicesTestSuite) TestImpersonationIsNotADevice() {
 	budi := s.User("Budi", "budi@example.com")
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 	admin := s.adminLogin("admin@saas.test")
 
 	res := s.post(admin, uaMacChrome, fmt.Sprintf("/admin/users/%d/impersonate", budi.ID))

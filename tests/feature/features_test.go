@@ -44,7 +44,7 @@ func (s *FeaturesTestSuite) SetupTest() {
 	s.Nil(err)
 	s.member = s.sessionFrom(s.Http(s.T()).Post("/login/magic/"+raw, nil))
 
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "root@example.com", Locale: "en"}))
+	s.Admin("Root", "root@example.com")
 	adminRaw, err := services.NewAdminAuthService().RequestMagicLink("root@example.com")
 	s.Nil(err)
 	s.admin = s.sessionFrom(s.Http(s.T()).Post("/admin/login/magic/"+adminRaw, nil))

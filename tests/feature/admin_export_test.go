@@ -131,7 +131,7 @@ func (s *AdminExportTestSuite) loginUser(email string) *http.Cookie {
 }
 
 func (s *AdminExportTestSuite) loginAdmin(email string) *http.Cookie {
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: email, Locale: "en"}))
+	s.Admin("Root", email)
 
 	raw, err := s.admins.RequestMagicLink(email)
 	s.Nil(err)

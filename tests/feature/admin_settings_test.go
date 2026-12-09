@@ -111,7 +111,7 @@ func (s *AdminSettingsTestSuite) TestGuestsRedirected() {
 }
 
 func (s *AdminSettingsTestSuite) login() *http.Cookie {
-	s.Nil(facades.Orm().Query().Create(&models.Admin{Name: "Root", Email: "admin@saas.test", Locale: "en"}))
+	s.Admin("Root", "admin@saas.test")
 
 	raw, err := s.auth.RequestMagicLink("admin@saas.test")
 	s.Nil(err)

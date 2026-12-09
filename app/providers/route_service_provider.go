@@ -125,6 +125,16 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		}
 	})
 
+	// Starting a trial, a checkout or a payment calls the gateway, so each is
+	// capped per member and per team.
+	facades.RateLimiter().ForWithLimits("billing", func(ctx http.Context) []http.Limit {
+		limits := []http.Limit{limit.PerMinutes(10, 20).By("team:" + ctx.Request().Route("team"))}
+		if user := support.User(ctx); user != nil {
+			limits = append(limits, limit.PerMinutes(10, 10).By("user:"+strconv.FormatUint(uint64(user.ID), 10)))
+		}
+		return limits
+	})
+
 	// api.rate_per_minute requests / minute / token (60 by default, §4.7);
 	// the key is a hash, never the raw secret.
 	facades.RateLimiter().ForWithLimits("api", func(ctx http.Context) []http.Limit {
