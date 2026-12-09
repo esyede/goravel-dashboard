@@ -131,7 +131,7 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		raw := strings.TrimSpace(strings.TrimPrefix(ctx.Request().Header("Authorization"), "Bearer "))
 		perMinute, key := sizedBucket(ctx, "api.rate_per_minute", "token")
 		return []http.Limit{
-			limit.PerMinutes(1, perMinute).By(key + support.HashToken(raw)),
+			limit.PerMinutes(1, perMinute).By(key + support.HashToken(raw)).Response(apiRateLimited),
 		}
 	})
 }
@@ -143,4 +143,13 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 func sizedBucket(ctx http.Context, setting, bucket string) (int, string) {
 	n := max(services.NewSettingsService().Int(ctx, setting), 1)
 	return n, bucket + ":" + strconv.Itoa(n) + ":"
+}
+
+// apiRateLimited answers a throttled API call in the API's error envelope
+// (docs/api.md); the throttle has already set Retry-After and the
+// X-RateLimit headers.
+func apiRateLimited(ctx http.Context) {
+	ctx.Response().Json(http.StatusTooManyRequests, support.APIErrorBody(
+		"rate_limited", facades.Lang(ctx).Get("api.errors.rate_limited"), nil,
+	)).Abort()
 }

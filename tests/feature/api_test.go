@@ -196,7 +196,12 @@ func (s *ApiTestSuite) TestRateFollowsItsSetting() {
 		res.AssertUnauthorized()
 		s.Equal("2", res.Headers().Get("X-RateLimit-Limit"))
 	}
-	s.request("Basic one", "GET", "/api/v1/me", "").AssertTooManyRequests()
+	limited := s.request("Basic one", "GET", "/api/v1/me", "")
+	limited.AssertTooManyRequests()
+	body, err := limited.Json()
+	s.Nil(err)
+	s.Equal(map[string]any{"message": "Too many requests. Slow down.", "code": "rate_limited"}, body["error"])
+	s.NotEmpty(limited.Headers().Get("Retry-After"))
 }
 
 func (s *ApiTestSuite) user(name, email string) *models.User {
