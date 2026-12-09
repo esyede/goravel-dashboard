@@ -198,6 +198,44 @@ func (s *BillingTestSuite) TestTrialIsOncePerOwner() {
 	s.ErrorIs(s.billing.StartTrial(s.owner, fresh, s.pro.ID), services.ErrBillingTrialUsed)
 }
 
+// Two of the owner's teams share one trial: the second is refused and
+// nothing is written for it.
+func (s *BillingTestSuite) TestTrialIsOncePerOwnerAcrossTeams() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_per_user": "3"}))
+	other, err := services.NewTeamService().CreateTeam(s.owner, "Acme 2")
+	s.Require().Nil(err)
+
+	s.Nil(s.billing.StartTrial(s.owner, s.team, s.pro.ID))
+	s.ErrorIs(s.billing.StartTrial(s.owner, other, s.pro.ID), services.ErrBillingTrialUsed)
+	exists, err := facades.Orm().Query().Model(&models.Subscription{}).Where("team_id", other.ID).Exists()
+	s.Nil(err)
+	s.False(exists)
+	s.Equal(services.BillingFree, s.billing.Status(other).State)
+}
+
+// A payment for an invoice cancelled by a later checkout is recorded, but
+// once that later invoice is paid it does not switch the plan back.
+func (s *BillingTestSuite) TestLateCallbackOfCancelledInvoiceKeepsNewerPlan() {
+	first, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	second, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().NotEqual(first.ID, second.ID)
+
+	body := s.callbackBody(second.Number+"-1", "T0001REF0002", "PAID", 49000)
+	s.callback(body, sign(string(body))).AssertOk()
+	body = s.callbackBody(first.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+
+	var late models.Invoice
+	s.Nil(facades.Orm().Query().Where("id", first.ID).FirstOrFail(&late))
+	s.Equal(models.InvoicePaid, late.Status, "the money is recorded")
+	services.ForgetBillingCache()
+	status := s.billing.Status(s.team)
+	s.Equal(services.BillingActive, status.State)
+	s.Equal(s.lite.ID, status.Subscription.PlanID, "the newer paid plan stays")
+}
+
 // Grace covers a late renewal, not a plan the owner cancelled.
 func (s *BillingTestSuite) TestNoGraceAfterCancellingRenewal() {
 	s.Nil(s.billing.Grant(s.team, s.pro.ID, 30))

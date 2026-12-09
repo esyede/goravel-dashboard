@@ -129,24 +129,40 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 		return "", ErrTeamForbidden
 	}
 
-	// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
-	if support.TokenExpired(invitation.ExpiresAt) && r.SlotsUsed(team) >= int64(TeamLimit(team, LimitTeamInvites)) {
-		return "", ErrTeamMemberLimit
-	}
-	if err := spendDailyInviteMail(team); err != nil {
-		return "", err
-	}
-
 	raw, hash, err := support.GenerateToken()
 	if err != nil {
 		return "", err
 	}
 
+	// Under the team row lock, like Invite and accept: the seat count holds
+	// and an invitation accepted or revoked meanwhile is not revived.
+	limit := int64(TeamLimit(team, LimitTeamInvites))
 	expiresAt := carbon.NewDateTime(carbon.Now().AddHours(int(InvitationTTL().Hours())))
-	if _, err := facades.Orm().Query().Table("team_invitations").
-		Where("id = ?", invitation.ID).
-		Update(map[string]any{"token_hash": hash, "expires_at": expiresAt}); err != nil {
-		return "", fmt.Errorf("resend invitation: %w", err)
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := lockTeam(tx, team.ID); err != nil {
+			return err
+		}
+		// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
+		if support.TokenExpired(invitation.ExpiresAt) && slotsUsedIn(tx, team) >= limit {
+			return ErrTeamMemberLimit
+		}
+		result, err := tx.Table("team_invitations").
+			Where("id = ? AND accepted_at IS NULL", invitation.ID).
+			Update(map[string]any{"token_hash": hash, "expires_at": expiresAt})
+		if err != nil {
+			return fmt.Errorf("resend invitation: %w", err)
+		}
+		if result.RowsAffected == 0 {
+			if exists, _ := tx.Model(&models.TeamInvitation{}).Where("id", invitation.ID).Exists(); !exists {
+				return ErrInvitationNotFound
+			}
+			return ErrInvitationUsed
+		}
+
+		return spendDailyInviteMail(team)
+	})
+	if err != nil {
+		return "", err
 	}
 
 	invitation.TokenHash = hash
@@ -326,13 +342,14 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
 			return fmt.Errorf("lock user: %w", err)
 		}
-		if joinedTeams(tx, user) >= joinLimit {
-			return ErrInvitationJoinLimit
-		}
 		// The team row lock serialises accepts and invites, so the seat
-		// count below cannot be raced past the cap (I4).
+		// count below cannot be raced past the cap (I4). Both locks come
+		// before any plain read: MySQL fixes its snapshot at the first one.
 		if err := lockTeam(tx, team.ID); err != nil {
 			return err
+		}
+		if joinedTeams(tx, user) >= joinLimit {
+			return ErrInvitationJoinLimit
 		}
 		// Claim the invitation atomically so a link can never be used twice (I3, I5).
 		result, err := tx.Table("team_invitations").

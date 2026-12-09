@@ -21,7 +21,7 @@ import (
 // every period is an invoice the owner pays).
 //
 //   - A team without a live subscription is on the default plan (free).
-//   - A trial gives a paid plan for billing.trial_days, once per team.
+//   - A trial gives a paid plan for billing.trial_days, once per owner.
 //   - A paid period ends at ends_at; billing.renewal_days before that a
 //     renewal invoice is issued; after the end the plan keeps working for
 //     billing.grace_days, then the team falls back to the default plan.
@@ -108,12 +108,26 @@ func lockedSubscription(tx orm.Query, teamID uint) (*models.Subscription, error)
 // edit it, then saves it in the same transaction. change gets nil when the
 // team never had one; returning a nil subscription skips the save.
 func (r *BillingService) mutateSubscription(teamID uint, change func(sub *models.Subscription) (*models.Subscription, error)) error {
+	return r.mutateSubscriptionIn(teamID, func(_ orm.Query, sub *models.Subscription) (*models.Subscription, error) {
+		return change(sub)
+	})
+}
+
+// mutateSubscriptionIn is mutateSubscription for a change that writes more
+// rows in the same transaction. A team without a subscription row is
+// serialised on its team row instead.
+func (r *BillingService) mutateSubscriptionIn(teamID uint, change func(tx orm.Query, sub *models.Subscription) (*models.Subscription, error)) error {
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
 		sub, err := lockedSubscription(tx, teamID)
 		if err != nil {
 			return err
 		}
-		sub, err = change(sub)
+		if sub == nil {
+			if err := lockTeam(tx, teamID); err != nil {
+				return err
+			}
+		}
+		sub, err = change(tx, sub)
 		if err != nil || sub == nil {
 			return err
 		}
@@ -218,7 +232,7 @@ func monthlyEquivalent(plan *models.Plan, period string) uint64 {
 	return plan.PriceMonthly
 }
 
-// StartTrial puts the team on plan for billing.trial_days, once per team.
+// StartTrial puts the team on plan for billing.trial_days, once per owner.
 func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planID uint) error {
 	if err := owner(actor, team); err != nil {
 		return err
@@ -228,19 +242,26 @@ func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planI
 		return err
 	}
 
-	if ownerUsedTrial(team) {
-		return ErrBillingTrialUsed
-	}
-
-	err = r.mutateSubscription(team.ID, func(sub *models.Subscription) (*models.Subscription, error) {
+	return r.mutateSubscriptionIn(team.ID, func(tx orm.Query, sub *models.Subscription) (*models.Subscription, error) {
 		status := TeamBilling{State: subscriptionState(sub), TrialDays: billingDays("trial_days"), TrialUsed: sub != nil && sub.TrialUsedAt != nil}
 		if !status.CanTrial() {
+			return nil, ErrBillingTrialUsed
+		}
+		// One trial per owner, not per team: a new team after deleting the
+		// old one gets none. Claimed in this transaction, so two of the
+		// owner's teams cannot both start one.
+		now := carbon.Now()
+		claimed, err := tx.Table("users").Where("id", team.OwnerID).WhereNull("trial_used_at").
+			Update("trial_used_at", carbon.NewDateTime(now))
+		if err != nil {
+			return nil, fmt.Errorf("record trial: %w", err)
+		}
+		if claimed.RowsAffected == 0 {
 			return nil, ErrBillingTrialUsed
 		}
 		if sub == nil {
 			sub = &models.Subscription{TeamID: team.ID}
 		}
-		now := carbon.Now()
 		sub.PlanID, sub.Period = plan.ID, models.PeriodTrial
 		sub.StartsAt = carbon.NewDateTime(now)
 		sub.EndsAt = carbon.NewDateTime(now.Copy().AddDays(status.TrialDays))
@@ -249,22 +270,6 @@ func (r *BillingService) StartTrial(actor *models.User, team *models.Team, planI
 
 		return sub, nil
 	})
-	if err != nil {
-		return err
-	}
-
-	// One trial per owner, not per team: a new team after deleting the old
-	// one gets none (claimed atomically, so two teams cannot race it).
-	claimed, err := facades.Orm().Query().Table("users").Where("id", team.OwnerID).WhereNull("trial_used_at").
-		Update("trial_used_at", carbon.NewDateTime(carbon.Now()))
-	if err != nil {
-		return fmt.Errorf("record trial: %w", err)
-	}
-	if claimed.RowsAffected == 0 {
-		facades.Log().Warning(fmt.Sprintf("team %d: owner %d already had a trial", team.ID, team.OwnerID))
-	}
-
-	return nil
 }
 
 // ownerUsedTrial reports whether the team's owner already had a trial on
@@ -547,8 +552,8 @@ func deref(value *string) string {
 
 // HandleCallback processes a gateway's callback (its signature is checked
 // by the gateway). A payment is applied once (the invoice is claimed
-// atomically) and always honoured, even for an invoice cancelled
-// meanwhile: the money was received.
+// atomically) and always recorded, even for an invoice cancelled
+// meanwhile: the money was received (markPaid decides whether it applies).
 func (r *BillingService) HandleCallback(gatewayName string, body []byte, header func(string) string) error {
 	gateway, ok := FindPaymentGateway(gatewayName)
 	if !ok {
@@ -609,6 +614,9 @@ func (r *BillingService) invoiceForEvent(gatewayName string, event *PaymentEvent
 }
 
 // markPaid claims the invoice as paid once, then extends the subscription.
+// Locks are taken as Checkout takes them (billing, then the invoice), and
+// before any plain read, so MySQL's snapshot sees what the lock holders
+// committed.
 func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, event *PaymentEvent) error {
 	paidAt := carbon.Now()
 	if event.PaidAt > 0 {
@@ -617,23 +625,43 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 	var team models.Team
 	applied := false
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := lockBilling(tx, invoice.TeamID); err != nil {
+			return err
+		}
+		var prior models.Invoice
+		if err := tx.Where("id", invoice.ID).LockForUpdate().First(&prior); err != nil {
+			return err
+		}
+		if prior.Status == models.InvoicePaid {
+			// A different gateway reference means a second payment (another
+			// channel) reached us: money to refund by hand.
+			if deref(prior.GatewayReference) != event.Reference {
+				facades.Log().Error(fmt.Sprintf("%s callback %s: invoice %s was already paid by %s; refund the duplicate payment", gatewayName, event.Reference, invoice.Number, deref(prior.GatewayReference)))
+			}
+			return nil
+		}
 		result, err := tx.Model(&models.Invoice{}).Where("id", invoice.ID).Where("status <> ?", models.InvoicePaid).Update(map[string]any{
 			"status": models.InvoicePaid, "paid_at": carbon.NewDateTime(paidAt), "gateway": gatewayName, "gateway_status": PaymentPaid,
 			"gateway_reference": event.Reference, "fee_customer": event.FeeCustomer, "total_amount": event.TotalAmount,
 		})
-		if err != nil {
+		if err != nil || result.RowsAffected == 0 {
 			return err
-		}
-		if result.RowsAffected == 0 {
-			// Already paid. A different gateway reference means a second
-			// payment (another channel) reached us: money to refund by hand.
-			if deref(invoice.GatewayReference) != event.Reference {
-				facades.Log().Error(fmt.Sprintf("%s callback %s: invoice %s was already paid by %s; refund the duplicate payment", gatewayName, event.Reference, invoice.Number, deref(invoice.GatewayReference)))
-			}
-			return nil
 		}
 		if err := tx.Where("id", invoice.ID).First(invoice); err != nil {
 			return err
+		}
+		// The money is recorded either way, but a withdrawn invoice paid
+		// after a newer one must not undo that one's plan (D25).
+		if prior.Status == models.InvoiceCanceled || prior.Status == models.InvoiceExpired {
+			newer, err := tx.Model(&models.Invoice{}).Where("team_id", invoice.TeamID).Where("status", models.InvoicePaid).
+				Where("id > ?", invoice.ID).Exists()
+			if err != nil {
+				return err
+			}
+			if newer {
+				facades.Log().Warning(fmt.Sprintf("%s callback %s: %s invoice %s paid after a newer paid invoice; not applied, refund it", gatewayName, event.Reference, prior.Status, invoice.Number))
+				return nil
+			}
 		}
 		if err := tx.Where("id", invoice.TeamID).First(&team); err != nil {
 			return err

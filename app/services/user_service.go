@@ -81,25 +81,29 @@ func (r *UserService) Unsuspend(user *models.User) error {
 // Delete hard-deletes the user with cascades (I9) and anonymizes their
 // activity rows to keep the audit trail intact (I17).
 func (r *UserService) Delete(user *models.User) error {
-	owns, err := facades.Orm().Query().Model(&models.Team{}).Where("owner_id", user.ID).Count()
-	if err != nil {
-		return fmt.Errorf("count owned teams: %w", err)
-	}
-	if owns > 0 {
-		return ErrUserOwnsTeams
-	}
-
 	// One transaction for every row: a failure leaves the account whole
 	// (not half-anonymised). KYC files go only after the commit.
 	kyc := NewKYCService()
 	var files []string
-	err = facades.Orm().Transaction(func(tx orm.Query) error {
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// Team creation locks the owner's row too, so the owned-teams check
+		// cannot miss a team created meanwhile.
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+			return fmt.Errorf("lock user: %w", err)
+		}
+		owns, err := tx.Model(&models.Team{}).Where("owner_id", user.ID).Count()
+		if err != nil {
+			return fmt.Errorf("count owned teams: %w", err)
+		}
+		if owns > 0 {
+			return ErrUserOwnsTeams
+		}
 		if err := r.anonymizeActivity(tx, user); err != nil {
 			return err
 		}
 
 		// KYC documents are identity data; the files outlive the rows otherwise.
-		var err error
 		if files, err = kyc.deleteRows(tx, user); err != nil {
 			return err
 		}

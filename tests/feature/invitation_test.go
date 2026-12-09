@@ -460,3 +460,25 @@ func (s *InvitationFlowTestSuite) TestMemberJoinsLimitedNumberOfTeams() {
 	s.Nil(facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&invitation))
 	s.Nil(invitation.AcceptedAt)
 }
+
+// A resend that races the invitee's accept finds the invitation used: no
+// new token, so no mail goes out.
+func (s *InvitationFlowTestSuite) TestResendOfAcceptedInvitationSendsNoMail() {
+	mails := s.QueueMails()
+	member := s.User("Budi", "budi@example.com")
+	raw, err := s.invitations.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Require().Nil(err)
+	var stale models.TeamInvitation
+	s.Require().Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&stale))
+
+	_, err = s.invitations.Accept(member, raw)
+	s.Require().Nil(err)
+	sent := len(mails())
+
+	_, err = s.invitations.Resend(s.owner, s.team, &stale)
+	s.ErrorIs(err, services.ErrInvitationUsed)
+	s.Len(mails(), sent)
+	var row models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("id", stale.ID).FirstOrFail(&row))
+	s.Equal(support.HashToken(raw), row.TokenHash)
+}
