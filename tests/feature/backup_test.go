@@ -320,7 +320,11 @@ func (s *BackupTestSuite) TestRestorePutsTheBackupBack() {
 
 	_, err = facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("name", "Changed")
 	s.Require().Nil(err)
-	s.User("Later", "later@example.com")
+	later := s.User("Later", "later@example.com")
+	added, err := services.NewBannerService().Create(services.BannerInput{Title: "Added later", Active: true, Image: pngBytes()})
+	s.Require().Nil(err)
+	s.Nil(os.MkdirAll(filepath.Join(s.uploads, services.KYCFolder), 0o755))
+	s.Nil(os.WriteFile(filepath.Join(s.uploads, services.KYCFolder, "0123abcd.bin"), []byte("sealed"), 0o600))
 	s.Nil(services.NewBannerService().Delete(banner))
 	s.NoFileExists(filepath.Join(s.uploads, services.BannerFolder, banner.ImageFile))
 
@@ -340,8 +344,14 @@ func (s *BackupTestSuite) TestRestorePutsTheBackupBack() {
 	s.Nil(err)
 	s.Equal(pngBytes(), data)
 
+	// Uploads added after the backup went with their rows.
+	s.NoFileExists(filepath.Join(s.uploads, services.BannerFolder, added.ImageFile))
+	s.NoFileExists(filepath.Join(s.uploads, services.KYCFolder, "0123abcd.bin"))
+
+	// An id handed out after the backup is not handed out again: a session
+	// still holding it must not sign in to the new account.
 	fresh := s.User("Fresh", "fresh@example.com")
-	s.Greater(fresh.ID, user.ID)
+	s.Greater(fresh.ID, later.ID)
 }
 
 // A zip that is not a backup is refused before anything is touched.

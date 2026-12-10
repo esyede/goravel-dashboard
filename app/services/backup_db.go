@@ -478,8 +478,10 @@ func restoreTable(tx orm.Query, table string, entry *zip.File) (int64, error) {
 }
 
 // resetSequences moves Postgres sequences past the restored ids (rows went
-// in with their ids, which a sequence does not see). Other databases follow
-// the highest id on their own.
+// in with their ids, which a sequence does not see). A sequence never goes
+// back below where it was: an id handed out after the backup could be
+// handed out again, and a session still holding it would sign in to the
+// new account. Other databases follow the highest id on their own.
 func resetSequences(tx orm.Query, tables []string) error {
 	if facades.Orm().Query().Driver() != postgres.Name {
 		return nil
@@ -496,8 +498,9 @@ func resetSequences(tx orm.Query, tables []string) error {
 			quoted := `"` + strings.ReplaceAll(table, `"`, `""`) + `"`
 			name := `"` + strings.ReplaceAll(column.Name, `"`, `""`) + `"`
 			if _, err := tx.Exec(fmt.Sprintf(
-				"SELECT setval(pg_get_serial_sequence(?, ?), COALESCE(MAX(%s), 0) + 1, false) FROM %s", name, quoted,
-			), quoted, column.Name); err != nil {
+				"SELECT setval(pg_get_serial_sequence(?, ?), GREATEST(COALESCE(MAX(%s), 0) + 1, nextval(pg_get_serial_sequence(?, ?))), false) FROM %s",
+				name, quoted,
+			), quoted, column.Name, quoted, column.Name); err != nil {
 				return fmt.Errorf("sequence of %s.%s: %w", table, column.Name, err)
 			}
 		}

@@ -781,10 +781,52 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 		}
 		result.Uploads++
 	}
+	removeUnreferencedUploads(diskName)
 	ForgetSettingsCache()
 	_ = facades.Cache().Flush()
 
 	return result, nil
+}
+
+// removeUnreferencedUploads deletes the uploads no restored row refers to:
+// added after the backup, they belong to rows the restore removed (KYC
+// documents among them must not outlive their rows). The restore itself
+// is done, so a failure here is only logged.
+func removeUnreferencedUploads(diskName string) {
+	tx, err := facades.DB().BeginTransaction()
+	if err != nil {
+		facades.Log().Error("restore cleanup: " + err.Error())
+		return
+	}
+	keys, err := backupUploadKeys(tx)
+	_ = tx.Commit()
+	if err != nil {
+		facades.Log().Error("restore cleanup: " + err.Error())
+		return
+	}
+	keep := map[string]bool{}
+	for _, key := range keys {
+		keep[key] = true
+	}
+	disk, err := Disk(diskName)
+	if err != nil {
+		facades.Log().Error("restore cleanup: " + err.Error())
+		return
+	}
+	for _, folder := range []string{KYCFolder, BannerFolder, NewsImageFolder} {
+		names, err := disk.Files(folder)
+		if err != nil {
+			continue // no such folder yet
+		}
+		for _, name := range names {
+			key := UploadKey(folder, filepath.Base(name))
+			if validUploadKey(key) && !keep[key] {
+				if err := disk.Delete(key); err != nil {
+					facades.Log().Error("restore cleanup " + key + ": " + err.Error())
+				}
+			}
+		}
+	}
 }
 
 func readManifest(archive *zip.Reader) (*backupManifest, error) {
