@@ -91,8 +91,14 @@ func subscriptionOf(team *models.Team) *models.Subscription {
 }
 
 // lockedSubscription loads the team's subscription inside tx with a row
-// lock, so concurrent writers (webhook, cron, owner, admin) serialise.
+// lock, so concurrent writers (webhook, cron, owner, admin) serialise. The
+// team row is locked first, every time: a team without a subscription waits
+// on the same lock as one with it, and every billing writer takes the two
+// in the same order.
 func lockedSubscription(tx orm.Query, teamID uint) (*models.Subscription, error) {
+	if err := lockTeam(tx, teamID); err != nil {
+		return nil, err
+	}
 	var row models.Subscription
 	if err := tx.Where("team_id", teamID).LockForUpdate().First(&row); err != nil {
 		return nil, err
@@ -114,18 +120,12 @@ func (r *BillingService) mutateSubscription(teamID uint, change func(sub *models
 }
 
 // mutateSubscriptionIn is mutateSubscription for a change that writes more
-// rows in the same transaction. A team without a subscription row is
-// serialised on its team row instead.
+// rows in the same transaction.
 func (r *BillingService) mutateSubscriptionIn(teamID uint, change func(tx orm.Query, sub *models.Subscription) (*models.Subscription, error)) error {
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
 		sub, err := lockedSubscription(tx, teamID)
 		if err != nil {
 			return err
-		}
-		if sub == nil {
-			if err := lockTeam(tx, teamID); err != nil {
-				return err
-			}
 		}
 		sub, err = change(tx, sub)
 		if err != nil || sub == nil {
@@ -355,15 +355,11 @@ func (r *BillingService) Checkout(actor *models.User, team *models.Team, planID 
 	return invoice, nil
 }
 
-// lockBilling serialises writers of a team's billing: the subscription row
-// (the lock the renewal cron takes), or the team row while it has none.
+// lockBilling serialises writers of a team's billing (see lockedSubscription).
 func lockBilling(tx orm.Query, teamID uint) error {
-	sub, err := lockedSubscription(tx, teamID)
-	if err != nil || sub != nil {
-		return err
-	}
+	_, err := lockedSubscription(tx, teamID)
 
-	return lockTeam(tx, teamID)
+	return err
 }
 
 // lockTeam takes the team row's lock inside tx (seat counts, billing).
@@ -522,15 +518,22 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 	}
 	// Only the payment columns, and only while unpaid: a full Save of this
 	// row could undo a callback that marked it paid meanwhile.
-	if _, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Where("status", models.InvoiceUnpaid).
+	recorded, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Where("status", models.InvoiceUnpaid).
 		Update(map[string]any{
 			"gateway": invoice.Gateway, "gateway_reference": invoice.GatewayReference, "gateway_merchant_ref": invoice.GatewayMerchantRef,
 			"gateway_status": invoice.GatewayStatus, "payment_method": invoice.PaymentMethod, "payment_name": invoice.PaymentName,
 			"pay_code": invoice.PayCode, "checkout_url": invoice.CheckoutURL, "qr_url": invoice.QrURL,
 			"fee_customer": invoice.FeeCustomer, "total_amount": invoice.TotalAmount, "instructions": invoice.Instructions,
 			"transaction_expires_at": invoice.TransactionExpiresAt,
-		}); err != nil {
+		})
+	if err != nil {
 		return fmt.Errorf("save invoice payment: %w", err)
+	}
+	if recorded.RowsAffected == 0 {
+		// Paid or canceled while the gateway answered: its transaction stays
+		// open there, and a payment on it still finds the invoice by number.
+		facades.Log().Warning(fmt.Sprintf("payment %s opened for invoice %s, no longer unpaid", payment.Reference, invoice.Number))
+		return ErrBillingInvoice
 	}
 
 	return nil
@@ -580,7 +583,13 @@ func (r *BillingService) HandleCallback(gatewayName string, body []byte, header 
 		return r.markPaid(invoice, gatewayName, event)
 	case PaymentExpired, PaymentFailed, PaymentRefund:
 		if deref(invoice.GatewayReference) == event.Reference {
-			_, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Update("gateway_status", event.Status)
+			// A paid invoice keeps its PAID unless the gateway refunds it: an
+			// expiry or failure arriving late must not mask the payment.
+			query := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID)
+			if event.Status != PaymentRefund {
+				query = query.Where("status <> ?", models.InvoicePaid)
+			}
+			_, err := query.Update("gateway_status", event.Status)
 			if event.Status == PaymentRefund {
 				facades.Log().Warning(fmt.Sprintf("%s refund %s for invoice %s: adjust the subscription by hand", gatewayName, event.Reference, invoice.Number))
 			}
@@ -667,15 +676,17 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 			return err
 		}
 		applied = true
+		if err := r.apply(tx, &team, invoice); err != nil {
+			return err
+		}
 
-		return r.apply(tx, &team, invoice)
+		return cancelOpenInvoicesIn(tx, &team, invoice.ID)
 	})
 	if err != nil {
 		return fmt.Errorf("apply payment: %w", err)
 	}
 	if applied {
 		ForgetBillingCache()
-		r.cancelOpenInvoices(&team, invoice.ID)
 		r.notifyPaid(&team, invoice)
 	}
 
@@ -802,10 +813,19 @@ func openInvoiceIn(tx orm.Query, team *models.Team, kind string) *models.Invoice
 
 // cancelOpenInvoices cancels the team's unpaid invoices except keep.
 func (r *BillingService) cancelOpenInvoices(team *models.Team, keep uint) {
-	if _, err := facades.Orm().Query().Model(&models.Invoice{}).Where("team_id", team.ID).Where("status", models.InvoiceUnpaid).
-		Where("id <> ?", keep).Update("status", models.InvoiceCanceled); err != nil {
-		facades.Log().Error(fmt.Sprintf("cancel invoices: %v", err))
+	if err := cancelOpenInvoicesIn(facades.Orm().Query(), team, keep); err != nil {
+		facades.Log().Error(err.Error())
 	}
+}
+
+// cancelOpenInvoicesIn is cancelOpenInvoices through query (a transaction).
+func cancelOpenInvoicesIn(query orm.Query, team *models.Team, keep uint) error {
+	if _, err := query.Model(&models.Invoice{}).Where("team_id", team.ID).Where("status", models.InvoiceUnpaid).
+		Where("id <> ?", keep).Update("status", models.InvoiceCanceled); err != nil {
+		return fmt.Errorf("cancel invoices: %w", err)
+	}
+
+	return nil
 }
 
 // issue creates an unpaid invoice (prices copied in).
@@ -815,10 +835,23 @@ func (r *BillingService) issue(team *models.Team, plan *models.Plan, period, kin
 
 // issueWith creates the invoice through query (a transaction or not).
 func (r *BillingService) issueWith(query orm.Query, team *models.Team, plan *models.Plan, period, kind string, due *carbon.Carbon, by *uint) (*models.Invoice, error) {
-	random := make([]byte, 3)
-	_, _ = rand.Read(random)
+	// A number drawn twice would fail the insert, and with it the caller's
+	// transaction: draw again while it is taken.
+	number := ""
+	for range 5 {
+		random := make([]byte, 3)
+		_, _ = rand.Read(random)
+		number = fmt.Sprintf("INV-%s-%s", carbon.Now().Format("Ymd"), strings.ToUpper(hex.EncodeToString(random)))
+		taken, err := query.Model(&models.Invoice{}).Where("number", number).Exists()
+		if err != nil {
+			return nil, fmt.Errorf("check invoice number: %w", err)
+		}
+		if !taken {
+			break
+		}
+	}
 	row := models.Invoice{
-		Number: fmt.Sprintf("INV-%s-%s", carbon.Now().Format("Ymd"), strings.ToUpper(hex.EncodeToString(random))),
+		Number: number,
 		TeamID: team.ID, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
 		Status: models.InvoiceUnpaid, Amount: plan.Price(period), DueAt: carbon.NewDateTime(due), CreatedBy: by,
 	}

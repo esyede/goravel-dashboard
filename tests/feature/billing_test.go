@@ -734,3 +734,18 @@ func (s *BillingTestSuite) callback(body []byte, signature string) testinghttp.R
 
 	return res
 }
+
+// A late expiry or failure callback does not mask a payment.
+func (s *BillingTestSuite) TestLateExpiryKeepsThePaidStatus() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	body := s.callbackBody(invoice.Number+"-1", "T0001LATE", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+	body = s.callbackBody(invoice.Number+"-1", "T0001LATE", "EXPIRED", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+
+	var stored models.Invoice
+	s.Nil(facades.Orm().Query().Where("id", invoice.ID).FirstOrFail(&stored))
+	s.Equal(models.InvoicePaid, stored.Status)
+	s.Equal("PAID", *stored.GatewayStatus)
+}

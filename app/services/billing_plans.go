@@ -196,8 +196,13 @@ func (r *PlanService) Update(row *models.Plan, input PlanInput) error {
 
 func (r *PlanService) save(row *models.Plan, create bool) error {
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
-		// One default plan at most.
+		// One default plan at most. Saves marking a default lock the plans
+		// first, so the second clears the first.
 		if row.IsDefault {
+			var ids []uint
+			if err := tx.Model(&models.Plan{}).LockForUpdate().Pluck("id", &ids); err != nil {
+				return err
+			}
 			if _, err := tx.Model(&models.Plan{}).Where("is_default", true).Where("id <> ?", row.ID).Update("is_default", false); err != nil {
 				return err
 			}
