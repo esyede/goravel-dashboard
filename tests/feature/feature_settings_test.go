@@ -1,6 +1,7 @@
 package feature
 
 import (
+	"encoding/json"
 	"io"
 	nethttp "net/http"
 	"net/http/httptest"
@@ -257,6 +258,7 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 // Drive. Only an address with this session's state is taken; the token and
 // folder can never be posted through the form.
 func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
+	var made []string
 	google := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		switch {
 		case r.URL.Path == "/token":
@@ -267,9 +269,14 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 			}
 			_, _ = w.Write([]byte(`{"access_token":"at","expires_in":3600,"refresh_token":"rt-1"}`))
 		case r.Method == nethttp.MethodGet && r.URL.Path == "/api/files":
-			s.Contains(r.URL.Query().Get("q"), "name = 'saas_starter_backup'")
+			if q := r.URL.Query().Get("q"); strings.Contains(q, "'root' in parents") {
+				s.Contains(q, "name = 'saas_starter_backup'")
+			}
 			_, _ = w.Write([]byte(`{"files":[]}`))
 		case r.Method == nethttp.MethodPost && r.URL.Path == "/api/files":
+			var folder struct{ Name string }
+			_ = json.NewDecoder(r.Body).Decode(&folder)
+			made = append(made, folder.Name)
 			_, _ = w.Write([]byte(`{"id":"folder-1","name":"saas_starter_backup"}`))
 		default:
 			w.WriteHeader(nethttp.StatusNotFound)
@@ -320,6 +327,7 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code&scope=https://www.googleapis.com/auth/drive.file").AssertFound()
 	s.Equal("rt-1", s.settings.String(nil, "gdrive.refresh_token"))
 	s.Equal("folder-1", s.settings.String(nil, "gdrive.folder_id"))
+	s.Equal([]string{"saas_starter_backup", "backups", "blobs"}, made, "the backup folders are made once, at connect")
 	s.Equal("gdrive", s.settings.String(nil, "backup.disk"))
 	s.True(services.FeatureEnabled(nil, services.FeatureBackup))
 	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code").AssertStatus(422) // a state is used once

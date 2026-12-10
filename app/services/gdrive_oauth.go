@@ -175,6 +175,14 @@ func GDriveConnect(code, verifier string) (string, error) {
 		facades.Log().Error(fmt.Sprintf("gdrive connect: backup folder: %v", err))
 		return "", ErrGDriveExchange
 	}
+	// Made now, while nothing else writes: Drive allows two folders of one
+	// name, and a backup and a disk test both making it later would split
+	// the archives between them.
+	creds.FolderID = folder
+	if _, _, err := newGDriveCore(func() gdriveCredentials { return creds }).resolveParent(BackupBlobFolder+"/.keep", true); err != nil {
+		facades.Log().Error(fmt.Sprintf("gdrive connect: backup folders: %v", err))
+		return "", ErrGDriveExchange
+	}
 	if errs := NewSettingsService().Update(map[string]string{
 		"gdrive.refresh_token":           refresh,
 		"gdrive.folder_id":               folder,
