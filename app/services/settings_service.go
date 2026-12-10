@@ -27,6 +27,16 @@ const settingsCacheKey = "settings.cache"
 // memory store, a change reaches the other replicas within settings.cache_ttl.
 const settingsStoreKey = "settings.rows"
 
+// settingsVersionKey is bumped on every write; the rows are cached under
+// the version read before them. A reader that read the rows just before a
+// write stores them under the old version, which no later reader asks for,
+// so a stale copy never outlives the write.
+const settingsVersionKey = "settings.version"
+
+func settingsRowsKey() string {
+	return fmt.Sprintf("%s.%d", settingsStoreKey, facades.Cache().GetInt64(settingsVersionKey, 0))
+}
+
 // SettingField describes one whitelisted setting key (I12). Feature specs
 // (features.go) and the system cards (setting_fields.go) declare their
 // fields with it; the admin forms are rendered from the same list.
@@ -174,7 +184,7 @@ func loadSettings() *settingsSnapshot {
 	// Cached as JSON text: a string survives any cache store (redis, file),
 	// where a raw map would come back as something else and every setting
 	// would silently fall back to its default.
-	raw, err := rememberRaw(settingsStoreKey, time.Duration(ttl)*time.Second, func() (any, error) {
+	raw, err := rememberRaw(settingsRowsKey(), time.Duration(ttl)*time.Second, func() (any, error) {
 		return load()
 	})
 	if err != nil {
@@ -212,7 +222,9 @@ func newSettingsSnapshot(raw string, stored map[string]string) *settingsSnapshot
 // ForgetSettingsCache drops the cached settings rows; call it after writing
 // the settings table outside Update.
 func ForgetSettingsCache() {
-	facades.Cache().Forget(settingsStoreKey)
+	if _, err := facades.Cache().Increment(settingsVersionKey); err != nil {
+		facades.Log().Error("settings cache: " + err.Error())
+	}
 	support.ForgetDisplayZone()
 }
 
@@ -379,7 +391,7 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 	// One transaction: a form saves all of its fields or none of them.
 	defer ForgetSettingsCache()
 	failed := ""
-	err := facades.Orm().Transaction(func(tx orm.Query) error {
+	save := func(tx orm.Query) error {
 		for key, value := range safe {
 			encoded, err := json.Marshal(value)
 			if err != nil {
@@ -396,7 +408,13 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 		}
 
 		return nil
-	})
+	}
+	err := facades.Orm().Transaction(save)
+	// A save beside this one inserted a key first: once more, which now
+	// updates that row.
+	if support.UniqueViolation(err) {
+		err = facades.Orm().Transaction(save)
+	}
 	if err != nil {
 		facades.Log().Error(fmt.Sprintf("save setting %s: %v", failed, err))
 		errors[failed] = "app.errors.server"
