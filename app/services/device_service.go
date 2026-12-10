@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
@@ -150,7 +151,7 @@ func enforceDeviceLimit(tx orm.Query, user *models.User, keep uint) error {
 func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 	id, ok := sessionDeviceID(ctx)
 	if !ok {
-		_, _ = r.Register(ctx, user, false)
+		r.registerSession(ctx, user)
 		return true
 	}
 
@@ -166,6 +167,32 @@ func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 	}
 
 	return true
+}
+
+// registerSession registers a session that has no device yet, once: its
+// first requests may run together, and the session each one saves is its
+// own copy, so the device id is shared through the cache under a lock on
+// the session.
+func (r *DeviceService) registerSession(ctx http.Context, user *models.User) {
+	session := ctx.Request().Session()
+	if session == nil {
+		_, _ = r.Register(ctx, user, false)
+		return
+	}
+	key := "device:session:" + support.HashToken(session.GetID())
+	facades.Cache().Lock(key+":lock", 10*time.Second).Block(5*time.Second, func() {
+		if id := facades.Cache().GetInt(key, 0); id > 0 {
+			session.Put(DeviceSessionKey, uint(id))
+			return
+		}
+		row, err := r.Register(ctx, user, false)
+		if err != nil {
+			return
+		}
+		if err := facades.Cache().Put(key, int(row.ID), 10*time.Minute); err != nil {
+			facades.Log().Warning(fmt.Sprintf("device session %d: %v", row.ID, err))
+		}
+	})
 }
 
 // CurrentDeviceID is the session's device row id (0 when none).
