@@ -5,7 +5,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
@@ -296,4 +299,33 @@ func (s *DevicesTestSuite) del(cookie *http.Cookie, ua, uri string) testinghttp.
 	s.Nil(err)
 
 	return res
+}
+
+// A session's first requests may run together: the device is registered
+// once and both get its id.
+func (s *DevicesTestSuite) TestOverlappingFirstRequestsRegisterOneDevice() {
+	session := fmt.Sprintf("session-%d", time.Now().UnixNano())
+	var calls atomic.Int64
+	register := func() (uint, error) {
+		id := calls.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		return uint(id), nil
+	}
+
+	ids := make([]uint, 2)
+	var wg sync.WaitGroup
+	for i := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ids[i], _ = services.RegisterDeviceOnce(session, register)
+		}()
+	}
+	wg.Wait()
+	s.Equal([]uint{1, 1}, ids)
+	s.Equal(int64(1), calls.Load(), "one device for the session")
+
+	other, ok := services.RegisterDeviceOnce(session+"-other", register)
+	s.True(ok)
+	s.Equal(uint(2), other)
 }

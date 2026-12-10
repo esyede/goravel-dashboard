@@ -169,30 +169,49 @@ func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 	return true
 }
 
-// registerSession registers a session that has no device yet, once: its
-// first requests may run together, and the session each one saves is its
-// own copy, so the device id is shared through the cache under a lock on
-// the session.
+// registerSession registers a session that has no device yet.
 func (r *DeviceService) registerSession(ctx http.Context, user *models.User) {
 	session := ctx.Request().Session()
 	if session == nil {
 		_, _ = r.Register(ctx, user, false)
 		return
 	}
-	key := "device:session:" + support.HashToken(session.GetID())
+	id, ok := RegisterDeviceOnce(session.GetID(), func() (uint, error) {
+		row, err := r.Register(ctx, user, false)
+		if err != nil {
+			return 0, err
+		}
+		return row.ID, nil
+	})
+	if ok {
+		session.Put(DeviceSessionKey, id)
+	}
+}
+
+// RegisterDeviceOnce runs register once for a session and hands every
+// request of it the same device id: a session's first requests may run
+// together, and the session each one saves is its own copy, so the id is
+// shared through the cache under a lock on the session. ok is false when
+// another request of the session is still at it (the next one picks the
+// device up) or register failed.
+func RegisterDeviceOnce(sessionID string, register func() (uint, error)) (uint, bool) {
+	key := "device:session:" + support.HashToken(sessionID)
+	id := 0
 	facades.Cache().Lock(key+":lock", 10*time.Second).Block(5*time.Second, func() {
-		if id := facades.Cache().GetInt(key, 0); id > 0 {
-			session.Put(DeviceSessionKey, uint(id))
+		if id = facades.Cache().GetInt(key, 0); id > 0 {
 			return
 		}
-		row, err := r.Register(ctx, user, false)
+		registered, err := register()
 		if err != nil {
 			return
 		}
-		if err := facades.Cache().Put(key, int(row.ID), 10*time.Minute); err != nil {
-			facades.Log().Warning(fmt.Sprintf("device session %d: %v", row.ID, err))
+		id = int(registered)
+		if err := facades.Cache().Put(key, id, 10*time.Minute); err != nil {
+			facades.Log().Warning(fmt.Sprintf("device session %d: %v", id, err))
 		}
 	})
+
+	return uint(id), id > 0
 }
 
 // CurrentDeviceID is the session's device row id (0 when none).
