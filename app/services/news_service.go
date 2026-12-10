@@ -387,7 +387,9 @@ func (r *NewsService) NotifyDue() (int, int, error) {
 				return articles, written + count, err
 			}
 		}
-		if _, err := facades.Orm().Query().Table("news").Where("id", due[i].ID).
+		// Still published: one moved back to draft is told about again when
+		// it goes out.
+		if _, err := facades.Orm().Query().Table("news").Where("id", due[i].ID).Where("published_at <= ?", newsNow()).
 			Update(map[string]any{"notified_at": carbon.NewDateTime(carbon.Now()), "notify_lease_until": nil}); err != nil {
 			return articles, written + count, fmt.Errorf("finish news %d: %w", due[i].ID, err)
 		}
@@ -402,7 +404,7 @@ func (r *NewsService) NotifyDue() (int, int, error) {
 // it; cursor is the last member already notified.
 func (r *NewsService) leaseNews(id uint) (bool, uint, error) {
 	now := carbon.Now()
-	leased, err := facades.Orm().Query().Table("news").Where("id", id).WhereNull("notified_at").
+	leased, err := facades.Orm().Query().Table("news").Where("id", id).Where("published_at <= ?", newsNow()).WhereNull("notified_at").
 		Where(func(q orm.Query) orm.Query {
 			return q.WhereNull("notify_lease_until").OrWhere("notify_lease_until < ?", carbon.NewDateTime(now))
 		}).
@@ -460,8 +462,10 @@ func (r *NewsService) notifyMembers(row *models.News, cursor uint) (int, error) 
 		if err := facades.Orm().Transaction(func(tx orm.Query) error {
 			// The cursor moves with the batch, and only while this run still
 			// holds the article: a run that lost its lease (stalled past it)
-			// writes nothing more.
-			moved, err := tx.Table("news").Where("id", row.ID).Where("notify_cursor", cursor).
+			// writes nothing more. An article moved back to draft or to a
+			// later time stops here too, and resumes from this cursor when it
+			// goes out.
+			moved, err := tx.Table("news").Where("id", row.ID).Where("notify_cursor", cursor).Where("published_at <= ?", newsNow()).
 				Update(map[string]any{
 					"notify_cursor":      next,
 					"notify_lease_until": carbon.NewDateTime(carbon.Now().AddSeconds(int(newsNotifyLease.Seconds()))),
