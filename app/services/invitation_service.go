@@ -374,17 +374,18 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: role}); err != nil {
 			return ErrInvitationAlreadyMember
 		}
+		// With the membership: a failure here must not leave the member
+		// joined but still looking at their old team.
+		if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
+			return fmt.Errorf("set current team: %w", err)
+		}
 
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-
 	user.CurrentTeamID = team.ID
-	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
-		return nil, fmt.Errorf("set current team: %w", err)
-	}
 
 	// M11-1 triggers: the inviter hears back, the owner sees the join.
 	name := user.Name

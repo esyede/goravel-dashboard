@@ -282,28 +282,33 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 		return ErrTeamInvalidRole
 	}
 
-	result, err := facades.Orm().Query().Table("team_user").
-		Where("team_id = ? AND user_id = ?", team.ID, member.ID).
-		Update(map[string]any{"role": role, "updated_at": carbon.NewDateTime(carbon.Now())})
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		result, err := tx.Table("team_user").
+			Where("team_id = ? AND user_id = ?", team.ID, member.ID).
+			Update(map[string]any{"role": role, "updated_at": carbon.NewDateTime(carbon.Now())})
+		if err != nil {
+			return fmt.Errorf("set role: %w", err)
+		}
+		// MySQL reports changed rows, not matched ones: a same-second repeat
+		// of the same role affects 0 rows, so confirm membership before
+		// failing.
+		if result.RowsAffected == 0 {
+			exists, _ := tx.Table("team_user").
+				Where("team_id = ? AND user_id = ?", team.ID, member.ID).Exists()
+			if !exists {
+				return ErrTeamNotFound
+			}
+		}
+		// Tokens are minted only with manage_settings: a role without it must
+		// not keep reading the team through tokens made under the old role.
+		// Revoked with the role change, in one transaction.
+		if !RolePermissions(role).ManageSettings {
+			return revokeTeamTokens(tx, member.ID, team.ID)
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("set role: %w", err)
-	}
-	// MySQL reports changed rows, not matched ones: a same-second repeat of
-	// the same role affects 0 rows, so confirm membership before failing.
-	if result.RowsAffected == 0 {
-		exists, _ := facades.Orm().Query().Table("team_user").
-			Where("team_id = ? AND user_id = ?", team.ID, member.ID).Exists()
-		if !exists {
-			return ErrTeamNotFound
-		}
-	}
-
-	// Tokens are minted only with manage_settings: a role without it must
-	// not keep reading the team through tokens made under the old role.
-	if !RolePermissions(role).ManageSettings {
-		if err := NewApiTokenService().RevokeForUser(member.ID, team.ID); err != nil {
-			return err
-		}
+		return err
 	}
 
 	notify(member, "permissions.changed", map[string]string{"team": team.Name},
@@ -314,18 +319,26 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 
 // RemoveMember: owner removes anyone, admins remove editors/viewers (I1, I2).
 func (r *TeamService) RemoveMember(user *models.User, team *models.Team, member *models.User) error {
-	role := RoleFor(team, member)
-	if role == "" {
-		return ErrTeamNotFound
-	}
-	if role == RoleOwner {
+	if IsOwner(team, member) {
 		return ErrTeamOwnerProtected
 	}
-	if !AllowsRole(AbilityManageMember, team, user, role) {
-		return ErrTeamForbidden
-	}
-
-	if err := r.dropMembership(team, member); err != nil {
+	// The role is read under a lock, so a promotion committed meanwhile is
+	// the one checked.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var row struct{ Role string }
+		if err := tx.Table("team_user").Select("role").
+			Where("team_id = ? AND user_id = ?", team.ID, member.ID).LockForUpdate().Scan(&row); err != nil {
+			return fmt.Errorf("read role: %w", err)
+		}
+		if row.Role == "" {
+			return ErrTeamNotFound
+		}
+		if !AllowsRole(AbilityManageMember, team, user, row.Role) {
+			return ErrTeamForbidden
+		}
+		return r.dropMembership(tx, team, member)
+	})
+	if err != nil {
 		return err
 	}
 
@@ -340,7 +353,10 @@ func (r *TeamService) LeaveTeam(user *models.User, team *models.Team) error {
 		return ErrTeamOwnerProtected
 	}
 
-	if err := r.dropMembership(team, user); err != nil {
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		return r.dropMembership(tx, team, user)
+	})
+	if err != nil {
 		return err
 	}
 
@@ -356,24 +372,26 @@ func (r *TeamService) LeaveTeam(user *models.User, team *models.Team) error {
 	return nil
 }
 
-func (r *TeamService) dropMembership(team *models.Team, member *models.User) error {
-	if _, err := facades.Orm().Query().
+func (r *TeamService) dropMembership(tx orm.Query, team *models.Team, member *models.User) error {
+	if _, err := tx.
 		Where("team_id", team.ID).Where("user_id", member.ID).
 		Delete(&models.TeamUser{}); err != nil {
 		return fmt.Errorf("drop membership: %w", err)
 	}
 
 	// Membership end auto-revokes the member's API tokens for this team (I15).
-	if err := NewApiTokenService().RevokeForUser(member.ID, team.ID); err != nil {
+	if err := revokeTeamTokens(tx, member.ID, team.ID); err != nil {
 		return err
 	}
 
+	// Filtered in SQL, not on the copy in memory: the member may have
+	// switched to this team since it was read.
+	if _, err := tx.Model(&models.User{}).Where("id", member.ID).Where("current_team_id", team.ID).
+		Update("current_team_id", 0); err != nil {
+		return fmt.Errorf("reset current team: %w", err)
+	}
 	if member.CurrentTeamID == team.ID {
 		member.CurrentTeamID = 0
-		if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", member.ID).Where("current_team_id", team.ID).
-			Update("current_team_id", 0); err != nil {
-			return fmt.Errorf("reset current team: %w", err)
-		}
 	}
 
 	return nil
