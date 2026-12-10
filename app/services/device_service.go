@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -47,21 +48,33 @@ func (r *DeviceService) Register(ctx http.Context, user *models.User, alert bool
 	browser, os := support.ParseUserAgent(ua)
 	fingerprint := browser + "|" + os
 
-	known, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("user_id", user.ID).Where("fingerprint", fingerprint).Count()
-	if err != nil {
-		return nil, fmt.Errorf("count devices: %w", err)
-	}
-	seen, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("user_id", user.ID).Count()
-	if err != nil {
-		return nil, fmt.Errorf("count devices: %w", err)
-	}
-
 	row := models.UserDevice{
 		UserID: user.ID, Browser: browser, OS: os, Fingerprint: fingerprint,
 		UserAgent: ua, IP: support.ClientIP(ctx), LastSeenAt: carbon.NewDateTime(carbon.Now()),
 	}
-	if err := facades.Orm().Query().Create(&row); err != nil {
-		return nil, fmt.Errorf("create device: %w", err)
+	var known, seen int64
+	// Sign-ins of one account run one at a time, so the counts and the limit
+	// see each other's rows.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+			return fmt.Errorf("lock user: %w", err)
+		}
+		var err error
+		if known, err = tx.Model(&models.UserDevice{}).Where("user_id", user.ID).Where("fingerprint", fingerprint).Count(); err != nil {
+			return fmt.Errorf("count devices: %w", err)
+		}
+		if seen, err = tx.Model(&models.UserDevice{}).Where("user_id", user.ID).Count(); err != nil {
+			return fmt.Errorf("count devices: %w", err)
+		}
+		if err := tx.Create(&row); err != nil {
+			return fmt.Errorf("create device: %w", err)
+		}
+
+		return enforceDeviceLimit(tx, user, row.ID)
+	})
+	if err != nil {
+		return nil, err
 	}
 	ctx.Request().Session().Put(DeviceSessionKey, row.ID)
 
@@ -72,7 +85,6 @@ func (r *DeviceService) Register(ctx http.Context, user *models.User, alert bool
 		}
 		r.alert(user, &row, raw)
 	}
-	r.enforceLimit(user, row.ID)
 
 	return &row, nil
 }
@@ -107,24 +119,29 @@ func (r *DeviceService) alert(user *models.User, row *models.UserDevice, raw str
 	notify(user, "security.new_device", map[string]string{"device": DeviceName(row), "ip": row.IP}, map[string]any{"url": "/settings/devices"})
 }
 
-// enforceLimit signs out the least recently used devices beyond the admin's
-// limit (limits.devices, 0 = unlimited), never the one just registered.
-func (r *DeviceService) enforceLimit(user *models.User, keep uint) {
+// enforceDeviceLimit signs out the least recently used devices beyond the
+// admin's limit (limits.devices, 0 = unlimited), never the one just
+// registered.
+func enforceDeviceLimit(tx orm.Query, user *models.User, keep uint) error {
 	limit := NewSettingsService().Int(nil, "limits.devices")
 	if limit <= 0 {
-		return
+		return nil
+	}
+	// Most recently used first: keep limit-1 of them besides keep.
+	var others []uint
+	if err := tx.Model(&models.UserDevice{}).Where("user_id", user.ID).WhereNull("revoked_at").Where("id <> ?", keep).
+		OrderByDesc("last_seen_at").OrderByDesc("id").Pluck("id", &others); err != nil {
+		return fmt.Errorf("list devices: %w", err)
+	}
+	if len(others) < limit {
+		return nil
+	}
+	if _, err := tx.Model(&models.UserDevice{}).Where("id IN ?", others[limit-1:]).
+		Update(map[string]any{"revoked_at": carbon.NewDateTime(carbon.Now()), "revoke_token_hash": nil}); err != nil {
+		return fmt.Errorf("revoke devices: %w", err)
 	}
 
-	others := []models.UserDevice{}
-	for _, row := range r.Active(user) {
-		if row.ID != keep {
-			others = append(others, row)
-		}
-	}
-	// Active is most recently used first: keep limit-1 of them besides keep.
-	for i := limit - 1; i < len(others); i++ {
-		r.revoke(&others[i])
-	}
+	return nil
 }
 
 // CheckDevice runs on every member request: false means the device was
