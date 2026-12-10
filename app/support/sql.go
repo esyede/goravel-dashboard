@@ -46,3 +46,15 @@ func FormatIDR(amount uint64) string {
 
 	return "Rp " + out.String()
 }
+
+// UniqueViolation reports whether err is a unique or primary key violation,
+// on any supported database.
+func UniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := err.Error()
+	return strings.Contains(text, "UNIQUE constraint failed") || // SQLite
+		strings.Contains(text, "SQLSTATE 23505") || strings.Contains(text, "duplicate key value") || // PostgreSQL
+		strings.Contains(text, "Error 1062") || strings.Contains(text, "Duplicate entry") // MySQL, MariaDB
+}

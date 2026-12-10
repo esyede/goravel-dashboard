@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -99,6 +100,10 @@ func (r *AuthService) storeLink(email, purpose string, name *string) (string, er
 // the register form's name, the terms accepted and locale; one whose
 // address got an account in the meantime signs in to it.
 func (r *AuthService) ConsumeMagicLink(raw, locale string) (models.User, bool, error) {
+	return r.consumeMagicLink(raw, locale, false)
+}
+
+func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models.User, bool, error) {
 	var token models.AuthToken
 
 	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
@@ -126,50 +131,58 @@ func (r *AuthService) ConsumeMagicLink(raw, locale string) (models.User, bool, e
 		return models.User{}, false, ErrSuspended
 	}
 
-	if err := r.claim(&token); err != nil {
-		return models.User{}, false, err
+	if !support.IsAllowedLocale(locale) {
+		locale = "en"
 	}
-
-	if !exists {
-		if !support.IsAllowedLocale(locale) {
-			locale = "en"
+	// The claim and the account change commit together: a failure leaves
+	// the link usable.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := r.claim(tx, &token); err != nil {
+			return err
+		}
+		now := carbon.NewDateTime(carbon.Now())
+		if exists {
+			user.EmailVerifiedAt, user.LastLoginAt = now, now
+			// Only these columns: a full Save of this row could undo a
+			// suspension or 2FA change made since it was read.
+			if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
+				"email_verified_at": now, "last_login_at": now,
+			}); err != nil {
+				return fmt.Errorf("update user on login: %w", err)
+			}
+			return nil
 		}
 		name := ""
 		if token.Name != nil {
 			name = *token.Name
 		}
-		now := carbon.NewDateTime(carbon.Now())
 		user = models.User{
-			Email:           email,
-			Name:            name,
-			Locale:          locale,
-			TermsAcceptedAt: now,
-			EmailVerifiedAt: now,
-			LastLoginAt:     now,
+			Email: email, Name: name, Locale: locale,
+			TermsAcceptedAt: now, EmailVerifiedAt: now, LastLoginAt: now,
 		}
-		if err := facades.Orm().Query().Create(&user); err != nil {
-			return models.User{}, false, fmt.Errorf("register user: %w", err)
+		if err := tx.Create(&user); err != nil {
+			return fmt.Errorf("register user: %w", err)
 		}
 		isNew = true
-	} else {
-		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
-		user.LastLoginAt = carbon.NewDateTime(carbon.Now())
-		// Only these columns: a full Save of this row could undo a
-		// suspension or 2FA change made since it was read.
-		if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
-			"email_verified_at": user.EmailVerifiedAt, "last_login_at": user.LastLoginAt,
-		}); err != nil {
-			return models.User{}, false, fmt.Errorf("update user on login: %w", err)
-		}
+		return nil
+	})
+	// A signup through another link for the same address made the account
+	// since it was looked up: the rollback kept this link, which now signs
+	// in to that account.
+	if err != nil && !exists && support.UniqueViolation(err) && !retried {
+		return r.consumeMagicLink(raw, locale, true)
+	}
+	if err != nil {
+		return models.User{}, false, err
 	}
 
 	return user, isNew, nil
 }
 
 // claim marks a token used atomically: of two concurrent clicks only one wins (I5).
-func (r *AuthService) claim(token *models.AuthToken) error {
+func (r *AuthService) claim(query orm.Query, token *models.AuthToken) error {
 	now := carbon.NewDateTime(carbon.Now())
-	result, err := facades.Orm().Query().Table("auth_tokens").
+	result, err := query.Table("auth_tokens").
 		Where("id = ? AND used_at IS NULL", token.ID).
 		Update("used_at", now)
 	if err != nil {
@@ -261,18 +274,29 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 		return models.User{}, ErrEmailTaken
 	}
 
-	if err := r.claim(&token); err != nil {
-		return models.User{}, err
-	}
-
 	previous := user.Email
 	user.Email = email
 	user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
-	// Only these columns: a full-row save would write back the whole row as
-	// read above, undoing a suspension or a 2FA change made meanwhile.
-	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).
-		Update(map[string]any{"email": user.Email, "email_verified_at": user.EmailVerifiedAt}); err != nil {
-		return models.User{}, fmt.Errorf("apply email change: %w", err)
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := r.claim(tx, &token); err != nil {
+			return err
+		}
+		// Only these columns: a full-row save would write back the whole
+		// row as read above, undoing a suspension or a 2FA change made
+		// meanwhile.
+		if _, err := tx.Model(&models.User{}).Where("id", user.ID).
+			Update(map[string]any{"email": user.Email, "email_verified_at": user.EmailVerifiedAt}); err != nil {
+			return fmt.Errorf("apply email change: %w", err)
+		}
+		return nil
+	})
+	// Another account took the address since the check; the rollback
+	// keeps the link.
+	if support.UniqueViolation(err) {
+		return models.User{}, ErrEmailTaken
+	}
+	if err != nil {
+		return models.User{}, err
 	}
 
 	// The old address hears about it, so a hijacked session cannot move the
