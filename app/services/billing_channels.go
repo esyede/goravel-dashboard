@@ -11,6 +11,7 @@ import (
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
 	"goravel/app/support"
@@ -255,7 +256,16 @@ func (r *ChannelService) Create(input ChannelInput) (*models.PaymentChannel, err
 // Update saves the form.
 func (r *ChannelService) Update(row *models.PaymentChannel, input ChannelInput) error {
 	r.fill(row, input)
-	if err := facades.Orm().Query().Save(row); err != nil {
+	// An update, never Save: Save inserts the row again when it was deleted
+	// meanwhile.
+	if _, err := facades.Orm().Query().Model(&models.PaymentChannel{}).Where("id", row.ID).Update(map[string]any{
+		"name": row.Name, "group_name": row.GroupName, "description": row.Description,
+		"gateway": row.Gateway, "gateway_code": row.GatewayCode,
+		"fee_flat": row.FeeFlat, "fee_percent": row.FeePercent, "fee_min": row.FeeMin, "fee_max": row.FeeMax,
+		"min_amount": row.MinAmount, "max_amount": row.MaxAmount, "expiry_min": row.ExpiryMin, "expiry_max": row.ExpiryMax,
+		"icon": row.Icon, "sort_order": row.SortOrder, "is_active": row.IsActive,
+		"updated_at": carbon.NewDateTime(carbon.Now()),
+	}); err != nil {
 		return fmt.Errorf("update payment channel: %w", err)
 	}
 
