@@ -38,6 +38,12 @@ func (r *SendMail) Handle(args ...any) error {
 		return fmt.Errorf("send_mail: arguments must be strings")
 	}
 
+	// Checked again at delivery: an address can be suppressed after the
+	// mail was queued, and a retry would only bounce again.
+	if IsSuppressed != nil && IsSuppressed(to) {
+		facades.Log().Info("mail not sent: " + to + " is suppressed")
+		return nil
+	}
 	err := Deliver(to, subject, body)
 	// A mailbox that does not exist will not exist on the next try either:
 	// the job ends here (Deliver suppressed the address).
@@ -77,6 +83,10 @@ var SMTPSettings func() SMTP
 // OnRecipientRejected records an address the mail server refused for good
 // (set by the services package: the mail suppression list).
 var OnRecipientRejected func(to, reason string)
+
+// IsSuppressed reports an address no queued mail may go to (set by the
+// services package). The panel's test mail calls Deliver and skips it.
+var IsSuppressed func(to string) bool
 
 // Deliver hands a rendered HTML mail to the configured driver ("dev" stores
 // it as a file under storage/mail, "smtp" delivers it over SMTP).

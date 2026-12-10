@@ -17,6 +17,7 @@ func init() {
 			facades.Log().Error(fmt.Sprintf("mail suppression: %v", err))
 		}
 	}
+	jobs.IsSuppressed = NewMailSuppressionService().Suppressed
 }
 
 // MailSuppressionService keeps the addresses no mail goes to: the mail
