@@ -1,6 +1,8 @@
 package services
 
 import (
+	"time"
+
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -71,6 +73,13 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		}
 		result["failed_jobs"] = dbRes.RowsAffected
 	}
+
+	// A day gives an article being written time to be saved.
+	deleted, err := PruneNewsImages(24 * time.Hour)
+	if err != nil {
+		return result, err
+	}
+	result["news_images"] = deleted
 
 	return result, nil
 }

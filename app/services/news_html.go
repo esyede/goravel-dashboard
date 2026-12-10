@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/goravel/framework/facades"
 	"github.com/microcosm-cc/bluemonday"
 
 	"goravel/app/models"
@@ -130,4 +132,55 @@ func NewsImage(name string) ([]byte, string, error) {
 	mime := map[string]string{"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[filepath.Ext(name)[1:]]
 
 	return data, mime, nil
+}
+
+// PruneNewsImages deletes editor images no article shows and untouched for
+// minAge: an image uploaded into a form not saved yet, or taken out of (or
+// gone with) an article. Files are listed before the articles are read, so
+// an image saved into an article meanwhile is seen as shown.
+func PruneNewsImages(minAge time.Duration) (int64, error) {
+	disk, err := Disk(UploadDiskName())
+	if err != nil {
+		return 0, err
+	}
+	names, err := disk.Files(NewsImageFolder)
+	if err != nil {
+		return 0, nil // no image uploaded yet
+	}
+	cutoff := time.Now().Add(-minAge)
+	stale := []string{}
+	for _, name := range names {
+		name = filepath.Base(name)
+		if !newsImageName.MatchString(name) {
+			continue
+		}
+		if at, err := disk.LastModified(UploadKey(NewsImageFolder, name)); err == nil && !at.After(cutoff) {
+			stale = append(stale, name)
+		}
+	}
+	if len(stale) == 0 {
+		return 0, nil
+	}
+	var bodies []string
+	if err := facades.Orm().Query().Model(&models.News{}).Where("format", NewsFormatHTML).Pluck("body", &bodies); err != nil {
+		return 0, fmt.Errorf("news bodies: %w", err)
+	}
+	shown := map[string]bool{}
+	for _, body := range bodies {
+		for _, match := range newsImageRef.FindAllStringSubmatch(body, -1) {
+			shown[match[1]] = true
+		}
+	}
+	deleted := int64(0)
+	for _, name := range stale {
+		if shown[name] {
+			continue
+		}
+		if err := disk.Delete(UploadKey(NewsImageFolder, name)); err != nil {
+			return deleted, fmt.Errorf("delete news image %s: %w", name, err)
+		}
+		deleted++
+	}
+
+	return deleted, nil
 }

@@ -8,9 +8,11 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
@@ -414,6 +416,30 @@ func (s *ContentTestSuite) TestStaleBannerFormSavesNothing() {
 	count, err := facades.Orm().Query().Model(&models.Banner{}).Count()
 	s.Nil(err)
 	s.Zero(count)
+}
+
+// Editor images no article shows are deleted once past their grace; the
+// ones an article shows stay.
+func (s *ContentTestSuite) TestUnshownNewsImagesArePruned() {
+	dir := filepath.Join(filepath.Dir(s.bannerDir), services.NewsImageFolder)
+	s.Require().Nil(os.MkdirAll(dir, 0o755))
+	shown, dropped := strings.Repeat("a", 32)+".png", strings.Repeat("b", 32)+".jpg"
+	for _, name := range []string{shown, dropped} {
+		s.Require().Nil(os.WriteFile(filepath.Join(dir, name), []byte("img"), 0o600))
+	}
+	s.Require().Nil(facades.Orm().Query().Create(&models.News{
+		Title: "With a picture", Format: services.NewsFormatHTML,
+		Body: `<p><img src="` + services.NewsImagePath + shown + `"></p>`,
+	}))
+
+	deleted, err := services.PruneNewsImages(time.Hour)
+	s.Nil(err)
+	s.Zero(deleted, "within the grace a form may still be saved with it")
+	deleted, err = services.PruneNewsImages(0)
+	s.Nil(err)
+	s.Equal(int64(1), deleted)
+	s.FileExists(filepath.Join(dir, shown))
+	s.NoFileExists(filepath.Join(dir, dropped))
 }
 
 // Editing an article writes the form only: views counted meanwhile and
