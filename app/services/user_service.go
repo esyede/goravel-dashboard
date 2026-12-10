@@ -108,8 +108,10 @@ func (r *UserService) Delete(user *models.User) error {
 			return err
 		}
 
-		// Invitations carry the email address — personal data that must not survive (I17).
-		if _, err := tx.Where("email", user.Email).Delete(&models.TeamInvitation{}); err != nil {
+		// Invitations carry the email address — personal data that must not
+		// survive (I17). The locked row's address: an email change confirmed
+		// since the request began moved them to the new one.
+		if _, err := tx.Where("email", locked.Email).Delete(&models.TeamInvitation{}); err != nil {
 			return fmt.Errorf("delete invitations: %w", err)
 		}
 
