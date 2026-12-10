@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -47,6 +48,7 @@ type passkeyOwner struct {
 	id          uint
 	email       string
 	credentials []webauthn.Credential
+	stored      map[string]string // credential_id: the record as read
 }
 
 func (o *passkeyOwner) WebAuthnID() []byte {
@@ -174,7 +176,42 @@ func (r *PasskeyService) FinishRegistration(account TwoFactorAccount, state stri
 	default:
 		row.UserID = &owner.id
 	}
-	if err := facades.Orm().Query().Create(&row); err != nil {
+	// Re-checked under the account lock: 2FA may have been turned off (and
+	// its passkeys deleted) in another tab since the ceremony began, and two
+	// finishes at once must not pass the limit.
+	column, id := passkeyColumn(account)
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		if _, confirmedAt, err := lockedTOTP(tx, account); err != nil {
+			return err
+		} else if confirmedAt == nil {
+			return ErrTwoFactorNotEnabled
+		}
+		count, err := tx.Model(&models.Passkey{}).Where(column, id).Count()
+		if err != nil {
+			return err
+		}
+		if count >= passkeyLimit {
+			return ErrPasskeyLimit
+		}
+		taken, err := tx.Model(&models.Passkey{}).Where("credential_id", row.CredentialID).Exists()
+		if err != nil {
+			return err
+		}
+		if taken {
+			return ErrPasskeyFailed
+		}
+
+		return tx.Create(&row)
+	})
+	if errors.Is(err, ErrTwoFactorNotEnabled) || errors.Is(err, ErrPasskeyLimit) || errors.Is(err, ErrPasskeyFailed) {
+		return nil, err
+	}
+	if err != nil {
+		// Two finishes of one credential at once: the unique index refused
+		// the second.
+		if taken, _ := facades.Orm().Query().Model(&models.Passkey{}).Where("credential_id", row.CredentialID).Exists(); taken {
+			return nil, ErrPasskeyFailed
+		}
 		return nil, fmt.Errorf("save passkey: %w", err)
 	}
 
@@ -231,11 +268,19 @@ func (r *PasskeyService) FinishLogin(account TwoFactorAccount, state string, res
 	if err != nil {
 		return fmt.Errorf("encode passkey: %w", err)
 	}
+	// Only over the record the answer was checked against: of two sign-ins
+	// with one answer (a replay) or one count (a clone), one passes, and a
+	// passkey deleted meanwhile signs no one in.
 	column, id := passkeyColumn(account)
-	if _, err := facades.Orm().Query().Model(&models.Passkey{}).
-		Where(column+" = ? AND credential_id = ?", id, base64.RawURLEncoding.EncodeToString(credential.ID)).
-		Update(map[string]any{"credential": string(record), "last_used_at": carbon.NewDateTime(carbon.Now())}); err != nil {
+	credentialID := base64.RawURLEncoding.EncodeToString(credential.ID)
+	result, err := facades.Orm().Query().Model(&models.Passkey{}).
+		Where(column+" = ? AND credential_id = ? AND credential = ?", id, credentialID, owner.stored[credentialID]).
+		Update(map[string]any{"credential": string(record), "last_used_at": carbon.NewDateTime(carbon.Now())})
+	if err != nil {
 		return fmt.Errorf("update passkey: %w", err)
+	}
+	if result.RowsAffected == 0 {
+		return ErrPasskeyFailed
 	}
 
 	return nil
@@ -266,7 +311,7 @@ func (r *PasskeyService) DeleteAll(account TwoFactorAccount) error {
 }
 
 func (r *PasskeyService) owner(account TwoFactorAccount) (*passkeyOwner, error) {
-	owner := &passkeyOwner{credentials: []webauthn.Credential{}}
+	owner := &passkeyOwner{credentials: []webauthn.Credential{}, stored: map[string]string{}}
 	switch typed := account.(type) {
 	case *models.Admin:
 		owner.kind, owner.id, owner.email = "admin", typed.ID, typed.Email
@@ -283,6 +328,7 @@ func (r *PasskeyService) owner(account TwoFactorAccount) (*passkeyOwner, error) 
 			continue
 		}
 		owner.credentials = append(owner.credentials, credential)
+		owner.stored[row.CredentialID] = row.Credential
 	}
 
 	return owner, nil
