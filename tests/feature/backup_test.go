@@ -555,3 +555,52 @@ func (s *BackupTestSuite) TestArchiveOpensWithThePreviousKey() {
 	s.Nil(err)
 	s.Equal(int64(1), count)
 }
+
+// bannerBlob is the blob path the index of archive lists for the banner.
+func (s *BackupTestSuite) bannerBlob(archive, imageFile string) string {
+	raw, err := os.ReadFile(filepath.Join(s.backups, services.BackupFolder, strings.TrimSuffix(archive, ".zip")+".json"))
+	s.Require().Nil(err)
+	var index struct{ Files map[string]string }
+	s.Require().Nil(json.Unmarshal(raw, &index))
+	hash := index.Files[services.BannerFolder+"/"+imageFile]
+	s.Require().NotEmpty(hash)
+
+	return filepath.Join(s.backups, services.BackupBlobFolder, hash)
+}
+
+// A run stopped after writing its index leaves no archive and no blob;
+// the next run must still store the upload.
+func (s *BackupTestSuite) TestRunCutShortDoesNotLeaveUploadsUnstored() {
+	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	s.Require().Nil(err)
+	first, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	blob := s.bannerBlob(first.Name, banner.ImageFile)
+	s.Nil(os.Remove(filepath.Join(s.backups, services.BackupFolder, first.Name)))
+	s.Nil(os.Remove(blob))
+
+	second, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Equal(1, second.Stored)
+	s.FileExists(blob)
+}
+
+// A damaged blob stops the restore before the database is replaced.
+func (s *BackupTestSuite) TestDamagedBlobStopsTheRestoreBeforeTheDatabase() {
+	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	s.Require().Nil(err)
+	user := s.User("Budi", "budi@example.com")
+	result, err := services.NewBackupService().Run()
+	s.Require().Nil(err)
+	s.Nil(os.WriteFile(s.bannerBlob(result.Name, banner.ImageFile), []byte("something else"), 0o600))
+	_, err = facades.Orm().Query().Where("id", user.ID).Delete(&models.User{})
+	s.Require().Nil(err)
+
+	path, err := services.NewBackupService().Fetch(result.Name, s.T().TempDir())
+	s.Require().Nil(err)
+	_, err = services.NewBackupService().Restore(path, false)
+	s.Error(err)
+	count, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Count()
+	s.Nil(err)
+	s.Zero(count, "nothing was restored")
+}

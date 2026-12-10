@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -187,8 +188,20 @@ func (r *KeyRotation) settings(count *RotationCount) error {
 		if err != nil {
 			return err
 		}
-		if _, err := facades.Orm().Query().Model(&models.Setting{}).Where("id", row.ID).
-			Update("value", models.JSON(encoded)); err != nil {
+		// Only if unchanged since read: a secret saved meanwhile is already
+		// under the new key.
+		err = facades.Orm().Transaction(func(tx orm.Query) error {
+			var current models.Setting
+			if err := tx.Model(&models.Setting{}).Where("id", row.ID).LockForUpdate().First(&current); err != nil {
+				return err
+			}
+			if current.ID == 0 || decodeSettingValue(current.Value) != sealed {
+				return nil
+			}
+			_, err := tx.Model(&models.Setting{}).Where("id", row.ID).Update("value", models.JSON(encoded))
+			return err
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -245,7 +258,7 @@ func (r *KeyRotation) kycFiles(count *RotationCount) error {
 				if name == "" {
 					continue
 				}
-				if err := r.kycFile(name, count); err != nil {
+				if err := r.kycFile(row.ID, name, count); err != nil {
 					return err
 				}
 			}
@@ -258,7 +271,7 @@ func (r *KeyRotation) kycFiles(count *RotationCount) error {
 	}
 }
 
-func (r *KeyRotation) kycFile(name string, count *RotationCount) error {
+func (r *KeyRotation) kycFile(id uint, name string, count *RotationCount) error {
 	sealed, err := getUpload(KYCFolder, name)
 	if errors.Is(err, errUploadMissing) {
 		return nil // removed meanwhile (account deleted)
@@ -296,6 +309,16 @@ func (r *KeyRotation) kycFile(name string, count *RotationCount) error {
 	if err := disk.Move(tmp, key); err != nil {
 		_ = disk.Delete(tmp)
 		return err
+	}
+	// The submission may have been deleted while the file was rewritten;
+	// the rewrite must not bring the file back.
+	used, err := facades.Orm().Query().Table("kyc_submissions").
+		Where("id = ? AND (document_file = ? OR selfie_file = ?)", id, name, name).Exists()
+	if err != nil {
+		return err
+	}
+	if !used {
+		return disk.Delete(key)
 	}
 
 	return nil

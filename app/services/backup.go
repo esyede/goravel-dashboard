@@ -15,10 +15,9 @@ import (
 	"strings"
 	"time"
 
+	contractsdb "github.com/goravel/framework/contracts/database/db"
 	"github.com/goravel/framework/contracts/filesystem"
 	"github.com/goravel/framework/facades"
-
-	"goravel/app/models"
 )
 
 // Backups (feature "backup", off by default): `artisan app:backup`, run on
@@ -259,16 +258,21 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 		Format: backupFormat, App: facades.Config().GetString("app.name"), CreatedAt: now,
 		Database: facades.Orm().Query().Driver(), UploadDisk: UploadDiskName(),
 	}
-	if manifest.Files, manifest.Missing, err = hashUploads(manifest.UploadDisk); err != nil {
+	archive := filepath.Join(work, name)
+	if err := writeBackupArchive(archive, &manifest); err != nil {
 		return nil, err
 	}
-	manifest.Uploads = len(manifest.Files)
-	indexes, _, err := readBackupIndexes(disk)
+	// An index whose archive is missing belongs to a run that stopped part
+	// way: its blobs may never have been uploaded.
+	indexes, archives, err := readBackupIndexes(disk)
 	if err != nil {
 		return nil, err
 	}
 	stored := map[string]bool{}
-	for _, index := range indexes {
+	for archiveName, index := range indexes {
+		if !archives[archiveName] {
+			continue
+		}
 		for _, hash := range index.Files {
 			stored[hash] = true
 		}
@@ -287,10 +291,6 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 		return nil, err
 	}
 
-	archive := filepath.Join(work, name)
-	if err := writeBackupArchive(archive, &manifest); err != nil {
-		return nil, err
-	}
 	sealed, err := sealBackupFile(archive)
 	if err != nil {
 		return nil, err
@@ -312,13 +312,9 @@ func (r *BackupService) run() (result *BackupResult, err error) {
 
 // hashUploads reads every upload the database refers to once, for the
 // sha256 of its content; a file the disk lost is listed as missing.
-func hashUploads(diskName string) (map[string]string, []string, error) {
+func hashUploads(diskName string, keys []string) (map[string]string, []string, error) {
 	files := map[string]string{}
 	var missing []string
-	keys, err := backupUploadKeys()
-	if err != nil {
-		return nil, nil, err
-	}
 	for _, key := range keys {
 		hash, err := hashUpload(diskName, key)
 		if errors.Is(err, errUploadMissing) {
@@ -398,7 +394,8 @@ func copyHashed(reader io.Reader, path string) (string, error) {
 	return hex.EncodeToString(sum.Sum(nil)), out.Close()
 }
 
-// writeBackupArchive writes the database dump and manifest.json.
+// writeBackupArchive writes the database dump and manifest.json, with the
+// uploads the dumped rows refer to hashed into the manifest.
 func writeBackupArchive(path string, manifest *backupManifest) error {
 	file, err := os.Create(path)
 	if err != nil {
@@ -407,9 +404,15 @@ func writeBackupArchive(path string, manifest *backupManifest) error {
 	defer file.Close()
 	archive := zip.NewWriter(file)
 
-	if manifest.Tables, err = dumpDatabase(archive); err != nil {
+	tables, keys, err := dumpSnapshot(archive)
+	if err != nil {
 		return err
 	}
+	manifest.Tables = tables
+	if manifest.Files, manifest.Missing, err = hashUploads(manifest.UploadDisk, keys); err != nil {
+		return err
+	}
+	manifest.Uploads = len(manifest.Files)
 
 	entry, err := archive.Create(backupManifestName)
 	if err != nil {
@@ -431,7 +434,7 @@ var newsImageRef = regexp.MustCompile(regexp.QuoteMeta(NewsImagePath) + `([a-f0-
 
 // backupUploadKeys lists the uploads the database refers to (the bucket is
 // not listed: S3 listings are paged and would also pick up strays).
-func backupUploadKeys() ([]string, error) {
+func backupUploadKeys(tx contractsdb.Tx) ([]string, error) {
 	seen := map[string]bool{}
 	keys := []string{}
 	add := func(folder, name string) {
@@ -445,22 +448,22 @@ func backupUploadKeys() ([]string, error) {
 	}
 
 	var kyc []struct{ DocumentFile, SelfieFile string }
-	if err := facades.Orm().Query().Table("kyc_submissions").Select("document_file", "selfie_file").Scan(&kyc); err != nil {
+	if err := tx.Table("kyc_submissions").Select("document_file", "selfie_file").Get(&kyc); err != nil {
 		return nil, fmt.Errorf("list kyc uploads: %w", err)
 	}
 	for _, row := range kyc {
 		add(KYCFolder, row.DocumentFile)
 		add(KYCFolder, row.SelfieFile)
 	}
-	var banners []models.Banner
-	if err := facades.Orm().Query().Select("image_file").Get(&banners); err != nil {
+	var banners []struct{ ImageFile string }
+	if err := tx.Table("banners").Select("image_file").Get(&banners); err != nil {
 		return nil, fmt.Errorf("list banner uploads: %w", err)
 	}
 	for _, row := range banners {
 		add(BannerFolder, row.ImageFile)
 	}
 	var news []struct{ Body string }
-	if err := facades.Orm().Query().Table("news").Select("body").Where("format", NewsFormatHTML).Scan(&news); err != nil {
+	if err := tx.Table("news").Select("body").Where("format", NewsFormatHTML).Get(&news); err != nil {
 		return nil, fmt.Errorf("list news uploads: %w", err)
 	}
 	for _, row := range news {
@@ -751,24 +754,29 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 	if err != nil {
 		return nil, err
 	}
-	fromBlobs := len(manifest.Files) > 0 && !carriesUploads(&archive.Reader)
-	if fromBlobs {
-		if err := checkBlobs(manifest.Files); err != nil {
-			return nil, err
-		}
+	// Everything the uploads need is fetched and checked before the database
+	// is replaced, so a missing or damaged copy stops the restore while
+	// nothing has changed yet.
+	var uploads []stagedUpload
+	if len(manifest.Files) > 0 && !carriesUploads(&archive.Reader) {
+		uploads, err = fetchBlobs(manifest.Files, work)
+	} else {
+		uploads, err = extractUploads(&archive.Reader, work)
+	}
+	if err != nil {
+		return nil, err
 	}
 	tables, err := restoreDatabase(&archive.Reader)
 	if err != nil {
 		return nil, err
 	}
 	result := &RestoreResult{CreatedAt: manifest.CreatedAt, Database: manifest.Database, Tables: tables}
-	if fromBlobs {
-		result.Uploads, err = restoreBlobs(manifest.Files)
-	} else {
-		result.Uploads, err = restoreUploads(&archive.Reader)
-	}
-	if err != nil {
-		return result, err
+	diskName := UploadDiskName()
+	for _, upload := range uploads {
+		if err := putFileStream(diskName, upload.key, upload.path); err != nil {
+			return result, fmt.Errorf("restore %s: %w", upload.key, err)
+		}
+		result.Uploads++
 	}
 	ForgetSettingsCache()
 	_ = facades.Cache().Flush()
@@ -817,91 +825,69 @@ func carriesUploads(archive *zip.Reader) bool {
 	return false
 }
 
-// checkBlobs fails before anything is replaced when the backup disk lacks
-// a blob the archive needs.
-func checkBlobs(files map[string]string) error {
+// stagedUpload is an upload checked and copied into the work dir, waiting
+// for the database restore.
+type stagedUpload struct{ key, path string }
+
+// fetchBlobs copies each blob the archive needs from the backup disk into
+// work, checking its content against its hash.
+func fetchBlobs(files map[string]string, work string) ([]stagedUpload, error) {
 	disk, err := Disk(backupStorage())
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, key := range sortedKeys(files) {
+	staged := []stagedUpload{}
+	for i, key := range sortedKeys(files) {
 		if !disk.Exists(blobKey(files[key])) {
-			return fmt.Errorf("backup disk %q lacks %s (restore the downloaded zip instead)", BackupDiskName(), key)
+			return nil, fmt.Errorf("backup disk %q lacks %s (restore the downloaded zip instead)", BackupDiskName(), key)
 		}
-	}
-
-	return nil
-}
-
-// restoreBlobs copies each blob back to the uploads disk as its key,
-// checking the content against its hash.
-func restoreBlobs(files map[string]string) (int, error) {
-	work, err := os.MkdirTemp("", "restore-*")
-	if err != nil {
-		return 0, err
-	}
-	defer os.RemoveAll(work)
-	backupDisk, uploads := backupStorage(), UploadDiskName()
-	temp := filepath.Join(work, "upload")
-
-	count := 0
-	for _, key := range sortedKeys(files) {
-		stream, _, err := openStream(backupDisk, blobKey(files[key]))
+		stream, _, err := openStream(backupStorage(), blobKey(files[key]))
 		if err != nil {
-			return count, fmt.Errorf("restore %s: %w", key, err)
+			return nil, fmt.Errorf("restore %s: %w", key, err)
 		}
-		hash, err := copyHashed(stream, temp)
+		path := filepath.Join(work, fmt.Sprintf("blob-%d", i))
+		hash, err := copyHashed(stream, path)
 		_ = stream.Close()
 		if err != nil {
-			return count, fmt.Errorf("restore %s: %w", key, err)
+			return nil, fmt.Errorf("restore %s: %w", key, err)
 		}
 		if hash != files[key] {
-			return count, fmt.Errorf("restore %s: the stored copy is damaged", key)
+			return nil, fmt.Errorf("restore %s: the stored copy is damaged", key)
 		}
-		if err := putFileStream(uploads, key, temp); err != nil {
-			return count, fmt.Errorf("restore %s: %w", key, err)
-		}
-		count++
+		staged = append(staged, stagedUpload{key, path})
 	}
 
-	return count, nil
+	return staged, nil
 }
 
-// restoreUploads writes uploads/<key> back to the uploads disk, one file at
-// a time through a temp file (S3 parts are read from it).
-func restoreUploads(archive *zip.Reader) (int, error) {
-	diskName := UploadDiskName()
-	work, err := os.MkdirTemp("", "restore-*")
-	if err != nil {
-		return 0, err
-	}
-	defer os.RemoveAll(work)
-
-	count := 0
+// extractUploads copies uploads/<key> out of the archive into work.
+func extractUploads(archive *zip.Reader, work string) ([]stagedUpload, error) {
+	staged := []stagedUpload{}
 	for _, file := range archive.File {
 		key, ok := strings.CutPrefix(file.Name, uploadsFolder)
 		if !ok || file.FileInfo().IsDir() {
 			continue
 		}
 		if !validUploadKey(key) {
-			return count, fmt.Errorf("unexpected file in backup: %s", file.Name)
+			return nil, fmt.Errorf("unexpected file in backup: %s", file.Name)
 		}
-		if err := restoreUpload(file, diskName, key, filepath.Join(work, "upload")); err != nil {
-			return count, fmt.Errorf("restore %s: %w", key, err)
+		path := filepath.Join(work, fmt.Sprintf("upload-%d", len(staged)))
+		if err := extractUpload(file, path); err != nil {
+			return nil, fmt.Errorf("restore %s: %w", key, err)
 		}
-		count++
+		staged = append(staged, stagedUpload{key, path})
 	}
 
-	return count, nil
+	return staged, nil
 }
 
-func restoreUpload(file *zip.File, diskName, key, temp string) error {
+func extractUpload(file *zip.File, path string) error {
 	reader, err := file.Open()
 	if err != nil {
 		return err
 	}
 	defer reader.Close()
-	out, err := os.OpenFile(temp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -909,11 +895,8 @@ func restoreUpload(file *zip.File, diskName, key, temp string) error {
 		_ = out.Close()
 		return err
 	}
-	if err := out.Close(); err != nil {
-		return err
-	}
 
-	return putFileStream(diskName, key, temp)
+	return out.Close()
 }
 
 // Delete removes one archive and the blobs only it needed;

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	contractsdb "github.com/goravel/framework/contracts/database/db"
 	"github.com/goravel/framework/contracts/database/driver"
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
@@ -131,25 +132,50 @@ func dumpTables() ([]string, error) {
 	return names, nil
 }
 
-// dumpDatabase writes every table into archive and returns the row counts.
-func dumpDatabase(archive *zip.Writer) (map[string]int64, error) {
+// dumpSnapshot writes every table into archive and lists the uploads the
+// rows refer to, all from one view of the database: a child row is never
+// dumped without its parent, and the upload list matches the dump. MySQL's
+// default REPEATABLE READ and SQLite's transactions already give that view;
+// PostgreSQL needs asking for it.
+func dumpSnapshot(archive *zip.Writer) (map[string]int64, []string, error) {
 	tables, err := dumpTables()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	// Cancelling releases a cursor's goroutine if a write fails midway.
+	ctx, cancel := context.WithCancel(context.Background())
+	tx, err := facades.DB().WithContext(ctx).BeginTransaction()
+	if err != nil {
+		cancel()
+		return nil, nil, fmt.Errorf("backup snapshot: %w", err)
+	}
+	// Read only: nothing to keep, and a rollback cannot fail a finished dump.
+	defer func() {
+		cancel()
+		_ = tx.Rollback()
+	}()
+	if facades.Orm().Query().Driver() == postgres.Name {
+		if err := tx.Statement("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); err != nil {
+			return nil, nil, fmt.Errorf("backup snapshot: %w", err)
+		}
 	}
 	counts := map[string]int64{}
 	for _, table := range tables {
-		count, err := dumpTable(archive, table)
+		count, err := dumpTable(tx, archive, table)
 		if err != nil {
-			return nil, fmt.Errorf("dump %s: %w", table, err)
+			return nil, nil, fmt.Errorf("dump %s: %w", table, err)
 		}
 		counts[table] = count
 	}
+	keys, err := backupUploadKeys(tx)
+	if err != nil {
+		return nil, nil, err
+	}
 
-	return counts, nil
+	return counts, keys, nil
 }
 
-func dumpTable(archive *zip.Writer, table string) (int64, error) {
+func dumpTable(tx contractsdb.Tx, archive *zip.Writer, table string) (int64, error) {
 	columns, err := facades.Schema().GetColumns(table)
 	if err != nil {
 		return 0, err
@@ -170,12 +196,9 @@ func dumpTable(archive *zip.Writer, table string) (int64, error) {
 		return 0, err
 	}
 
-	// Cancelling releases the cursor's connection if a write fails midway.
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	count := int64(0)
 	values := make([]any, len(columns))
-	for row := range facades.DB().WithContext(ctx).Table(table).Cursor() {
+	for row := range tx.Table(table).Cursor() {
 		record := map[string]any{}
 		if err := row.Scan(&record); err != nil {
 			return count, err
