@@ -47,20 +47,31 @@ func (r *Restore) Extend() command.Extend {
 	}
 }
 
+// serversStopped: servers left running would write into the tables being
+// replaced and keep serving what they cached from the old data.
+func serversStopped(ctx console.Context) error {
+	if ctx.OptionBool("while-running") {
+		return nil
+	}
+	running, err := services.RunningInstances()
+	if err != nil {
+		return fmt.Errorf("check for running servers: %w", err)
+	}
+	if len(running) > 0 {
+		return fmt.Errorf("stop the app first: %d server(s) running (%s). A server that died stops counting "+
+			"within 90 seconds; --while-running restores anyway", len(running), strings.Join(running, ", "))
+	}
+
+	return nil
+}
+
 func (r *Restore) Handle(ctx console.Context) error {
 	source := ctx.Argument(0)
 	if source == "" {
 		return errors.New("give the backup: a .zip file or the name of a backup on the backup disk")
 	}
-	// Servers left running would write into the tables being replaced and
-	// keep serving what they cached from the old data: stop them first.
-	running, err := services.RunningInstances()
-	if err != nil {
-		return fmt.Errorf("check for running servers: %w", err)
-	}
-	if len(running) > 0 && !ctx.OptionBool("while-running") {
-		return fmt.Errorf("stop the app first: %d server(s) running (%s). A server that died stops counting "+
-			"within 90 seconds; --while-running restores anyway", len(running), strings.Join(running, ", "))
+	if err := serversStopped(ctx); err != nil {
+		return err
 	}
 
 	backups := services.NewBackupService()
@@ -88,6 +99,10 @@ func (r *Restore) Handle(ctx console.Context) error {
 
 	if err := facades.Artisan().Call("migrate"); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	// Again: a server may have started during the prompt or the migrations.
+	if err := serversStopped(ctx); err != nil {
+		return err
 	}
 	result, err := backups.Restore(path, true) // opened above
 	if errors.Is(err, services.ErrBackupRunning) {
