@@ -101,8 +101,11 @@ func sendSMTP(settings SMTP, to, subject, html string) error {
 	if err := writer.Close(); err != nil {
 		return err
 	}
+	// The server took the message at the end of DATA: a failed QUIT must
+	// not fail the job, or its retry would deliver the mail again.
+	_ = client.Quit()
 
-	return client.Quit()
+	return nil
 }
 
 // RecipientRejectedError is a mail server's final "no" to one address: the
