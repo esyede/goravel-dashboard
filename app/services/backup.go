@@ -46,7 +46,7 @@ const (
 const (
 	backupLockKey = "backup:running"
 	backupLastKey = "backup:last"
-	backupLockTTL = 2 * time.Hour
+	backupLockTTL = 30 * time.Minute
 )
 
 var (
@@ -176,6 +176,7 @@ func (r *BackupService) Run() (*BackupResult, error) {
 		return nil, ErrBackupRunning
 	}
 	defer lock.Release()
+	defer lock.KeepAlive()()
 
 	return r.run()
 }
@@ -189,6 +190,7 @@ func (r *BackupService) Start() error {
 	}
 	work := func() {
 		defer lock.Release()
+		defer lock.KeepAlive()()
 		// Outside any request, so no recover middleware: a panic here would
 		// take the whole server down.
 		defer func() {
@@ -736,6 +738,7 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 		return nil, ErrBackupRunning
 	}
 	defer lock.Release()
+	defer lock.KeepAlive()()
 
 	work, err := os.MkdirTemp("", "restore-*")
 	if err != nil {

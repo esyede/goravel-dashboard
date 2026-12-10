@@ -3,6 +3,7 @@ package services
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"sync"
 	"time"
 
 	"github.com/goravel/framework/facades"
@@ -56,6 +57,29 @@ func (l *DBLock) Extend() bool {
 		Update("expires_at", carbon.NewDateTime(carbon.Now().AddSeconds(int(l.ttl.Seconds()))))
 
 	return err == nil && result.RowsAffected > 0
+}
+
+// KeepAlive extends the lock every third of its ttl until stop is called:
+// work longer than the ttl must not let another owner take the lock over.
+func (l *DBLock) KeepAlive() (stop func()) {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(l.ttl / 3)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				if !l.Extend() {
+					facades.Log().Error("lock " + l.name + ": lost while held")
+				}
+			}
+		}
+	}()
+	var once sync.Once
+
+	return func() { once.Do(func() { close(done) }) }
 }
 
 // Release gives the lock up if this owner still holds it.
