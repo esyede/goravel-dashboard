@@ -71,7 +71,19 @@ func (r *TwoFactorService) Setup(account TwoFactorAccount, email string) (string
 		return "", "", fmt.Errorf("encrypt totp secret: %w", err)
 	}
 
-	if err := r.save(account, encrypted, nil, ""); err != nil {
+	// Re-checked under the lock: a setup page left open must not replace a
+	// secret confirmed from another tab, which would turn 2FA off.
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		_, lockedAt, err := lockedTOTP(tx, account)
+		if err != nil {
+			return err
+		}
+		if lockedAt != nil {
+			return ErrTwoFactorAlreadyOn
+		}
+		return r.save(tx, account, encrypted, nil, "")
+	})
+	if err != nil {
 		return "", "", err
 	}
 
@@ -145,7 +157,23 @@ func (r *TwoFactorService) Confirm(account TwoFactorAccount, code string) ([]str
 	if err != nil {
 		return nil, fmt.Errorf("encrypt totp secret: %w", err)
 	}
-	if err := r.save(account, encrypted, carbon.NewDateTime(carbon.Now()), hashes); err != nil {
+	// A setup run meanwhile (another tab) replaced the secret the code was
+	// checked against; that one is armed only by its own code.
+	stored, _, _ := account.TOTPState()
+	err = facades.Orm().Transaction(func(tx orm.Query) error {
+		lockedSecret, lockedAt, err := lockedTOTP(tx, account)
+		if err != nil {
+			return err
+		}
+		if lockedAt != nil {
+			return ErrTwoFactorAlreadyOn
+		}
+		if lockedSecret != stored {
+			return ErrTwoFactorNotPending
+		}
+		return r.save(tx, account, encrypted, carbon.NewDateTime(carbon.Now()), hashes)
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -281,7 +309,7 @@ func (r *TwoFactorService) RegenerateRecovery(account TwoFactorAccount, code str
 	}
 
 	raws, hashes := mintRecoveryCodes()
-	if err := r.save(account, secret, confirmedAt, hashes); err != nil {
+	if err := r.save(facades.Orm().Query(), account, secret, confirmedAt, hashes); err != nil {
 		return nil, err
 	}
 
@@ -298,11 +326,19 @@ func (r *TwoFactorService) Disable(account TwoFactorAccount, code string) error 
 		return ErrTwoFactorInvalidCode
 	}
 
-	if err := r.save(account, "", nil, ""); err != nil {
-		return err
-	}
-	// Passkeys stand in for the app code only while 2FA is armed.
-	if err := NewPasskeyService().DeleteAll(account); err != nil {
+	// Passkeys stand in for the app code only while 2FA is armed: they go
+	// with it, in one transaction.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := r.save(tx, account, "", nil, ""); err != nil {
+			return err
+		}
+		column, id := passkeyColumn(account)
+		if _, err := tx.Where(column, id).Delete(&models.Passkey{}); err != nil {
+			return fmt.Errorf("delete passkeys: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 
@@ -317,10 +353,10 @@ func (r *TwoFactorService) Disable(account TwoFactorAccount, code string) error 
 // save persists the 2FA columns (secret stored encrypted, I16), and only
 // those: a full-row save would write back the rest of the account as read
 // at the start of the request, undoing a suspension made meanwhile.
-func (r *TwoFactorService) save(account TwoFactorAccount, encryptedSecret string, confirmedAt *carbon.DateTime, codes models.JSON) error {
+func (r *TwoFactorService) save(query orm.Query, account TwoFactorAccount, encryptedSecret string, confirmedAt *carbon.DateTime, codes models.JSON) error {
 	account.SetTOTPState(encryptedSecret, confirmedAt, codes)
 	table, id := twoFactorTable(account)
-	if _, err := facades.Orm().Query().Table(table).Where("id", id).Update(map[string]any{
+	if _, err := query.Table(table).Where("id", id).Update(map[string]any{
 		"totp_secret": encryptedSecret, "totp_confirmed_at": confirmedAt, "recovery_codes": codes,
 		"updated_at": carbon.NewDateTime(carbon.Now()),
 	}); err != nil {
@@ -328,6 +364,21 @@ func (r *TwoFactorService) save(account TwoFactorAccount, encryptedSecret string
 	}
 
 	return nil
+}
+
+// lockedTOTP reads the stored (encrypted) secret and confirmation time
+// under a row lock.
+func lockedTOTP(tx orm.Query, account TwoFactorAccount) (string, *carbon.DateTime, error) {
+	table, id := twoFactorTable(account)
+	var row struct {
+		TOTPSecret      string           `gorm:"column:totp_secret"`
+		TOTPConfirmedAt *carbon.DateTime `gorm:"column:totp_confirmed_at"`
+	}
+	if err := tx.Table(table).Select("totp_secret", "totp_confirmed_at").Where("id", id).LockForUpdate().Scan(&row); err != nil {
+		return "", nil, fmt.Errorf("read two factor state: %w", err)
+	}
+
+	return row.TOTPSecret, row.TOTPConfirmedAt, nil
 }
 
 // rawSecret decrypts the stored secret; empty when 2FA was never set up.

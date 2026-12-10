@@ -373,3 +373,36 @@ func (s *TwoFactorTestSuite) postWith(cookie *http.Cookie, uri, form string) tes
 
 	return res
 }
+
+// A setup page left open in another tab cannot replace a secret confirmed
+// meanwhile: that would turn 2FA off.
+func (s *TwoFactorTestSuite) TestStaleSetupPageDoesNotDisarm() {
+	budi := s.User("Budi", "budi@example.com")
+	firstTab, secondTab := *budi, *budi
+	secret, _, err := s.twoFactor.Setup(&firstTab, budi.Email)
+	s.Require().Nil(err)
+	_, err = s.twoFactor.Confirm(&firstTab, s.code(secret, time.Now()))
+	s.Require().Nil(err)
+
+	_, _, err = s.twoFactor.Setup(&secondTab, budi.Email)
+	s.ErrorIs(err, services.ErrTwoFactorAlreadyOn)
+	var stored models.User
+	s.Nil(facades.Orm().Query().Find(&stored, budi.ID))
+	s.NotNil(stored.TOTPConfirmedAt)
+}
+
+// A code checked against a secret another tab replaced does not arm it.
+func (s *TwoFactorTestSuite) TestCodeForAReplacedSecretDoesNotArm() {
+	budi := s.User("Budi", "budi@example.com")
+	firstTab, secondTab := *budi, *budi
+	secret, _, err := s.twoFactor.Setup(&firstTab, budi.Email)
+	s.Require().Nil(err)
+	_, _, err = s.twoFactor.Setup(&secondTab, budi.Email)
+	s.Require().Nil(err)
+
+	_, err = s.twoFactor.Confirm(&firstTab, s.code(secret, time.Now()))
+	s.ErrorIs(err, services.ErrTwoFactorNotPending)
+	var stored models.User
+	s.Nil(facades.Orm().Query().Find(&stored, budi.ID))
+	s.Nil(stored.TOTPConfirmedAt)
+}
