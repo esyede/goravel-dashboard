@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -108,7 +109,10 @@ func (r *BannerController) Update(ctx http.Context) http.Response {
 		return r.invalid(ctx, row, errs)
 	}
 
-	if err := r.banners.Update(row, input); err != nil {
+	if err := r.banners.Update(row, input); errors.Is(err, services.ErrBannerChanged) {
+		support.FlashError(ctx, err.Error())
+		return ctx.Response().Redirect(http.StatusFound, "/admin/banners")
+	} else if err != nil {
 		facades.Log().Error("banner update: " + err.Error())
 		return r.invalid(ctx, row, map[string]string{"image": "app.errors.server"})
 	}

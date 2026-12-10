@@ -389,6 +389,33 @@ func (s *ContentTestSuite) TestNotifyResumesAfterACrash() {
 	s.Equal(2, written)
 }
 
+// A save from a form read before the image was replaced changes nothing:
+// the row keeps the new image, and a deleted banner stays deleted.
+func (s *ContentTestSuite) TestStaleBannerFormSavesNothing() {
+	banner, err := s.banners.Create(services.BannerInput{Title: "Spring", Active: true, Image: pngBytes()})
+	s.Require().Nil(err)
+	stale := *banner
+
+	s.Require().Nil(s.banners.Update(banner, services.BannerInput{Title: "Spring", Active: true, Image: pngBytes()}))
+	s.NoFileExists(filepath.Join(s.bannerDir, stale.ImageFile))
+
+	staleCopy := stale
+	s.ErrorIs(s.banners.Update(&staleCopy, services.BannerInput{Title: "Summer", Active: true}), services.ErrBannerChanged)
+	var kept models.Banner
+	s.Require().Nil(facades.Orm().Query().Find(&kept, banner.ID))
+	s.Equal("Spring", kept.Title)
+	s.Equal(banner.ImageFile, kept.ImageFile)
+	s.FileExists(filepath.Join(s.bannerDir, kept.ImageFile))
+
+	s.Nil(s.banners.Delete(&stale))
+	s.NoFileExists(filepath.Join(s.bannerDir, banner.ImageFile))
+	staleCopy = stale
+	s.ErrorIs(s.banners.Update(&staleCopy, services.BannerInput{Title: "Back", Active: true}), services.ErrBannerChanged)
+	count, err := facades.Orm().Query().Model(&models.Banner{}).Count()
+	s.Nil(err)
+	s.Zero(count)
+}
+
 // Editing an article writes the form only: views counted meanwhile and
 // the announcement state stay.
 func (s *ContentTestSuite) TestEditKeepsViewsAndNotifyState() {

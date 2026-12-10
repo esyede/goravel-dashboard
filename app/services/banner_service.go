@@ -11,6 +11,7 @@ import (
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
 	"goravel/app/support"
@@ -193,9 +194,18 @@ func (r *BannerService) Create(input BannerInput) (*models.Banner, error) {
 	return &row, nil
 }
 
+// ErrBannerChanged: the banner was deleted, or its image replaced, since
+// the form was read; nothing was saved.
+var ErrBannerChanged = errors.New("banners.admin.changed")
+
 // Update saves the form; a new image replaces (and deletes) the old one.
+// Only the form's columns are written, and only over the image the form
+// showed: a save from a stale form must not point the row at a deleted
+// file, nor bring back a deleted banner.
 func (r *BannerService) Update(row *models.Banner, input BannerInput) error {
-	oldImage := ""
+	shown := row.ImageFile
+	newImage := ""
+	values := map[string]any{}
 	if input.Image != nil {
 		mime, problem := SniffBannerImage(input.Image)
 		if problem != "" {
@@ -205,29 +215,48 @@ func (r *BannerService) Update(row *models.Banner, input BannerInput) error {
 		if err != nil {
 			return err
 		}
-		oldImage, row.ImageFile, row.ImageMime = row.ImageFile, name, mime
+		newImage = name
+		values["image_file"], values["image_mime"] = name, mime
 	}
-
 	r.fill(row, input)
-	if err := facades.Orm().Query().Save(row); err != nil {
-		if oldImage != "" {
-			r.removeImage(row.ImageFile)
+	values["title"], values["link_url"], values["sort_order"], values["is_active"] = row.Title, row.LinkURL, row.SortOrder, row.IsActive
+	values["updated_at"] = carbon.NewDateTime(carbon.Now())
+
+	result, err := facades.Orm().Query().Model(&models.Banner{}).Where("id", row.ID).Where("image_file", shown).Update(values)
+	if err != nil || result.RowsAffected == 0 {
+		r.removeImage(newImage)
+		if err != nil {
+			return fmt.Errorf("update banner: %w", err)
 		}
-		return fmt.Errorf("update banner: %w", err)
+		return ErrBannerChanged
 	}
 	ForgetContentCache()
-	r.removeImage(oldImage)
+	if newImage != "" {
+		row.ImageFile, row.ImageMime = newImage, values["image_mime"].(string)
+		r.removeImage(shown)
+	}
 
 	return nil
 }
 
-// Delete removes the banner and its image.
+// Delete removes the banner and the image it holds now (not the one row
+// was read with).
 func (r *BannerService) Delete(row *models.Banner) error {
-	if _, err := facades.Orm().Query().Where("id", row.ID).Delete(&models.Banner{}); err != nil {
+	image := ""
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var current models.Banner
+		if err := tx.Where("id", row.ID).LockForUpdate().First(&current); err != nil {
+			return err
+		}
+		image = current.ImageFile
+		_, err := tx.Where("id", row.ID).Delete(&models.Banner{})
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("delete banner: %w", err)
 	}
 	ForgetContentCache()
-	r.removeImage(row.ImageFile)
+	r.removeImage(image)
 
 	return nil
 }
