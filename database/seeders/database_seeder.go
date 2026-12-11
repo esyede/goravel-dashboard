@@ -49,17 +49,23 @@ func (s *DatabaseSeeder) Run() error {
 	d.planBilling()
 	d.planNews()
 	d.planActivity()
+	// Not one transaction: the rows go through the app's services, each
+	// with its own. A failed run leaves part of the story behind.
 	if err := d.play(); err != nil {
-		return err
+		return halfSeeded(err)
 	}
 	if err := d.finish(); err != nil {
-		return err
+		return halfSeeded(err)
 	}
 
 	// The dashboard caches banners and news; drop what the running app holds.
 	_ = facades.Cache().Flush()
 
 	return nil
+}
+
+func halfSeeded(err error) error {
+	return fmt.Errorf("%w; the demo data is incomplete: rebuild it with go run . artisan migrate:fresh --seed", err)
 }
 
 // demo carries what the events share: the cast, the clock and the first error.
