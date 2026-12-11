@@ -416,6 +416,10 @@ func (r *UserController) Destroy(ctx http.Context) http.Response {
 	}
 
 	if err := r.users.Delete(user); err != nil {
+		if errors.Is(err, services.ErrUserGone) {
+			support.FlashSuccess(ctx, "admin.users.deleted")
+			return ctx.Response().Redirect(http.StatusFound, "/admin/users")
+		}
 		if errors.Is(err, services.ErrUserOwnsTeams) {
 			support.FlashServiceError(ctx, err)
 			return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))

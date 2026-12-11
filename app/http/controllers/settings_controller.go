@@ -298,6 +298,11 @@ func (r *SettingsController) Destroy(ctx http.Context) http.Response {
 	}
 
 	if err := services.NewUserService().Delete(user); err != nil {
+		if errors.Is(err, services.ErrUserGone) {
+			support.LogoutGuard(ctx, support.UserGuard)
+			support.FlashSuccess(ctx, "settings.profile.deleted")
+			return ctx.Response().Redirect(http.StatusFound, "/login")
+		}
 		if errors.Is(err, services.ErrUserOwnsTeams) {
 			support.FlashError(ctx, "settings.profile.delete_owns_teams")
 		} else {

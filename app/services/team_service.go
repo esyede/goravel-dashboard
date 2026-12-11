@@ -282,22 +282,26 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 		return ErrTeamInvalidRole
 	}
 
+	changed := false
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
-		result, err := tx.Table("team_user").
-			Where("team_id = ? AND user_id = ?", team.ID, member.ID).
-			Update(map[string]any{"role": role, "updated_at": carbon.NewDateTime(carbon.Now())})
-		if err != nil {
-			return fmt.Errorf("set role: %w", err)
+		// Read under the lock: a repeat of the same role (a double submit)
+		// changes nothing and notifies no one.
+		var row struct{ Role string }
+		if err := tx.Table("team_user").Select("role").
+			Where("team_id = ? AND user_id = ?", team.ID, member.ID).LockForUpdate().Scan(&row); err != nil {
+			return fmt.Errorf("read role: %w", err)
 		}
-		// MySQL reports changed rows, not matched ones: a same-second repeat
-		// of the same role affects 0 rows, so confirm membership before
-		// failing.
-		if result.RowsAffected == 0 {
-			exists, _ := tx.Table("team_user").
-				Where("team_id = ? AND user_id = ?", team.ID, member.ID).Exists()
-			if !exists {
-				return ErrTeamNotFound
-			}
+		if row.Role == "" {
+			return ErrTeamNotFound
+		}
+		if row.Role == role {
+			return nil
+		}
+		changed = true
+		if _, err := tx.Table("team_user").
+			Where("team_id = ? AND user_id = ?", team.ID, member.ID).
+			Update(map[string]any{"role": role, "updated_at": carbon.NewDateTime(carbon.Now())}); err != nil {
+			return fmt.Errorf("set role: %w", err)
 		}
 		// Tokens are minted only with manage_settings: a role without it must
 		// not keep reading the team through tokens made under the old role.
@@ -307,7 +311,7 @@ func (r *TeamService) SetRole(user *models.User, team *models.Team, member *mode
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil || !changed {
 		return err
 	}
 
@@ -373,10 +377,13 @@ func (r *TeamService) LeaveTeam(user *models.User, team *models.Team) error {
 }
 
 func (r *TeamService) dropMembership(tx orm.Query, team *models.Team, member *models.User) error {
-	if _, err := tx.
-		Where("team_id", team.ID).Where("user_id", member.ID).
-		Delete(&models.TeamUser{}); err != nil {
+	// Zero rows: another request ended the membership and sent its notice.
+	dropped, err := tx.Where("team_id", team.ID).Where("user_id", member.ID).Delete(&models.TeamUser{})
+	if err != nil {
 		return fmt.Errorf("drop membership: %w", err)
+	}
+	if dropped.RowsAffected == 0 {
+		return ErrTeamNotFound
 	}
 
 	// Membership end auto-revokes the member's API tokens for this team (I15).

@@ -18,6 +18,10 @@ import (
 // ErrUserOwnsTeams blocks deletion while the user is a team head user (I9).
 var ErrUserOwnsTeams = errors.New("admin.users.delete_owns_teams")
 
+// ErrUserGone: another request deleted the account first; its mail and
+// audit row are the ones that count.
+var ErrUserGone = errors.New("admin.users.gone")
+
 type UserService struct {
 }
 
@@ -91,6 +95,9 @@ func (r *UserService) Delete(user *models.User) error {
 		var locked models.User
 		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
 			return fmt.Errorf("lock user: %w", err)
+		}
+		if locked.ID == 0 {
+			return ErrUserGone
 		}
 		owns, err := tx.Model(&models.Team{}).Where("owner_id", user.ID).Count()
 		if err != nil {

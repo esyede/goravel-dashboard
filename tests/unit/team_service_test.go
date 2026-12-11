@@ -271,3 +271,38 @@ func (s *TeamServiceTestSuite) TestTeamGateAbilities() {
 	s.True(services.AllowsRole(services.AbilityManageMember, s.team, manager, services.RoleEditor))
 	s.False(services.AllowsRole(services.AbilityManageMember, s.team, s.owner, services.RoleOwner))
 }
+
+// Repeats (a double submit, two requests racing) change nothing more and
+// notify no one again.
+func (s *TeamServiceTestSuite) TestRepeatedMembershipChangesNotifyOnce() {
+	member := s.member("budi@example.com", services.RoleEditor)
+	notices := func(user *models.User, kind string) int64 {
+		count, err := facades.Orm().Query().Model(&models.Notification{}).Where("user_id", user.ID).Where("type", kind).Count()
+		s.Nil(err)
+		return count
+	}
+
+	s.Nil(s.teams.SetRole(s.owner, s.team, member, services.RoleViewer))
+	s.Nil(s.teams.SetRole(s.owner, s.team, member, services.RoleViewer))
+	s.Equal(int64(1), notices(member, "permissions.changed"))
+
+	stale := *member
+	s.Nil(s.teams.LeaveTeam(member, s.team))
+	s.Equal(services.ErrTeamNotFound, s.teams.LeaveTeam(&stale, s.team))
+	s.Equal(int64(1), notices(s.owner, "member.left"))
+
+	staleTeam := *s.team
+	s.Nil(s.teams.DeleteTeam(s.owner, s.team))
+	s.Equal(services.ErrTeamNotFound, s.teams.DeleteTeam(s.owner, &staleTeam))
+}
+
+// A second deletion of an account already gone reports it instead of
+// passing as a fresh one (its mail and audit row would repeat).
+func (s *TeamServiceTestSuite) TestDeletingAGoneAccount() {
+	member := s.member("budi@example.com", services.RoleEditor)
+	stale := *member
+	users := services.NewUserService()
+
+	s.Nil(users.Delete(member))
+	s.ErrorIs(users.Delete(&stale), services.ErrUserGone)
+}
