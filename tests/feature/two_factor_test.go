@@ -406,3 +406,20 @@ func (s *TwoFactorTestSuite) TestCodeForAReplacedSecretDoesNotArm() {
 	s.Nil(facades.Orm().Query().Find(&stored, budi.ID))
 	s.Nil(stored.TOTPConfirmedAt)
 }
+
+// Regenerating codes from a tab loaded before 2FA was turned off in another
+// one does not turn it back on.
+func (s *TwoFactorTestSuite) TestRegenerateAfterDisableDoesNotRearm() {
+	budi := s.User("Budi", "budi@example.com")
+	_, secret := s.enable(budi)
+	firstTab, secondTab := *budi, *budi
+
+	s.Require().Nil(s.twoFactor.Disable(&firstTab, s.code(secret, time.Now())))
+	_, err := s.twoFactor.RegenerateRecovery(&secondTab, s.code(secret, time.Now().Add(30*time.Second)))
+
+	s.ErrorIs(err, services.ErrTwoFactorNotEnabled)
+	var stored models.User
+	s.Nil(facades.Orm().Query().Find(&stored, budi.ID))
+	s.Nil(stored.TOTPConfirmedAt)
+	s.Empty(stored.TOTPSecret)
+}

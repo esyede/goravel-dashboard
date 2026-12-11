@@ -309,7 +309,19 @@ func (r *TwoFactorService) RegenerateRecovery(account TwoFactorAccount, code str
 	}
 
 	raws, hashes := mintRecoveryCodes()
-	if err := r.save(facades.Orm().Query(), account, secret, confirmedAt, hashes); err != nil {
+	// Re-read under the lock: writing back this request's copy would re-arm
+	// 2FA that another tab turned off meanwhile.
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		lockedSecret, lockedAt, err := lockedTOTP(tx, account)
+		if err != nil {
+			return err
+		}
+		if lockedAt == nil || lockedSecret != secret {
+			return ErrTwoFactorNotEnabled
+		}
+		return r.save(tx, account, lockedSecret, lockedAt, hashes)
+	})
+	if err != nil {
 		return nil, err
 	}
 
