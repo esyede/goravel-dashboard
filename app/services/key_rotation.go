@@ -1,6 +1,7 @@
 package services
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -301,8 +302,9 @@ func (r *KeyRotation) kycFile(id uint, name string, count *RotationCount) error 
 		return err
 	}
 	// Temp file + move (a rename on the local disk): a reader never sees a
-	// half-written photo.
-	key, tmp := UploadKey(KYCFolder, name), UploadKey(KYCFolder, "."+name+".rotate")
+	// half-written photo. The temp name is per run, so two rotations at
+	// once never move each other's file.
+	key, tmp := UploadKey(KYCFolder, name), UploadKey(KYCFolder, "."+name+"."+rand.Text()+".rotate")
 	if err := disk.Put(tmp, string(fresh)); err != nil {
 		return err
 	}
