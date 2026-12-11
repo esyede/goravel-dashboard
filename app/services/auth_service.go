@@ -164,7 +164,8 @@ func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models
 			return fmt.Errorf("register user: %w", err)
 		}
 		isNew = true
-		return nil
+		_, err := createAutoTeamIn(tx, &user)
+		return err
 	})
 	// A signup through another link for the same address made the account
 	// since it was looked up: the rollback kept this link, which now signs

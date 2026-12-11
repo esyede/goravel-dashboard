@@ -64,6 +64,10 @@ func (s *AuthServiceTestSuite) TestSignupLinkRegisters() {
 	s.NotNil(user.TermsAcceptedAt)
 	s.NotNil(user.EmailVerifiedAt)
 	s.NotNil(user.LastLoginAt)
+	// The account and its team commit together.
+	team := services.TeamOf(&user)
+	s.Require().NotNil(team)
+	s.True(services.IsOwner(team, &user))
 
 	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
 	s.Equal(services.ErrInvalidLink, err)
@@ -137,12 +141,17 @@ func (s *AuthServiceTestSuite) TestUnknownEmailCreatesAccountExactlyOnce() {
 	s.Equal(int64(1), total)
 }
 
-// The service makes no team: the controller sets it up after the sign-in
-// (D3), so an invitee joins by link instead.
-func (s *AuthServiceTestSuite) TestRegistrationCreatesNoTeam() {
+// An invitee gets no team of their own on sign-up: they join by link (D3).
+func (s *AuthServiceTestSuite) TestRegistrationOfAnInviteeCreatesNoTeam() {
+	owner := &models.User{Email: "owner@example.com", Name: "Owner", Locale: "en", TermsAcceptedAt: carbon.NewDateTime(carbon.Now())}
+	s.Nil(facades.Orm().Query().Create(owner))
+	team, err := services.NewTeamService().CreateTeam(owner, "Acme")
+	s.Require().Nil(err)
+	_, err = services.NewInvitationService().Invite(owner, team, "personal@example.com", services.RoleEditor)
+	s.Require().Nil(err)
+
 	raw, err := s.auth.RequestSignupLink("personal@example.com", "Personal")
 	s.Nil(err)
-
 	user, isNew, err := s.auth.ConsumeMagicLink(raw, "en")
 	s.Nil(err)
 	s.True(isNew)
@@ -150,7 +159,7 @@ func (s *AuthServiceTestSuite) TestRegistrationCreatesNoTeam() {
 
 	total, err := facades.Orm().Query().Model(&models.Team{}).Count()
 	s.Nil(err)
-	s.Equal(int64(0), total)
+	s.Equal(int64(1), total)
 }
 
 func (s *AuthServiceTestSuite) TestConsumeRejectsSuspendedUser() {

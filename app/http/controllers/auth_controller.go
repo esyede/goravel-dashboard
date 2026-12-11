@@ -209,7 +209,10 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		if err := services.Log(ctx, "user.registered", "user", &user.ID, nil, nil); err != nil {
 			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 		}
-		setUpTeam(ctx, &user)
+		// Registration made the team in its own transaction.
+		if team := services.TeamOf(&user); team != nil {
+			loggedTeam(ctx, team)
+		}
 	}
 
 	// 2FA accounts pass a second factor before the session starts (I16,
@@ -351,13 +354,17 @@ func setUpTeam(ctx http.Context, user *models.User) bool {
 		return false
 	}
 	if team != nil {
-		if err := services.Log(ctx, "team.create", "team", &team.ID, &team.ID, nil); err != nil {
-			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
-		}
-		support.FlashSuccess(ctx, "team.created")
+		loggedTeam(ctx, team)
 	}
 
 	return true
+}
+
+func loggedTeam(ctx http.Context, team *models.Team) {
+	if err := services.Log(ctx, "team.create", "team", &team.ID, &team.ID, nil); err != nil {
+		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
+	}
+	support.FlashSuccess(ctx, "team.created")
 }
 
 // ShowTwoFactor renders the shared TOTP challenge for users and admins (§6, I16).

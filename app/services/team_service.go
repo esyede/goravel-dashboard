@@ -128,8 +128,19 @@ func ownedTeams(query orm.Query, user *models.User) int64 {
 func (r *TeamService) AutoCreateTeam(user *models.User) (*models.Team, error) {
 	// An unnamed account is still inside onboarding (D2): the team belongs to
 	// CompleteOnboarding, where the name is known.
-	if user.Name == "" || HasTeam(user) || NewInvitationService().HasPendingForEmail(user.Email) {
+	name, ok := autoTeamName(user)
+	if !ok {
 		return nil, nil
+	}
+
+	return r.createTeam(user, name, true)
+}
+
+// autoTeamName is the name of the team a set-up account gets (D2); false
+// when it gets none.
+func autoTeamName(user *models.User) (string, bool) {
+	if user.Name == "" || HasTeam(user) || NewInvitationService().HasPendingForEmail(user.Email) {
+		return "", false
 	}
 
 	name := facades.Lang(context.Background()).Get("team.default_name", translationcontract.Option{
@@ -140,7 +151,27 @@ func (r *TeamService) AutoCreateTeam(user *models.User) (*models.Team, error) {
 		name = user.Name
 	}
 
-	return r.createTeam(user, name, true)
+	return name, true
+}
+
+// createAutoTeamIn gives an account registered inside tx its team in the
+// same transaction: a failure in between would leave an account no later
+// step gives a team (its link is spent).
+func createAutoTeamIn(tx orm.Query, user *models.User) (*models.Team, error) {
+	name, ok := autoTeamName(user)
+	if !ok {
+		return nil, nil
+	}
+	team, err := createTeamIn(tx, user, name, true)
+	if errors.Is(err, ErrTeamLimitReached) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	user.CurrentTeamID = team.ID
+
+	return team, nil
 }
 
 // CreateTeam makes the actor the head user (D11) of a new team, their
@@ -152,42 +183,44 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 // createTeam checks the limit under the user's row lock, so a double submit
 // cannot start two teams; first also refuses anyone already in a team.
 func (r *TeamService) createTeam(user *models.User, name string, first bool) (*models.Team, error) {
-	team := models.Team{
-		Name:    name,
-		OwnerID: user.ID,
-	}
-	limit := int64(NewSettingsService().Int(nil, "limits.teams_per_user"))
-
+	var team *models.Team
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
-		var locked models.User
-		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
-			return fmt.Errorf("lock user: %w", err)
-		}
-		if ownedTeams(tx, user) >= limit {
-			return ErrTeamLimitReached
-		}
-		if first {
-			joined, err := tx.Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
-			if err != nil || joined > 0 {
-				return ErrTeamLimitReached
-			}
-		}
-		if err := tx.Create(&team); err != nil {
-			return fmt.Errorf("create team: %w", err)
-		}
-		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: RoleOwner}); err != nil {
-			return fmt.Errorf("add owner: %w", err)
-		}
-		if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
-			return fmt.Errorf("set current team: %w", err)
-		}
-
-		return nil
+		var err error
+		team, err = createTeamIn(tx, user, name, first)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	user.CurrentTeamID = team.ID
+
+	return team, nil
+}
+
+func createTeamIn(tx orm.Query, user *models.User, name string, first bool) (*models.Team, error) {
+	var locked models.User
+	if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+		return nil, fmt.Errorf("lock user: %w", err)
+	}
+	if ownedTeams(tx, user) >= int64(NewSettingsService().Int(nil, "limits.teams_per_user")) {
+		return nil, ErrTeamLimitReached
+	}
+	if first {
+		joined, err := tx.Model(&models.TeamUser{}).Where("user_id", user.ID).Count()
+		if err != nil || joined > 0 {
+			return nil, ErrTeamLimitReached
+		}
+	}
+	team := models.Team{Name: name, OwnerID: user.ID}
+	if err := tx.Create(&team); err != nil {
+		return nil, fmt.Errorf("create team: %w", err)
+	}
+	if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: RoleOwner}); err != nil {
+		return nil, fmt.Errorf("add owner: %w", err)
+	}
+	if _, err := tx.Model(&models.User{}).Where("id", user.ID).Update("current_team_id", team.ID); err != nil {
+		return nil, fmt.Errorf("set current team: %w", err)
+	}
 
 	return &team, nil
 }
@@ -239,8 +272,13 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 			return fmt.Errorf("revoke team api tokens: %w", err)
 		}
 
-		if _, err := tx.Where("id", team.ID).Delete(&models.Team{}); err != nil {
+		// Zero rows: another request deleted it and told the members.
+		deleted, err := tx.Where("id", team.ID).Delete(&models.Team{})
+		if err != nil {
 			return fmt.Errorf("delete team: %w", err)
+		}
+		if deleted.RowsAffected == 0 {
+			return ErrTeamNotFound
 		}
 
 		if _, err := tx.Table("users").
