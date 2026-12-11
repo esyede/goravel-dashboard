@@ -31,6 +31,9 @@ var (
 	ErrTeamMemberLimit         = errors.New("team.member_limit")
 	ErrInvitationDailyLimit    = errors.New("invitation.daily_limit")
 	ErrInvitationJoinLimit     = errors.New("invitation.join_limit")
+	// ErrInvitationResent: another resend of the same invitation won the
+	// race; its mail is the one that goes out.
+	ErrInvitationResent = errors.New("invitation.resent")
 )
 
 // InvitationService owns the invitation rules (I3–I5).
@@ -146,17 +149,23 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 		if support.TokenExpired(invitation.ExpiresAt) && slotsUsedIn(tx, team) >= limit {
 			return ErrTeamMemberLimit
 		}
+		// Only from the token this request loaded: a double submit rotates
+		// (and mails) once.
 		result, err := tx.Table("team_invitations").
-			Where("id = ? AND accepted_at IS NULL", invitation.ID).
+			Where("id = ? AND accepted_at IS NULL AND token_hash = ?", invitation.ID, invitation.TokenHash).
 			Update(map[string]any{"token_hash": hash, "expires_at": expiresAt})
 		if err != nil {
 			return fmt.Errorf("resend invitation: %w", err)
 		}
 		if result.RowsAffected == 0 {
-			if exists, _ := tx.Model(&models.TeamInvitation{}).Where("id", invitation.ID).Exists(); !exists {
+			var current models.TeamInvitation
+			if err := tx.Where("id", invitation.ID).First(&current); err != nil || current.ID == 0 {
 				return ErrInvitationNotFound
 			}
-			return ErrInvitationUsed
+			if current.AcceptedAt != nil {
+				return ErrInvitationUsed
+			}
+			return ErrInvitationResent
 		}
 
 		return spendDailyInviteMail(team)

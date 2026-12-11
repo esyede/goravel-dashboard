@@ -272,6 +272,24 @@ func (s *InvitationServiceTestSuite) TestResendRotatesToken() {
 	s.Equal(services.ErrInvitationUsed, err)
 }
 
+// A double-submitted resend rotates the token once: the first link mailed
+// stays the valid one.
+func (s *InvitationServiceTestSuite) TestDoubleResendRotatesOnce() {
+	_, err := s.invites.Invite(s.owner, s.team, "budi@example.com", services.RoleEditor)
+	s.Nil(err)
+	var invitation models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&invitation))
+	firstClick, secondClick := invitation, invitation
+
+	raw, err := s.invites.Resend(s.owner, s.team, &firstClick)
+	s.Nil(err)
+	_, err = s.invites.Resend(s.owner, s.team, &secondClick)
+	s.Equal(services.ErrInvitationResent, err)
+
+	_, err = s.invites.Accept(s.invitee("budi@example.com"), raw)
+	s.Nil(err)
+}
+
 func (s *InvitationServiceTestSuite) expireInvitations() error {
 	_, err := facades.Orm().Query().Table("team_invitations").
 		Where("team_id = ?", s.team.ID).

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/goravel/framework/contracts/http"
@@ -247,6 +248,10 @@ func (r *InvitationController) Resend(ctx http.Context) http.Response {
 	}
 
 	raw, err := r.invitations.Resend(support.User(ctx), team, invitation)
+	if errors.Is(err, services.ErrInvitationResent) {
+		support.FlashSuccess(ctx, "invitation.resent")
+		return ctx.Response().Redirect(http.StatusFound, membersPath)
+	}
 	if err != nil {
 		support.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, membersPath)
