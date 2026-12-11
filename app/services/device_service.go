@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
@@ -191,27 +192,64 @@ func (r *DeviceService) registerSession(ctx http.Context, user *models.User) {
 // RegisterDeviceOnce runs register once for a session and hands every
 // request of it the same device id: a session's first requests may run
 // together, and the session each one saves is its own copy, so the id is
-// shared through the cache under a lock on the session. ok is false when
-// another request of the session is still at it (the next one picks the
-// device up) or register failed.
+// shared under a lock on the session. Both live in the locks table, not
+// the cache: on the default memory store two instances would each have
+// their own. ok is false when another request of the session is still at
+// it (the next one picks the device up) or register failed.
 func RegisterDeviceOnce(sessionID string, register func() (uint, error)) (uint, bool) {
 	key := "device:session:" + support.HashToken(sessionID)
-	id := 0
-	facades.Cache().Lock(key+":lock", 10*time.Second).Block(5*time.Second, func() {
-		if id = facades.Cache().GetInt(key, 0); id > 0 {
-			return
+	if id := deviceSessionMemo(key); id > 0 {
+		return id, true
+	}
+	lock := NewDBLock(key+":lock", 10*time.Second)
+	for deadline := time.Now().Add(5 * time.Second); !lock.Get(); {
+		if time.Now().After(deadline) {
+			return 0, false
 		}
-		registered, err := register()
-		if err != nil {
-			return
-		}
-		id = int(registered)
-		if err := facades.Cache().Put(key, id, 10*time.Minute); err != nil {
-			facades.Log().Warning(fmt.Sprintf("device session %d: %v", id, err))
-		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	stop := lock.KeepAlive()
+	defer func() {
+		stop()
+		lock.Release()
+	}()
+	if id := deviceSessionMemo(key); id > 0 {
+		return id, true
+	}
+	id, err := register()
+	if err != nil {
+		return 0, false
+	}
+	if err := rememberDeviceSession(key, id); err != nil {
+		facades.Log().Warning(fmt.Sprintf("device session %d: %v", id, err))
+	}
+
+	return id, true
+}
+
+const deviceSessionMemoTTL = 10 * time.Minute
+
+func deviceSessionMemo(key string) uint {
+	var rows []struct{ Owner string }
+	if err := facades.Orm().Query().Table("locks").Select("owner").Where("name", key).
+		Where("expires_at >= ?", carbon.NewDateTime(carbon.Now())).Get(&rows); err != nil || len(rows) == 0 {
+		return 0
+	}
+	id, _ := strconv.ParseUint(rows[0].Owner, 10, 64)
+
+	return uint(id)
+}
+
+func rememberDeviceSession(key string, id uint) error {
+	if _, err := facades.Orm().Query().Table("locks").Where("name", key).Delete(); err != nil {
+		return err
+	}
+	_, err := facades.DB().Table("locks").Insert(map[string]any{
+		"name": key, "owner": strconv.FormatUint(uint64(id), 10),
+		"expires_at": carbon.NewDateTime(carbon.Now().AddSeconds(int(deviceSessionMemoTTL.Seconds()))),
 	})
 
-	return uint(id), id > 0
+	return err
 }
 
 // CurrentDeviceID is the session's device row id (0 when none).

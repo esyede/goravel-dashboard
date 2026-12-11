@@ -74,6 +74,14 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		result["failed_jobs"] = dbRes.RowsAffected
 	}
 
+	// Expired named locks: dead instances' heartbeats and device-session
+	// memos; a live holder keeps its row from expiring.
+	dbRes, err := facades.DB().Table("locks").Where("expires_at < ?", carbon.NewDateTime(now)).Delete()
+	if err != nil {
+		return result, err
+	}
+	result["locks"] = dbRes.RowsAffected
+
 	// A day gives an article being written time to be saved.
 	deleted, err := PruneNewsImages(24 * time.Hour)
 	if err != nil {
