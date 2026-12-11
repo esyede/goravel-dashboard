@@ -181,7 +181,8 @@ func (r *TeamService) CreateTeam(user *models.User, name string) (*models.Team, 
 }
 
 // createTeam checks the limit under the user's row lock, so a double submit
-// cannot start two teams; first also refuses anyone already in a team.
+// cannot start two teams (it gets the first one back); first also refuses
+// anyone already in a team.
 func (r *TeamService) createTeam(user *models.User, name string, first bool) (*models.Team, error) {
 	var team *models.Team
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
@@ -201,6 +202,13 @@ func createTeamIn(tx orm.Query, user *models.User, name string, first bool) (*mo
 	var locked models.User
 	if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
 		return nil, fmt.Errorf("lock user: %w", err)
+	}
+	if !first {
+		var earlier models.Team
+		if err := tx.Where("owner_id", user.ID).Where("name", name).Where("created_at >= ?", doubleSubmitSince()).
+			First(&earlier); err == nil && earlier.ID != 0 {
+			return &earlier, nil
+		}
 	}
 	if ownedTeams(tx, user) >= int64(NewSettingsService().Int(nil, "limits.teams_per_user")) {
 		return nil, ErrTeamLimitReached

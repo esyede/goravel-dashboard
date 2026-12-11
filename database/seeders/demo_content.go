@@ -121,7 +121,7 @@ func (d *demo) planCatalog() {
 	} {
 		at := d.ago(80-i*20, 9, 0)
 		d.at(at, func() {
-			banner, err := services.NewBannerService().Create(services.BannerInput{Title: row.title, LinkURL: row.link, SortOrder: i, Active: row.active, Image: gradientPNG(row.from, row.to)})
+			banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: row.title, LinkURL: row.link, SortOrder: i, Active: row.active, Image: gradientPNG(row.from, row.to)})
 			if err != nil {
 				d.check(err, "banner")
 				return

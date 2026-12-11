@@ -76,12 +76,12 @@ func (s *BackupTestSuite) TestArchivesTheDatabaseAndTheUploads() {
 	user := s.User("Budi", "budi@example.com")
 	kyc, err := services.NewKYCService().Submit(user, services.KYCInput{Document: pngBytes(), Selfie: pngBytes()})
 	s.Require().Nil(err)
-	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Active: true, Image: pngBytes()})
+	banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Active: true, Image: pngBytes()})
 	s.Require().Nil(err)
 	image, err := services.StoreNewsImage(pngBytes())
 	s.Require().Nil(err)
 	s.Nil(facades.Orm().Query().Create(&models.News{Title: "Hi", Format: services.NewsFormatHTML, Body: `<p>x</p><img src="` + image + `" alt="">`}))
-	gone, err := services.NewBannerService().Create(services.BannerInput{Title: "Gone", Image: pngBytes()})
+	gone, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Gone", Image: pngBytes()})
 	s.Require().Nil(err)
 	s.Nil(os.Remove(filepath.Join(s.uploads, services.BannerFolder, gone.ImageFile)))
 
@@ -121,7 +121,7 @@ func (s *BackupTestSuite) TestArchivesTheDatabaseAndTheUploads() {
 
 // A run only sends the uploads no kept backup has yet.
 func (s *BackupTestSuite) TestUploadsAreIncremental() {
-	_, err := services.NewBannerService().Create(services.BannerInput{Title: "One", Image: pngBytes()})
+	_, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "One", Image: pngBytes()})
 	s.Require().Nil(err)
 	first, err := services.NewBackupService().Run()
 	s.Require().Nil(err)
@@ -146,7 +146,7 @@ func (s *BackupTestSuite) TestUploadsAreIncremental() {
 func (s *BackupTestSuite) TestUnneededBlobsAreDeleted() {
 	s.Empty(services.NewSettingsService().Update(map[string]string{"backup.keep": "1"}))
 	banners := services.NewBannerService()
-	kept, err := banners.Create(services.BannerInput{Title: "Kept", Image: pngBytes()})
+	kept, err := banners.Create(nil, services.BannerInput{Title: "Kept", Image: pngBytes()})
 	s.Require().Nil(err)
 	kyc, err := services.NewKYCService().Submit(s.User("Budi", "budi@example.com"), services.KYCInput{Document: pngBytes(), Selfie: pngBytes()})
 	s.Require().Nil(err)
@@ -172,7 +172,7 @@ func (s *BackupTestSuite) TestUnneededBlobsAreDeleted() {
 // A downloaded backup carries its uploads and restores even when the
 // backup disk lost every blob.
 func (s *BackupTestSuite) TestDownloadRestoresOnItsOwn() {
-	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Image: pngBytes()})
 	s.Require().Nil(err)
 	result, err := services.NewBackupService().Run()
 	s.Require().Nil(err)
@@ -288,7 +288,7 @@ func (s *BackupTestSuite) TestAdminManagesBackups() {
 // A failed run (here: the uploads disk is misconfigured) is an error,
 // writes nothing, and the panel shows it.
 func (s *BackupTestSuite) TestFailureIsShown() {
-	_, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	_, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Image: pngBytes()})
 	s.Require().Nil(err)
 	services.UploadDisk = "missing_disk"
 	s.Admin("Root", "admin@saas.test")
@@ -311,7 +311,7 @@ func (s *BackupTestSuite) TestFailureIsShown() {
 // times, lost files return, and new rows still get fresh ids.
 func (s *BackupTestSuite) TestRestorePutsTheBackupBack() {
 	user := s.User("Budi", "budi@example.com")
-	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Active: true, Image: pngBytes()})
+	banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Active: true, Image: pngBytes()})
 	s.Require().Nil(err)
 	var before models.User
 	s.Require().Nil(facades.Orm().Query().Find(&before, user.ID)) // times as stored, not as built
@@ -321,7 +321,7 @@ func (s *BackupTestSuite) TestRestorePutsTheBackupBack() {
 	_, err = facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update("name", "Changed")
 	s.Require().Nil(err)
 	later := s.User("Later", "later@example.com")
-	added, err := services.NewBannerService().Create(services.BannerInput{Title: "Added later", Active: true, Image: pngBytes()})
+	added, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Added later", Active: true, Image: pngBytes()})
 	s.Require().Nil(err)
 	s.Nil(os.MkdirAll(filepath.Join(s.uploads, services.KYCFolder), 0o755))
 	s.Nil(os.WriteFile(filepath.Join(s.uploads, services.KYCFolder, "0123abcd.bin"), []byte("sealed"), 0o600))
@@ -581,7 +581,7 @@ func (s *BackupTestSuite) bannerBlob(archive, imageFile string) string {
 // A run stopped after writing its index leaves no archive and no blob;
 // the next run must still store the upload.
 func (s *BackupTestSuite) TestRunCutShortDoesNotLeaveUploadsUnstored() {
-	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Image: pngBytes()})
 	s.Require().Nil(err)
 	first, err := services.NewBackupService().Run()
 	s.Require().Nil(err)
@@ -597,7 +597,7 @@ func (s *BackupTestSuite) TestRunCutShortDoesNotLeaveUploadsUnstored() {
 
 // A damaged blob stops the restore before the database is replaced.
 func (s *BackupTestSuite) TestDamagedBlobStopsTheRestoreBeforeTheDatabase() {
-	banner, err := services.NewBannerService().Create(services.BannerInput{Title: "Promo", Image: pngBytes()})
+	banner, err := services.NewBannerService().Create(nil, services.BannerInput{Title: "Promo", Image: pngBytes()})
 	s.Require().Nil(err)
 	user := s.User("Budi", "budi@example.com")
 	result, err := services.NewBackupService().Run()

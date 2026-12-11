@@ -164,9 +164,9 @@ func (s *ContentTestSuite) TestAdminWritesNews() {
 // The dashboard shows active banners and published news only; the news
 // pages hide drafts and scheduled articles and count each reader once.
 func (s *ContentTestSuite) TestMemberSeesPublishedContent() {
-	active, err := s.banners.Create(services.BannerInput{Title: "Shown", Active: true, LinkURL: "/news", Image: pngBytes()})
+	active, err := s.banners.Create(nil, services.BannerInput{Title: "Shown", Active: true, LinkURL: "/news", Image: pngBytes()})
 	s.Nil(err)
-	hidden, err := s.banners.Create(services.BannerInput{Title: "Hidden", Active: false, Image: pngBytes()})
+	hidden, err := s.banners.Create(nil, services.BannerInput{Title: "Hidden", Active: false, Image: pngBytes()})
 	s.Nil(err)
 	live := s.article("Holiday notice", "Dear partners,\n\nOffices are closed on Friday.", "")
 	draft := s.article("Secret draft", "Not yet", "draft")
@@ -250,7 +250,7 @@ func (s *ContentTestSuite) TestEmojiPassAndBadBytesAreRefused() {
 // the cached entry is still fresh.
 func (s *ContentTestSuite) TestDashboardCacheFollowsChanges() {
 	dashboard := fmt.Sprintf("/teams/%d/dashboard", s.team.ID)
-	first, err := s.banners.Create(services.BannerInput{Title: "First", Active: true, Image: pngBytes()})
+	first, err := s.banners.Create(nil, services.BannerInput{Title: "First", Active: true, Image: pngBytes()})
 	s.Nil(err)
 	s.article("Old news", "Body", "")
 	page := s.Content(s.Get(s.member, dashboard))
@@ -394,7 +394,7 @@ func (s *ContentTestSuite) TestNotifyResumesAfterACrash() {
 // A save from a form read before the image was replaced changes nothing:
 // the row keeps the new image, and a deleted banner stays deleted.
 func (s *ContentTestSuite) TestStaleBannerFormSavesNothing() {
-	banner, err := s.banners.Create(services.BannerInput{Title: "Spring", Active: true, Image: pngBytes()})
+	banner, err := s.banners.Create(nil, services.BannerInput{Title: "Spring", Active: true, Image: pngBytes()})
 	s.Require().Nil(err)
 	stale := *banner
 
@@ -533,7 +533,7 @@ func (s *ContentTestSuite) TestDashboardListsTheLatestFourArticles() {
 
 // Switching a feature off hides its part of the dashboard and its menus.
 func (s *ContentTestSuite) TestFeatureSwitchesHideTheDashboardRow() {
-	_, err := s.banners.Create(services.BannerInput{Title: "Shown", Active: true, Image: pngBytes()})
+	_, err := s.banners.Create(nil, services.BannerInput{Title: "Shown", Active: true, Image: pngBytes()})
 	s.Nil(err)
 	s.article("Holiday notice", "Body", "")
 	dashboard := fmt.Sprintf("/teams/%d/dashboard", s.team.ID)
@@ -645,4 +645,31 @@ func (s *ContentTestSuite) send(cookie *http.Cookie, method, uri, contentType st
 	s.Require().Nil(err)
 
 	return res
+}
+
+// A double submit of the news or banner form saves one row (and one image).
+func (s *ContentTestSuite) TestDoubleSubmitCreatesOneArticleAndBanner() {
+	var admin models.Admin
+	s.Require().Nil(facades.Orm().Query().Where("email", "admin@saas.test").FirstOrFail(&admin))
+
+	input := services.NewsInput{Title: "Launch", Body: "Hello", Publish: true}
+	first, err := s.news.Create(&admin, input)
+	s.Require().Nil(err)
+	again, err := s.news.Create(&admin, input)
+	s.Require().Nil(err)
+	s.Equal(first.ID, again.ID)
+
+	banner := services.BannerInput{Title: "Spring", Active: true, Image: pngBytes()}
+	one, err := s.banners.Create(&admin, banner)
+	s.Require().Nil(err)
+	two, err := s.banners.Create(&admin, banner)
+	s.Require().Nil(err)
+	s.Equal(one.ID, two.ID)
+
+	images, err := os.ReadDir(s.bannerDir)
+	s.Nil(err)
+	s.Len(images, 1)
+	news, err := facades.Orm().Query().Model(&models.News{}).Count()
+	s.Nil(err)
+	s.Equal(int64(1), news)
 }

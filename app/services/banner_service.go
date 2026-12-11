@@ -172,26 +172,62 @@ var bannerImageProblems = map[string]string{
 	support.ImageBadType:  "banners.errors.image_type",
 }
 
-// Create stores a new banner. The input must have passed Validate.
-func (r *BannerService) Create(input BannerInput) (*models.Banner, error) {
+// Create stores a new banner. The input must have passed Validate. A
+// double submit by admin (nil: seeders, tests) gets the first banner back,
+// checked before its image is written.
+func (r *BannerService) Create(admin *models.Admin, input BannerInput) (*models.Banner, error) {
 	mime, problem := SniffBannerImage(input.Image)
 	if problem != "" {
 		return nil, errors.New(problem)
 	}
-	name, err := r.storeImage(input.Image)
+
+	row := models.Banner{ImageMime: mime}
+	r.fill(&row, input)
+	name := ""
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if admin != nil {
+			if err := lockAdmin(tx, admin.ID); err != nil {
+				return err
+			}
+			var earlier models.Banner
+			if err := tx.Where("title", row.Title).Where("created_at >= ?", doubleSubmitSince()).
+				First(&earlier); err == nil && earlier.ID != 0 {
+				row = earlier
+				return nil
+			}
+		}
+		var err error
+		if name, err = r.storeImage(input.Image); err != nil {
+			return err
+		}
+		row.ImageFile = name
+		if err := tx.Create(&row); err != nil {
+			return fmt.Errorf("create banner: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
+		if name != "" {
+			r.removeImage(name)
+		}
 		return nil, err
 	}
-
-	row := models.Banner{ImageFile: name, ImageMime: mime}
-	r.fill(&row, input)
-	if err := facades.Orm().Query().Create(&row); err != nil {
-		r.removeImage(name)
-		return nil, fmt.Errorf("create banner: %w", err)
+	if name != "" {
+		ForgetContentCache()
 	}
-	ForgetContentCache()
 
 	return &row, nil
+}
+
+// lockAdmin takes the admin row's lock inside tx: one admin's creates run
+// one at a time, so a double submit sees the first row.
+func lockAdmin(tx orm.Query, id uint) error {
+	var admin models.Admin
+	if err := tx.Where("id", id).LockForUpdate().First(&admin); err != nil {
+		return fmt.Errorf("lock admin: %w", err)
+	}
+
+	return nil
 }
 
 // ErrBannerChanged: the banner was deleted, or its image replaced, since

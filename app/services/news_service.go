@@ -238,10 +238,30 @@ func (r *NewsService) Create(admin *models.Admin, input NewsInput) (*models.News
 		row.CreatedBy = &admin.ID
 	}
 	r.fill(&row, input)
-	if err := facades.Orm().Query().Create(&row); err != nil {
+	created := false
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// A double submit gets the first article back: a second one would
+		// be announced to every member again.
+		if admin != nil {
+			if err := lockAdmin(tx, admin.ID); err != nil {
+				return err
+			}
+			var earlier models.News
+			if err := tx.Where("created_by", admin.ID).Where("title", row.Title).Where("created_at >= ?", doubleSubmitSince()).
+				First(&earlier); err == nil && earlier.ID != 0 {
+				row = earlier
+				return nil
+			}
+		}
+		created = true
+		return tx.Create(&row)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("create news: %w", err)
 	}
-	ForgetContentCache()
+	if created {
+		ForgetContentCache()
+	}
 
 	return &row, nil
 }

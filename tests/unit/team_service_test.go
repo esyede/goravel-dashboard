@@ -272,6 +272,20 @@ func (s *TeamServiceTestSuite) TestTeamGateAbilities() {
 	s.False(services.AllowsRole(services.AbilityManageMember, s.team, s.owner, services.RoleOwner))
 }
 
+// A double submit of the new-team form starts one team.
+func (s *TeamServiceTestSuite) TestDoubleSubmitCreatesOneTeam() {
+	s.Empty(services.NewSettingsService().Update(map[string]string{"limits.teams_per_user": "3"}))
+	first, err := s.teams.CreateTeam(s.owner, "Second")
+	s.Require().Nil(err)
+	again, err := s.teams.CreateTeam(s.owner, "Second")
+	s.Require().Nil(err)
+
+	s.Equal(first.ID, again.ID)
+	count, err := facades.Orm().Query().Model(&models.Team{}).Where("owner_id", s.owner.ID).Count()
+	s.Nil(err)
+	s.Equal(int64(2), count)
+}
+
 // Repeats (a double submit, two requests racing) change nothing more and
 // notify no one again.
 func (s *TeamServiceTestSuite) TestRepeatedMembershipChangesNotifyOnce() {

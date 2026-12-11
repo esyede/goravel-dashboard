@@ -72,7 +72,7 @@ func (r *BannerController) Store(ctx http.Context) http.Response {
 		return r.invalid(ctx, nil, errs)
 	}
 
-	row, err := r.banners.Create(input)
+	row, err := r.banners.Create(support.Admin(ctx), input)
 	if err != nil {
 		facades.Log().Error("banner create: " + err.Error())
 		return r.invalid(ctx, nil, map[string]string{"image": "app.errors.server"})
