@@ -122,7 +122,10 @@ func (p *Page) adminNav() []navGroup {
 	}
 
 	// Settings first, then Backups, Logs below them.
-	logs := []navItem{p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o")}
+	logs := []navItem{
+		p.item("/admin/activity-logs", "ui.admin.activity_logs", "circle-o"),
+		p.item("/admin/failed-jobs", "ui.admin.failed_jobs", "circle-o"),
+	}
 	if p.Feature("log_viewer") {
 		logs = append(logs, p.item("/admin/logs", "ui.admin.logs", "circle-o"))
 	}

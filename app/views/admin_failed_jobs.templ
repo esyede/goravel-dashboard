@@ -1,0 +1,123 @@
+package views
+
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
+
+// FailedJobRow is one failed queue job.
+type FailedJobRow struct {
+	ID       uint
+	UUID     string
+	Name     string
+	Queue    string // connection:queue
+	Summary  string
+	Error    string
+	FailedAt support.Stamp
+}
+
+// QueueDepthView counts the default queue's jobs; nil counts show "—".
+type QueueDepthView struct {
+	Pending, Delayed, Reserved string
+	Oldest                     support.Stamp
+}
+
+// FailedJobsData is the failed jobs page.
+type FailedJobsData struct {
+	Rows   []FailedJobRow
+	Pager  Pager
+	Query  string
+	Failed int64
+	Depth  QueueDepthView
+}
+
+func failedJobURL(id uint, suffix string) string {
+	return fmt.Sprintf("/admin/failed-jobs/%d%s", id, suffix)
+}
+
+// AdminFailedJobs lists the jobs that failed for good, under the queue's
+// depth, with retry and delete.
+templ AdminFailedJobs(p *Page, d FailedJobsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row row-equal" data-queue-depth>
+				<div class="col-sm-3 col-xs-6">
+					@KPI(KPIProps{Key: "pending", Title: p.T("admin.failed_jobs.pending"), Value: d.Depth.Pending, Caption: p.T("admin.failed_jobs.pending_hint"), Icon: "list-ul", Tone: "info"})
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@KPI(KPIProps{Key: "delayed", Title: p.T("admin.failed_jobs.delayed"), Value: d.Depth.Delayed, Caption: p.T("admin.failed_jobs.delayed_hint"), Icon: "clock-o", Tone: "gray"})
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@KPI(KPIProps{Key: "reserved", Title: p.T("admin.failed_jobs.reserved"), Value: d.Depth.Reserved, Caption: p.T("admin.failed_jobs.reserved_hint"), Icon: "refresh", Tone: "success"})
+				</div>
+				<div class="col-sm-3 col-xs-6">
+					@KPI(KPIProps{Key: "failed", Title: p.T("admin.failed_jobs.failed"), Value: fmt.Sprint(d.Failed), Caption: p.T("admin.failed_jobs.failed_hint"), Icon: "exclamation-triangle", Tone: failedTone(d.Failed)})
+				</div>
+			</div>
+			if d.Depth.Oldest.Text != "" {
+				<p class="text-muted small">{ p.T("admin.failed_jobs.oldest") } @When(d.Depth.Oldest)</p>
+			}
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: failedJobsFooter(p, d)}) {
+				@FilterBar(p, "/admin/failed-jobs", d.Query != "") {
+					@FilterSearch("q", d.Query, p.T("admin.failed_jobs.search_placeholder"))
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("check", p.T("admin.failed_jobs.empty"), p.T("admin.failed_jobs.empty_body"), nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover" data-failed-jobs>
+							<thead>
+								<tr>
+									<th>{ p.T("admin.failed_jobs.column_job") }</th>
+									<th>{ p.T("admin.failed_jobs.column_error") }</th>
+									<th class="hidden-xs">{ p.T("admin.failed_jobs.column_failed") }</th>
+									<th style="width:1%"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-failed-job={ fmt.Sprint(row.ID) }>
+										<td><strong class="text-mono">{ row.Name }</strong><br/><small class="text-muted text-mono">{ row.Queue }</small></td>
+										<td>
+											<small>{ row.Summary }</small>
+											<details class="event-details">
+												<summary class="text-muted small">{ p.T("admin.failed_jobs.details") }</summary>
+												<p class="small text-muted text-mono no-margin">{ row.UUID }</p>
+												<pre class="small">{ row.Error }</pre>
+											</details>
+										</td>
+										<td class="hidden-xs text-muted text-mono">@When(row.FailedAt)</td>
+										<td class="text-right" style="white-space:nowrap">
+											<form method="post" action={ templ.SafeURL(failedJobURL(row.ID, "/retry")) } class="inline-form">
+												@CSRFField(p)
+												<button type="submit" class="btn btn-default btn-xs" data-retry><i class="fa fa-refresh"></i> { p.T("admin.failed_jobs.retry") }</button>
+											</form>
+											@RowDelete(p.T("admin.failed_jobs.delete"), confirmAction("DELETE", failedJobURL(row.ID, ""), p.T("admin.failed_jobs.delete_title"), p.Tf("admin.failed_jobs.delete_body", map[string]string{"job": row.Name}), p.T("admin.failed_jobs.delete")))
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+	}
+}
+
+templ failedJobsFooter(p *Page, d FailedJobsData) {
+	if d.Failed > 0 {
+		<button type="button" class="btn btn-default btn-sm pull-right" x-data x-on:click.prevent={ confirmAction("POST", "/admin/failed-jobs/retry-all", p.T("admin.failed_jobs.retry_all"), p.T("admin.failed_jobs.retry_all_confirm"), p.T("admin.failed_jobs.retry_all")) } data-retry-all><i class="fa fa-refresh"></i> { p.T("admin.failed_jobs.retry_all") }</button>
+	}
+	@Pagination(p, d.Pager)
+}
+
+func failedTone(failed int64) string {
+	if failed > 0 {
+		return "danger"
+	}
+
+	return "gray"
+}
