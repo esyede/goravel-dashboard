@@ -19,7 +19,7 @@ func (r *BillingRun) Signature() string {
 }
 
 func (r *BillingRun) Description() string {
-	return "Issue renewal invoices, send reminders and close overdue invoices"
+	return "Check open payments, issue renewal invoices, send reminders and close overdue invoices"
 }
 
 func (r *BillingRun) Extend() command.Extend {
@@ -29,7 +29,7 @@ func (r *BillingRun) Extend() command.Extend {
 func (r *BillingRun) Handle(ctx console.Context) error {
 	result := services.NewBillingService().Run()
 	if result != (services.BillingRunResult{}) {
-		ctx.Info(fmt.Sprintf("renewals %d, reminders %d, expired %d, ended %d", result.Renewals, result.Reminders, result.Expired, result.Ended))
+		ctx.Info(fmt.Sprintf("payments checked %d, renewals %d, reminders %d, expired %d, ended %d", result.Checked, result.Renewals, result.Reminders, result.Expired, result.Ended))
 	}
 
 	return nil

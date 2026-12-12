@@ -58,6 +58,17 @@ type TripayTransaction struct {
 	Instructions []PaymentInstruction `json:"instructions"`
 }
 
+// TripayDetail is TriPay's answer about one transaction. Amount is the order
+// items' total: the customer's fee comes on top.
+type TripayDetail struct {
+	Reference   string  `json:"reference"`
+	MerchantRef *string `json:"merchant_ref"`
+	Amount      uint64  `json:"amount"`
+	FeeCustomer uint64  `json:"fee_customer"`
+	Status      string  `json:"status"`
+	PaidAt      *int64  `json:"paid_at"`
+}
+
 // TripayCallback is the body TriPay posts on a status change.
 type TripayCallback struct {
 	Reference       string  `json:"reference"`
@@ -207,6 +218,33 @@ func (r *Tripay) CreatePayment(request PaymentRequest) (*Payment, error) {
 		PayCode: transaction.PayCode, CheckoutURL: transaction.CheckoutURL, QrURL: transaction.QrURL,
 		Status: strings.ToUpper(transaction.Status), ExpiresAt: transaction.ExpiredTime, Instructions: transaction.Instructions,
 	}, nil
+}
+
+// Transaction asks TriPay where a payment stands.
+func (r *Tripay) Transaction(reference string) (*PaymentEvent, []byte, error) {
+	if !r.Configured() {
+		return nil, nil, ErrGatewayNotConfigured
+	}
+	var raw json.RawMessage
+	if err := r.call(nethttp.MethodGet, "/transaction/detail?"+url.Values{"reference": {reference}}.Encode(), nil, &raw); err != nil {
+		return nil, nil, err
+	}
+	var detail TripayDetail
+	if err := json.Unmarshal(raw, &detail); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrGatewayRequest, err)
+	}
+	event := &PaymentEvent{
+		Reference: detail.Reference, Status: strings.ToUpper(detail.Status),
+		TotalAmount: detail.Amount + detail.FeeCustomer, FeeCustomer: detail.FeeCustomer,
+	}
+	if detail.MerchantRef != nil {
+		event.MerchantRef = *detail.MerchantRef
+	}
+	if detail.PaidAt != nil {
+		event.PaidAt = *detail.PaidAt
+	}
+
+	return event, raw, nil
 }
 
 // ParseCallback verifies X-Callback-Signature over the raw body; only the

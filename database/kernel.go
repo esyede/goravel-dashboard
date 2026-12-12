@@ -51,6 +51,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000038AddNameToAuthTokens{},
 		&migrations.M20210101000039LetMembersJoinManyTeams{},
 		&migrations.M20210101000040CreatePaymentEventsTable{},
+		&migrations.M20210101000041AddInvoicesGatewayCheckedAt{},
 	}
 }
 

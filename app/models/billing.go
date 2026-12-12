@@ -102,6 +102,7 @@ type Invoice struct {
 	TotalAmount          uint64
 	Instructions         *string
 	TransactionExpiresAt *carbon.DateTime
+	GatewayCheckedAt     *carbon.DateTime // when the heartbeat last asked the gateway
 	CreatedAt            *carbon.DateTime `gorm:"autoCreateTime"`
 	UpdatedAt            *carbon.DateTime `gorm:"autoUpdateTime"`
 }

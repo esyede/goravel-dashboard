@@ -2,17 +2,21 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
 )
 
 // Payment events: every word from a gateway about an invoice (callbacks,
-// payments opened at checkout) is kept in payment_events with what billing
-// made of it, so a disputed payment can be traced after the logs rotate.
+// status checks, payments opened at checkout) is kept in payment_events with
+// what billing made of it, so a disputed payment can be traced after the
+// logs rotate. A lost callback is caught by asking the gateway (SyncInvoice,
+// and the heartbeat's reconcile).
 
 // Where a payment event came from.
 const (
@@ -46,6 +50,9 @@ const (
 	paymentPayloadMax = 16 << 10
 	// forgedPayloadMax: anyone can send a forged callback, keep less of it.
 	forgedPayloadMax = 2 << 10
+	// reconcileBatch is how many open payments one run asks about: each is
+	// a gateway request.
+	reconcileBatch = 20
 )
 
 // paymentRecord is a payment_events row being put together.
@@ -101,4 +108,70 @@ func clip(text string, max int) string {
 // (unknown invoice, wrong amount) rather than a failure.
 func isCallbackRefusal(err error) bool {
 	return errors.Is(err, ErrBillingCallbackUnknown) || errors.Is(err, ErrBillingCallbackAmount)
+}
+
+// SyncInvoice asks the gateway where the invoice's current payment stands
+// and applies the answer as its callback would have: it catches a lost
+// callback. It returns what billing made of it (a PaymentOutcome*).
+func (r *BillingService) SyncInvoice(invoice *models.Invoice) (string, error) {
+	gateway, found := FindPaymentGateway(deref(invoice.Gateway))
+	if !found || invoice.GatewayReference == nil {
+		return "", ErrBillingInvoice
+	}
+	checker, ok := gateway.(GatewayStatusChecker)
+	if !ok {
+		return "", ErrBillingInvoice
+	}
+	if !gateway.Configured() {
+		return "", ErrGatewayNotConfigured
+	}
+	if _, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).
+		Update("gateway_checked_at", carbon.NewDateTime(carbon.Now())); err != nil {
+		return "", fmt.Errorf("note payment check: %w", err)
+	}
+	record := newPaymentRecord(gateway.Name(), PaymentSourceSync)
+	record.invoiceID, record.reference = &invoice.ID, *invoice.GatewayReference
+	event, raw, err := checker.Transaction(*invoice.GatewayReference)
+	if err != nil {
+		record.message = err.Error()
+		record.save()
+		return "", err
+	}
+	record.payload = clip(string(raw), paymentPayloadMax)
+	err = r.settle(gateway.Name(), event, record)
+	if err != nil && !isCallbackRefusal(err) {
+		record.outcome, record.message = PaymentOutcomeFailed, err.Error()
+	}
+	record.save()
+	if err != nil && !isCallbackRefusal(err) {
+		return "", err
+	}
+
+	return record.outcome, nil
+}
+
+// reconcile asks the gateway about open payments whose callback may have
+// been lost: opened a while ago, not asked about lately, from the last week.
+func (r *BillingService) reconcile() int {
+	now := carbon.Now()
+	var open []models.Invoice
+	if err := facades.Orm().Query().WhereNotNull("gateway_reference").Where("gateway_status", PaymentPending).
+		Where("status <> ?", models.InvoicePaid).
+		Where("created_at > ?", carbon.NewDateTime(now.Copy().SubDays(7))).
+		Where("updated_at < ?", carbon.NewDateTime(now.Copy().SubMinutes(10))).
+		Where("(gateway_checked_at IS NULL OR gateway_checked_at < ?)", carbon.NewDateTime(now.Copy().SubMinutes(15))).
+		OrderBy("id").Limit(reconcileBatch).Get(&open); err != nil {
+		facades.Log().Error(fmt.Sprintf("billing run: open payments: %v", err))
+		return 0
+	}
+	checked := 0
+	for i := range open {
+		if _, err := r.SyncInvoice(&open[i]); err != nil {
+			facades.Log().Warning(fmt.Sprintf("billing run: payment status of %s: %v", open[i].Number, err))
+			continue
+		}
+		checked++
+	}
+
+	return checked
 }

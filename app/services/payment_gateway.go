@@ -118,6 +118,13 @@ type GatewaySettings interface {
 	Settings() []SettingField
 }
 
+// GatewayStatusChecker is implemented by a gateway that can say where a
+// payment stands (a lost callback is caught by asking): the payment as an
+// event, and the gateway's raw answer to keep.
+type GatewayStatusChecker interface {
+	Transaction(reference string) (*PaymentEvent, []byte, error)
+}
+
 // GatewayTester is implemented by a gateway that can check its saved
 // credentials ("Test connection").
 type GatewayTester interface {

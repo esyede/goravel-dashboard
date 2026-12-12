@@ -73,14 +73,18 @@ func ForgetBillingCache() {
 
 // BillingRunResult counts what one run did.
 type BillingRunResult struct {
-	Renewals, Reminders, Expired, Ended int
+	Checked, Renewals, Reminders, Expired, Ended int
 }
 
-// Run is the billing heartbeat (artisan billing:run, every 5 minutes):
-// issue renewal invoices, send reminders, expire overdue invoices and tell
-// teams whose plan ended. Each step is idempotent.
+// Run is the billing heartbeat (artisan billing:run, every 5 minutes): ask
+// the gateway about open payments, issue renewal invoices, send reminders,
+// expire overdue invoices and tell teams whose plan ended. Each step is
+// idempotent.
 func (r *BillingService) Run() BillingRunResult {
 	var result BillingRunResult
+	// Before the billing switch, as callbacks are: a payment made before it
+	// was switched off still counts.
+	result.Checked = r.reconcile()
 	if !FeatureEnabled(nil, FeatureBilling) {
 		return result
 	}

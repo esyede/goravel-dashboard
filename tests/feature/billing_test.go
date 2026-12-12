@@ -37,6 +37,8 @@ type fakeTripay struct {
 	mu       sync.Mutex
 	created  []map[string]string
 	refCount int
+	// detailStatus is what /transaction/detail reports ("" = UNPAID).
+	detailStatus string
 }
 
 func newFakeTripay() *fakeTripay {
@@ -78,6 +80,18 @@ func (f *fakeTripay) handle(w http.ResponseWriter, r *http.Request) {
 			"status": "UNPAID", "expired_time": carbon.Now().AddDay().Timestamp(),
 			"instructions": []map[string]any{{"title": "Internet Banking", "steps": []string{"Login", "Pay <b>57585748548596587</b>"}}},
 		}})
+	case "/transaction/detail":
+		f.mu.Lock()
+		status := f.detailStatus
+		f.mu.Unlock()
+		if status == "" {
+			status = "UNPAID"
+		}
+		// amount is the order items' total; the customer's fee comes on top.
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "", "data": map[string]any{
+			"reference": r.URL.Query().Get("reference"), "merchant_ref": nil, "status": status,
+			"amount": 99000, "fee_customer": 4250, "paid_at": carbon.Now().Timestamp(),
+		}})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -118,7 +132,7 @@ func (s *BillingTestSuite) TearDownSuite() {
 
 func (s *BillingTestSuite) SetupTest() {
 	s.TruncateAllTables()
-	s.tripay.created = nil
+	s.tripay.created, s.tripay.detailStatus = nil, ""
 	s.billing = services.NewBillingService()
 	// TriPay credentials as saved on Settings › Features › Billing.
 	s.Empty(services.NewSettingsService().Update(map[string]string{
@@ -785,4 +799,24 @@ func (s *BillingTestSuite) TestPaymentEventsAreRecorded() {
 	s.Require().Nil(facades.Orm().Query().Where("outcome", services.PaymentOutcomePaid).FirstOrFail(&applied))
 	s.Equal("T0001REF0001", *applied.Reference)
 	s.Equal(uint64(99000), applied.TotalAmount)
+}
+
+// A payment whose callback never came is caught by asking TriPay.
+func (s *BillingTestSuite) TestHeartbeatCatchesALostCallback() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+	s.tripay.detailStatus = "PAID"
+
+	s.Equal(0, s.billing.Run().Checked, "a payment opened moments ago is left to its callback")
+	_, err = facades.Orm().Query().Exec("UPDATE invoices SET updated_at = ? WHERE id = ?", carbon.NewDateTime(carbon.Now().SubMinutes(20)), invoice.ID)
+	s.Require().Nil(err)
+	s.Equal(1, s.billing.Run().Checked)
+
+	paid := s.lastInvoice()
+	s.Equal(models.InvoicePaid, paid.Status)
+	s.Equal(uint64(103250), paid.TotalAmount)
+	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
+	s.Equal([]string{"checkout:opened", "sync:paid"}, s.paymentEvents(invoice))
+	s.Equal(0, s.billing.Run().Checked)
 }
