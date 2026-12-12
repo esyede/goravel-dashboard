@@ -1,0 +1,111 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+
+	"goravel/app/support"
+)
+
+// MailLogRow is one mail the app sent.
+type MailLogRow struct {
+	ID        uint
+	Recipient string
+	Subject   string
+	Template  string
+	Status    string
+	Attempts  uint
+	Error     string
+	SentAt    support.Stamp
+	CreatedAt support.Stamp
+}
+
+// MailLogsData is the mail log page: filters, rows, pager.
+type MailLogsData struct {
+	Rows   []MailLogRow
+	Pager  Pager
+	Query  string
+	Status string
+	Days   support.DayRange
+}
+
+var mailStatusTones = map[string]string{
+	"sent": "label-success", "failed": "label-warning", "refused": "label-danger",
+}
+
+func mailStatusClass(status string) string {
+	if tone, ok := mailStatusTones[status]; ok {
+		return "label " + tone
+	}
+
+	return "label label-default"
+}
+
+func mailLogSearchURL(email string) string {
+	return "/admin/mail-logs?q=" + url.QueryEscape(email)
+}
+
+func mailStatusOptions(p *Page) []Option {
+	options := []Option{{Value: "", Label: p.T("admin.mail_logs.any_status")}}
+	for _, status := range []string{"queued", "sent", "failed", "suppressed", "refused"} {
+		options = append(options, Option{Value: status, Label: p.T("admin.mail_logs.status." + status)})
+	}
+
+	return options
+}
+
+// AdminMailLogs lists every mail the app sent and what became of it.
+templ AdminMailLogs(p *Page, d MailLogsData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("sent"))}) {
+				@FilterBar(p, "/admin/mail-logs", d.Query != "" || d.Status != "" || d.Days != (support.DayRange{})) {
+					@FilterSearch("q", d.Query, p.T("admin.mail_logs.search_placeholder"))
+					@FilterSelect("status", p.T("admin.mail_logs.column_status"), mailStatusOptions(p), d.Status)
+					@DateRange(p, "sent", d.Days.From, d.Days.To)
+				}
+				if len(d.Rows) == 0 {
+					@EmptyState("envelope", p.T("admin.mail_logs.empty"), p.T("admin.mail_logs.empty_body"), nil)
+				} else {
+					<div class="table-responsive">
+						<table class="table table-hover" data-mail-logs>
+							<thead>
+								<tr>
+									<th>{ p.T("admin.mail_logs.column_recipient") }</th>
+									<th>{ p.T("admin.mail_logs.column_subject") }</th>
+									<th>{ p.T("admin.mail_logs.column_status") }</th>
+									<th class="hidden-xs">{ p.T("admin.mail_logs.column_created") }</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range d.Rows {
+									<tr data-mail-log={ fmt.Sprint(row.ID) }>
+										<td><strong>{ row.Recipient }</strong></td>
+										<td>{ row.Subject }<br/><small class="text-muted text-mono">{ row.Template }</small></td>
+										<td>
+											<span class={ mailStatusClass(row.Status) } data-mail-status={ row.Status }>{ p.T("admin.mail_logs.status." + row.Status) }</span>
+											if row.Attempts > 1 {
+												<small class="text-muted">{ p.Tf("admin.mail_logs.attempts", map[string]string{"count": fmt.Sprint(row.Attempts)}) }</small>
+											}
+											if row.SentAt.Text != "" {
+												<br/><small class="text-muted">@When(row.SentAt)</small>
+											}
+											if row.Error != "" {
+												<details class="event-details">
+													<summary class="text-muted small">{ p.T("admin.mail_logs.error") }</summary>
+													<pre class="small">{ row.Error }</pre>
+												</details>
+											}
+										</td>
+										<td class="hidden-xs text-muted text-mono">@When(row.CreatedAt)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+	}
+}

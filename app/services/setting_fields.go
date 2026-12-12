@@ -35,6 +35,7 @@ var RetentionSettings = []SettingField{
 	{Key: "prune.failed_jobs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650, Env: "PRUNE_FAILED_JOBS_DAYS"},
 	{Key: "prune.activity_logs_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650, Env: "PRUNE_ACTIVITY_LOGS_DAYS"},
 	{Key: "prune.payment_events_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650, Env: "PRUNE_PAYMENT_EVENTS_DAYS"},
+	{Key: "prune.mail_logs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650, Env: "PRUNE_MAIL_LOGS_DAYS"},
 }
 
 func init() {

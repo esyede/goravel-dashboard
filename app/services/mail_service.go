@@ -64,20 +64,22 @@ func Placeholders(key string) []string {
 func (r *MailService) Send(key, locale, to string, data map[string]string) error {
 	// The mail server refused this address for good: sending again only
 	// bounces (MailSuppressionService).
-	if NewMailSuppressionService().Suppressed(to) {
-		facades.Log().Info(fmt.Sprintf("mail %s not sent: %s is suppressed", key, to))
-		return nil
-	}
-
 	subject, htmlBody, err := r.compose(key, locale, data)
 	if err != nil {
 		return err
 	}
+	if NewMailSuppressionService().Suppressed(to) {
+		facades.Log().Info(fmt.Sprintf("mail %s not sent: %s is suppressed", key, to))
+		OpenMailLog(key, to, subject, MailStatusSuppressed)
+		return nil
+	}
 
+	logID := OpenMailLog(key, to, subject, MailStatusQueued)
 	return facades.Queue().Job(&jobs.SendMail{}, []queue.Arg{
 		{Type: "string", Value: to},
 		{Type: "string", Value: subject},
 		{Type: "string", Value: htmlBody},
+		{Type: "uint", Value: logID},
 	}).OnConnection(facades.Config().GetString("queue.default", "sync")).Dispatch()
 }
 
@@ -88,7 +90,11 @@ func (r *MailService) SendNow(key, locale, to string, data map[string]string) er
 		return err
 	}
 
-	return jobs.Deliver(to, subject, htmlBody)
+	logID := OpenMailLog(key, to, subject, MailStatusQueued)
+	err = jobs.Deliver(to, subject, htmlBody)
+	RecordDelivery(logID, err, false)
+
+	return err
 }
 
 // compose renders the subject and the layout-wrapped HTML body.

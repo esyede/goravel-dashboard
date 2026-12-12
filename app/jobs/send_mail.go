@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/goravel/framework/facades"
+	"github.com/spf13/cast"
 )
 
 // SendMailMaxAttempts is how often a mail is tried before it lands in failed_jobs.
@@ -18,7 +19,8 @@ var sendMailBackoff = []time.Duration{2 * time.Second, 5 * time.Second, 10 * tim
 // template at request time (template errors fail fast) and queues this job;
 // SMTP errors are retried with backoff by the queue worker.
 //
-// Args: to, subject, html body.
+// Args: to, subject, html body, and the mail's log row (0: none; mails
+// queued before the mail log carry only the first three).
 type SendMail struct {
 }
 
@@ -27,8 +29,12 @@ func (r *SendMail) Signature() string {
 }
 
 func (r *SendMail) Handle(args ...any) error {
-	if len(args) != 3 {
-		return fmt.Errorf("send_mail: expected 3 arguments, got %d", len(args))
+	if len(args) != 3 && len(args) != 4 {
+		return fmt.Errorf("send_mail: expected 3 or 4 arguments, got %d", len(args))
+	}
+	var logID uint
+	if len(args) == 4 {
+		logID = cast.ToUint(args[3])
 	}
 
 	to, ok1 := args[0].(string)
@@ -42,9 +48,11 @@ func (r *SendMail) Handle(args ...any) error {
 	// mail was queued, and a retry would only bounce again.
 	if IsSuppressed != nil && IsSuppressed(to) {
 		facades.Log().Info("mail not sent: " + to + " is suppressed")
+		delivered(logID, nil, true)
 		return nil
 	}
 	err := Deliver(to, subject, body)
+	delivered(logID, err, false)
 	// A mailbox that does not exist will not exist on the next try either:
 	// the job ends here (Deliver suppressed the address).
 	var rejected *RecipientRejectedError
@@ -83,6 +91,16 @@ var SMTPSettings func() SMTP
 // OnRecipientRejected records an address the mail server refused for good
 // (set by the services package: the mail suppression list).
 var OnRecipientRejected func(to, reason string)
+
+// OnDelivered records how a delivery attempt of a logged mail ended (set by
+// the services package: the mail log).
+var OnDelivered func(logID uint, err error, suppressed bool)
+
+func delivered(logID uint, err error, suppressed bool) {
+	if OnDelivered != nil {
+		OnDelivered(logID, err, suppressed)
+	}
+}
 
 // IsSuppressed reports an address no queued mail may go to (set by the
 // services package). The panel's test mail calls Deliver and skips it.

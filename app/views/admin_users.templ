@@ -351,6 +351,10 @@ templ AdminUserShow(p *Page, d UserShowData) {
 									<span class="pull-right text-muted">{ p.T("admin.users.timezone_follow") }</span>
 								}
 							</li>
+							<li class="list-group-item" data-mail-history>
+								{ p.T("admin.users.mail_history") }
+								<span class="pull-right"><a href={ templ.SafeURL(mailLogSearchURL(d.User.Email)) }>{ p.T("admin.users.mail_history_link") } <i class="fa fa-arrow-right"></i></a></span>
+							</li>
 							if p.Feature("kyc") {
 								<li class="list-group-item">
 									{ p.T("ui.admin.kyc") }

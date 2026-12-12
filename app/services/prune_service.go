@@ -73,6 +73,17 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		result["admin_alerts"] = deleted
 	}
 
+	if days := settings.Int(nil, "prune.mail_logs_days"); days > 0 {
+		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
+		deleted, err := pruneInBatches("mail_logs", func(query orm.Query) orm.Query {
+			return query.Where("created_at < ?", cutoff)
+		})
+		if err != nil {
+			return result, err
+		}
+		result["mail_logs"] = deleted
+	}
+
 	if days := settings.Int(nil, "prune.payment_events_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		deleted, err := pruneInBatches("payment_events", func(query orm.Query) orm.Query {
