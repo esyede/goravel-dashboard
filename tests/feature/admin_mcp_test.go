@@ -1,0 +1,171 @@
+package feature
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/goravel/framework/contracts/testing/http"
+	"github.com/goravel/framework/facades"
+	"github.com/goravel/framework/support/carbon"
+	"github.com/stretchr/testify/suite"
+
+	"goravel/app/models"
+	"goravel/app/services"
+	"goravel/tests"
+)
+
+type AdminMcpTestSuite struct {
+	tests.FeatureSuite
+}
+
+func TestAdminMcpTestSuite(t *testing.T) {
+	suite.Run(t, new(AdminMcpTestSuite))
+}
+
+func (s *AdminMcpTestSuite) SetupTest() {
+	s.TruncateAllTables()
+	s.T().Cleanup(func() { carbon.ClearTestNow() })
+}
+
+func (s *AdminMcpTestSuite) switchOn(on bool) {
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureMCP): fmt.Sprint(on)}))
+}
+
+func (s *AdminMcpTestSuite) rpc(bearer string, headers map[string]string, body string) http.Response {
+	request := s.Http(s.T()).WithHeader("Content-Type", "application/json")
+	if bearer != "" {
+		request = request.WithHeader("Authorization", "Bearer "+bearer)
+	}
+	for key, value := range headers {
+		request = request.WithHeader(key, value)
+	}
+	res, err := request.Post("/api/mcp", strings.NewReader(body))
+	s.Require().Nil(err)
+
+	return res
+}
+
+func (s *AdminMcpTestSuite) call(bearer string, id int, method string, params any) map[string]any {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	res := s.rpc(bearer, nil, string(body))
+	res.AssertOk()
+	var answer map[string]any
+	s.Require().Nil(json.Unmarshal([]byte(s.Content(res)), &answer))
+
+	return answer
+}
+
+func (s *AdminMcpTestSuite) TestTheEndpointIsClosedUntilTheFeatureIsOn() {
+	admin := s.Admin("Root", "root@example.com")
+	raw, _, err := services.CreateMcpToken(admin, "Claude")
+	s.Require().Nil(err)
+	s.rpc(raw, nil, `{"jsonrpc":"2.0","id":1,"method":"ping"}`).AssertNotFound()
+	s.Get(s.AdminLogin("root@example.com"), "/admin/mcp").AssertNotFound()
+}
+
+func (s *AdminMcpTestSuite) TestAdminsMintAndRevokeTheirTokens() {
+	s.switchOn(true)
+	s.Admin("Root", "root@example.com")
+	cookie := s.AdminLogin("root@example.com")
+	s.PostForm(cookie, "/admin/mcp", "name=Claude+on+my+laptop").AssertFound()
+
+	page := s.Content(s.Get(cookie, "/admin/mcp"))
+	s.Contains(page, "Claude on my laptop")
+	s.Contains(page, "claude mcp add --transport http")
+	raw := regexp.MustCompile(`mcp_[0-9a-f]{64}`).FindString(page)
+	s.Require().NotEmpty(raw, "the raw token is shown once")
+	s.NotContains(s.Content(s.Get(cookie, "/admin/mcp")), raw)
+
+	var token models.AdminMcpToken
+	s.Require().Nil(facades.Orm().Query().First(&token))
+	days := carbon.Now().DiffInDays(token.ExpiresAt.Carbon)
+	s.True(days >= 89 && days <= 90, "lasts mcp.token_days")
+	s.rpc(raw, nil, `{"jsonrpc":"2.0","id":1,"method":"ping"}`).AssertOk()
+
+	s.Admin("Other", "other@example.com")
+	other, err := s.Http(s.T()).WithCookie(s.AdminLogin("other@example.com")).Delete("/admin/mcp/"+itoaID(token.ID), nil)
+	s.Require().Nil(err)
+	other.AssertNotFound()
+
+	res, err := s.Http(s.T()).WithCookie(cookie).Delete("/admin/mcp/"+itoaID(token.ID), nil)
+	s.Require().Nil(err)
+	res.AssertFound()
+	s.rpc(raw, nil, `{"jsonrpc":"2.0","id":2,"method":"ping"}`).AssertUnauthorized()
+
+	for _, action := range []string{"admin.mcp_token_created", "admin.mcp_token_revoked"} {
+		count, _ := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", action).Count()
+		s.Equal(int64(1), count, action)
+	}
+}
+
+func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
+	s.switchOn(true)
+	admin := s.Admin("Root", "root@example.com")
+	raw, _, err := services.CreateMcpToken(admin, "Claude")
+	s.Require().Nil(err)
+	user := s.User("Taylor", "taylor@example.com")
+	team := models.Team{Name: "Acme", OwnerID: user.ID}
+	s.Require().Nil(facades.Orm().Query().Create(&team))
+	invoice := models.Invoice{Number: "INV-202612-0001", TeamID: team.ID, PlanID: 1, PlanName: "Pro", Period: "monthly", Kind: "new", Status: "unpaid", Amount: 50000}
+	s.Require().Nil(facades.Orm().Query().Create(&invoice))
+	ip, payload := "203.0.113.7", `{"secret":"raw body"}`
+	s.Require().Nil(facades.Orm().Query().Create(&models.PaymentEvent{Gateway: "tripay", Source: "callback", InvoiceID: &invoice.ID, Outcome: "signature", IP: &ip, Payload: &payload}))
+
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	missing := s.rpc("", nil, ping)
+	missing.AssertUnauthorized()
+	missing.AssertHeader("WWW-Authenticate", "Bearer")
+	s.rpc(raw, map[string]string{"Origin": "https://evil.example"}, ping).AssertForbidden()
+
+	init := s.call(raw, 1, "initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}})
+	s.Equal("2025-03-26", init["result"].(map[string]any)["protocolVersion"])
+	s.rpc(raw, nil, `{"jsonrpc":"2.0","method":"notifications/initialized"}`).AssertStatus(202)
+
+	var names []string
+	for _, tool := range s.call(raw, 2, "tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any) {
+		names = append(names, tool.(map[string]any)["name"].(string))
+	}
+	s.Equal([]string{"find_users", "team", "invoice", "mail_history", "failed_jobs", "recent_alerts", "activity_log"}, names)
+
+	content := func(answer map[string]any) map[string]any {
+		return answer["result"].(map[string]any)["structuredContent"].(map[string]any)
+	}
+	found := content(s.call(raw, 3, "tools/call", map[string]any{"name": "find_users", "arguments": map[string]any{"query": "taylor"}}))
+	first := found["users"].([]any)[0].(map[string]any)
+	s.Equal("taylor@example.com", first["email"])
+	s.Equal("active", first["status"])
+
+	answer := s.call(raw, 4, "tools/call", map[string]any{"name": "invoice", "arguments": map[string]any{"number": "INV-202612-0001"}})
+	bill := content(answer)
+	s.Equal("unpaid", bill["invoice"].(map[string]any)["status"])
+	event := bill["payment_events"].([]any)[0].(map[string]any)
+	s.Equal("signature", event["outcome"])
+	s.Equal("203.0.113.x", event["ip"])
+	encoded, _ := json.Marshal(answer)
+	s.NotContains(string(encoded), "raw body")
+
+	teamView := content(s.call(raw, 5, "tools/call", map[string]any{"name": "team", "arguments": map[string]any{"team_id": team.ID}}))
+	s.Equal("taylor@example.com", teamView["team"].(map[string]any)["owner"])
+	s.Equal("INV-202612-0001", teamView["invoices"].([]any)[0].(map[string]any)["number"])
+
+	short := s.call(raw, 6, "tools/call", map[string]any{"name": "find_users", "arguments": map[string]any{"query": "t"}})
+	s.Equal(true, short["result"].(map[string]any)["isError"])
+	unknown := s.call(raw, 7, "tools/call", map[string]any{"name": "delete_user", "arguments": map[string]any{}})
+	s.Equal(float64(-32602), unknown["error"].(map[string]any)["code"])
+	other := s.call(raw, 8, "resources/list", map[string]any{})
+	s.Equal(float64(-32601), other["error"].(map[string]any)["code"])
+
+	calls, _ := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.mcp_tool_called").Where("actor_type", "admin").Where("actor_id", admin.ID).Count()
+	s.Equal(int64(4), calls)
+
+	// Expired, or the admin suspended: the token no longer works.
+	carbon.SetTestNow(carbon.Now().AddDays(91))
+	s.rpc(raw, nil, ping).AssertUnauthorized()
+	carbon.ClearTestNow()
+	_, err = facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).Update("suspended_at", carbon.NewDateTime(carbon.Now()))
+	s.Require().Nil(err)
+	s.rpc(raw, nil, ping).AssertUnauthorized()
+}

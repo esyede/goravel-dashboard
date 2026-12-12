@@ -1,0 +1,118 @@
+package views
+
+import (
+	"fmt"
+
+	"goravel/app/support"
+)
+
+// McpTokenRow is one of the admin's MCP tokens.
+type McpTokenRow struct {
+	ID         uint
+	Name       string
+	CreatedAt  support.Stamp
+	LastUsedAt support.Stamp
+	ExpiresAt  support.Stamp
+	Expired    bool
+}
+
+// McpTokensData drives Admin › AI access (MCP).
+type McpTokensData struct {
+	Rows     []McpTokenRow
+	Endpoint string
+}
+
+func mcpTokenURL(id uint) string {
+	return fmt.Sprintf("/admin/mcp/%d", id)
+}
+
+templ AdminMcpTokens(p *Page, d McpTokensData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			if p.APIToken != "" {
+				<div class="alert alert-warning" x-data="{ copied: false }">
+					<h4>{ p.T("admin.mcp.raw_title") }</h4>
+					<p>{ p.T("admin.mcp.raw_warning") }</p>
+					<div class="input-group">
+						<input type="text" class="form-control text-mono" readonly value={ p.APIToken } data-mcp-token x-ref="token" x-on:focus="$el.select()"/>
+						<span class="input-group-btn">
+							<button type="button" class="btn btn-warning" x-on:click="navigator.clipboard.writeText($refs.token.value).then(() => copied = true)">
+								<i class="fa fa-copy"></i>
+								<span x-show="!copied">{ p.T("admin.mcp.copy") }</span>
+								<span x-show="copied" x-cloak>{ p.T("admin.mcp.copied") }</span>
+							</button>
+						</span>
+					</div>
+					<p style="margin:12px 0 4px">{ p.T("admin.mcp.connect_hint") }</p>
+					<pre class="small no-margin" data-mcp-command>{ "claude mcp add --transport http admin-panel " + d.Endpoint + " --header \"Authorization: Bearer " + p.APIToken + "\"" }</pre>
+				</div>
+			}
+			<div class="row">
+				<div class="col-md-8">
+					@Box(BoxProps{Title: p.T("admin.mcp.tokens"), Subtitle: p.T("admin.mcp.tokens_hint"), NoPadding: true}) {
+						if len(d.Rows) == 0 {
+							@EmptyState("key", p.T("admin.mcp.empty"), p.T("admin.mcp.empty_body"), nil)
+						} else {
+							<div class="table-responsive">
+								<table class="table table-hover" data-mcp-tokens>
+									<thead>
+										<tr>
+											<th>{ p.T("admin.mcp.column_name") }</th>
+											<th class="hidden-xs">{ p.T("admin.mcp.column_last_used") }</th>
+											<th>{ p.T("admin.mcp.column_expires") }</th>
+											<th style="width:1%"></th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, row := range d.Rows {
+											<tr data-mcp-token-row={ fmt.Sprint(row.ID) }>
+												<td><strong>{ row.Name }</strong><br/><small class="text-muted">@When(row.CreatedAt)</small></td>
+												<td class="hidden-xs text-muted">
+													if row.LastUsedAt.Text != "" {
+														@When(row.LastUsedAt)
+													} else {
+														{ p.T("admin.mcp.never") }
+													}
+												</td>
+												<td>
+													if row.Expired {
+														<span class="label label-default">{ p.T("admin.mcp.expired") }</span>
+													} else {
+														<span class="text-mono">@When(row.ExpiresAt)</span>
+													}
+												</td>
+												<td class="text-right">
+													@RowDelete(p.T("admin.mcp.revoke"), confirmAction("DELETE", mcpTokenURL(row.ID), p.T("admin.mcp.revoke_title"), p.Tf("admin.mcp.revoke_body", map[string]string{"name": row.Name}), p.T("admin.mcp.revoke")))
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+				</div>
+				<div class="col-md-4">
+					<div class="box">
+						<div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{ p.T("admin.mcp.new") }</h3></div></div>
+						<form method="post" action="/admin/mcp">
+							@CSRFField(p)
+							<div class="box-body">
+								@FormGroup("mcp-name", p.T("admin.mcp.column_name"), p.Errors["name"], "") {
+									<input type="text" id="mcp-name" name="name" class="form-control" maxlength="100" required placeholder={ p.T("admin.mcp.name_placeholder") }/>
+								}
+								<p class="text-muted small no-margin">{ p.T("admin.mcp.new_hint") }</p>
+							</div>
+							<div class="box-footer"><button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-key"></i> { p.T("admin.mcp.create") }</button></div>
+						</form>
+					</div>
+					@Box(BoxProps{Title: p.T("admin.mcp.endpoint")}) {
+						<pre class="small" data-mcp-endpoint>{ d.Endpoint }</pre>
+						<p class="text-muted small no-margin">{ p.T("admin.mcp.endpoint_hint") }</p>
+					}
+				</div>
+			</div>
+		</section>
+	}
+}

@@ -31,3 +31,19 @@ func (a *Admin) SetTOTPState(secret string, confirmedAt *carbon.DateTime, codes 
 	a.TOTPConfirmedAt = confirmedAt
 	a.RecoveryCodes = codes
 }
+
+// AdminMcpToken is a token an admin gave an AI client to read the panel
+// over MCP. Only the SHA-256 hash is stored; the raw value is shown once.
+type AdminMcpToken struct {
+	ID         uint `gorm:"primaryKey"`
+	AdminID    uint
+	Name       string
+	TokenHash  string `gorm:"column:token_hash"`
+	LastUsedAt *carbon.DateTime
+	ExpiresAt  *carbon.DateTime
+	CreatedAt  *carbon.DateTime `gorm:"autoCreateTime"`
+}
+
+func (AdminMcpToken) TableName() string {
+	return "admin_mcp_tokens"
+}

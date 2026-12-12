@@ -139,6 +139,9 @@ func (p *Page) adminNav() []navGroup {
 	if p.Feature("backup") {
 		system = append(system, p.item("/admin/backups", "ui.admin.backups", "archive"))
 	}
+	if p.Feature("mcp") {
+		system = append(system, p.item("/admin/mcp", "ui.admin.mcp", "terminal"))
+	}
 	system = append(system, p.group("ui.admin.logs_group", "file-text-o", logs...))
 
 	return []navGroup{

@@ -25,6 +25,7 @@ const (
 	FeatureTurnstile       = "turnstile"
 	FeatureBackup          = "backup"
 	FeatureAlerts          = "alerts"
+	FeatureMCP             = "mcp"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -113,6 +114,12 @@ var Features = []FeatureSpec{
 	{Key: FeatureAlerts, Group: "admin", Settings: []SettingField{
 		{Key: "alerts.cooldown_minutes", Kind: KindInt, Default: "60", Min: 5, Max: 10080},
 		{Key: "alerts.queue_stuck_minutes", Kind: KindInt, Default: "15", Min: 1, Max: 1440},
+	}},
+	// Read-only panel data for an admin's AI client over the Model Context
+	// Protocol (mcp.go, /api/mcp); each admin mints their own tokens.
+	{Key: FeatureMCP, Group: "admin", Off: true, Settings: []SettingField{
+		{Key: "mcp.token_days", Kind: KindInt, Default: "90", Min: 1, Max: 365},
+		{Key: "mcp.rate_per_minute", Kind: KindInt, Default: "60", Min: 1, Max: 1000},
 	}},
 	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
 	// should not be the only copy of the data (s3 or gdrive rather than

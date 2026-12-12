@@ -21,4 +21,10 @@ func Api() {
 
 	guarded.Get("/api/v1/teams/{team}", teamController.Show)
 	guarded.Get("/api/v1/teams/{team}/members", teamController.Members)
+
+	// Read-only panel data for an admin's AI client.
+	mcpController := api.NewMcpController()
+	mcp := facades.Route().Middleware(middleware.Feature(services.FeatureMCP), middleware.AuthenticateMcp())
+	mcp.Post("/api/mcp", mcpController.Store)
+	mcp.Get("/api/mcp", mcpController.Show)
 }
