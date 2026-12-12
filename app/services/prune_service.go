@@ -63,6 +63,14 @@ func (r *PruneService) Prune() (PruneResult, error) {
 			return result, err
 		}
 		result["activity_logs"] = deleted
+
+		deleted, err = pruneInBatches("admin_alerts", func(query orm.Query) orm.Query {
+			return query.Where("created_at < ?", cutoff)
+		})
+		if err != nil {
+			return result, err
+		}
+		result["admin_alerts"] = deleted
 	}
 
 	if days := settings.Int(nil, "prune.payment_events_days"); days > 0 {

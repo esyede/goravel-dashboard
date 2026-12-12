@@ -49,6 +49,16 @@ type AdminDashboardData struct {
 	// LoginMailsRefused counts today's login mails refused once the daily
 	// cap was reached (0 = not reached).
 	LoginMailsRefused int64
+	// Alerts are the last day's admin alerts, one per kind.
+	Alerts []DashboardAlert
+}
+
+// DashboardAlert is one admin alert shown as a banner.
+type DashboardAlert struct {
+	Kind  string
+	Count int
+	Link  string
+	At    support.Stamp
 }
 
 func newUsersTrend(p *Page, d AdminDashboardData) *Trend {
@@ -98,6 +108,15 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 	@AdminShell(p) {
 		@ContentHeader(p, adminDashboardActions(p))
 		<section class="content">
+			for _, alert := range d.Alerts {
+				<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-admin-alert={ alert.Kind }>
+					<div>
+						<h4><i class="fa fa-exclamation-triangle"></i> { p.T("admin.dashboard.alerts." + alert.Kind + ".title") }</h4>
+						<p>{ p.Count("admin.dashboard.alerts." + alert.Kind + ".body", alert.Count) } <span class="text-muted">@When(alert.At)</span></p>
+					</div>
+					<a href={ templ.SafeURL(alert.Link) } class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> { p.T("admin.dashboard.alerts." + alert.Kind + ".action") }</a>
+				</div>
+			}
 			if d.LoginMailsRefused > 0 {
 				<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-login-cap>
 					<div>

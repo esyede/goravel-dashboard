@@ -40,6 +40,14 @@ func (r *DashboardController) Index(ctx http.Context) http.Response {
 	data.LogSize = services.NewLogFileService().TotalSize()
 	data.Version = appsupport.AppVersion + " · Goravel " + support.Version
 	data.LoginMailsRefused = services.LoginCapReachedToday()
+	if services.FeatureEnabled(ctx, services.FeatureAlerts) {
+		for _, alert := range services.NewAdminAlertService().Recent() {
+			data.Alerts = append(data.Alerts, views.DashboardAlert{
+				Kind: alert.Kind, Count: int(alert.Count), Link: services.AlertLink(alert.Kind),
+				At: appsupport.AdminStamp(alert.CreatedAt, "Y-m-d H:i"),
+			})
+		}
+	}
 
 	return views.Render(ctx, http.StatusOK, views.AdminDashboard(p, data))
 }

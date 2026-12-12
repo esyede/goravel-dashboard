@@ -24,6 +24,7 @@ const (
 	FeatureBilling         = "billing"
 	FeatureTurnstile       = "turnstile"
 	FeatureBackup          = "backup"
+	FeatureAlerts          = "alerts"
 )
 
 // FeatureSpec describes one switchable feature.
@@ -107,6 +108,12 @@ var Features = []FeatureSpec{
 	}},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
+	// Mails every admin when jobs fail for good, the queue stops moving or
+	// payment messages are refused (admin_alerts.go, admin:alerts).
+	{Key: FeatureAlerts, Group: "admin", Settings: []SettingField{
+		{Key: "alerts.cooldown_minutes", Kind: KindInt, Default: "60", Min: 5, Max: 10080},
+		{Key: "alerts.queue_stuck_minutes", Kind: KindInt, Default: "15", Min: 1, Max: 1440},
+	}},
 	// Database + uploads archives (backup.go) on BACKUP_SCHEDULE; the disk
 	// should not be the only copy of the data (s3 or gdrive rather than
 	// local). "s3" is its own bucket (storage_backup_s3.go; the uploads'

@@ -21,22 +21,25 @@ import (
 var ErrTemplateMissing = errors.New("mail.template_missing")
 
 // TemplateKeys lists every mail template key (D16).
-var TemplateKeys = []string{"auth.magic_link", "auth.signup", "auth.no_account", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test"}
+var TemplateKeys = []string{"auth.magic_link", "auth.signup", "auth.no_account", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test", "admin.alert_failed_jobs", "admin.alert_queue_stuck", "admin.alert_payments_refused"}
 
 // templatePlaceholders whitelists the {{placeholders}} allowed per key (I18).
 var templatePlaceholders = map[string][]string{
-	"auth.magic_link":    {"app", "link", "minutes"},
-	"auth.signup":        {"app", "link", "minutes"},
-	"auth.no_account":    {"app", "link"},
-	"auth.email_change":  {"app", "link", "minutes"},
-	"auth.email_changed": {"app", "email"},
-	"admin.magic_link":   {"app", "link", "minutes"},
-	"invite.member":      {"app", "team", "email", "link"},
-	"account.deleted":    {"app"},
-	"auth.new_device":    {"app", "device", "ip", "time", "link"},
-	"billing.reminder":   {"app", "team", "plan", "days", "date", "amount", "link"},
-	"billing.paid":       {"app", "team", "plan", "number", "amount", "date", "link"},
-	"mail.test":          {"app"},
+	"auth.magic_link":              {"app", "link", "minutes"},
+	"auth.signup":                  {"app", "link", "minutes"},
+	"auth.no_account":              {"app", "link"},
+	"auth.email_change":            {"app", "link", "minutes"},
+	"auth.email_changed":           {"app", "email"},
+	"admin.magic_link":             {"app", "link", "minutes"},
+	"invite.member":                {"app", "team", "email", "link"},
+	"account.deleted":              {"app"},
+	"auth.new_device":              {"app", "device", "ip", "time", "link"},
+	"billing.reminder":             {"app", "team", "plan", "days", "date", "amount", "link"},
+	"billing.paid":                 {"app", "team", "plan", "number", "amount", "date", "link"},
+	"mail.test":                    {"app"},
+	"admin.alert_failed_jobs":      {"app", "count", "link"},
+	"admin.alert_queue_stuck":      {"app", "count", "link"},
+	"admin.alert_payments_refused": {"app", "count", "link"},
 }
 
 var placeholderPattern = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_]+)\s*\}\}`)
