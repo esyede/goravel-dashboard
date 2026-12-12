@@ -397,3 +397,177 @@ templ AdminInvoices(p *Page, d AdminInvoicesData) {
 		</section>
 	}
 }
+
+// ---- One invoice ---------------------------------------------------------------
+
+// AdminPaymentEvent is a row of an invoice's payment timeline.
+type AdminPaymentEvent struct {
+	At          support.Stamp
+	Source      string
+	Outcome     string
+	Status      string
+	Reference   string
+	MerchantRef string
+	Total       string
+	IP          string
+	Message     string
+	Payload     string
+}
+
+type AdminInvoiceData struct {
+	ID          uint
+	Invoice     InvoiceRow
+	Team        string
+	TeamURL     string
+	Gateway     string
+	Reference   string
+	MerchantRef string
+	TxStatus    string
+	Attempts    int
+	CheckedAt   support.Stamp
+	Events      []AdminPaymentEvent
+	Syncable    bool // the payment can be asked about at its gateway
+	Payable     bool // may be marked paid by hand
+	Cancelable  bool
+}
+
+func (d AdminInvoiceData) path(action string) string {
+	return fmt.Sprintf("/admin/billing/invoices/%d/%s", d.ID, action)
+}
+
+func paymentOutcomeClass(outcome string) string {
+	switch outcome {
+	case "paid":
+		return "label-success"
+	case "opened":
+		return "label-info"
+	case "pending", "closed", "repeated", "ignored":
+		return "label-default"
+	}
+
+	return "label-danger"
+}
+
+templ AdminInvoice(p *Page, d AdminInvoiceData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row" data-admin-invoice={ fmt.Sprint(d.ID) }>
+				<div class="col-lg-4 col-lg-push-8">
+					@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
+						@InvoiceStatus(p, d.Invoice)
+					}
+					@Box(BoxProps{Title: p.T("billing.admin.payment_title"), NoPadding: true, Footer: invoiceActions(p, d)}) {
+						<ul class="list-group no-margin" data-payment>
+							<li class="list-group-item">{ p.T("billing.admin.gateway") } <span class="pull-right">{ orDash(d.Gateway) }</span></li>
+							<li class="list-group-item">{ p.T("billing.admin.reference") } <span class="pull-right text-mono">{ orDash(d.Reference) }</span></li>
+							<li class="list-group-item">{ p.T("billing.admin.merchant_ref") } <span class="pull-right text-mono">{ orDash(d.MerchantRef) }</span></li>
+							<li class="list-group-item">{ p.T("billing.admin.gateway_status") } <span class="pull-right text-mono">{ orDash(d.TxStatus) }</span></li>
+							<li class="list-group-item">{ p.T("billing.admin.attempts") } <span class="pull-right text-mono">{ fmt.Sprint(d.Attempts) }</span></li>
+							if d.Invoice.TxExpires.Text != "" {
+								<li class="list-group-item">{ p.T("billing.admin.tx_expires") } <span class="pull-right text-mono">@When(d.Invoice.TxExpires)</span></li>
+							}
+							if d.CheckedAt.Text != "" {
+								<li class="list-group-item">{ p.T("billing.admin.checked_at") } <span class="pull-right text-mono">@When(d.CheckedAt)</span></li>
+							}
+						</ul>
+					}
+				</div>
+				<div class="col-lg-8 col-lg-pull-4">
+					@Box(BoxProps{Title: p.T("billing.admin.events_title"), Subtitle: p.T("billing.admin.events_desc"), NoPadding: true}) {
+						if len(d.Events) == 0 {
+							@EmptyState("clock-o", p.T("billing.admin.no_events"), "", nil)
+						} else {
+							<div class="table-responsive">
+								<table class="table" data-events>
+									<thead>
+										<tr>
+											<th>{ p.T("billing.admin.event_when") }</th>
+											<th>{ p.T("billing.admin.event_source") }</th>
+											<th>{ p.T("billing.admin.event_outcome") }</th>
+											<th class="text-right">{ p.T("billing.invoice.amount") }</th>
+										</tr>
+									</thead>
+									<tbody>
+										for _, event := range d.Events {
+											<tr data-event={ event.Outcome }>
+												<td class="text-mono text-muted">@When(event.At)</td>
+												<td>
+													{ p.T("billing.admin.sources." + event.Source) }
+													if event.Status != "" {
+														<small class="text-mono text-muted"> { event.Status }</small>
+													}
+												</td>
+												<td>
+													<span class={ "label", paymentOutcomeClass(event.Outcome) }>{ p.T("billing.admin.outcomes." + event.Outcome) }</span>
+													if event.Reference != "" || event.MerchantRef != "" || event.IP != "" || event.Message != "" || event.Payload != "" {
+														<details class="event-details">
+															<summary class="text-muted small">{ p.T("billing.admin.event_details") }</summary>
+															<dl class="small no-margin">
+																if event.Reference != "" {
+																	<dt>{ p.T("billing.admin.reference") }</dt><dd class="text-mono">{ event.Reference }</dd>
+																}
+																if event.MerchantRef != "" {
+																	<dt>{ p.T("billing.admin.merchant_ref") }</dt><dd class="text-mono">{ event.MerchantRef }</dd>
+																}
+																if event.IP != "" {
+																	<dt>IP</dt><dd class="text-mono">{ event.IP }</dd>
+																}
+																if event.Message != "" {
+																	<dt>{ p.T("billing.admin.event_message") }</dt><dd>{ event.Message }</dd>
+																}
+																if event.Payload != "" {
+																	<dt>{ p.T("billing.admin.event_payload") }</dt><dd><pre class="small">{ event.Payload }</pre></dd>
+																}
+															</dl>
+														</details>
+													}
+												</td>
+												<td class="text-right text-mono">{ event.Total }</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+				</div>
+			</div>
+			if d.Payable {
+				@markPaidModal(p, d)
+			}
+			@ConfirmModal(p)
+		</section>
+	}
+}
+
+templ invoiceActions(p *Page, d AdminInvoiceData) {
+	if d.Syncable {
+		<form method="post" action={ templ.SafeURL(d.path("sync")) } class="inline-form">
+			@CSRFField(p)
+			<button type="submit" class="btn btn-default btn-sm" data-sync><i class="fa fa-refresh"></i> { p.T("billing.admin.sync") }</button>
+		</form>
+	}
+	if d.Payable {
+		<button type="button" class="btn btn-success btn-sm" x-data x-on:click.prevent="AdminLTE.openModal('#mark-paid-modal')" data-mark-paid><i class="fa fa-check"></i> { p.T("billing.admin.mark_paid") }</button>
+	}
+	if d.Cancelable {
+		<button type="button" class="btn btn-link text-danger btn-sm" x-data x-on:click.prevent={ confirmAction("POST", d.path("cancel"), p.T("billing.admin.void_title"), p.T("billing.admin.void_body"), p.T("billing.admin.void")) } data-void>{ p.T("billing.admin.void") }</button>
+	}
+}
+
+templ markPaidModal(p *Page, d AdminInvoiceData) {
+	@Modal(ModalProps{ID: "mark-paid-modal", Title: p.T("billing.admin.mark_paid_title"), Icon: "check"}) {
+		<form method="post" action={ templ.SafeURL(d.path("payment")) }>
+			@CSRFField(p)
+			<p>{ p.T("billing.admin.mark_paid_body") }</p>
+			@FormGroup("mark-paid-reason", p.T("billing.admin.reason"), "", p.T("billing.admin.reason_help")) {
+				<input type="text" id="mark-paid-reason" name="reason" maxlength="255" required class="form-control"/>
+			}
+			<div class="text-right">
+				<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("banners.admin.cancel") }</button>
+				<button type="submit" class="btn btn-success">{ p.T("billing.admin.mark_paid") }</button>
+			</div>
+		</form>
+	}
+}

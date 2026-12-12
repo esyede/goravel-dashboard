@@ -1,10 +1,12 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	contractsorm "github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
@@ -233,6 +235,7 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
 			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.AdminStamp(row.CreatedAt, "d-m-Y"),
 			Team: row.TeamName, TeamURL: fmt.Sprintf("/admin/teams/%d", row.TeamID),
+			URL: fmt.Sprintf("/admin/billing/invoices/%d", row.ID),
 		})
 	}
 
@@ -240,7 +243,159 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminInvoices(p, data))
 }
 
+// invoiceEventsShown is how much of an invoice's history its page lists,
+// newest first.
+const invoiceEventsShown = 200
+
+// Invoice shows one invoice, its gateway payment and every payment event.
+func (r *BillingController) Invoice(ctx http.Context) http.Response {
+	invoice, ok := r.findInvoice(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	var team models.Team
+	_ = facades.Orm().Query().Where("id", invoice.TeamID).First(&team)
+	var events []models.PaymentEvent
+	_ = facades.Orm().Query().Where("invoice_id", invoice.ID).OrderByDesc("id").Limit(invoiceEventsShown).Get(&events)
+
+	gateway, found := services.FindPaymentGateway(deref(invoice.Gateway))
+	_, checks := gateway.(services.GatewayStatusChecker)
+	data := views.AdminInvoiceData{
+		ID: invoice.ID, Invoice: adminInvoiceRow(invoice), Team: team.Name, TeamURL: fmt.Sprintf("/admin/teams/%d", invoice.TeamID),
+		Gateway: deref(invoice.Gateway), Reference: deref(invoice.GatewayReference), MerchantRef: deref(invoice.GatewayMerchantRef),
+		TxStatus: deref(invoice.GatewayStatus), Attempts: invoice.Attempts, CheckedAt: appsupport.AdminStamp(invoice.GatewayCheckedAt, "d-m-Y H:i"),
+		Syncable:   found && checks && invoice.GatewayReference != nil,
+		Payable:    invoice.Status == models.InvoiceUnpaid || invoice.Status == models.InvoiceExpired,
+		Cancelable: invoice.Status == models.InvoiceUnpaid,
+	}
+	for _, event := range events {
+		row := views.AdminPaymentEvent{
+			At: appsupport.AdminStamp(event.CreatedAt, "d-m-Y H:i:s"), Source: event.Source, Outcome: event.Outcome,
+			Status: deref(event.Status), Reference: deref(event.Reference), MerchantRef: deref(event.MerchantRef),
+			IP: deref(event.IP), Message: deref(event.Message), Payload: deref(event.Payload),
+		}
+		if event.TotalAmount > 0 {
+			row.Total = appsupport.FormatIDR(event.TotalAmount)
+		}
+		data.Events = append(data.Events, row)
+	}
+
+	p := views.NewAdminPage(ctx)
+	p.Title = invoice.Number
+	p.Subtitle = team.Name
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"},
+		{Label: p.T("billing.admin.invoices_title"), Href: "/admin/billing/invoices"}, {Label: invoice.Number}}
+
+	return views.Render(ctx, http.StatusOK, views.AdminInvoice(p, data))
+}
+
+// SyncInvoice asks the gateway where the invoice's payment stands and
+// applies the answer (a lost callback).
+func (r *BillingController) SyncInvoice(ctx http.Context) http.Response {
+	invoice, ok := r.findInvoice(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	outcome, err := r.billing.SyncInvoice(invoice)
+	switch {
+	case err != nil:
+		appsupport.FlashError(ctx, billingErrorKey(err))
+	case outcome == services.PaymentOutcomePaid:
+		appsupport.FlashSuccess(ctx, "billing.admin.synced_paid")
+	default:
+		appsupport.FlashSuccess(ctx, "billing.admin.synced")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+}
+
+// MarkInvoicePaid records money received outside the gateway; a reason is
+// required for the audit trail.
+func (r *BillingController) MarkInvoicePaid(ctx http.Context) http.Response {
+	invoice, ok := r.findInvoice(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	reason := strings.TrimSpace(ctx.Request().Input("reason"))
+	if reason == "" || utf8.RuneCountInString(reason) > 255 {
+		appsupport.FlashError(ctx, "billing.admin.reason_required")
+		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+	}
+	outcome, err := r.billing.MarkPaidByHand(invoice, reason)
+	if err != nil {
+		appsupport.FlashError(ctx, billingErrorKey(err))
+		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+	}
+	r.log(ctx, "admin.invoice_marked_paid", "team", &invoice.TeamID, map[string]any{"invoice": invoice.Number, "reason": reason})
+	if outcome == services.PaymentOutcomeSuperseded {
+		appsupport.FlashSuccess(ctx, "billing.admin.marked_superseded")
+	} else {
+		appsupport.FlashSuccess(ctx, "billing.admin.marked_paid")
+	}
+
+	return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+}
+
+// CancelInvoice closes an unpaid invoice.
+func (r *BillingController) CancelInvoice(ctx http.Context) http.Response {
+	invoice, ok := r.findInvoice(ctx)
+	if !ok {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	if err := r.billing.VoidInvoice(invoice); err != nil {
+		appsupport.FlashError(ctx, billingErrorKey(err))
+		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+	}
+	r.log(ctx, "admin.invoice_canceled", "team", &invoice.TeamID, map[string]any{"invoice": invoice.Number})
+	appsupport.FlashSuccess(ctx, "billing.admin.voided")
+
+	return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
+}
+
 // ---- helpers ----------------------------------------------------------------
+
+func (r *BillingController) findInvoice(ctx http.Context) (*models.Invoice, bool) {
+	var invoice models.Invoice
+	if err := facades.Orm().Query().Where("id", ctx.Request().Route("invoice")).FirstOrFail(&invoice); err != nil {
+		return nil, false
+	}
+
+	return &invoice, true
+}
+
+func invoicePage(invoice *models.Invoice) string {
+	return fmt.Sprintf("/admin/billing/invoices/%d", invoice.ID)
+}
+
+// billingErrorKey is the flash key of a billing refusal; a gateway failure
+// reads as the generic gateway error.
+func billingErrorKey(err error) string {
+	switch {
+	case errors.Is(err, services.ErrBillingInvoice):
+		return err.Error()
+	case errors.Is(err, services.ErrGatewayNotConfigured), errors.Is(err, services.ErrGatewayRequest), errors.Is(err, services.ErrGatewaySignature):
+		return "billing.errors.gateway"
+	}
+	facades.Log().Error("billing: " + err.Error())
+
+	return "billing.errors.gateway"
+}
+
+// adminInvoiceRow is the invoice's status list, in the panel's zone.
+func adminInvoiceRow(invoice *models.Invoice) views.InvoiceRow {
+	row := views.InvoiceRow{
+		ID: invoice.ID, Number: invoice.Number, PlanName: invoice.PlanName, Period: invoice.Period, Kind: invoice.Kind,
+		Status: invoice.Status, Amount: appsupport.FormatIDR(invoice.Amount),
+		Created: appsupport.AdminStamp(invoice.CreatedAt, "d-m-Y"), Due: appsupport.AdminStamp(invoice.DueAt, "d-m-Y H:i"),
+		Paid: appsupport.AdminStamp(invoice.PaidAt, "d-m-Y H:i"), Method: deref(invoice.PaymentName),
+		TxStatus: deref(invoice.GatewayStatus), TxExpires: appsupport.AdminStamp(invoice.TransactionExpiresAt, "d-m-Y H:i"),
+	}
+	if invoice.TotalAmount > 0 {
+		row.Total, row.Fee = appsupport.FormatIDR(invoice.TotalAmount), appsupport.FormatIDR(invoice.FeeCustomer)
+	}
+
+	return row
+}
 
 func (r *BillingController) planInput(ctx http.Context) (services.PlanInput, map[string]string) {
 	errs := map[string]string{}

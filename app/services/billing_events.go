@@ -13,10 +13,10 @@ import (
 )
 
 // Payment events: every word from a gateway about an invoice (callbacks,
-// status checks, payments opened at checkout) is kept in payment_events with
-// what billing made of it, so a disputed payment can be traced after the
-// logs rotate. A lost callback is caught by asking the gateway (SyncInvoice,
-// and the heartbeat's reconcile).
+// status checks, payments opened at checkout, admin settlements) is kept in
+// payment_events with what billing made of it, so a disputed payment can be
+// traced after the logs rotate. A lost callback is caught by asking the
+// gateway (SyncInvoice, and the heartbeat's reconcile).
 
 // Where a payment event came from.
 const (
@@ -43,6 +43,9 @@ const (
 	PaymentOutcomeInvalid    = "invalid"
 	PaymentOutcomeFailed     = "failed" // the gateway or the server failed
 )
+
+// ManualGateway is the gateway of an invoice an admin marked paid by hand.
+const ManualGateway = "manual"
 
 const (
 	// paymentPayloadMax is enough of a gateway's answer to explain a
@@ -148,6 +151,44 @@ func (r *BillingService) SyncInvoice(invoice *models.Invoice) (string, error) {
 	}
 
 	return record.outcome, nil
+}
+
+// MarkPaidByHand records a payment an admin received outside the gateway
+// (an unpaid or expired invoice). It returns PaymentOutcomePaid, or
+// PaymentOutcomeSuperseded when a newer invoice already set the plan.
+func (r *BillingService) MarkPaidByHand(invoice *models.Invoice, reason string) (string, error) {
+	if invoice.Status != models.InvoiceUnpaid && invoice.Status != models.InvoiceExpired {
+		return "", ErrBillingInvoice
+	}
+	amount := invoice.Amount
+	outcome, err := r.markPaid(invoice, ManualGateway, &PaymentEvent{Reference: ManualGateway, TotalAmount: amount})
+	if err != nil {
+		return "", err
+	}
+	record := newPaymentRecord(ManualGateway, PaymentSourceAdmin)
+	record.invoiceID, record.status, record.totalAmount = &invoice.ID, PaymentPaid, amount
+	record.outcome, record.message = outcome, reason
+	record.save()
+	if outcome != PaymentOutcomePaid && outcome != PaymentOutcomeSuperseded {
+		return "", ErrBillingInvoice
+	}
+
+	return outcome, nil
+}
+
+// VoidInvoice cancels an unpaid invoice (admin). A payment it opened stays
+// open at the gateway; paying it still settles the invoice.
+func (r *BillingService) VoidInvoice(invoice *models.Invoice) error {
+	result, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).
+		Where("status", models.InvoiceUnpaid).Update("status", models.InvoiceCanceled)
+	if err != nil {
+		return fmt.Errorf("cancel invoice: %w", err)
+	}
+	if result.RowsAffected == 0 {
+		return ErrBillingInvoice
+	}
+
+	return nil
 }
 
 // reconcile asks the gateway about open payments whose callback may have

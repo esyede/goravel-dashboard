@@ -820,3 +820,55 @@ func (s *BillingTestSuite) TestHeartbeatCatchesALostCallback() {
 	s.Equal([]string{"checkout:opened", "sync:paid"}, s.paymentEvents(invoice))
 	s.Equal(0, s.billing.Run().Checked)
 }
+
+// Admins follow an invoice's payments and settle it by hand.
+func (s *BillingTestSuite) TestAdminFollowsAndSettlesAnInvoice() {
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+	page := fmt.Sprintf("/admin/billing/invoices/%d", invoice.ID)
+	act := func(path, form string) string {
+		s.PostForm(admin, path, form).AssertFound()
+		return s.Content(s.Get(admin, page))
+	}
+
+	s.Contains(s.Content(s.Get(admin, "/admin/billing/invoices")), `href="`+page+`"`)
+	body := s.Content(s.Get(admin, page))
+	s.Contains(body, "T0001REF0001")
+	s.Contains(body, `data-event="opened"`)
+	s.Contains(body, "data-sync")
+	s.Contains(body, "data-mark-paid")
+
+	s.Contains(act(page+"/sync", ""), flashed("billing.admin.synced"))
+	s.Equal([]string{"checkout:opened", "sync:pending"}, s.paymentEvents(invoice))
+
+	s.Contains(act(page+"/payment", "reason=+"), flashed("billing.admin.reason_required"))
+	s.Contains(act(page+"/payment", "reason=BCA+transfer+12%2F12"), flashed("billing.admin.marked_paid"))
+	paid := s.lastInvoice()
+	s.Equal(models.InvoicePaid, paid.Status)
+	s.Equal(services.ManualGateway, *paid.Gateway)
+	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
+	var manual models.PaymentEvent
+	s.Require().Nil(facades.Orm().Query().Where("invoice_id", invoice.ID).Where("source", services.PaymentSourceAdmin).FirstOrFail(&manual))
+	s.Equal(services.PaymentOutcomePaid, manual.Outcome)
+	s.Equal("BCA transfer 12/12", *manual.Message)
+	logged, _ := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.invoice_marked_paid").Count()
+	s.Equal(int64(1), logged)
+
+	// The gateway payment left open is paid too: a duplicate to refund.
+	late := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(late, sign(string(late))).AssertOk()
+	events := s.paymentEvents(invoice)
+	s.Equal("callback:duplicate", events[len(events)-1])
+	s.Contains(act(page+"/payment", "reason=again"), flashed("billing.errors.invoice_closed"))
+
+	renewal, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodYearly)
+	s.Require().Nil(err)
+	page = fmt.Sprintf("/admin/billing/invoices/%d", renewal.ID)
+	s.Contains(act(page+"/sync", ""), flashed("billing.errors.invoice_closed"))
+	s.Contains(act(page+"/cancel", ""), flashed("billing.admin.voided"))
+	s.Equal(models.InvoiceCanceled, s.lastInvoice().Status)
+	s.Contains(act(page+"/cancel", ""), flashed("billing.errors.invoice_closed"))
+}
