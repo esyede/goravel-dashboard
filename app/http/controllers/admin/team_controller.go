@@ -1,15 +1,18 @@
 package admin
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
 	"goravel/app/models"
+	"goravel/app/services"
 	appsupport "goravel/app/support"
 	"goravel/app/views"
 )
@@ -152,13 +155,110 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 		{Label: team.Name},
 	}
 
-	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, views.TeamShowData{
-		Team: views.TeamDetail{
-			ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
-			CreatedAt: appsupport.AdminStamp(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
-		},
-		Members: r.memberRows(team),
-	}))
+	data := r.timeline(ctx, p, team)
+	data.Team = views.TeamDetail{
+		ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
+		CreatedAt: appsupport.AdminStamp(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
+	}
+	data.Members = r.memberRows(team)
+
+	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, data))
+}
+
+// timeline fills the timeline and subscription card of a team's page.
+func (r *TeamController) timeline(ctx http.Context, p *views.Page, team *models.Team) views.TeamShowData {
+	var data views.TeamShowData
+	var before *carbon.DateTime
+	if raw := ctx.Request().Query("before"); raw != "" {
+		if at, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+			before = carbon.NewDateTime(carbon.FromStdTime(at))
+			data.Paged = true
+		}
+	}
+	events, next := services.TeamTimeline(team, before)
+	if next != nil {
+		data.OlderURL = fmt.Sprintf("/admin/teams/%d?before=%s#timeline", team.ID, url.QueryEscape(next.StdTime().UTC().Format(time.RFC3339Nano)))
+	}
+	for _, event := range events {
+		row := views.TimelineRow{
+			Kind: event.Kind, At: appsupport.AdminStamp(event.At, "H:i"), Day: appsupport.AdminStamp(event.At, "Y-m-d").Text,
+			InvoiceID: event.InvoiceID, Number: event.Number, Status: event.Status, Outcome: event.Outcome,
+			UserID: event.UserID, To: event.To, Title: event.Title,
+		}
+		switch event.Kind {
+		case services.TimelineActivity:
+			row.ActorType = event.ActorType
+			if event.ActorID != nil {
+				row.ActorID = *event.ActorID
+			}
+			row.Actor = timelineActor(p, event.ActorType, event.ActorName)
+			row.Label = p.NewActivityEntry("", event.Action, row.At).Label
+			row.Detail = activityDetail(event.Properties)
+		case services.TimelineInvoiceCreated, services.TimelineInvoicePaid:
+			row.Detail = event.Plan + " · " + p.T("billing.periods."+event.Period) + " · " + appsupport.FormatIDR(event.Amount)
+		case services.TimelinePayment:
+			row.Detail = strings.Join(nonEmpty(event.Gateway, event.Source, event.Detail), " · ")
+		case services.TimelineNotification:
+			row.Detail = event.Description
+		}
+		data.Timeline = append(data.Timeline, row)
+	}
+
+	status := services.NewBillingService().Status(team)
+	data.Subscription.State = status.State
+	if status.Plan != nil {
+		data.Subscription.Plan = status.Plan.Name
+	}
+	if sub := status.Subscription; sub != nil {
+		data.Subscription.Period = sub.Period
+		data.Subscription.Cancel = sub.CancelAtPeriodEnd
+		data.Subscription.EndsAt = appsupport.AdminStamp(sub.EndsAt, "Y-m-d")
+	}
+	data.Subscription.GraceEndsAt = appsupport.AdminStamp(status.GraceEndsAt, "Y-m-d")
+
+	return data
+}
+
+func timelineActor(p *views.Page, actorType, name string) string {
+	switch actorType {
+	case "admin":
+		if name == "" {
+			name = p.T("team.activity.actor_admin")
+		}
+		return p.Tf("team.activity.admin_actor", map[string]string{"name": name})
+	case "system":
+		return p.T("team.activity.actor_system")
+	}
+	if name == "" {
+		return p.T("team.dashboard.someone")
+	}
+
+	return name
+}
+
+// activityDetail is what an audit row names: an invoice, a token, and why.
+func activityDetail(props map[string]any) string {
+	pick := func(key string) string {
+		value, _ := props[key].(string)
+		return value
+	}
+	subject := pick("invoice")
+	if subject == "" {
+		subject = pick("name")
+	}
+
+	return strings.Join(nonEmpty(subject, pick("reason")), " · ")
+}
+
+func nonEmpty(values ...string) []string {
+	var out []string
+	for _, value := range values {
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+
+	return out
 }
 
 // rows queries the team list with member counts; limit 0 returns
