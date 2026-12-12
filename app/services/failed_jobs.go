@@ -139,7 +139,9 @@ func (r *FailedJobService) Depth() *QueueDepth {
 		return nil
 	}
 	queue := facades.Config().GetString("queue.connections."+connection+".queue", "default")
-	now := carbon.NewDateTime(carbon.Now())
+	// A second ahead: the bound is written in whole seconds, available_at
+	// may carry a fraction of the current one.
+	now := carbon.NewDateTime(carbon.Now().AddSecond())
 	jobs := func() orm.Query { return facades.Orm().Query().Table("jobs").Where("queue", queue) }
 	var depth QueueDepth
 	depth.Pending, _ = jobs().WhereNull("reserved_at").Where("available_at <= ?", now).Count()
