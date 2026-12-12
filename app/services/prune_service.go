@@ -65,6 +65,17 @@ func (r *PruneService) Prune() (PruneResult, error) {
 		result["activity_logs"] = deleted
 	}
 
+	if days := settings.Int(nil, "prune.payment_events_days"); days > 0 {
+		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
+		deleted, err := pruneInBatches("payment_events", func(query orm.Query) orm.Query {
+			return query.Where("created_at < ?", cutoff)
+		})
+		if err != nil {
+			return result, err
+		}
+		result["payment_events"] = deleted
+	}
+
 	if days := settings.Int(nil, "prune.failed_jobs_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		dbRes, err := facades.DB().Table(cfg.GetString("queue.failed.table", "failed_jobs")).Where("failed_at < ?", cutoff).Delete()

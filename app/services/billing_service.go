@@ -494,6 +494,8 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 	}
 	invoice.Attempts++
 	merchantRef := fmt.Sprintf("%s-%d", invoice.Number, invoice.Attempts)
+	record := newPaymentRecord(gatewayName, PaymentSourceCheckout)
+	record.invoiceID, record.merchantRef, record.message = &invoice.ID, merchantRef, channel.Code
 	payment, err := gateway.CreatePayment(PaymentRequest{
 		Channel: code, MerchantRef: merchantRef, Amount: invoice.Amount,
 		CustomerName: orFallback(actor.Name, actor.Email), CustomerEmail: actor.Email,
@@ -502,6 +504,8 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 		ReturnURL: support.Link(fmt.Sprintf("/teams/%d/billing/invoices/%d", team.ID, invoice.ID), ""),
 	})
 	if err != nil {
+		record.message = channel.Code + ": " + err.Error()
+		record.save()
 		return err
 	}
 
@@ -512,6 +516,7 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 	invoice.PayCode, invoice.CheckoutURL, invoice.QrURL = optional(payment.PayCode), optional(payment.CheckoutURL), optional(payment.QrURL)
 	invoice.FeeCustomer, invoice.TotalAmount = payment.FeeCustomer, invoice.Amount+payment.FeeCustomer
 	invoice.Instructions = &text
+	record.reference, record.status, record.totalAmount = payment.Reference, status, invoice.TotalAmount
 	invoice.TransactionExpiresAt = nil
 	if payment.ExpiresAt > 0 {
 		invoice.TransactionExpiresAt = carbon.NewDateTime(carbon.FromTimestamp(payment.ExpiresAt))
@@ -533,8 +538,12 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 		// Paid or canceled while the gateway answered: its transaction stays
 		// open there, and a payment on it still finds the invoice by number.
 		facades.Log().Warning(fmt.Sprintf("payment %s opened for invoice %s, no longer unpaid", payment.Reference, invoice.Number))
+		record.outcome = PaymentOutcomeIgnored
+		record.save()
 		return ErrBillingInvoice
 	}
+	record.outcome = PaymentOutcomeOpened
+	record.save()
 
 	return nil
 }
@@ -554,47 +563,89 @@ func deref(value *string) string {
 }
 
 // HandleCallback processes a gateway's callback (its signature is checked
-// by the gateway). A payment is applied once (the invoice is claimed
-// atomically) and always recorded, even for an invoice cancelled
-// meanwhile: the money was received (markPaid decides whether it applies).
-func (r *BillingService) HandleCallback(gatewayName string, body []byte, header func(string) string) error {
+// by the gateway) and records it with the caller's ip. A payment is
+// applied once (the invoice is claimed atomically) and always recorded,
+// even for an invoice cancelled meanwhile: the money was received
+// (markPaid decides whether it applies).
+func (r *BillingService) HandleCallback(gatewayName string, body []byte, header func(string) string, ip string) error {
 	gateway, ok := FindPaymentGateway(gatewayName)
 	if !ok {
 		return ErrBillingCallbackUnknown
 	}
 	event, err := gateway.ParseCallback(body, header)
+	record := newPaymentRecord(gatewayName, PaymentSourceCallback)
+	record.ip = ip
 	if errors.Is(err, ErrGatewaySignature) {
+		record.outcome, record.payload = PaymentOutcomeSignature, clip(string(body), forgedPayloadMax)
+		record.save()
 		return ErrBillingCallbackSignature
 	}
-	if err != nil || event == nil {
-		return err // nil event: acknowledged, nothing to do
+	record.payload = clip(string(body), paymentPayloadMax)
+	if err != nil {
+		record.outcome, record.message = PaymentOutcomeInvalid, err.Error()
+		record.save()
+		return err
 	}
+	if event == nil { // another event type: acknowledged, nothing to do
+		record.outcome = PaymentOutcomeIgnored
+		record.save()
+		return nil
+	}
+	err = r.settle(gatewayName, event, record)
+	if err != nil && !isCallbackRefusal(err) {
+		record.outcome, record.message = PaymentOutcomeFailed, err.Error()
+	}
+	record.save()
+
+	return err
+}
+
+// settle applies what the gateway reported about a payment to its invoice
+// (a callback or a status check), noting the outcome on record.
+func (r *BillingService) settle(gatewayName string, event *PaymentEvent, record *paymentRecord) error {
+	record.describe(event)
 	invoice := r.invoiceForEvent(gatewayName, event)
 	if invoice == nil {
+		record.outcome = PaymentOutcomeUnknown
 		return ErrBillingCallbackUnknown
 	}
+	record.invoiceID = &invoice.ID
 
 	switch event.Status {
 	case PaymentPaid:
 		if event.TotalAmount < event.FeeCustomer || event.TotalAmount-event.FeeCustomer != invoice.Amount {
-			facades.Log().Error(fmt.Sprintf("%s callback %s: paid %d (fee %d) for invoice %s of %d", gatewayName, event.Reference, event.TotalAmount, event.FeeCustomer, invoice.Number, invoice.Amount))
+			facades.Log().Error(fmt.Sprintf("%s payment %s: paid %d (fee %d) for invoice %s of %d", gatewayName, event.Reference, event.TotalAmount, event.FeeCustomer, invoice.Number, invoice.Amount))
+			record.outcome = PaymentOutcomeAmount
 			return ErrBillingCallbackAmount
 		}
-		return r.markPaid(invoice, gatewayName, event)
-	case PaymentExpired, PaymentFailed, PaymentRefund:
-		if deref(invoice.GatewayReference) == event.Reference {
-			// A paid invoice keeps its PAID unless the gateway refunds it: an
-			// expiry or failure arriving late must not mask the payment.
-			query := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID)
-			if event.Status != PaymentRefund {
-				query = query.Where("status <> ?", models.InvoicePaid)
-			}
-			_, err := query.Update("gateway_status", event.Status)
-			if event.Status == PaymentRefund {
-				facades.Log().Warning(fmt.Sprintf("%s refund %s for invoice %s: adjust the subscription by hand", gatewayName, event.Reference, invoice.Number))
-			}
+		outcome, err := r.markPaid(invoice, gatewayName, event)
+		if err != nil {
 			return err
 		}
+		record.outcome = outcome
+	case PaymentExpired, PaymentFailed, PaymentRefund:
+		if deref(invoice.GatewayReference) != event.Reference {
+			record.outcome = PaymentOutcomeIgnored
+			return nil
+		}
+		// A paid invoice keeps its PAID unless the gateway refunds it: an
+		// expiry or failure arriving late must not mask the payment.
+		query := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID)
+		if event.Status != PaymentRefund {
+			query = query.Where("status <> ?", models.InvoicePaid)
+		}
+		if _, err := query.Update("gateway_status", event.Status); err != nil {
+			return err
+		}
+		record.outcome = PaymentOutcomeClosed
+		if event.Status == PaymentRefund {
+			facades.Log().Warning(fmt.Sprintf("%s refund %s for invoice %s: adjust the subscription by hand", gatewayName, event.Reference, invoice.Number))
+			record.outcome = PaymentOutcomeRefunded
+		}
+	case PaymentPending:
+		record.outcome = PaymentOutcomePending
+	default:
+		record.outcome = PaymentOutcomeIgnored
 	}
 
 	return nil
@@ -625,14 +676,15 @@ func (r *BillingService) invoiceForEvent(gatewayName string, event *PaymentEvent
 // markPaid claims the invoice as paid once, then extends the subscription.
 // Locks are taken as Checkout takes them (billing, then the invoice), and
 // before any plain read, so MySQL's snapshot sees what the lock holders
-// committed.
-func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, event *PaymentEvent) error {
+// committed. It returns what came of the payment (a PaymentOutcome*).
+func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, event *PaymentEvent) (string, error) {
 	paidAt := carbon.Now()
 	if event.PaidAt > 0 {
 		paidAt = carbon.FromTimestamp(event.PaidAt)
 	}
 	var team models.Team
 	applied := false
+	outcome := PaymentOutcomeRepeated
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
 		if err := lockBilling(tx, invoice.TeamID); err != nil {
 			return err
@@ -646,6 +698,7 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 			// channel) reached us: money to refund by hand.
 			if deref(prior.GatewayReference) != event.Reference {
 				facades.Log().Error(fmt.Sprintf("%s callback %s: invoice %s was already paid by %s; refund the duplicate payment", gatewayName, event.Reference, invoice.Number, deref(prior.GatewayReference)))
+				outcome = PaymentOutcomeDuplicate
 			}
 			return nil
 		}
@@ -669,13 +722,14 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 			}
 			if newer {
 				facades.Log().Warning(fmt.Sprintf("%s callback %s: %s invoice %s paid after a newer paid invoice; not applied, refund it", gatewayName, event.Reference, prior.Status, invoice.Number))
+				outcome = PaymentOutcomeSuperseded
 				return nil
 			}
 		}
 		if err := tx.Where("id", invoice.TeamID).First(&team); err != nil {
 			return err
 		}
-		applied = true
+		applied, outcome = true, PaymentOutcomePaid
 		if err := r.apply(tx, &team, invoice); err != nil {
 			return err
 		}
@@ -683,14 +737,14 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 		return cancelOpenInvoicesIn(tx, &team, invoice.ID)
 	})
 	if err != nil {
-		return fmt.Errorf("apply payment: %w", err)
+		return "", fmt.Errorf("apply payment: %w", err)
 	}
 	if applied {
 		ForgetBillingCache()
 		r.notifyPaid(&team, invoice)
 	}
 
-	return nil
+	return outcome, nil
 }
 
 // apply extends or switches the subscription for a paid invoice: a renewal

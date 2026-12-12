@@ -110,6 +110,28 @@ func (Invoice) TableName() string {
 	return "invoices"
 }
 
+// PaymentEvent is what a gateway said about a payment and what billing made
+// of it (services.PaymentOutcome*).
+type PaymentEvent struct {
+	ID          uint `gorm:"primaryKey"`
+	Gateway     string
+	Source      string // callback, sync, checkout or admin
+	InvoiceID   *uint
+	Reference   *string
+	MerchantRef *string
+	Status      *string // the gateway's status (PAID, UNPAID, …)
+	TotalAmount uint64
+	Outcome     string
+	Message     *string
+	IP          *string          `gorm:"column:ip"`
+	Payload     *string          // the raw body, cut to a size worth keeping
+	CreatedAt   *carbon.DateTime `gorm:"autoCreateTime"`
+}
+
+func (PaymentEvent) TableName() string {
+	return "payment_events"
+}
+
 // PaymentChannel is a way to pay, routed to one gateway (see the
 // payment_channels migration).
 type PaymentChannel struct {

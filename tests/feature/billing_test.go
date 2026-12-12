@@ -749,3 +749,40 @@ func (s *BillingTestSuite) TestLateExpiryKeepsThePaidStatus() {
 	s.Equal(models.InvoicePaid, stored.Status)
 	s.Equal("PAID", *stored.GatewayStatus)
 }
+
+// paymentEvents lists the invoice's payment events as "source:outcome".
+func (s *BillingTestSuite) paymentEvents(invoice *models.Invoice) []string {
+	var rows []models.PaymentEvent
+	s.Require().Nil(facades.Orm().Query().Where("invoice_id", invoice.ID).OrderBy("id").Get(&rows))
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.Source+":"+row.Outcome)
+	}
+
+	return out
+}
+
+// Every word from the gateway is recorded with what billing made of it.
+func (s *BillingTestSuite) TestPaymentEventsAreRecorded() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+
+	s.callback([]byte(strings.Repeat("x", 10000)), "forged").AssertStatus(http.StatusUnauthorized)
+	wrong := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 50000)
+	s.callback(wrong, sign(string(wrong))).AssertStatus(http.StatusUnprocessableEntity)
+	paid := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	s.callback(paid, sign(string(paid))).AssertOk()
+	s.callback(paid, sign(string(paid))).AssertOk()
+
+	s.Equal([]string{"checkout:opened", "callback:amount", "callback:paid", "callback:repeated"}, s.paymentEvents(invoice))
+	var forged models.PaymentEvent
+	s.Require().Nil(facades.Orm().Query().Where("outcome", services.PaymentOutcomeSignature).FirstOrFail(&forged))
+	s.Nil(forged.InvoiceID)
+	s.NotNil(forged.IP)
+	s.Len(*forged.Payload, 2048)
+	var applied models.PaymentEvent
+	s.Require().Nil(facades.Orm().Query().Where("outcome", services.PaymentOutcomePaid).FirstOrFail(&applied))
+	s.Equal("T0001REF0001", *applied.Reference)
+	s.Equal(uint64(99000), applied.TotalAmount)
+}

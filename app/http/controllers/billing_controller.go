@@ -213,7 +213,7 @@ func (r *BillingController) GatewayCallback(ctx http.Context) http.Response {
 		return ctx.Response().Json(http.StatusBadRequest, map[string]any{"success": false})
 	}
 	gateway := ctx.Request().Route("gateway")
-	err = r.billing.HandleCallback(gateway, body, func(name string) string { return ctx.Request().Header(name) })
+	err = r.billing.HandleCallback(gateway, body, func(name string) string { return ctx.Request().Header(name) }, support.ClientIP(ctx))
 	switch {
 	case err == nil:
 		return ctx.Response().Json(http.StatusOK, map[string]any{"success": true})
