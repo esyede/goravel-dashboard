@@ -452,11 +452,13 @@ templ AdminInvoice(p *Page, d AdminInvoiceData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<div class="row" data-admin-invoice={ fmt.Sprint(d.ID) }>
-				<div class="col-lg-4 col-lg-push-8">
+			<div class="row row-stretch" data-admin-invoice={ fmt.Sprint(d.ID) }>
+				<div class="col-md-6">
 					@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
 						@InvoiceStatus(p, d.Invoice)
 					}
+				</div>
+				<div class="col-md-6">
 					@Box(BoxProps{Title: p.T("billing.admin.payment_title"), NoPadding: true, Footer: invoiceActions(p, d)}) {
 						<ul class="list-group no-margin" data-payment>
 							<li class="list-group-item">{ p.T("billing.admin.gateway") } <span class="pull-right">{ orDash(d.Gateway) }</span></li>
@@ -473,7 +475,9 @@ templ AdminInvoice(p *Page, d AdminInvoiceData) {
 						</ul>
 					}
 				</div>
-				<div class="col-lg-8 col-lg-pull-4">
+			</div>
+			<div class="row">
+				<div class="col-xs-12">
 					@Box(BoxProps{Title: p.T("billing.admin.events_title"), Subtitle: p.T("billing.admin.events_desc"), NoPadding: true}) {
 						if len(d.Events) == 0 {
 							@EmptyState("clock-o", p.T("billing.admin.no_events"), "", nil)

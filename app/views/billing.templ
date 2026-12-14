@@ -358,31 +358,39 @@ templ InvoicePage(p *Page, d InvoiceData) {
 		@ContentHeader(p, LinkButton(p.TeamURL("/billing"), "btn-default btn-sm", "arrow-left", p.T("billing.back")))
 		<section class="content">
 			<div class="row">
-				<div class="col-lg-4 col-lg-push-8">
-					@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
-						@InvoiceStatus(p, inv)
-					}
-					if inv.Status == "unpaid" {
+				if inv.Status != "unpaid" {
+					<div class="col-lg-6 col-lg-offset-3 col-md-8 col-md-offset-2">
+						if inv.Status == "paid" {
+							<div class="callout callout-success"><h4><i class="fa fa-check-circle"></i> { p.T("billing.invoice.paid_title") }</h4><p>{ p.T("billing.invoice.paid_body") }</p></div>
+						} else {
+							<div class="callout callout-warning"><p>{ p.T("billing.invoice.closed_" + inv.Status) }</p></div>
+						}
+						@invoiceDetails(p, inv)
+					</div>
+				} else {
+					<div class="col-lg-8">
+						if d.Choosing {
+							@channelPicker(p, d)
+						} else {
+							@paymentBox(p, d)
+						}
+					</div>
+					<div class="col-lg-4">
+						@invoiceDetails(p, inv)
 						<form method="post" action={ templ.SafeURL(inv.URL + "/cancel") } hx-confirm={ p.T("billing.invoice.cancel_confirm") } data-confirm-title={ p.T("billing.invoice.cancel") } data-confirm-label={ p.T("billing.invoice.cancel") } hx-disinherit="*">
 							@CSRFField(p)
 							<button type="submit" class="btn btn-link text-danger">{ p.T("billing.invoice.cancel") }</button>
 						</form>
-					}
-				</div>
-				<div class="col-lg-8 col-lg-pull-4">
-					switch {
-						case inv.Status == "paid":
-							<div class="callout callout-success"><h4><i class="fa fa-check-circle"></i> { p.T("billing.invoice.paid_title") }</h4><p>{ p.T("billing.invoice.paid_body") }</p></div>
-						case inv.Status != "unpaid":
-							<div class="callout callout-warning"><p>{ p.T("billing.invoice.closed_" + inv.Status) }</p></div>
-						case d.Choosing:
-							@channelPicker(p, d)
-						default:
-							@paymentBox(p, d)
-					}
-				</div>
+					</div>
+				}
 			</div>
 		</section>
+	}
+}
+
+templ invoiceDetails(p *Page, inv InvoiceRow) {
+	@Box(BoxProps{Title: p.T("billing.invoice.details"), NoPadding: true}) {
+		@InvoiceStatus(p, inv)
 	}
 }
 
