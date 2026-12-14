@@ -243,9 +243,16 @@ templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPane
 		}
 	} else {
 		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint"), Tools: twoFactorStatus(p, "off")}) {
-			<button type="button" class="btn btn-primary btn-sm" hx-post={ base + "/enable" } hx-disabled-elt="this">
-				<i class="fa fa-shield"></i> { p.T("settings.two_factor.enable") }
-			</button>
+			<div class="second-step-hero">
+				<span class="second-step-hero-icon" aria-hidden="true"><i class="fa fa-shield"></i></span>
+				<div>
+					<h4 class="kyc-hero-title">{ p.T("settings.two_factor.off_title") }</h4>
+					<p class="text-muted">{ p.T("settings.two_factor.off_body") }</p>
+					<button type="button" class="btn btn-primary btn-sm" hx-post={ base + "/enable" } hx-disabled-elt="this">
+						<i class="fa fa-shield"></i> { p.T("settings.two_factor.enable") }
+					</button>
+				</div>
+			</div>
 		}
 	}
 }

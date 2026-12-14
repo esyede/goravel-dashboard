@@ -64,11 +64,11 @@ templ devicesActions(p *Page, devices []DeviceRow) {
 	if len(devices) > 1 {
 		<button
 			type="button"
-			class="btn btn-danger btn-sm"
+			class="btn btn-default btn-sm"
 			x-data
 			x-on:click.prevent={ confirmAction("POST", "/settings/devices/sign-out-others", p.T("devices.others_title"), p.T("devices.others_body"), p.T("devices.others_action")) }
 		>
-			<i class="fa fa-sign-out"></i> { p.T("devices.others_action") }
+			<i class="fa fa-sign-out text-danger"></i> { p.T("devices.others_action") }
 		</button>
 	}
 }
