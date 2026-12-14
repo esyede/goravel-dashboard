@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/goravel/framework/contracts/http"
@@ -28,6 +29,35 @@ var settingsForm = map[string]string{
 	"two_factor_enabled": "security.two_factor_enabled",
 	"require_admin_2fa":  "security.require_admin_2fa",
 	"passkey_enabled":    "security.passkey_enabled",
+}
+
+// settingsCardOf is the card holding each request field: a card's Save
+// button posts its own fields only.
+var settingsCardOf = map[string]string{
+	"name": "app", "support_email": "app", "default_locale": "app", "lock_locale": "app",
+	"timezone": "app", "lock_timezone": "app",
+	"signup_enabled":     "access",
+	"maintenance":        "maintenance",
+	"two_factor_enabled": "security", "require_admin_2fa": "security", "passkey_enabled": "security",
+}
+
+// cardSettings are the registry fields of one card; card "" (the whole form
+// at once) holds them all.
+func cardSettings(card string) []services.SettingField {
+	switch card {
+	case "":
+		return systemCards()
+	case "access":
+		return services.TeamSettings
+	case "mail":
+		return services.MailSettings
+	case "retention":
+		return services.RetentionSettings
+	case "login_guard":
+		return services.LoginGuardSettings
+	}
+
+	return nil
 }
 
 type SettingsController struct {
@@ -97,7 +127,12 @@ func (r *SettingsController) notFound(ctx http.Context) http.Response {
 func (r *SettingsController) Update(ctx http.Context) http.Response {
 	values := map[string]string{}
 	posted := ctx.Request().All()
+	card := ctx.Request().Input("card")
+	holds := func(name string) bool { return card == "" || card == name }
 	for field, key := range settingsForm {
+		if !holds(settingsCardOf[field]) {
+			continue
+		}
 		if _, sent := posted[field]; field == "timezone" && !sent {
 			continue // an older form without the field keeps the stored zone
 		}
@@ -108,11 +143,11 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	}
 	// The Teams, Mail, Retention and Login protection cards; a card left out of the request (an
 	// older form) keeps its stored values.
-	cards := readSettingInputs(ctx, systemCards())
-	// An unchecked switch is not posted: it counts as sent (false) when
-	// another field of its card is.
+	cards := readSettingInputs(ctx, cardSettings(card))
+	// An unchecked switch is not posted: it counts as sent (false) when its
+	// card is posted, or another field of its card is.
 	postedCards := map[string]bool{}
-	for _, field := range systemCards() {
+	for _, field := range cardSettings(card) {
 		if _, sent := posted[views.SettingFormName(field.Key)]; sent {
 			spec, _ := services.SettingSpec(field.Key)
 			postedCards[spec.Group] = true
@@ -121,7 +156,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 	for key, value := range cards {
 		spec, _ := services.SettingSpec(key)
 		_, sent := posted[views.SettingFormName(key)]
-		if sent || value == services.ClearSecret || (spec.Kind == services.KindBool && postedCards[spec.Group]) {
+		if sent || value == services.ClearSecret || (spec.Kind == services.KindBool && (card != "" || postedCards[spec.Group])) {
 			values[key] = value
 		}
 	}
@@ -129,7 +164,7 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 
 	// Coherence: requiring admin 2FA means nothing while the feature itself is
 	// off (the middleware no-ops) — never store that combination.
-	if values["security.two_factor_enabled"] != "true" {
+	if holds("security") && values["security.two_factor_enabled"] != "true" {
 		values["security.require_admin_2fa"] = "false"
 		values["security.passkey_enabled"] = "false"
 	}
@@ -146,18 +181,27 @@ func (r *SettingsController) Update(ctx http.Context) http.Response {
 			for field, key := range fieldErrors {
 				p.Errors[field] = p.T(key)
 			}
+			// The other cards show what is stored.
+			shown := map[string]string{}
+			for _, key := range settingsForm {
+				shown[key] = r.settings.String(ctx, key)
+			}
+			for _, field := range systemCards() {
+				shown[field.Key] = r.settings.String(ctx, field.Key)
+			}
+			maps.Copy(shown, values)
 			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminSettings(p, views.SettingsForm{
-				Name: values["app.name"], SupportEmail: values["app.support_email"], DefaultLocale: values["app.default_locale"],
-				LockLocale:    values["app.lock_locale"] == "true",
-				Timezone:      values["app.display_timezone"],
-				LockTimezone:  values["app.lock_timezone"] == "true",
-				SignupEnabled: values["auth.signup_enabled"] == "true", Maintenance: values["app.maintenance"] == "true",
-				TwoFactor: values["security.two_factor_enabled"] == "true", RequireAdmin2F: values["security.require_admin_2fa"] == "true",
-				Passkey:    values["security.passkey_enabled"] == "true",
-				Teams:      settingInputs(ctx, p, services.TeamSettings, values, errors),
-				Mail:       settingInputs(ctx, p, services.MailSettings, values, errors),
-				Retention:  settingInputs(ctx, p, services.RetentionSettings, values, errors),
-				Login:      settingInputs(ctx, p, services.LoginGuardSettings, values, errors),
+				Name: shown["app.name"], SupportEmail: shown["app.support_email"], DefaultLocale: shown["app.default_locale"],
+				LockLocale:    shown["app.lock_locale"] == "true",
+				Timezone:      shown["app.display_timezone"],
+				LockTimezone:  shown["app.lock_timezone"] == "true",
+				SignupEnabled: shown["auth.signup_enabled"] == "true", Maintenance: shown["app.maintenance"] == "true",
+				TwoFactor: shown["security.two_factor_enabled"] == "true", RequireAdmin2F: shown["security.require_admin_2fa"] == "true",
+				Passkey:    shown["security.passkey_enabled"] == "true",
+				Teams:      settingInputs(ctx, p, services.TeamSettings, shown, errors),
+				Mail:       settingInputs(ctx, p, services.MailSettings, shown, errors),
+				Retention:  settingInputs(ctx, p, services.RetentionSettings, shown, errors),
+				Login:      settingInputs(ctx, p, services.LoginGuardSettings, shown, errors),
 				Suppressed: suppressedCount(),
 			}))
 		}

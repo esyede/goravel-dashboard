@@ -32,7 +32,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	cookie := s.login()
 
 	body := s.Content(s.Get(cookie, "/admin/settings"))
-	s.Contains(body, `id="settings-form"`)
+	s.Contains(body, `data-settings-form="app"`)
 	s.Contains(body, `name="support_email"`)
 	s.Contains(body, `name="lock_timezone"`)
 
@@ -87,6 +87,32 @@ func (s *AdminSettingsTestSuite) TestInvalidValuesFlashedAsFieldErrors() {
 	s.Contains(body, fieldError("support_email", "admin.settings.errors.support_email_invalid"))
 	s.Contains(body, fieldError("default_locale", "admin.settings.errors.default_locale_invalid"))
 	s.Contains(body, fieldError("signup_enabled", "admin.settings.errors.invalid"))
+}
+
+// Each card saves on its own: the switches of the other cards, absent from
+// its request, keep their stored values.
+func (s *AdminSettingsTestSuite) TestEachCardSavesOnlyItsOwnSettings() {
+	cookie := s.login()
+	settings := services.NewSettingsService()
+	s.Empty(settings.Update(map[string]string{
+		"app.lock_locale": "true", "login.check_mx": "true",
+		"security.two_factor_enabled": "true", "security.require_admin_2fa": "false", "security.passkey_enabled": "true",
+	}))
+	body := s.Content(s.Get(cookie, "/admin/settings"))
+	s.Contains(body, `data-settings-form="maintenance"`)
+	s.Contains(body, `name="card" value="login_guard"`)
+
+	s.PatchForm(cookie, "/admin/settings", "card=maintenance&maintenance=true").AssertFound()
+	s.True(settings.Bool(nil, "app.maintenance"))
+	s.True(settings.Bool(nil, "app.lock_locale"))
+	s.True(settings.Bool(nil, "login.check_mx"))
+	s.True(settings.Bool(nil, "security.passkey_enabled"))
+
+	// A registry card with its switch off turns it off.
+	s.PatchForm(cookie, "/admin/settings", "card=login_guard&login__min_fill_seconds=2").AssertFound()
+	s.False(settings.Bool(nil, "login.check_mx"))
+	s.True(settings.Bool(nil, "app.maintenance"))
+	s.True(settings.Bool(nil, "app.lock_locale"))
 }
 
 // The Access card sets how many teams one member may start.

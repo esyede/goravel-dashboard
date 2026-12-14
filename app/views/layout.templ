@@ -214,6 +214,7 @@ templ document(p *Page, bodyClass string) {
 			data-msg-forbidden={ p.T("ui.errors.forbidden") }
 			data-msg-offline={ p.T("ui.errors.offline") }
 			data-msg-loading={ p.T("ui.loading") }
+			data-msg-unsaved={ p.T("ui.unsaved.leave") }
 		>
 			<a class="skip-link" href="#main">{ p.T("ui.skip") }</a>
 			{ children... }
@@ -386,7 +387,8 @@ templ notificationsMenu(p *Page) {
 								<a href={ templ.SafeURL(n.URL) } hx-post={ "/notifications/" + strconv.FormatUint(uint64(n.ID), 10) + "/read" }>
 									<i class={ "fa", templ.KV("fa-circle text-primary", !n.Read), templ.KV("fa-circle-o text-muted", n.Read) }></i> { n.Title }
 									if n.Body != "" {
-										<br/><small class="text-muted">{ n.Body }</small>
+										<br/>
+										<small class="text-muted">{ n.Body }</small>
 									}
 								</a>
 							</li>

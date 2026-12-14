@@ -33,94 +33,105 @@ templ AdminSettings(p *Page, f SettingsForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<form id="settings-form" hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data={ settingsState(f) }>
-				<div class="masonry" data-masonry>
-					<div class="masonry-column">
-						<div data-order="0" style={ masonryOrder(0) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc")}) {
-								@FormGroup("name", p.T("admin.settings.field_name"), p.Errors["name"], "") {
-									@Input(InputProps{ID: "name", Value: f.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
-								}
-								@FormGroup("support_email", p.T("admin.settings.field_support_email"), p.Errors["support_email"], "") {
-									@Input(InputProps{ID: "support_email", Type: "email", Value: f.SupportEmail, MaxLength: 255, Err: p.Errors["support_email"]})
-								}
-								@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
-									@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
-								}
-								<div class="form-group">
-									@settingSwitch(p, "lock_locale", "admin.settings.field_lock_locale", f.LockLocale, nil)
-								</div>
-								@FormGroup("timezone", p.T("admin.settings.field_timezone"), p.Errors["timezone"], p.T("admin.settings.field_timezone_hint")) {
-									@ZoneSelect(p, timezoneOptions(), f.Timezone)
-								}
-								<div class="form-group">
-									@settingSwitch(p, "lock_timezone", "admin.settings.field_lock_timezone", f.LockTimezone, nil)
-								</div>
+			<div class="masonry" data-masonry>
+				<div class="masonry-column">
+					@settingsCard(p, "app", 0, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_app"), Subtitle: p.T("admin.settings.group_app_desc"), Footer: settingsCardFooter(p)}) {
+							@FormGroup("name", p.T("admin.settings.field_name"), p.Errors["name"], "") {
+								@Input(InputProps{ID: "name", Value: f.Name, MaxLength: 255, Required: true, Err: p.Errors["name"]})
 							}
-						</div>
-						<div data-order="1" style={ masonryOrder(1) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc")}) {
-								@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
+							@FormGroup("support_email", p.T("admin.settings.field_support_email"), p.Errors["support_email"], "") {
+								@Input(InputProps{ID: "support_email", Type: "email", Value: f.SupportEmail, MaxLength: 255, Err: p.Errors["support_email"]})
+							}
+							@FormGroup("default_locale", p.T("admin.settings.field_default_locale"), p.Errors["default_locale"], "") {
+								@Select("default_locale", []Option{{"en", p.T("app.locale.en")}, {"id", p.T("app.locale.id")}}, f.DefaultLocale, nil)
+							}
+							<div class="form-group">
+								@settingSwitch(p, "lock_locale", "admin.settings.field_lock_locale", f.LockLocale, nil)
+							</div>
+							@FormGroup("timezone", p.T("admin.settings.field_timezone"), p.Errors["timezone"], p.T("admin.settings.field_timezone_hint")) {
+								@ZoneSelect(p, timezoneOptions(), f.Timezone)
+							}
+							<div class="form-group">
+								@settingSwitch(p, "lock_timezone", "admin.settings.field_lock_timezone", f.LockTimezone, nil)
+							</div>
+						}
+					}
+					@settingsCard(p, "access", 1, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_access"), Subtitle: p.T("admin.settings.group_access_desc"), Footer: settingsCardFooter(p)}) {
+							@settingSwitch(p, "signup_enabled", "admin.settings.field_signup_enabled", f.SignupEnabled, nil)
+							<hr/>
+							<div data-card="teams">
+								@SettingInputs(p, f.Teams)
+							</div>
+						}
+					}
+					@settingsCard(p, "maintenance", 2, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_maintenance"), Subtitle: p.T("admin.settings.group_maintenance_desc"), Tone: maintenanceTone(f.Maintenance), Footer: settingsCardFooter(p)}) {
+							@settingSwitch(p, "maintenance", "admin.settings.field_maintenance", f.Maintenance, nil)
+						}
+					}
+					@settingsCard(p, "security", 3, templ.Attributes{"x-data": settingsState(f)}) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_security"), Subtitle: p.T("admin.settings.group_security_desc"), Footer: settingsCardFooter(p)}) {
+							@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
+							<hr/>
+							@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
+							<hr/>
+							@settingSwitch(p, "passkey_enabled", "admin.settings.field_passkey_enabled", f.Passkey, templ.Attributes{"x-model": "passkey", "x-bind:disabled": "!twoFactor"})
+							if f.TwoFactor {
 								<hr/>
-								<div data-card="teams">
-									@SettingInputs(p, f.Teams)
-								</div>
+								<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
+								@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
 							}
-						</div>
-						<div data-order="2" style={ masonryOrder(2) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_maintenance"), Subtitle: p.T("admin.settings.group_maintenance_desc"), Tone: maintenanceTone(f.Maintenance)}) {
-								@settingSwitch(p, "maintenance", "admin.settings.field_maintenance", f.Maintenance, nil)
-							}
-						</div>
-						<div data-order="3" style={ masonryOrder(3) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_security"), Subtitle: p.T("admin.settings.group_security_desc")}) {
-								@settingSwitch(p, "two_factor_enabled", "admin.settings.field_two_factor_enabled", f.TwoFactor, templ.Attributes{"x-model": "twoFactor"})
-								<hr/>
-								@settingSwitch(p, "require_admin_2fa", "admin.settings.field_require_admin_2fa", f.RequireAdmin2F, templ.Attributes{"x-model": "require2fa", "x-bind:disabled": "!twoFactor"})
-								<hr/>
-								@settingSwitch(p, "passkey_enabled", "admin.settings.field_passkey_enabled", f.Passkey, templ.Attributes{"x-model": "passkey", "x-bind:disabled": "!twoFactor"})
-								if f.TwoFactor {
-									<hr/>
-									<p class="text-muted"><small>{ p.T("admin.settings.two_factor_manage_hint") }</small></p>
-									@LinkButton("/admin/settings/two-factor", "btn-default btn-sm", "shield", p.T("admin.settings.two_factor_manage"))
-								}
-							}
-						</div>
-						<div data-order="4" style={ masonryOrder(4) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_retention"), Subtitle: p.T("admin.settings.group_retention_desc")}) {
-								@SettingInputs(p, f.Retention)
-							}
-						</div>
-					</div>
-					<div class="masonry-column">
-						<div data-order="5" style={ masonryOrder(5) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_mail"), Subtitle: p.T("admin.settings.group_mail_desc")}) {
-								@SettingInputs(p, f.Mail)
-								<div class="form-group no-margin">
-									<button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> { p.T("admin.settings.mail_test") }</button>
-									<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
-									<div id="mail-test-result" aria-live="polite"></div>
-								</div>
-								<hr/>
-								<div class="form-group no-margin">
-									@LinkButton("/admin/mail-suppressions", "btn-default btn-sm", "ban", p.Tf("admin.settings.suppressions_link", map[string]string{"count": fmt.Sprint(f.Suppressed)}))
-									<p class="help-block">{ p.T("admin.settings.suppressions_help") }</p>
-								</div>
-							}
-						</div>
-						<div data-order="6" style={ masonryOrder(6) }>
-							@Box(BoxProps{Title: p.T("admin.settings.group_login_guard"), Subtitle: p.T("admin.settings.group_login_guard_desc")}) {
-								@SettingInputs(p, f.Login)
-							}
-						</div>
-					</div>
+						}
+					}
+					@settingsCard(p, "retention", 4, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_retention"), Subtitle: p.T("admin.settings.group_retention_desc"), Footer: settingsCardFooter(p)}) {
+							@SettingInputs(p, f.Retention)
+						}
+					}
 				</div>
-				<div class="form-actions">
-					<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("admin.settings.save") }</button>
+				<div class="masonry-column">
+					@settingsCard(p, "mail", 5, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_mail"), Subtitle: p.T("admin.settings.group_mail_desc"), Footer: settingsCardFooter(p)}) {
+							@SettingInputs(p, f.Mail)
+							<div class="form-group no-margin">
+								<button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> { p.T("admin.settings.mail_test") }</button>
+								<p class="help-block">{ p.T("admin.settings.mail_test_help") }</p>
+								<div id="mail-test-result" aria-live="polite"></div>
+							</div>
+							<hr/>
+							<div class="form-group no-margin">
+								@LinkButton("/admin/mail-suppressions", "btn-default btn-sm", "ban", p.Tf("admin.settings.suppressions_link", map[string]string{"count": fmt.Sprint(f.Suppressed)}))
+								<p class="help-block">{ p.T("admin.settings.suppressions_help") }</p>
+							</div>
+						}
+					}
+					@settingsCard(p, "login_guard", 6, nil) {
+						@Box(BoxProps{Title: p.T("admin.settings.group_login_guard"), Subtitle: p.T("admin.settings.group_login_guard_desc"), Footer: settingsCardFooter(p)}) {
+							@SettingInputs(p, f.Login)
+						}
+					}
 				</div>
-			</form>
+			</div>
 		</section>
 	}
+}
+
+// settingsCard is one card of the System page in a form of its own: its
+// Save button stores only the card's settings (the request names the card).
+templ settingsCard(p *Page, name string, order int, attrs templ.Attributes) {
+	<div data-order={ fmt.Sprint(order) } style={ masonryOrder(order) }>
+		<form hx-patch="/admin/settings" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate data-settings-form={ name } data-dirty-form data-confirm-title={ p.T("ui.unsaved.title") } data-confirm-label={ p.T("ui.unsaved.discard") } { attrs... }>
+			<input type="hidden" name="card" value={ name }/>
+			{ children... }
+		</form>
+	</div>
+}
+
+templ settingsCardFooter(p *Page) {
+	<span class="unsaved-note"><i class="fa fa-circle"></i> { p.T("ui.unsaved.note") }</span>
+	<button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-save"></i> { p.T("admin.settings.save") }</button>
 }
 
 func maintenanceTone(on bool) string {
