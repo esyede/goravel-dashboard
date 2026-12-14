@@ -81,7 +81,7 @@ templ AdminMailLogs(p *Page, d MailLogsData) {
 							<tbody>
 								for _, row := range d.Rows {
 									<tr data-mail-log={ fmt.Sprint(row.ID) }>
-										<td><strong>{ row.Recipient }</strong></td>
+										<td><span class="activity-actor"><span class="activity-avatar" aria-hidden="true">{ initials(row.Recipient) }</span><strong>{ row.Recipient }</strong></span></td>
 										<td>{ row.Subject }<br/><small class="text-muted text-mono">{ row.Template }</small></td>
 										<td>
 											<span class={ mailStatusClass(row.Status) } data-mail-status={ row.Status }>{ p.T("admin.mail_logs.status." + row.Status) }</span>

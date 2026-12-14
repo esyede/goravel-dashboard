@@ -209,7 +209,7 @@ templ TeamMembers(p *Page, d MembersData) {
 								for _, invitation := range d.Pending {
 									<tr data-invitation={ fmt.Sprint(invitation.ID) }>
 										<td>
-											{ invitation.Email }
+											<span class="activity-actor"><span class={ "activity-avatar", templ.KV("activity-avatar-muted", invitation.Expired) } aria-hidden="true"><i class="fa fa-envelope"></i></span>{ invitation.Email }</span>
 											if invitation.Expired {
 												<span class="label label-danger">{ p.T("team.members.expired") }</span>
 											}
@@ -422,7 +422,7 @@ templ TeamAPI(p *Page, d TokensData) {
 							<tbody>
 								for _, token := range d.Rows {
 									<tr data-token={ fmt.Sprint(token.ID) }>
-										<td><strong>{ token.Name }</strong></td>
+										<td><span class="activity-actor"><span class={ "activity-avatar", templ.KV("activity-avatar-muted", token.Revoked), templ.KV("activity-avatar-warning", !token.Revoked && token.Expired) } aria-hidden="true"><i class="fa fa-key"></i></span><strong>{ token.Name }</strong></span></td>
 										<td class="hidden-xs text-muted text-mono">@WhenOr(token.Created, p.T("team.settings.api.none"))</td>
 										<td class="hidden-xs text-muted text-mono">@WhenOr(token.LastUsed, p.T("team.settings.api.never"))</td>
 										<td class="text-muted text-mono">@WhenOr(token.Expires, p.T("team.settings.api.never"))</td>

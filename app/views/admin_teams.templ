@@ -50,8 +50,8 @@ templ AdminTeamsIndex(p *Page, d TeamsIndexData) {
 							<tbody>
 								for _, team := range d.Rows {
 									<tr data-team={ fmt.Sprint(team.ID) }>
-										<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }><strong>{ team.Name }</strong></a></td>
-										<td><a href={ templ.SafeURL(userURL(team.OwnerID, "")) } class="text-muted">{ team.OwnerName }</a></td>
+										<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{ initials(team.Name) }</span><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", team.ID)) }><strong>{ team.Name }</strong></a></span></td>
+										<td><span class="activity-actor"><span class="activity-avatar" aria-hidden="true">{ initials(team.OwnerName) }</span><a href={ templ.SafeURL(userURL(team.OwnerID, "")) } class="text-muted">{ team.OwnerName }</a></span></td>
 										<td class="text-right">{ itoa(team.Members) }</td>
 										<td class="hidden-xs text-right">
 											if team.Pending > 0 {

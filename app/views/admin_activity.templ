@@ -157,15 +157,19 @@ func prettyJSON(raw string) string {
 	return strings.TrimSpace(out.String())
 }
 
-func actorLabelClass(actorType string) string {
-	switch actorType {
-	case "admin":
-		return "label-warning"
-	case "system":
-		return "label-default"
-	}
-
-	return "label-info"
+// actorFace is the avatar of an audit row's actor: a shield for an admin,
+// a cog for the system, a member's initials.
+templ actorFace(actorType, name, kind string) {
+	<span class={ "activity-avatar", "activity-avatar-" + actorType } data-actor={ actorType } title={ kind }>
+		switch actorType {
+			case "admin":
+				<i class="fa fa-shield"></i>
+			case "system":
+				<i class="fa fa-cog"></i>
+			default:
+				{ initials(orDefault(name, kind)) }
+		}
+	</span>
 }
 
 templ AdminActivity(p *Page, d ActivityIndexData) {
@@ -215,19 +219,29 @@ templ AdminActivity(p *Page, d ActivityIndexData) {
 											<tr>
 												<td class="text-mono text-muted" style="white-space:nowrap">@When(row.CreatedAt)</td>
 												<td>
-													<span class={ "label", actorLabelClass(row.ActorType) } data-actor={ row.ActorType }>{ p.T("admin.activity.actor_" + row.ActorType) }</span>
-													if row.ActorName != "" {
-														if row.ActorType == "user" && row.ActorID > 0 {
-															<a href={ templ.SafeURL(d.Filters.With("user", fmt.Sprint(row.ActorID))) } title={ p.T("admin.activity.filter_by_user") } data-filter-user={ fmt.Sprint(row.ActorID) }>{ row.ActorName }</a>
-															<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", row.ActorID)) } class="text-muted" title={ p.T("admin.activity.open_user") } aria-label={ p.T("admin.activity.open_user") }><i class="fa fa-external-link"></i></a>
-														} else {
-															{ row.ActorName }
-														}
-													}
+													<span class="activity-actor">
+														@actorFace(row.ActorType, row.ActorName, p.T("admin.activity.actor_"+row.ActorType))
+														<span>
+															if row.ActorType == "user" && row.ActorID > 0 && row.ActorName != "" {
+																<a href={ templ.SafeURL(d.Filters.With("user", fmt.Sprint(row.ActorID))) } title={ p.T("admin.activity.filter_by_user") } data-filter-user={ fmt.Sprint(row.ActorID) }>{ row.ActorName }</a>
+																<a href={ templ.SafeURL(fmt.Sprintf("/admin/users/%d", row.ActorID)) } class="text-muted" title={ p.T("admin.activity.open_user") } aria-label={ p.T("admin.activity.open_user") }><i class="fa fa-external-link"></i></a>
+															} else {
+																{ orDefault(row.ActorName, p.T("admin.activity.actor_"+row.ActorType)) }
+															}
+															if row.ActorName != "" {
+																<br/><small class="text-muted">{ p.T("admin.activity.actor_" + row.ActorType) }</small>
+															}
+														</span>
+													</span>
 												</td>
 												<td>
-													{ p.actionLabel(row.Action) }
-													<br/><small class="text-mono text-muted" data-action={ row.Action }>{ row.Action }</small>
+													<span class="activity-action">
+														<i class={ "fa", "fa-" + activityIcon(row.Action) }></i>
+														<span>
+															{ p.actionLabel(row.Action) }
+															<br/><small class="text-mono text-muted" data-action={ row.Action }>{ row.Action }</small>
+														</span>
+													</span>
 												</td>
 												<td class="hidden-xs text-mono text-muted" data-subject-cell>
 													if row.SubjectType != "" {
