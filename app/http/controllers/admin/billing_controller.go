@@ -169,6 +169,7 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 	}
 
 	p := r.page(ctx, "billing.admin.subscriptions_title", "")
+	p.Subtitle = p.T("billing.admin.subscriptions_subtitle")
 	return views.Render(ctx, http.StatusOK, views.AdminSubscriptions(p, data))
 }
 
@@ -246,6 +247,7 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	}
 
 	p := r.page(ctx, "billing.admin.invoices_title", "")
+	p.Subtitle = p.T("billing.admin.invoices_subtitle")
 	return views.Render(ctx, http.StatusOK, views.AdminInvoices(p, data))
 }
 

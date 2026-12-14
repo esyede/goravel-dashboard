@@ -1,6 +1,9 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ChannelRow is one payment channel in the admin list.
 type ChannelRow struct {
@@ -146,10 +149,14 @@ templ channelActions(p *Page, d ChannelsData) {
 templ ChannelRowItem(p *Page, row ChannelRow) {
 	<tr id={ fmt.Sprintf("channel-%d", row.ID) } data-channel-row={ row.Code } class={ templ.KV("text-muted", !row.Active) }>
 		<td class="text-mono">
-			if row.Icon != "" {
-				<img src={ row.Icon } alt="" class="channel-icon" loading="lazy"/>
-			}
-			{ row.Code }
+			<span class="activity-actor">
+				if row.Icon != "" {
+					<img src={ row.Icon } alt="" class="channel-icon" loading="lazy"/>
+				} else {
+					<span class={ "activity-avatar", templ.KV("activity-avatar-muted", !row.Active) } aria-hidden="true"><i class={ "fa", "fa-" + channelGroupIcon(row.Group) }></i></span>
+				}
+				{ row.Code }
+			</span>
 		</td>
 		<td>
 			{ row.Name }
@@ -366,4 +373,20 @@ templ rupiahInput(name, value string) {
 		<span class="input-group-addon">Rp</span>
 		<input type="text" id={ name } name={ name } value={ value } inputmode="numeric" class="form-control"/>
 	</div>
+}
+
+// channelGroupIcon stands in for a channel without a logo, by its group's
+// name (free text an admin typed).
+func channelGroupIcon(group string) string {
+	group = strings.ToLower(group)
+	switch {
+	case strings.Contains(group, "qr"):
+		return "th-large"
+	case strings.Contains(group, "wallet"):
+		return "mobile"
+	case strings.Contains(group, "store"), strings.Contains(group, "retail"):
+		return "shopping-cart"
+	}
+
+	return "credit-card"
 }

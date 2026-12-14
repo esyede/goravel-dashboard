@@ -105,6 +105,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 										for _, row := range d.Plans {
 											<tr data-plan={ row.Code }>
 												<td>
+													<span class={ "activity-avatar", templ.KV("activity-avatar-muted", !row.Active) } aria-hidden="true"><i class={ "fa", templ.KV("fa-cube", row.Default), templ.KV("fa-diamond", !row.Default) }></i></span>
 													<a href={ templ.SafeURL(planEditURL(row.ID)) } { modalLoad(planEditURL(row.ID), "plan-modal")... }><strong>{ row.Name }</strong></a>
 													<small class="text-muted text-mono"> { row.Code }</small>
 													if row.Default {
@@ -336,7 +337,7 @@ templ AdminSubscriptions(p *Page, d AdminSubscriptionsData) {
 							<tbody>
 								for _, row := range d.Rows {
 									<tr data-subscription={ fmt.Sprint(row.TeamID) }>
-										<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", row.TeamID)) }>{ row.Team }</a></td>
+										<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{ initials(row.Team) }</span><a href={ templ.SafeURL(fmt.Sprintf("/admin/teams/%d", row.TeamID)) }>{ row.Team }</a></span></td>
 										<td>{ row.Plan } <small class="text-muted">· { p.T("billing.periods." + row.Period) }</small></td>
 										<td>
 											<span class={ "label", billingStateClass(row.State) }>{ p.T("billing.states." + row.State) }</span>
