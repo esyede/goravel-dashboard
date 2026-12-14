@@ -70,24 +70,86 @@ templ KYCPage(p *Page, state KYCState, errs map[string]string) {
 
 templ kycStatusBox(p *Page, state KYCState) {
 	@Box(BoxProps{Title: p.T("kyc.status_title"), Tools: KYCStatusLabel(p, state.Status)}) {
-		<p class="text-muted">{ p.T("kyc.status_help." + state.Status) }</p>
-		if state.Status == "rejected" && state.Reason != "" {
-			<div class="alert alert-danger" data-kyc-reason>
-				<h4><i class="fa fa-ban"></i> { p.T("kyc.rejection_reason") }</h4>
-				<p>{ state.Reason }</p>
+		<div class={ "kyc-status", "kyc-status-" + state.Status }>
+			<div class="kyc-hero">
+				<div class="kyc-hero-art">
+					@kycCardArt()
+					<span class="kyc-hero-badge"><i class={ "fa", "fa-" + kycBadgeIcon(state.Status) }></i></span>
+				</div>
+				<div class="kyc-hero-text">
+					<h4 class="kyc-hero-title">{ p.T("kyc.hero." + state.Status) }</h4>
+					<p class="text-muted no-margin">{ p.T("kyc.status_help." + state.Status) }</p>
+				</div>
 			</div>
-		}
-		if state.Status != "none" {
-			<dl class="dl-horizontal no-margin">
-				<dt>{ p.T("kyc.submitted_at") }</dt>
-				<dd class="text-mono">@When(state.SubmittedAt)</dd>
-				if state.ReviewedAt.Text != "" {
-					<dt>{ p.T("kyc.reviewed_at") }</dt>
-					<dd class="text-mono">@When(state.ReviewedAt)</dd>
-				}
-			</dl>
-		}
+			if state.Status == "rejected" && state.Reason != "" {
+				<div class="alert alert-danger no-margin" data-kyc-reason>
+					<h4><i class="fa fa-ban"></i> { p.T("kyc.rejection_reason") }</h4>
+					<p>{ state.Reason }</p>
+				</div>
+			}
+			if state.Status != "none" {
+				@kycSteps(p, state)
+			}
+		</div>
 	}
+}
+
+// kycSteps: submitted, then the review, then its outcome.
+templ kycSteps(p *Page, state KYCState) {
+	<ol class="kyc-steps">
+		<li class="kyc-step is-done">
+			<span class="kyc-step-dot"><i class="fa fa-check"></i></span>
+			<span class="kyc-step-label">{ p.T("kyc.submitted_at") }</span>
+			<span class="kyc-step-when">
+				@When(state.SubmittedAt)
+			</span>
+		</li>
+		<li class={ "kyc-step", templ.KV("is-current", state.Status == "pending"), templ.KV("is-done", state.Status != "pending") }>
+			<span class="kyc-step-dot">
+				if state.Status == "pending" {
+					<i class="fa fa-clock-o"></i>
+				} else {
+					<i class="fa fa-check"></i>
+				}
+			</span>
+			<span class="kyc-step-label">{ p.T("kyc.steps.review") }</span>
+			<span class="kyc-step-when">
+				if state.ReviewedAt.Text != "" {
+					@When(state.ReviewedAt)
+				} else {
+					{ p.T("kyc.steps.in_progress") }
+				}
+			</span>
+		</li>
+		<li class={ "kyc-step", templ.KV("is-done", state.Status == "approved"), templ.KV("is-failed", state.Status == "rejected") }>
+			if state.Status == "rejected" {
+				<span class="kyc-step-dot"><i class="fa fa-times"></i></span>
+				<span class="kyc-step-label">{ p.T("kyc.status.rejected") }</span>
+				<span class="kyc-step-when">{ p.T("kyc.steps.try_again") }</span>
+			} else {
+				<span class="kyc-step-dot"><i class="fa fa-shield"></i></span>
+				<span class="kyc-step-label">{ p.T("kyc.status.approved") }</span>
+				if state.Status == "approved" {
+					<span class="kyc-step-when">{ p.T("kyc.steps.done") }</span>
+				} else {
+					<span class="kyc-step-when">{ p.T("kyc.steps.waiting") }</span>
+				}
+			}
+		</li>
+	</ol>
+}
+
+func kycBadgeIcon(status string) string {
+	switch status {
+	case "approved":
+		return "check"
+	case "pending":
+		return "clock-o"
+	case "rejected":
+		return "times"
+	}
+
+	return "upload"
 }
 
 // KYCFormFragment is the upload form; a 422 re-renders just this element
