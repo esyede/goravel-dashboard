@@ -286,7 +286,7 @@ templ periodSwitch(p *Page, period string) {
 templ planCard(p *Page, plan PlanCard) {
 	<div class={ "box plan-card", templ.KV("box-primary", plan.Current) } data-plan={ fmt.Sprint(plan.ID) }>
 		<div class="box-body">
-			<h4 class="plan-name">{ plan.Name }</h4>
+			<h4 class="plan-name"><span class={ "activity-avatar", templ.KV("activity-avatar-muted", !plan.Current) } aria-hidden="true"><i class="fa fa-diamond"></i></span>{ plan.Name }</h4>
 			if plan.PriceLabel != "" {
 				<p class="plan-price"><strong>{ plan.PriceLabel }</strong> <span class="text-muted">/ { p.T("billing.per." + plan.Period) }</span></p>
 			} else {
