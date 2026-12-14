@@ -153,7 +153,7 @@ templ featureModal(p *Page) {
 // FeatureSettingsForm is the modal's content; a 422 swaps it in place with
 // the errors, a save reloads the page with a flash.
 templ FeatureSettingsForm(p *Page, d FeatureSettingsData) {
-	<form id="feature-settings-form" method="post" action={ templ.SafeURL("/admin/features/" + d.Key + "/settings") } hx-patch={ "/admin/features/" + d.Key + "/settings" } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form={ d.Key }>
+	<form id="feature-settings-form" data-dirty-form method="post" action={ templ.SafeURL("/admin/features/" + d.Key + "/settings") } hx-patch={ "/admin/features/" + d.Key + "/settings" } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form={ d.Key }>
 		@CSRFField(p)
 		<div class="modal-header">
 			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
@@ -210,7 +210,7 @@ func backupWizardState(d BackupSettingsData) string {
 // so a save or a 422 works as in any feature modal; only the chosen disk's
 // part shows (the server leaves the other disks' fields out of a save).
 templ BackupSettingsForm(p *Page, d BackupSettingsData) {
-	<form id="feature-settings-form" class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data={ backupWizardState(d) }>
+	<form id="feature-settings-form" data-dirty-form class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data={ backupWizardState(d) }>
 		@CSRFField(p)
 		<div class="modal-header">
 			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
@@ -429,7 +429,7 @@ var gdriveGuide = []struct{ Key, URL string }{
 // GatewaySettingsForm is one gateway's modal content (opened from the
 // Billing modal; Back returns to it).
 templ GatewaySettingsForm(p *Page, d GatewaySettingsData) {
-	<form id="gateway-settings-form" method="post" action={ templ.SafeURL(gatewayURL(d.Gateway.Name, "")) } hx-patch={ gatewayURL(d.Gateway.Name, "") } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-gateway-settings-form={ d.Gateway.Name }>
+	<form id="gateway-settings-form" data-dirty-form method="post" action={ templ.SafeURL(gatewayURL(d.Gateway.Name, "")) } hx-patch={ gatewayURL(d.Gateway.Name, "") } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-gateway-settings-form={ d.Gateway.Name }>
 		@CSRFField(p)
 		<div class="modal-header">
 			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>

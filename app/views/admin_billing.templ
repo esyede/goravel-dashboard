@@ -190,6 +190,7 @@ templ AdminPlanPage(p *Page, form PlanForm) {
 templ AdminPlanForm(p *Page, form PlanForm) {
 	<form
 		id="plan-form"
+		data-dirty-form
 		if form.ID == 0 {
 			hx-post="/admin/billing/plans"
 		} else {

@@ -709,7 +709,7 @@ func Profile(p *Page, form ProfileForm, summary ProfileSummary) templ.Component 
 				}
 				templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "><form hx-patch=\"/settings/profile\" hx-disabled-elt=\"find button[type=submit]\" novalidate>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "><form data-dirty-form hx-patch=\"/settings/profile\" hx-disabled-elt=\"find button[type=submit]\" novalidate>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -839,7 +839,7 @@ func Profile(p *Page, form ProfileForm, summary ProfileSummary) templ.Component 
 				return templ_7745c5c3_Err
 			}
 			if p.Feature("email_change") {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"col-md-5\"><form hx-post=\"/settings/email\" hx-disabled-elt=\"find button[type=submit]\" novalidate>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"col-md-5\"><form data-dirty-form hx-post=\"/settings/email\" hx-disabled-elt=\"find button[type=submit]\" novalidate>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

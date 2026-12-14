@@ -135,6 +135,7 @@ templ AdminBannerPage(p *Page, form BannerForm) {
 templ AdminBannerForm(p *Page, form BannerForm) {
 	<form
 		id="banner-form"
+		data-dirty-form
 		method="post"
 		enctype="multipart/form-data"
 		if form.ID == 0 {
@@ -372,6 +373,7 @@ templ newsPreview(p *Page, form NewsForm) {
 templ AdminNewsForm(p *Page, form NewsForm) {
 	<form
 		id="news-form"
+		data-dirty-form
 		if form.ID == 0 {
 			hx-post="/admin/news"
 		} else {

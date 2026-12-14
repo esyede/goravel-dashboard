@@ -217,6 +217,7 @@ templ AdminChannelPage(p *Page, form ChannelForm) {
 templ AdminChannelForm(p *Page, form ChannelForm) {
 	<form
 		id="channel-form"
+		data-dirty-form
 		method="post"
 		enctype="multipart/form-data"
 		if form.ID == 0 {

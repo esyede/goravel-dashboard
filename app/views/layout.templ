@@ -215,6 +215,8 @@ templ document(p *Page, bodyClass string) {
 			data-msg-offline={ p.T("ui.errors.offline") }
 			data-msg-loading={ p.T("ui.loading") }
 			data-msg-unsaved={ p.T("ui.unsaved.leave") }
+			data-msg-unsaved-title={ p.T("ui.unsaved.title") }
+			data-msg-unsaved-discard={ p.T("ui.unsaved.discard") }
 		>
 			<a class="skip-link" href="#main">{ p.T("ui.skip") }</a>
 			{ children... }

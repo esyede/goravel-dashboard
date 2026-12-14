@@ -196,7 +196,7 @@ templ Profile(p *Page, form ProfileForm, summary ProfileSummary) {
 			@profileSummary(p, form, summary)
 			<div class="row row-stretch">
 				<div class={ templ.KV("col-md-7", p.Feature("email_change")), templ.KV("col-xs-12", !p.Feature("email_change")) }>
-					<form hx-patch="/settings/profile" hx-disabled-elt="find button[type=submit]" novalidate>
+					<form data-dirty-form hx-patch="/settings/profile" hx-disabled-elt="find button[type=submit]" novalidate>
 						@Box(BoxProps{Title: p.T("settings.profile.details_title"), Subtitle: p.T("settings.profile.details_help"), Footer: submitButton(p.T("settings.profile.save"), "save")}) {
 							<div class="row">
 								<div class="col-sm-7">
@@ -227,7 +227,7 @@ templ Profile(p *Page, form ProfileForm, summary ProfileSummary) {
 				</div>
 				if p.Feature("email_change") {
 					<div class="col-md-5">
-						<form hx-post="/settings/email" hx-disabled-elt="find button[type=submit]" novalidate>
+						<form data-dirty-form hx-post="/settings/email" hx-disabled-elt="find button[type=submit]" novalidate>
 							@Box(BoxProps{Title: p.T("settings.profile.email_title"), Subtitle: p.T("settings.profile.email_body"), Footer: submitButton(p.T("settings.profile.email_submit"), "envelope")}) {
 								@FormGroup("current-email", p.T("settings.profile.current_email"), "", "") {
 									<p class="form-control-static" id="current-email"><strong>{ p.UserEmail }</strong></p>

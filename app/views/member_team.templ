@@ -39,7 +39,7 @@ templ TeamGeneral(p *Page, canRename bool) {
 		<section class="content">
 			<div class="row row-stretch">
 				<div class={ templ.KV("col-md-7", p.Team.IsOwner), templ.KV("col-xs-12", !p.Team.IsOwner) }>
-					<form hx-patch={ p.TeamURL("") } hx-disabled-elt="find button[type=submit]" novalidate>
+					<form data-dirty-form hx-patch={ p.TeamURL("") } hx-disabled-elt="find button[type=submit]" novalidate>
 						@Box(BoxProps{Title: p.T("team.settings.general.name"), Subtitle: p.T("team.settings.general.name_help"), Footer: generalFooter(p, canRename)}) {
 							@FormGroup("name", p.T("team.settings.general.name"), p.Errors["name"], "") {
 								@Input(InputProps{ID: "name", Value: p.Team.Name, MaxLength: 100, Required: true, Disabled: !canRename, Err: p.Errors["name"]})
