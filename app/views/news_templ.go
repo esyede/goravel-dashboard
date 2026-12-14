@@ -106,7 +106,7 @@ func DashboardContent(p *Page, banners []BannerSlide, news []NewsCard) templ.Com
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var2 = []any{templ.KV("col-lg-7", showNews), templ.KV("col-lg-8", !showNews)}
+					var templ_7745c5c3_Var2 = []any{templ.KV("col-lg-7", showNews), templ.KV("col-xs-12", !showNews)}
 					templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var2...)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -905,7 +905,7 @@ func NewsShow(p *Page, a NewsArticle) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "<section class=\"content\"><div class=\"row\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "<section class=\"content\"><div class=\"row row-stretch\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -917,7 +917,7 @@ func NewsShow(p *Page, a NewsArticle) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var44 = []any{templ.KV("col-lg-8", len(a.Others) > 0), templ.KV("col-lg-10", len(a.Others) == 0)}
+				var templ_7745c5c3_Var44 = []any{"col-lg-8", templ.KV("col-lg-offset-2", len(a.Others) == 0)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var44...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

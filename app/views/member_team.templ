@@ -9,7 +9,6 @@ import (
 )
 
 // ---- Create team -----------------------------------------------------
-
 templ TeamCreate(p *Page) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
@@ -34,13 +33,12 @@ templ submitButton(label, icon string) {
 }
 
 // ---- Team settings: general -------------------------------------------
-
 templ TeamGeneral(p *Page, canRename bool) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<div class="row">
-				<div class="col-md-8">
+			<div class="row row-stretch">
+				<div class={ templ.KV("col-md-7", p.Team.IsOwner), templ.KV("col-xs-12", !p.Team.IsOwner) }>
 					<form hx-patch={ p.TeamURL("") } hx-disabled-elt="find button[type=submit]" novalidate>
 						@Box(BoxProps{Title: p.T("team.settings.general.name"), Subtitle: p.T("team.settings.general.name_help"), Footer: generalFooter(p, canRename)}) {
 							@FormGroup("name", p.T("team.settings.general.name"), p.Errors["name"], "") {
@@ -48,7 +46,9 @@ templ TeamGeneral(p *Page, canRename bool) {
 							}
 						}
 					</form>
-					if p.Team.IsOwner {
+				</div>
+				if p.Team.IsOwner {
+					<div class="col-md-5">
 						@Box(BoxProps{Title: p.T("team.settings.general.delete_title"), Subtitle: p.T("team.settings.general.delete_body"), Tone: "danger"}) {
 							<button
 								type="button"
@@ -59,8 +59,8 @@ templ TeamGeneral(p *Page, canRename bool) {
 								<i class="fa fa-trash"></i> { p.T("team.settings.general.delete_title") }
 							</button>
 						}
-					}
-				</div>
+					</div>
+				}
 			</div>
 			@ConfirmModal(p)
 		</section>
@@ -521,7 +521,7 @@ templ TeamActivity(p *Page, d TeamActivityData) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
-				<div class="col-md-10">
+				<div class="col-xs-12">
 					@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager.Dated("activity"))}) {
 						@FilterBar(p, d.Pager.Base, d.Days != (support.DayRange{}) || d.Member != "" || d.Category != "") {
 							@DateRange(p, "activity", d.Days.From, d.Days.To)

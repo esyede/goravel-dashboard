@@ -39,7 +39,7 @@ templ DevicesPage(p *Page, devices []DeviceRow) {
 	@Shell(p) {
 		@ContentHeader(p, devicesActions(p, devices))
 		<section class="content">
-			<div class="row">
+			<div class="row row-stretch">
 				<div class="col-md-8">
 					@Box(BoxProps{Title: p.T("devices.list_title"), Subtitle: p.Count("devices.count", len(devices)), NoPadding: true}) {
 						@DeviceList(p, devices, "/settings/devices/")

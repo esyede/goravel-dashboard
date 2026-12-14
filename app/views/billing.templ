@@ -1,8 +1,8 @@
 package views
 
 import (
-	"goravel/app/support"
 	"fmt"
+	"goravel/app/support"
 	"regexp"
 	"slices"
 	"strings"
@@ -167,7 +167,7 @@ templ BillingPage(p *Page, d BillingData) {
 				} else {
 					<div class="row row-equal plan-cards">
 						for _, plan := range d.Plans {
-							<div class="col-lg-4 col-sm-6">
+							<div class={ planCardCols(len(d.Plans)) }>
 								@planCard(p, plan)
 							</div>
 						}
@@ -493,4 +493,19 @@ templ paymentBox(p *Page, d InvoiceData) {
 			</details>
 		}
 	}
+}
+
+// planCardCols fills the row whatever the number of plans: two halves, four
+// quarters, or thirds.
+func planCardCols(n int) string {
+	switch n {
+	case 1:
+		return "col-sm-6 col-sm-offset-3"
+	case 2:
+		return "col-sm-6"
+	case 4:
+		return "col-lg-3 col-sm-6"
+	}
+
+	return "col-lg-4 col-sm-6"
 }

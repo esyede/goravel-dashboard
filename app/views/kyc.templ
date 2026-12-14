@@ -39,7 +39,8 @@ templ KYCPage(p *Page, state KYCState, errs map[string]string) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<div class="row">
+			// While the upload form shows, the columns differ too much to match heights.
+			<div class={ "row", templ.KV("row-stretch", !state.CanSubmit()) }>
 				<div class="col-md-8">
 					if state.CanSubmit() {
 						@KYCFormFragment(p, errs)
@@ -68,10 +69,7 @@ templ KYCPage(p *Page, state KYCState, errs map[string]string) {
 }
 
 templ kycStatusBox(p *Page, state KYCState) {
-	@Box(BoxProps{Title: p.T("kyc.status_title")}) {
-		<p>
-			@KYCStatusLabel(p, state.Status)
-		</p>
+	@Box(BoxProps{Title: p.T("kyc.status_title"), Tools: KYCStatusLabel(p, state.Status)}) {
 		<p class="text-muted">{ p.T("kyc.status_help." + state.Status) }</p>
 		if state.Status == "rejected" && state.Reason != "" {
 			<div class="alert alert-danger" data-kyc-reason>

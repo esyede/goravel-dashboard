@@ -11,7 +11,7 @@ type SettingsForm struct {
 	Name           string
 	SupportEmail   string
 	DefaultLocale  string
-	LockLocale     bool // every page and email in DefaultLocale
+	LockLocale     bool   // every page and email in DefaultLocale
 	Timezone       string // display timezone (IANA name)
 	LockTimezone   bool   // every member reads Timezone
 	SignupEnabled  bool
@@ -214,8 +214,7 @@ templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPane
 			</div>
 		}
 	} else if confirmed {
-		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.recovery_hint")}) {
-			<p><span class="label label-success" data-two-factor="on">{ p.T("settings.two_factor.status_on") }</span></p>
+		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.recovery_hint"), Tools: twoFactorStatus(p, "on")}) {
 			<form class="form-inline" hx-post={ base + "/recovery-codes" } hx-disabled-elt="find button[type=submit]">
 				<label class="sr-only" for="regenerate-code">{ p.T("settings.two_factor.disable_label") }</label>
 				<input id="regenerate-code" name="code" class="form-control input-sm" placeholder={ p.T("settings.two_factor.disable_label") } autocomplete="one-time-code" inputmode="numeric" required/>
@@ -232,8 +231,7 @@ templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPane
 			</form>
 		}
 	} else {
-		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint")}) {
-			<p><span class="label label-default" data-two-factor="off">{ p.T("settings.two_factor.status_off") }</span></p>
+		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint"), Tools: twoFactorStatus(p, "off")}) {
 			<button type="button" class="btn btn-primary btn-sm" hx-post={ base + "/enable" } hx-disabled-elt="this">
 				<i class="fa fa-shield"></i> { p.T("settings.two_factor.enable") }
 			</button>
@@ -244,6 +242,21 @@ templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPane
 // passkeyBox lists the passkeys and, while the feature is on, adds one:
 // app.js runs the browser ceremony (data-passkey-register) after the
 // server checked the current app code.
+templ twoFactorStatus(p *Page, status string) {
+	<span class={ "label", templ.KV("label-success", status == "on"), templ.KV("label-default", status != "on") } data-two-factor={ status }>{ p.T("settings.two_factor.status_" + status) }</span>
+}
+
+// TwoFactorInfo sits beside the forms: what 2FA asks for at sign-in.
+templ TwoFactorInfo(p *Page) {
+	@Box(BoxProps{Title: p.T("settings.two_factor.info_title")}) {
+		<ul class="checklist plain-list">
+			<li><i class="fa fa-mobile text-success"></i> { p.T("settings.two_factor.info_app") }</li>
+			<li><i class="fa fa-key text-success"></i> { p.T("settings.two_factor.info_recovery") }</li>
+			<li><i class="fa fa-shield text-success"></i> { p.T("settings.two_factor.info_passkeys") }</li>
+		</ul>
+	}
+}
+
 templ passkeyBox(p *Page, k PasskeyPanel) {
 	if k.Enabled || len(k.Items) > 0 {
 		@Box(BoxProps{Title: p.T("settings.two_factor.passkeys_title"), Subtitle: p.T("settings.two_factor.passkeys_hint")}) {
@@ -296,9 +309,12 @@ templ AdminTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<div class="row">
+			<div class={ "row", templ.KV("row-stretch", !confirmed) }>
 				<div class="col-md-8">
 					@TwoFactorManage(p, "/admin/settings/two-factor", confirmed, passkeys)
+				</div>
+				<div class="col-md-4">
+					@TwoFactorInfo(p)
 				</div>
 			</div>
 		</section>

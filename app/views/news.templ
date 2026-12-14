@@ -1,8 +1,8 @@
 package views
 
 import (
-	"goravel/app/support"
 	"fmt"
+	"goravel/app/support"
 	"strings"
 )
 
@@ -70,7 +70,7 @@ templ DashboardContent(p *Page, banners []BannerSlide, news []NewsCard) {
 	if showBanners || showNews {
 		<div class="row dashboard-content">
 			if showBanners {
-				<div class={ templ.KV("col-lg-7", showNews), templ.KV("col-lg-8", !showNews) }>
+				<div class={ templ.KV("col-lg-7", showNews), templ.KV("col-xs-12", !showNews) }>
 					@BannerCarousel(p, banners)
 				</div>
 			}
@@ -217,8 +217,8 @@ templ NewsShow(p *Page, a NewsArticle) {
 	@Shell(p) {
 		@ContentHeader(p, LinkButton("/news", "btn-default btn-sm", "arrow-left", p.T("news.back")))
 		<section class="content">
-			<div class="row">
-				<div class={ templ.KV("col-lg-8", len(a.Others) > 0), templ.KV("col-lg-10", len(a.Others) == 0) }>
+			<div class="row row-stretch">
+				<div class={ "col-lg-8", templ.KV("col-lg-offset-2", len(a.Others) == 0) }>
 					<article class="box news-article" data-article={ fmt.Sprint(a.ID) }>
 						<div class="box-body">
 							<span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> { p.T("news.announcement") }</span>

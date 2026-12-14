@@ -119,7 +119,7 @@ templ NotificationsIndex(p *Page, items []InboxItem, filters InboxFilters, pager
 														<b>{ item.Title }</b>
 													}
 													if item.Body != "" {
-														<span class="text-muted"> &mdash; { item.Body }</span>
+														<span class="text-muted">&mdash; { item.Body }</span>
 													}
 												</button>
 											</form>
@@ -161,8 +161,8 @@ templ Profile(p *Page, form ProfileForm) {
 	@Shell(p) {
 		@ContentHeader(p, profileActions(p))
 		<section class="content">
-			<div class="row">
-				<div class="col-md-8">
+			<div class="row row-stretch">
+				<div class={ templ.KV("col-md-7", p.Feature("email_change")), templ.KV("col-xs-12", !p.Feature("email_change")) }>
 					<form hx-patch="/settings/profile" hx-disabled-elt="find button[type=submit]" novalidate>
 						@Box(BoxProps{Title: p.T("settings.profile.details_title"), Subtitle: p.T("settings.profile.details_help"), Footer: submitButton(p.T("settings.profile.save"), "save")}) {
 							<div class="row">
@@ -176,7 +176,7 @@ templ Profile(p *Page, form ProfileForm) {
 								</div>
 							</div>
 							<div class="row">
-								<div class="col-sm-7">
+								<div class="col-xs-12">
 									if p.TimezoneLocked {
 										{{ app := support.AppZone() }}
 										@FormGroup("timezone", p.T("settings.profile.timezone"), "", p.T("settings.profile.timezone_locked")) {
@@ -191,7 +191,9 @@ templ Profile(p *Page, form ProfileForm) {
 							</div>
 						}
 					</form>
-					if p.Feature("email_change") {
+				</div>
+				if p.Feature("email_change") {
+					<div class="col-md-5">
 						<form hx-post="/settings/email" hx-disabled-elt="find button[type=submit]" novalidate>
 							@Box(BoxProps{Title: p.T("settings.profile.email_title"), Subtitle: p.T("settings.profile.email_body"), Footer: submitButton(p.T("settings.profile.email_submit"), "envelope")}) {
 								@FormGroup("current-email", p.T("settings.profile.current_email"), "", "") {
@@ -207,26 +209,34 @@ templ Profile(p *Page, form ProfileForm) {
 								}
 							}
 						</form>
-					}
-				</div>
-				<div class="col-md-4">
+					</div>
+				}
+			</div>
+			if p.Feature("data_export") || p.Feature("account_deletion") {
+				<div class="row row-stretch">
 					if p.Feature("data_export") {
-						@Box(BoxProps{Title: p.T("settings.profile.export_title"), Subtitle: p.T("settings.profile.data_body")}) {
-							<a href="/settings/export" class="btn btn-default btn-sm" hx-boost="false" download>
-								<i class="fa fa-download"></i> { p.T("settings.profile.export") }
-							</a>
-						}
+						<div class={ profileSideCols(p) }>
+							@Box(BoxProps{Title: p.T("settings.profile.export_title"), Subtitle: p.T("settings.profile.data_body")}) {
+								<a href="/settings/export" class="btn btn-default btn-sm" hx-boost="false" download>
+									<i class="fa fa-download"></i> { p.T("settings.profile.export") }
+								</a>
+							}
+						</div>
 					}
 					if p.Feature("account_deletion") {
-						@Box(BoxProps{Title: p.T("settings.profile.delete_title"), Subtitle: p.T("settings.profile.delete_body"), Tone: "danger"}) {
-							<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-account-modal">
-								<i class="fa fa-trash"></i> { p.T("settings.profile.delete_action") }
-							</button>
-						}
-						@deleteAccountModal(p)
+						<div class={ profileSideCols(p) }>
+							@Box(BoxProps{Title: p.T("settings.profile.delete_title"), Subtitle: p.T("settings.profile.delete_body"), Tone: "danger"}) {
+								<button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-account-modal">
+									<i class="fa fa-trash"></i> { p.T("settings.profile.delete_action") }
+								</button>
+							}
+						</div>
 					}
 				</div>
-			</div>
+			}
+			if p.Feature("account_deletion") {
+				@deleteAccountModal(p)
+			}
 		</section>
 	}
 }
@@ -265,14 +275,16 @@ templ deleteAccountModal(p *Page) {
 }
 
 // ---- Two-factor (member) ----------------------------------------------
-
 templ MemberTwoFactor(p *Page, confirmed bool, passkeys PasskeyPanel) {
 	@Shell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			<div class="row">
+			<div class={ "row", templ.KV("row-stretch", !confirmed) }>
 				<div class="col-md-8">
 					@TwoFactorManage(p, "/settings/two-factor", confirmed, passkeys)
+				</div>
+				<div class="col-md-4">
+					@TwoFactorInfo(p)
 				</div>
 			</div>
 		</section>
@@ -286,4 +298,13 @@ func memberTimezoneOptions(p *Page) []Option {
 	follow := Option{"", p.Tf("settings.profile.timezone_follow", map[string]string{"zone": app.String() + " (" + support.ZoneOffset(app) + ")"})}
 
 	return append([]Option{follow}, timezoneOptions()...)
+}
+
+// profileSideCols puts export and deletion side by side when both are on.
+func profileSideCols(p *Page) string {
+	if p.Feature("data_export") && p.Feature("account_deletion") {
+		return "col-md-6"
+	}
+
+	return "col-xs-12"
 }
