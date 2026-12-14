@@ -619,6 +619,13 @@ func (r *BillingService) settle(gatewayName string, event *PaymentEvent, record 
 		if event.TotalAmount < event.FeeCustomer || event.TotalAmount-event.FeeCustomer != invoice.Amount {
 			facades.Log().Error(fmt.Sprintf("%s payment %s: paid %d (fee %d) for invoice %s of %d", gatewayName, event.Reference, event.TotalAmount, event.FeeCustomer, invoice.Number, invoice.Amount))
 			record.outcome = PaymentOutcomeAmount
+			// The gateway's word is kept, so the reconcile run stops asking
+			// about (and re-alerting on) this payment.
+			if _, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).
+				Where("status <> ?", models.InvoicePaid).Where("gateway_reference", event.Reference).
+				Update("gateway_status", event.Status); err != nil {
+				return err
+			}
 			return ErrBillingCallbackAmount
 		}
 		outcome, err := r.markPaid(invoice, gatewayName, event)
@@ -633,7 +640,9 @@ func (r *BillingService) settle(gatewayName string, event *PaymentEvent, record 
 		}
 		// A paid invoice keeps its PAID unless the gateway refunds it: an
 		// expiry or failure arriving late must not mask the payment.
-		query := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID)
+		// The reference is checked again in the update: a new checkout may
+		// have replaced the payment since the invoice was loaded.
+		query := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Where("gateway_reference", event.Reference)
 		if event.Status != PaymentRefund {
 			query = query.Where("status <> ?", models.InvoicePaid)
 		}

@@ -55,6 +55,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000042CreateAdminAlertsTable{},
 		&migrations.M20210101000043CreateMailLogsTable{},
 		&migrations.M20210101000044CreateAdminMcpTokensTable{},
+		&migrations.M20210101000045IndexInvoicesForReconcile{},
 	}
 }
 

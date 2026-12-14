@@ -67,6 +67,24 @@ type TripayDetail struct {
 	FeeCustomer uint64  `json:"fee_customer"`
 	Status      string  `json:"status"`
 	PaidAt      *int64  `json:"paid_at"`
+	OrderItems  []struct {
+		Subtotal uint64 `json:"subtotal"`
+	} `json:"order_items"`
+}
+
+// PaidTotal is what the customer paid. The docs leave open whether amount
+// holds the customer's fee; the order items (the invoice amount alone)
+// tell.
+func (d *TripayDetail) PaidTotal() uint64 {
+	var items uint64
+	for _, item := range d.OrderItems {
+		items += item.Subtotal
+	}
+	if d.FeeCustomer > 0 && (items == 0 || d.Amount == items) {
+		return d.Amount + d.FeeCustomer
+	}
+
+	return d.Amount
 }
 
 // TripayCallback is the body TriPay posts on a status change.
@@ -235,7 +253,7 @@ func (r *Tripay) Transaction(reference string) (*PaymentEvent, []byte, error) {
 	}
 	event := &PaymentEvent{
 		Reference: detail.Reference, Status: strings.ToUpper(detail.Status),
-		TotalAmount: detail.Amount + detail.FeeCustomer, FeeCustomer: detail.FeeCustomer,
+		TotalAmount: detail.PaidTotal(), FeeCustomer: detail.FeeCustomer,
 	}
 	if detail.MerchantRef != nil {
 		event.MerchantRef = *detail.MerchantRef

@@ -882,3 +882,20 @@ func (s *BillingTestSuite) TestAdminFollowsAndSettlesAnInvoice() {
 	s.Equal(models.InvoiceCanceled, s.lastInvoice().Status)
 	s.Contains(act(page+"/cancel", ""), flashed("billing.errors.invoice_closed"))
 }
+
+// Each payment by hand gets its own reference: (gateway, reference) is a
+// unique key, so a shared one would refuse every invoice after the first.
+func (s *BillingTestSuite) TestAdminsMarkManyInvoicesPaidByHand() {
+	for _, number := range []string{"INV-202612-0901", "INV-202612-0902"} {
+		invoice := models.Invoice{Number: number, TeamID: s.team.ID, PlanID: s.pro.ID, PlanName: "Pro", Period: "monthly",
+			Kind: "renewal", Status: models.InvoiceUnpaid, Amount: 99000}
+		s.Require().Nil(facades.Orm().Query().Create(&invoice))
+		outcome, err := s.billing.MarkPaidByHand(&invoice, "bank transfer")
+		s.Require().Nil(err)
+		s.Contains([]string{services.PaymentOutcomePaid, services.PaymentOutcomeSuperseded}, outcome)
+		var paid models.Invoice
+		s.Require().Nil(facades.Orm().Query().Where("id", invoice.ID).First(&paid))
+		s.Equal(models.InvoicePaid, paid.Status)
+		s.Equal("manual:"+number, *paid.GatewayReference)
+	}
+}

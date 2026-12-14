@@ -161,7 +161,9 @@ func (r *BillingService) MarkPaidByHand(invoice *models.Invoice, reason string) 
 		return "", ErrBillingInvoice
 	}
 	amount := invoice.Amount
-	outcome, err := r.markPaid(invoice, ManualGateway, &PaymentEvent{Reference: ManualGateway, TotalAmount: amount})
+	// Unique per invoice: (gateway, gateway_reference) is a unique key.
+	reference := ManualGateway + ":" + invoice.Number
+	outcome, err := r.markPaid(invoice, ManualGateway, &PaymentEvent{Reference: reference, TotalAmount: amount})
 	if err != nil {
 		return "", err
 	}
@@ -198,10 +200,14 @@ func (r *BillingService) reconcile() int {
 	var open []models.Invoice
 	if err := facades.Orm().Query().WhereNotNull("gateway_reference").Where("gateway_status", PaymentPending).
 		Where("status <> ?", models.InvoicePaid).
-		Where("created_at > ?", carbon.NewDateTime(now.Copy().SubDays(7))).
+		// Opened in the last week (a renewal may be paid well after it was
+		// raised), not just now, and not asked about lately.
+		Where("updated_at > ?", carbon.NewDateTime(now.Copy().SubDays(7))).
 		Where("updated_at < ?", carbon.NewDateTime(now.Copy().SubMinutes(10))).
 		Where("(gateway_checked_at IS NULL OR gateway_checked_at < ?)", carbon.NewDateTime(now.Copy().SubMinutes(15))).
-		OrderBy("id").Limit(reconcileBatch).Get(&open); err != nil {
+		// Least recently asked first, so a long backlog takes turns.
+		OrderByRaw("COALESCE(gateway_checked_at, created_at)").OrderBy("id").
+		Limit(reconcileBatch).Get(&open); err != nil {
 		facades.Log().Error(fmt.Sprintf("billing run: open payments: %v", err))
 		return 0
 	}
