@@ -143,7 +143,7 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 				actor = p.T("admin.dashboard.system")
 			}
 		}
-		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.AdminStamp(entry.CreatedAt, "Y-m-d H:i")))
+		rows = append(rows, p.NewActivityEntry(actor, entry.Action, appsupport.AdminStamp(entry.CreatedAt, "Y-m-d H:i")).By(entry.ActorType))
 	}
 
 	return rows

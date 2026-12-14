@@ -319,7 +319,7 @@ func billingURL(team *models.Team) string {
 }
 
 func invoiceURL(team *models.Team, invoice *models.Invoice) string {
-	return fmt.Sprintf("/teams/%d/billing/invoices/%d", team.ID, invoice.ID)
+	return fmt.Sprintf("/teams/%d/billing/invoices/%s", team.ID, invoice.Number)
 }
 
 func absoluteURL(path string) string {

@@ -137,8 +137,8 @@ type TeamSubscription struct {
 	EndsAt, GraceEndsAt support.Stamp
 }
 
-func invoiceAdminURL(id uint) string {
-	return fmt.Sprintf("/admin/billing/invoices/%d", id)
+func invoiceAdminURL(number string) string {
+	return "/admin/billing/invoices/" + number
 }
 
 func timelineIcon(row TimelineRow) string {
@@ -180,7 +180,7 @@ templ timelineItem(p *Page, row TimelineRow) {
 					{ " " + row.Label }
 				case "invoice_created", "invoice_paid":
 					{ p.T("admin.teams.timeline." + row.Kind) + " " }
-					<a href={ templ.SafeURL(invoiceAdminURL(row.InvoiceID)) }>{ row.Number }</a>
+					<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
 					if row.Kind == "invoice_created" {
 						{ " " }
 						<span class={ "label", invoiceStatusClass(row.Status) }>{ p.T("billing.invoice.statuses." + row.Status) }</span>
@@ -188,7 +188,7 @@ templ timelineItem(p *Page, row TimelineRow) {
 				case "payment":
 					<span class={ "label", paymentOutcomeClass(row.Outcome) } data-outcome={ row.Outcome }>{ p.T("billing.admin.outcomes." + row.Outcome) }</span>
 					{ " " }
-					<a href={ templ.SafeURL(invoiceAdminURL(row.InvoiceID)) }>{ row.Number }</a>
+					<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
 				default:
 					{ p.T("admin.teams.timeline.notified") + " " }
 					<a href={ templ.SafeURL(userURL(row.UserID, "")) }>{ orDefault(row.To, "—") }</a>

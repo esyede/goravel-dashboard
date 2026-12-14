@@ -128,7 +128,7 @@ func (d *demo) issue(teamKey, planCode, period, kind string, issued, due *carbon
 	d.at(issued, func() {
 		team, plan := d.teams[teamKey], d.plans[planCode]
 		row := models.Invoice{
-			Number: fmt.Sprintf("INV-%s-%X", issued.Format("Ymd"), random),
+			Number: fmt.Sprintf("INV%s%X", issued.Format("Ymd"), random),
 			TeamID: team.ID, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
 			Status: models.InvoiceUnpaid, Amount: plan.Price(period), DueAt: dt(due),
 			CreatedAt: dt(issued), UpdatedAt: dt(issued),

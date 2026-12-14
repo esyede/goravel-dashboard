@@ -557,7 +557,7 @@ func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *mod
 				actor = user.Email
 			}
 		}
-		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.AdminStamp(row.CreatedAt, "Y-m-d H:i")))
+		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.AdminStamp(row.CreatedAt, "Y-m-d H:i")).By(row.ActorType))
 	}
 
 	return activity, pager

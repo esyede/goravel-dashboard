@@ -302,7 +302,7 @@ func (s *BillingTestSuite) TestCheckoutPayAndCallback() {
 	s.Equal("1", sent["order_items[0][quantity]"])
 	s.NotEmpty(sent["expired_time"], "the channel's maximum expiry is sent")
 	s.Regexp(`^https?://[^/]+/api/webhooks/tripay$`, sent["callback_url"], "TriPay needs an absolute callback URL")
-	s.Regexp(`^https?://[^/]+/teams/\d+/billing/invoices/\d+$`, sent["return_url"])
+	s.Regexp(`^https?://[^/]+/teams/\d+/billing/invoices/INV\d{8}[0-9A-F]{6}$`, sent["return_url"], "the URL carries the number, with no separators")
 
 	pay := s.Content(s.Get(s.ownerCookie, s.invoiceURL(invoice)))
 	s.Contains(pay, "57585748548596587")
@@ -727,7 +727,7 @@ func (s *BillingTestSuite) url(path string) string {
 }
 
 func (s *BillingTestSuite) invoiceURL(invoice *models.Invoice) string {
-	return s.url(fmt.Sprintf("/billing/invoices/%d", invoice.ID))
+	return s.url("/billing/invoices/" + invoice.Number)
 }
 
 func (s *BillingTestSuite) lastInvoice() *models.Invoice {
@@ -835,7 +835,10 @@ func (s *BillingTestSuite) TestAdminFollowsAndSettlesAnInvoice() {
 	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
 	s.Require().Nil(err)
 	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
-	page := fmt.Sprintf("/admin/billing/invoices/%d", invoice.ID)
+	page := "/admin/billing/invoices/" + invoice.Number
+	// Links made before invoice URLs carried the number still open it.
+	s.Get(admin, fmt.Sprintf("/admin/billing/invoices/%d", invoice.ID)).AssertOk()
+	s.Get(s.ownerCookie, s.url(fmt.Sprintf("/billing/invoices/%d", invoice.ID))).AssertOk()
 	act := func(path, form string) string {
 		s.PostForm(admin, path, form).AssertFound()
 		return s.Content(s.Get(admin, page))
@@ -873,7 +876,7 @@ func (s *BillingTestSuite) TestAdminFollowsAndSettlesAnInvoice() {
 
 	renewal, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodYearly)
 	s.Require().Nil(err)
-	page = fmt.Sprintf("/admin/billing/invoices/%d", renewal.ID)
+	page = "/admin/billing/invoices/" + renewal.Number
 	s.Contains(act(page+"/sync", ""), flashed("billing.errors.invoice_closed"))
 	s.Contains(act(page+"/cancel", ""), flashed("billing.admin.voided"))
 	s.Equal(models.InvoiceCanceled, s.lastInvoice().Status)

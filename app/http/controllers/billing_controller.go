@@ -300,8 +300,8 @@ func invoiceRow(team *models.Team, invoice *models.Invoice, zone *time.Location)
 	row := views.InvoiceRow{
 		ID: invoice.ID, Number: invoice.Number, PlanName: invoice.PlanName, Period: invoice.Period, Kind: invoice.Kind,
 		Status: invoice.Status, Amount: support.FormatIDR(invoice.Amount), URL: invoicePath(team, invoice),
-		Created: support.StampTime(zone, invoice.CreatedAt, "d-m-Y"), Due: support.StampTime(zone, invoice.DueAt, "d-m-Y H:i"),
-		Paid: support.StampTime(zone, invoice.PaidAt, "d-m-Y H:i"),
+		Created: support.StampTime(zone, invoice.CreatedAt, "d-m-Y H:i:s"), Due: support.StampTime(zone, invoice.DueAt, "d-m-Y H:i:s"),
+		Paid: support.StampTime(zone, invoice.PaidAt, "d-m-Y H:i:s"),
 	}
 	if invoice.TotalAmount > 0 {
 		row.Total = support.FormatIDR(invoice.TotalAmount)
@@ -309,7 +309,7 @@ func invoiceRow(team *models.Team, invoice *models.Invoice, zone *time.Location)
 	}
 	row.Method, row.PayCode, row.CheckoutURL, row.QrURL = deref(invoice.PaymentName), deref(invoice.PayCode), deref(invoice.CheckoutURL), deref(invoice.QrURL)
 	row.TxStatus = deref(invoice.GatewayStatus)
-	row.TxExpires = support.StampTime(zone, invoice.TransactionExpiresAt, "d-m-Y H:i")
+	row.TxExpires = support.StampTime(zone, invoice.TransactionExpiresAt, "d-m-Y H:i:s")
 
 	return row
 }
@@ -327,7 +327,7 @@ func billingPath(team *models.Team) string {
 }
 
 func invoicePath(team *models.Team, invoice *models.Invoice) string {
-	return fmt.Sprintf("/teams/%d/billing/invoices/%d", team.ID, invoice.ID)
+	return fmt.Sprintf("/teams/%d/billing/invoices/%s", team.ID, invoice.Number)
 }
 
 func (r *BillingController) isOwner(ctx http.Context, team *models.Team) bool {
@@ -336,11 +336,7 @@ func (r *BillingController) isOwner(ctx http.Context, team *models.Team) bool {
 }
 
 func (r *BillingController) invoice(ctx http.Context, team *models.Team) (*models.Invoice, bool) {
-	id, err := strconv.ParseUint(ctx.Request().Route("invoice"), 10, 64)
-	if err != nil {
-		return nil, false
-	}
-	invoice, err := r.billing.Invoice(team, uint(id))
+	invoice, err := r.billing.Invoice(team, ctx.Request().Route("invoice"))
 
 	return invoice, err == nil
 }

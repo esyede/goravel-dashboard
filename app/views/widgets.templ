@@ -3,6 +3,7 @@ package views
 import (
 	"goravel/app/support"
 	"fmt"
+	"strings"
 )
 
 // KPIProps configures one stat card (AdminLTE small-box).
@@ -123,10 +124,62 @@ templ LineChart(p *Page, id, label string, series Series, height int) {
 
 // ActivityEntry is one row of the audit trail.
 type ActivityEntry struct {
-	Actor  string
-	Action string
-	Label  string
-	At     support.Stamp // "Y-m-d H:i"
+	Actor     string
+	ActorType string // user | admin | system
+	Action    string
+	Label     string
+	At        support.Stamp // "Y-m-d H:i"
+}
+
+// By records the kind of actor that did it, for the row's avatar.
+func (e ActivityEntry) By(actorType string) ActivityEntry {
+	e.ActorType = actorType
+
+	return e
+}
+
+// activityIcon is the kind of action, by its code's first part.
+func activityIcon(action string) string {
+	kind, _, _ := strings.Cut(action, ".")
+	icons := map[string]string{
+		"auth": "sign-in", "admin": "shield", "invite": "envelope", "user": "user", "impersonation": "eye",
+		"team": "briefcase", "kyc": "user", "api_token": "key", "2fa": "lock", "member": "users",
+		"device": "desktop", "billing": "credit-card",
+	}
+	if icon, ok := icons[kind]; ok {
+		return icon
+	}
+
+	return "bell"
+}
+
+// activityInitial is the first letter of the actor's name.
+func activityInitial(actor string) string {
+	for _, r := range actor {
+		return strings.ToUpper(string(r))
+	}
+
+	return "?"
+}
+
+// activityCells are the who and what cells of an audit row.
+templ activityCells(entry ActivityEntry) {
+	<td class="activity-who">
+		<span class="activity-actor">
+			<span class={ "activity-avatar", "activity-avatar-" + orDefault(entry.ActorType, "user") } aria-hidden="true">
+				switch entry.ActorType {
+					case "admin":
+						<i class="fa fa-shield"></i>
+					case "system":
+						<i class="fa fa-cog"></i>
+					default:
+						{ activityInitial(entry.Actor) }
+				}
+			</span>
+			{ entry.Actor }
+		</span>
+	</td>
+	<td class="activity-what"><span class="activity-action"><i class={ "fa", "fa-" + activityIcon(entry.Action) } aria-hidden="true"></i>{ entry.Label }</span></td>
 }
 
 // NewActivityEntry translates an action into a readable verb phrase.
@@ -158,8 +211,7 @@ templ ActivityLog(p *Page, entries []ActivityEntry, showAction bool) {
 			for _, entry := range entries {
 				<tr data-action={ entry.Action }>
 					<td class="text-muted activity-when">@When(entry.At)</td>
-					<td class="activity-who">{ entry.Actor }</td>
-					<td class="activity-what">{ entry.Label }</td>
+					@activityCells(entry)
 					if showAction {
 						<td class="hidden-xs activity-code"><small class="text-mono text-muted">{ entry.Action }</small></td>
 					}
@@ -178,8 +230,7 @@ templ ActivityTable(entries []ActivityEntry) {
 			for _, entry := range entries {
 				<tr data-action={ entry.Action }>
 					<td class="text-muted activity-when">@When(entry.At)</td>
-					<td class="activity-who">{ entry.Actor }</td>
-					<td class="activity-what">{ entry.Label }</td>
+					@activityCells(entry)
 				</tr>
 			}
 		</tbody>

@@ -128,7 +128,8 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 	for _, row := range r.activityRows(team, teamActivityFilter{}, views.TeamActivityLimit, 0, support.Zone(ctx)) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
-		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)))
+		actorType, _ := entry["actorType"].(string)
+		data.Activity = append(data.Activity, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)).By(actorType))
 	}
 
 	return views.Render(ctx, http.StatusOK, views.TeamDashboard(p, data))
@@ -219,7 +220,8 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 	for _, row := range r.activityRows(team, filter, perPage, offset, support.Zone(ctx)) {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
-		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)))
+		actorType, _ := entry["actorType"].(string)
+		entries = append(entries, p.NewActivityEntry(actor, entry["action"].(string), entry["createdAt"].(support.Stamp)).By(actorType))
 	}
 
 	memberValue := ""

@@ -95,12 +95,12 @@ templ DeviceList(p *Page, devices []DeviceRow, revokeBase string) {
 							if revokeBase != "" && !device.Current {
 								<button
 									type="button"
-									class="btn btn-danger btn-xs pull-right"
+									class="btn-icon btn-icon-danger pull-right"
+									title={ p.T("devices.revoke_action") }
+									aria-label={ p.T("devices.revoke_action") }
 									x-data
 									x-on:click.prevent={ confirmAction("DELETE", revokeBase+fmt.Sprint(device.ID), p.Tf("devices.revoke_title", map[string]string{"device": device.Name()}), p.T("devices.revoke_body"), p.T("devices.revoke_action")) }
-								>
-									<i class="fa fa-sign-out"></i> { p.T("devices.revoke_action") }
-								</button>
+								><i class="fa fa-sign-out"></i></button>
 							}
 						</span>
 						<span class="product-description">

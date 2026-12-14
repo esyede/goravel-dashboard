@@ -456,11 +456,11 @@ templ userDevicesTools(p *Page, d UserShowData) {
 	if len(d.Devices) > 0 {
 		<button
 			type="button"
-			class="btn btn-danger btn-xs"
+			class="btn btn-default btn-xs"
 			x-data
 			x-on:click.prevent={ confirmAction("POST", userURL(d.User.ID, "/devices/sign-out"), p.T("admin.users.devices_revoke_title"), p.T("admin.users.devices_revoke_body"), p.T("admin.users.devices_revoke")) }
 		>
-			<i class="fa fa-sign-out"></i> { p.T("admin.users.devices_revoke") }
+			<i class="fa fa-sign-out text-danger"></i> { p.T("admin.users.devices_revoke") }
 		</button>
 	}
 }

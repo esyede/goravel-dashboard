@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
@@ -421,9 +422,11 @@ func (r *BillingService) InvoicePage(team *models.Team, status string, limit, of
 }
 
 // Invoice loads one of the team's invoices.
-func (r *BillingService) Invoice(team *models.Team, id uint) (*models.Invoice, error) {
+// Invoice is a team's invoice by its number, or by its id (links made
+// before invoice URLs carried the number).
+func (r *BillingService) Invoice(team *models.Team, key string) (*models.Invoice, error) {
 	var row models.Invoice
-	if err := facades.Orm().Query().Where("id", id).Where("team_id", team.ID).FirstOrFail(&row); err != nil {
+	if err := InvoiceByKey(facades.Orm().Query(), key).Where("team_id", team.ID).FirstOrFail(&row); err != nil {
 		return nil, ErrBillingInvoice
 	}
 
@@ -501,7 +504,7 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 		CustomerName: orFallback(actor.Name, actor.Email), CustomerEmail: actor.Email,
 		ItemSKU: invoice.Period, ItemName: invoice.PlanName + " (" + invoice.Period + ")",
 		CallbackURL: GatewayCallbackURL(gatewayName), ExpiresIn: channel.ExpiryMax,
-		ReturnURL: support.Link(fmt.Sprintf("/teams/%d/billing/invoices/%d", team.ID, invoice.ID), ""),
+		ReturnURL: support.Link(fmt.Sprintf("/teams/%d/billing/invoices/%s", team.ID, invoice.Number), ""),
 	})
 	if err != nil {
 		record.message = channel.Code + ": " + err.Error()
@@ -895,7 +898,8 @@ func (r *BillingService) issueWith(query orm.Query, team *models.Team, plan *mod
 	for range 5 {
 		random := make([]byte, 3)
 		_, _ = rand.Read(random)
-		number = fmt.Sprintf("INV-%s-%s", carbon.Now().Format("Ymd"), strings.ToUpper(hex.EncodeToString(random)))
+		// No separators: a double-click selects the whole number.
+		number = fmt.Sprintf("INV%s%s", carbon.Now().Format("Ymd"), strings.ToUpper(hex.EncodeToString(random)))
 		taken, err := query.Model(&models.Invoice{}).Where("number", number).Exists()
 		if err != nil {
 			return nil, fmt.Errorf("check invoice number: %w", err)
@@ -935,4 +939,14 @@ func orFallback(value, fallback string) string {
 // formatDate is the date shown in a billing message to user (their zone).
 func formatDate(user *models.User, at *carbon.DateTime) string {
 	return support.FormatTime(support.MemberZone(user.Timezone), at, "d-m-Y")
+}
+
+// InvoiceByKey narrows a query to the invoice a URL names: by number, or by
+// id when the key is all digits.
+func InvoiceByKey(query orm.Query, key string) orm.Query {
+	if id, err := strconv.ParseUint(key, 10, 64); err == nil {
+		return query.Where("id", id)
+	}
+
+	return query.Where("number", key)
 }

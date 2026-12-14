@@ -104,12 +104,14 @@ templ AdminKYCIndex(p *Page, d KYCIndexData) {
 											<td><a href={ templ.SafeURL(kycURL(row.ID, "/files/selfie")) } class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title={ p.T("admin.kyc.view_file") }><img src={ kycURL(row.ID, "/files/selfie") } alt={ p.T("kyc.selfie") } loading="lazy"/></a></td>
 											<td>@KYCStatusLabel(p, row.Status)</td>
 											<td class="hidden-xs text-muted text-mono">@When(row.SubmittedAt)</td>
-											<td style="white-space:nowrap">
-												if row.Status == "pending" {
-													<button type="button" class="btn btn-xs btn-success" data-kyc-approve data-toggle="modal" data-target="#approve-kyc-modal" x-on:click={ kycPick(p, row) }>{ p.T("admin.kyc.approve") }</button>
-													<button type="button" class="btn btn-xs btn-danger" data-kyc-reject data-toggle="modal" data-target="#reject-kyc-modal" x-on:click={ kycPick(p, row) }>{ p.T("admin.kyc.reject") }</button>
-												}
-												<button type="button" class="btn btn-xs btn-info" data-kyc-detail data-toggle="modal" data-target="#detail-kyc-modal" x-on:click={ kycPick(p, row) }>{ p.T("admin.kyc.detail") }</button>
+											<td class="text-right">
+												<div class="row-actions">
+													if row.Status == "pending" {
+														<button type="button" class="btn-icon btn-icon-success" title={ p.T("admin.kyc.approve") } aria-label={ p.T("admin.kyc.approve") } data-kyc-approve data-toggle="modal" data-target="#approve-kyc-modal" x-on:click={ kycPick(p, row) }><i class="fa fa-check"></i></button>
+														<button type="button" class="btn-icon btn-icon-danger" title={ p.T("admin.kyc.reject") } aria-label={ p.T("admin.kyc.reject") } data-kyc-reject data-toggle="modal" data-target="#reject-kyc-modal" x-on:click={ kycPick(p, row) }><i class="fa fa-times"></i></button>
+													}
+													<button type="button" class="btn-icon btn-icon-primary" title={ p.T("admin.kyc.detail") } aria-label={ p.T("admin.kyc.detail") } data-kyc-detail data-toggle="modal" data-target="#detail-kyc-modal" x-on:click={ kycPick(p, row) }><i class="fa fa-eye"></i></button>
+												</div>
 											</td>
 										</tr>
 									}

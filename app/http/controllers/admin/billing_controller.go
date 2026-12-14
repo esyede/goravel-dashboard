@@ -239,9 +239,9 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	for _, row := range rows {
 		data.Rows = append(data.Rows, views.InvoiceRow{
 			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
-			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.AdminStamp(row.CreatedAt, "d-m-Y"),
+			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.AdminStamp(row.CreatedAt, "d-m-Y H:i:s"),
 			Team: row.TeamName, TeamURL: fmt.Sprintf("/admin/teams/%d", row.TeamID),
-			URL: fmt.Sprintf("/admin/billing/invoices/%d", row.ID),
+			URL: fmt.Sprintf("/admin/billing/invoices/%s", row.Number),
 		})
 	}
 
@@ -269,7 +269,7 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 	data := views.AdminInvoiceData{
 		ID: invoice.ID, Invoice: adminInvoiceRow(invoice), Team: team.Name, TeamURL: fmt.Sprintf("/admin/teams/%d", invoice.TeamID),
 		Gateway: deref(invoice.Gateway), Reference: deref(invoice.GatewayReference), MerchantRef: deref(invoice.GatewayMerchantRef),
-		TxStatus: deref(invoice.GatewayStatus), Attempts: invoice.Attempts, CheckedAt: appsupport.AdminStamp(invoice.GatewayCheckedAt, "d-m-Y H:i"),
+		TxStatus: deref(invoice.GatewayStatus), Attempts: invoice.Attempts, CheckedAt: appsupport.AdminStamp(invoice.GatewayCheckedAt, "d-m-Y H:i:s"),
 		Syncable:   found && checks && invoice.GatewayReference != nil,
 		Payable:    invoice.Status == models.InvoiceUnpaid || invoice.Status == models.InvoiceExpired,
 		Cancelable: invoice.Status == models.InvoiceUnpaid,
@@ -362,7 +362,7 @@ func (r *BillingController) CancelInvoice(ctx http.Context) http.Response {
 
 func (r *BillingController) findInvoice(ctx http.Context) (*models.Invoice, bool) {
 	var invoice models.Invoice
-	if err := facades.Orm().Query().Where("id", ctx.Request().Route("invoice")).FirstOrFail(&invoice); err != nil {
+	if err := services.InvoiceByKey(facades.Orm().Query(), ctx.Request().Route("invoice")).FirstOrFail(&invoice); err != nil {
 		return nil, false
 	}
 
@@ -370,7 +370,7 @@ func (r *BillingController) findInvoice(ctx http.Context) (*models.Invoice, bool
 }
 
 func invoicePage(invoice *models.Invoice) string {
-	return fmt.Sprintf("/admin/billing/invoices/%d", invoice.ID)
+	return fmt.Sprintf("/admin/billing/invoices/%s", invoice.Number)
 }
 
 // billingErrorKey is the flash key of a billing refusal; a gateway failure
@@ -392,9 +392,9 @@ func adminInvoiceRow(invoice *models.Invoice) views.InvoiceRow {
 	row := views.InvoiceRow{
 		ID: invoice.ID, Number: invoice.Number, PlanName: invoice.PlanName, Period: invoice.Period, Kind: invoice.Kind,
 		Status: invoice.Status, Amount: appsupport.FormatIDR(invoice.Amount),
-		Created: appsupport.AdminStamp(invoice.CreatedAt, "d-m-Y"), Due: appsupport.AdminStamp(invoice.DueAt, "d-m-Y H:i"),
-		Paid: appsupport.AdminStamp(invoice.PaidAt, "d-m-Y H:i"), Method: deref(invoice.PaymentName),
-		TxStatus: deref(invoice.GatewayStatus), TxExpires: appsupport.AdminStamp(invoice.TransactionExpiresAt, "d-m-Y H:i"),
+		Created: appsupport.AdminStamp(invoice.CreatedAt, "d-m-Y H:i:s"), Due: appsupport.AdminStamp(invoice.DueAt, "d-m-Y H:i:s"),
+		Paid: appsupport.AdminStamp(invoice.PaidAt, "d-m-Y H:i:s"), Method: deref(invoice.PaymentName),
+		TxStatus: deref(invoice.GatewayStatus), TxExpires: appsupport.AdminStamp(invoice.TransactionExpiresAt, "d-m-Y H:i:s"),
 	}
 	if invoice.TotalAmount > 0 {
 		row.Total, row.Fee = appsupport.FormatIDR(invoice.TotalAmount), appsupport.FormatIDR(invoice.FeeCustomer)
