@@ -118,24 +118,10 @@ templ BannerCarousel(p *Page, banners []BannerSlide) {
 							}
 							x-bind:tabindex={ fmt.Sprintf("i === %d ? 0 : -1", index) }
 						>
-							<img
-								src={ banner.Image }
-								alt={ banner.Title }
-								data-skeleton
-								if index > 0 {
-									loading="lazy"
-								}
-							/>
+							@bannerSlide(p, banner, index)
 						</a>
 					} else {
-						<img
-							src={ banner.Image }
-							alt={ banner.Title }
-							data-skeleton
-							if index > 0 {
-								loading="lazy"
-							}
-						/>
+						@bannerSlide(p, banner, index)
 					}
 				</div>
 			}
@@ -160,6 +146,24 @@ templ BannerCarousel(p *Page, banners []BannerSlide) {
 
 // NewsBox is the dashboard's latest news (news.dashboard_count of them);
 // the rest are a click away under View all.
+// bannerSlide is the image with its title over it, readable on any picture.
+templ bannerSlide(p *Page, banner BannerSlide, index int) {
+	<img
+		src={ banner.Image }
+		alt=""
+		data-skeleton
+		if index > 0 {
+			loading="lazy"
+		}
+	/>
+	<span class="banner-caption">
+		<span class="banner-caption-title">{ banner.Title }</span>
+		if banner.Link != "" {
+			<span class="banner-caption-cta">{ p.T("banners.learn_more") } <i class="fa fa-arrow-right"></i></span>
+		}
+	</span>
+}
+
 templ NewsBox(p *Page, news []NewsCard) {
 	@Box(BoxProps{Title: p.T("news.latest"), Tools: viewAll("/news", p.T("news.view_all")), ID: "dashboard-news"}) {
 		<ul class="plain-list news-list">

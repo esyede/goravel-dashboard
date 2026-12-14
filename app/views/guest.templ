@@ -67,19 +67,15 @@ templ Login(p *Page, d LoginData) {
 		<div x-data={ fmt.Sprintf("{ retry: %t }", d.Sent == "") }>
 			if d.Sent != "" {
 				<div x-show="!retry" data-login-sent>
-					<p class="login-box-msg"><strong>{ p.T(d.Prefix + ".check_email_title") }</strong></p>
-					<p class="text-muted">{ p.Tf(d.Prefix+".check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}) }</p>
-					@guestAlert("success", d.Sent)
+					@AuthHead("envelope", p.T(d.Prefix+".check_email_title"), p.Tf(d.Prefix+".check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}), "success")
+					@sentNote(d.Sent)
 					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
 						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }
 					</button>
 				</div>
 			}
 			<div x-show="retry" x-cloak?={ d.Sent != "" }>
-				<p class="login-box-msg">
-					<strong>{ p.T(d.Prefix + ".title") }</strong>
-					<br/><small class="text-muted">{ p.T(d.Prefix + ".subtitle") }</small>
-				</p>
+				@AuthHead(loginIcon(d.Prefix), p.T(d.Prefix+".title"), p.T(d.Prefix+".subtitle"), "primary")
 				@guestAlert("danger", d.Problem)
 				<form method="post" action={ templ.SafeURL(d.Action) } hx-boost="false" novalidate>
 					@CSRFField(p)
@@ -101,6 +97,22 @@ templ Login(p *Page, d LoginData) {
 			</div>
 		</div>
 	}
+}
+
+// AuthHead opens a guest card: a tinted icon, the title and what to do.
+templ AuthHead(icon, title, subtitle, tone string) {
+	<div class="auth-head">
+		<span class={ "auth-icon", "auth-icon-" + tone }><i class={ "fa", "fa-" + icon }></i></span>
+		<h1 class="auth-title">{ title }</h1>
+		if subtitle != "" {
+			<p class="auth-subtitle">{ subtitle }</p>
+		}
+	</div>
+}
+
+// sentNote is the server's word that the link went out, under the head.
+templ sentNote(message string) {
+	<div class="auth-note"><i class="fa fa-check-circle"></i><span role="status" data-alert="success">{ message }</span></div>
 }
 
 // mailFormTrap renders the honeypot and the Turnstile widget the member
@@ -136,19 +148,15 @@ templ Register(p *Page, d RegisterData) {
 		<div x-data={ fmt.Sprintf("{ retry: %t }", d.Sent == "") }>
 			if d.Sent != "" {
 				<div x-show="!retry" data-register-sent>
-					<p class="login-box-msg"><strong>{ p.T("auth.login.check_email_title") }</strong></p>
-					<p class="text-muted">{ p.Tf("auth.login.check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}) }</p>
-					@guestAlert("success", d.Sent)
+					@AuthHead("envelope", p.T("auth.login.check_email_title"), p.Tf("auth.login.check_email_body", map[string]string{"minutes": strconv.Itoa(d.Minutes)}), "success")
+					@sentNote(d.Sent)
 					<button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
 						<i class="fa fa-arrow-left"></i> { p.T("auth.login.use_other_email") }
 					</button>
 				</div>
 			}
 			<div x-show="retry" x-cloak?={ d.Sent != "" }>
-				<p class="login-box-msg">
-					<strong>{ p.T("auth.register.title") }</strong>
-					<br/><small class="text-muted">{ p.T("auth.register.subtitle") }</small>
-				</p>
+				@AuthHead("user-plus", p.T("auth.register.title"), p.T("auth.register.subtitle"), "primary")
 				@guestAlert("danger", d.Problem)
 				<form method="post" action="/register" hx-boost="false" novalidate>
 					@CSRFField(p)
@@ -183,8 +191,8 @@ type MagicConfirmData struct {
 
 templ MagicConfirm(p *Page, d MagicConfirmData) {
 	@GuestShell(p, false) {
-		<p class="login-box-msg"><strong>{ d.Title }</strong></p>
-		<p class="text-muted text-center" data-magic-confirm>{ d.Body }</p>
+		@AuthHead("link", d.Title, "", "primary")
+		<p class="auth-subtitle" data-magic-confirm>{ d.Body }</p>
 		<form method="post" action={ templ.SafeURL(d.Action) } hx-boost="false">
 			@CSRFField(p)
 			<button type="submit" class="btn btn-primary btn-block" autofocus>{ d.Submit }</button>
@@ -199,12 +207,12 @@ templ MagicConfirm(p *Page, d MagicConfirmData) {
 templ TwoFactorChallenge(p *Page, problem string, passkey bool) {
 	@GuestShell(p, false) {
 		<div x-data="{ recovery: false }">
-			<p class="login-box-msg">
-				<strong>{ p.T("auth.two_factor.title") }</strong>
-				<br/>
-				<small class="text-muted" x-show="!recovery">{ p.T("auth.two_factor.subtitle") }</small>
-				<small class="text-muted" x-show="recovery" x-cloak>{ p.T("auth.two_factor.recovery_hint") }</small>
-			</p>
+			<div class="auth-head">
+				<span class="auth-icon auth-icon-primary"><i class="fa fa-shield"></i></span>
+				<h1 class="auth-title">{ p.T("auth.two_factor.title") }</h1>
+				<p class="auth-subtitle" x-show="!recovery">{ p.T("auth.two_factor.subtitle") }</p>
+				<p class="auth-subtitle" x-show="recovery" x-cloak>{ p.T("auth.two_factor.recovery_hint") }</p>
+			</div>
 			@guestAlert("danger", problem)
 			if passkey {
 				<div class="passkey-login" x-show="!recovery">
@@ -236,13 +244,9 @@ templ TwoFactorChallenge(p *Page, problem string, passkey bool) {
 }
 
 // ---- Onboarding -------------------------------------------------------
-
 templ Onboarding(p *Page, locale string) {
 	@GuestShell(p, false) {
-		<p class="login-box-msg">
-			<strong>{ p.T("auth.onboarding.title") }</strong>
-			<br/><small class="text-muted">{ p.T("auth.onboarding.subtitle") }</small>
-		</p>
+		@AuthHead("rocket", p.T("auth.onboarding.title"), p.T("auth.onboarding.subtitle"), "primary")
 		@guestAlert("danger", p.FlashError)
 		<form method="post" action="/onboarding" hx-boost="false" novalidate>
 			@CSRFField(p)
@@ -293,10 +297,7 @@ type InvitationView struct {
 
 templ InvitationShow(p *Page, inv InvitationView) {
 	@GuestShell(p, false) {
-		<p class="login-box-msg">
-			<strong>{ p.Tf("invitation.show.title", map[string]string{"team": inv.TeamName}) }</strong>
-			<br/><small class="text-muted">{ p.Tf("invitation.show.subtitle", map[string]string{"email": inv.Email}) }</small>
-		</p>
+		@AuthHead("users", p.Tf("invitation.show.title", map[string]string{"team": inv.TeamName}), p.Tf("invitation.show.subtitle", map[string]string{"email": inv.Email}), "primary")
 		<div class="callout callout-info">
 			<h4>{ p.T("invitation.show.permissions_title") }</h4>
 			<p><span class="label label-primary">{ p.T("ui.roles." + inv.Role) }</span> { p.T("team.role_help." + inv.Role) }</p>
@@ -330,7 +331,6 @@ templ InvitationShow(p *Page, inv InvitationView) {
 }
 
 // ---- Legal pages ------------------------------------------------------
-
 templ Legal(p *Page, content string) {
 	@GuestShell(p, true) {
 		<article class="legal-content">
@@ -357,12 +357,15 @@ func errorKeys(status int) (string, string) {
 // errorBody is shared by the guest, member and admin error pages.
 templ errorBody(p *Page, status int, back string) {
 	{{ title, body := errorKeys(status) }}
-	<div class="text-center" data-error={ fmt.Sprint(status) }>
-		<p class="text-mono text-muted" style="font-size:40px;margin:0">{ fmt.Sprint(status) }</p>
-		<h3>{ p.T(title) }</h3>
-		<p class="text-muted">{ p.T(body) }</p>
+	<div class={ "error-state", "error-state-" + errorTone(status) } data-error={ fmt.Sprint(status) }>
+		<div class="error-art">
+			<span class="error-code">{ fmt.Sprint(status) }</span>
+			<span class="error-icon"><i class={ "fa", "fa-" + errorIcon(status) }></i></span>
+		</div>
+		<h1 class="error-title">{ p.T(title) }</h1>
+		<p class="error-body">{ p.T(body) }</p>
 		if back != "" {
-			<a href={ templ.SafeURL(back) } class="btn btn-default">
+			<a href={ templ.SafeURL(back) } class="btn btn-primary">
 				<i class="fa fa-arrow-left"></i>
 				if back == "/" {
 					{ p.T("app.errors.back_home") }
@@ -388,18 +391,46 @@ templ ShellError(p *Page, status int) {
 	if p.IsAdmin {
 		@AdminShell(p) {
 			<section class="content">
-				@Box(BoxProps{}) {
-					@errorBody(p, status, "/admin/dashboard")
-				}
+				@errorBody(p, status, "/admin/dashboard")
 			</section>
 		}
 	} else {
 		@Shell(p) {
 			<section class="content">
-				@Box(BoxProps{}) {
-					@errorBody(p, status, "/dashboard")
-				}
+				@errorBody(p, status, "/dashboard")
 			</section>
 		}
 	}
+}
+
+func loginIcon(prefix string) string {
+	if prefix == "admin.login" {
+		return "shield"
+	}
+
+	return "sign-in"
+}
+
+func errorIcon(status int) string {
+	switch status {
+	case 403:
+		return "lock"
+	case 404:
+		return "search"
+	case 503:
+		return "cog"
+	}
+
+	return "exclamation-triangle"
+}
+
+func errorTone(status int) string {
+	switch {
+	case status == 503:
+		return "warning"
+	case status >= 500:
+		return "danger"
+	}
+
+	return "primary"
 }

@@ -127,7 +127,7 @@ type DeviceRevokeData struct {
 
 templ DeviceRevokePage(p *Page, d DeviceRevokeData) {
 	@GuestShell(p, false) {
-		<p class="login-box-msg"><strong>{ p.T("devices.email_revoke_title") }</strong></p>
+		@AuthHead("desktop", p.T("devices.email_revoke_title"), "", "danger")
 		if d.Missing {
 			@guestAlert("info", p.T("devices.email_revoke_missing"))
 			<a href="/login" class="btn btn-default btn-block">{ p.T("devices.email_revoke_login") }</a>

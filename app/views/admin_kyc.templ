@@ -100,8 +100,8 @@ templ AdminKYCIndex(p *Page, d KYCIndexData) {
 												<br/>
 												<small class="text-muted">{ row.Email }</small>
 											</td>
-											<td><a href={ templ.SafeURL(kycURL(row.ID, "/files/document")) } target="_blank" rel="noopener" hx-boost="false">{ p.T("admin.kyc.view_file") }</a></td>
-											<td><a href={ templ.SafeURL(kycURL(row.ID, "/files/selfie")) } target="_blank" rel="noopener" hx-boost="false">{ p.T("admin.kyc.view_file") }</a></td>
+											<td><a href={ templ.SafeURL(kycURL(row.ID, "/files/document")) } class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title={ p.T("admin.kyc.view_file") }><img src={ kycURL(row.ID, "/files/document") } alt={ p.T("kyc.document") } loading="lazy"/></a></td>
+											<td><a href={ templ.SafeURL(kycURL(row.ID, "/files/selfie")) } class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title={ p.T("admin.kyc.view_file") }><img src={ kycURL(row.ID, "/files/selfie") } alt={ p.T("kyc.selfie") } loading="lazy"/></a></td>
 											<td>@KYCStatusLabel(p, row.Status)</td>
 											<td class="hidden-xs text-muted text-mono">@When(row.SubmittedAt)</td>
 											<td style="white-space:nowrap">
