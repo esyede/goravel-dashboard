@@ -210,7 +210,7 @@ templ ActivityLog(p *Page, entries []ActivityEntry, showAction bool) {
 		<tbody>
 			for _, entry := range entries {
 				<tr data-action={ entry.Action }>
-					<td class="text-muted activity-when">@When(entry.At)</td>
+					<td class="text-muted activity-when">@activityWhen(entry.At)</td>
 					@activityCells(entry)
 					if showAction {
 						<td class="hidden-xs activity-code"><small class="text-mono text-muted">{ entry.Action }</small></td>
@@ -229,7 +229,7 @@ templ ActivityTable(entries []ActivityEntry) {
 		<tbody>
 			for _, entry := range entries {
 				<tr data-action={ entry.Action }>
-					<td class="text-muted activity-when">@When(entry.At)</td>
+					<td class="text-muted activity-when">@activityWhen(entry.At)</td>
 					@activityCells(entry)
 				</tr>
 			}
@@ -253,4 +253,21 @@ func fillClass(entries []ActivityEntry, rows int) string {
 	}
 
 	return ""
+}
+
+// activityWhen splits the date from the clock so a narrow table wraps between them.
+templ activityWhen(s support.Stamp) {
+	if s.UTC != "" {
+		<time datetime={ s.ISO } title={ s.UTC }>
+			for _, part := range strings.Fields(s.Text) {
+				<span>{ part }</span>{ " " }
+			}
+		</time>
+	} else {
+		<time datetime={ s.ISO }>
+			for _, part := range strings.Fields(s.Text) {
+				<span>{ part }</span>{ " " }
+			}
+		</time>
+	}
 }
