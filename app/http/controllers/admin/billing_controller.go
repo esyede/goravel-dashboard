@@ -64,7 +64,7 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 func (r *BillingController) CreatePlan(ctx http.Context) http.Response {
 	form := views.PlanForm{Active: true, Errors: map[string]string{}, SortOrder: "0", Limits: map[string]string{}, Allows: map[string]string{}}
 
-	return views.Render(ctx, http.StatusOK, views.AdminPlanPage(r.formPage(ctx, nil), form))
+	return r.renderPlan(ctx, http.StatusOK, r.formPage(ctx, nil), form)
 }
 
 func (r *BillingController) EditPlan(ctx http.Context) http.Response {
@@ -73,7 +73,16 @@ func (r *BillingController) EditPlan(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	return views.Render(ctx, http.StatusOK, views.AdminPlanPage(r.formPage(ctx, plan), r.planForm(plan)))
+	return r.renderPlan(ctx, http.StatusOK, r.formPage(ctx, plan), r.planForm(plan))
+}
+
+// renderPlan sends the form alone for the modal (htmx), or on its own page.
+func (r *BillingController) renderPlan(ctx http.Context, status int, p *views.Page, form views.PlanForm) http.Response {
+	if views.IsHtmx(ctx) {
+		return views.Render(ctx, status, views.AdminPlanForm(p, form))
+	}
+
+	return views.Render(ctx, status, views.AdminPlanPage(p, form))
 }
 
 // StorePlan / UpdatePlan save the form (the code is fixed once created).
@@ -101,10 +110,7 @@ func (r *BillingController) savePlan(ctx http.Context, plan *models.Plan) http.R
 		for field, key := range errs {
 			form.Errors[field] = p.T(key)
 		}
-		if views.IsHtmx(ctx) {
-			return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminPlanForm(p, form))
-		}
-		return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminPlanPage(p, form))
+		return r.renderPlan(ctx, http.StatusUnprocessableEntity, p, form)
 	}
 
 	var err error

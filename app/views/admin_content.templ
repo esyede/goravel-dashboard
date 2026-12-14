@@ -52,7 +52,7 @@ type BannersData struct {
 
 templ AdminBannersIndex(p *Page, d BannersData) {
 	@AdminShell(p) {
-		@ContentHeader(p, LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
+		@ContentHeader(p, ModalLink("/admin/banners/create", "banner-modal", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
 		<section class="content">
 			@Box(BoxProps{NoPadding: true, PlainFooter: true, Footer: Pagination(p, d.Pager)}) {
 				@FilterBar(p, "/admin/banners", d.Status != "" || d.Query != "") {
@@ -64,7 +64,7 @@ templ AdminBannersIndex(p *Page, d BannersData) {
 					}, d.Status)
 				}
 				if len(d.Rows) == 0 {
-					@EmptyState("image", p.T("banners.admin.empty"), p.T("banners.admin.empty_body"), LinkButton("/admin/banners/create", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
+					@EmptyState("image", p.T("banners.admin.empty"), p.T("banners.admin.empty_body"), ModalLink("/admin/banners/create", "banner-modal", "btn-primary btn-sm", "plus", p.T("banners.admin.create")))
 				} else {
 					<div class="table-responsive">
 						<table class="table table-hover">
@@ -82,7 +82,7 @@ templ AdminBannersIndex(p *Page, d BannersData) {
 									<tr data-banner={ fmt.Sprint(row.ID) }>
 										<td><img class="banner-thumb" src={ row.Image } alt="" loading="lazy" data-skeleton/></td>
 										<td>
-											<a href={ templ.SafeURL(bannerURL(row.ID, "/edit")) }><strong>{ row.Title }</strong></a>
+											<a href={ templ.SafeURL(bannerURL(row.ID, "/edit")) } { modalLoad(bannerURL(row.ID, "/edit"), "banner-modal")... }><strong>{ row.Title }</strong></a>
 											if row.Link != "" {
 												<br/><small class="text-muted"><i class="fa fa-link"></i> { row.Link }</small>
 											}
@@ -97,7 +97,7 @@ templ AdminBannersIndex(p *Page, d BannersData) {
 										</td>
 										<td class="text-right">
 											@RowActions() {
-												@RowEdit(bannerURL(row.ID, "/edit"), p.T("banners.admin.edit"), nil)
+												@RowEdit("", p.T("banners.admin.edit"), modalLoad(bannerURL(row.ID, "/edit"), "banner-modal"))
 												@RowDelete(p.T("banners.admin.delete"), confirmAction("DELETE", bannerURL(row.ID, ""), p.T("banners.admin.delete_title"), p.Tf("banners.admin.delete_body", map[string]string{"title": row.Title}), p.T("banners.admin.delete")))
 											}
 										</td>
@@ -110,23 +110,28 @@ templ AdminBannersIndex(p *Page, d BannersData) {
 			}
 			@ConfirmModal(p)
 		</section>
+		@FormModal("banner-modal", "")
 	}
 }
 
+// AdminBannerPage is the form as a page (no JavaScript / direct link).
 templ AdminBannerPage(p *Page, form BannerForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-lg-8">
-					@AdminBannerForm(p, form)
+					<div class="box modal-page">
+						@AdminBannerForm(p, form)
+					</div>
 				</div>
 			</div>
 		</section>
 	}
 }
 
-// AdminBannerForm is swapped in place with the errors on a 422.
+// AdminBannerForm is the modal's content; a 422 swaps it in place with
+// the errors.
 templ AdminBannerForm(p *Page, form BannerForm) {
 	<form
 		id="banner-form"
@@ -147,7 +152,18 @@ templ AdminBannerForm(p *Page, form BannerForm) {
 		novalidate
 	>
 		@CSRFField(p)
-		@Box(BoxProps{Title: p.T("banners.admin.form_title"), Subtitle: p.T("banners.admin.form_subtitle"), Footer: contentFormActions(p, "/admin/banners")}) {
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="banner-form-title">
+				if form.ID == 0 {
+					{ p.T("banners.admin.create") }
+				} else {
+					{ p.T("banners.admin.edit_title") }
+				}
+				<small class="modal-subtitle">{ p.T("banners.admin.form_subtitle") }</small>
+			</h4>
+		</div>
+		<div class="modal-body">
 			@FormGroup("title", p.T("banners.admin.field_title"), form.Errors["title"], p.T("banners.admin.field_title_help")) {
 				@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 150, Required: true, Err: form.Errors["title"]})
 			}
@@ -171,7 +187,8 @@ templ AdminBannerForm(p *Page, form BannerForm) {
 					</div>
 				</div>
 			</div>
-		}
+		</div>
+		@ModalFormFooter(p.T("banners.admin.cancel"), p.T("banners.admin.save"))
 	</form>
 }
 

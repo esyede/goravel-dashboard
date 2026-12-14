@@ -68,7 +68,7 @@ func planCapabilities() []string {
 
 templ AdminPlans(p *Page, d AdminPlansData) {
 	@AdminShell(p) {
-		@ContentHeader(p, LinkButton("/admin/billing/plans/create", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
+		@ContentHeader(p, ModalLink("/admin/billing/plans/create", "plan-modal", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
 		<section class="content">
 			if !d.AnyGateway {
 				<div class="callout callout-warning" data-gateway="missing">
@@ -88,7 +88,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 							}, d.Status)
 						}
 						if len(d.Plans) == 0 {
-							@EmptyState("credit-card", p.T("billing.admin.no_plans"), "", LinkButton("/admin/billing/plans/create", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
+							@EmptyState("credit-card", p.T("billing.admin.no_plans"), "", ModalLink("/admin/billing/plans/create", "plan-modal", "btn-primary btn-sm", "plus", p.T("billing.admin.plan_create")))
 						} else {
 							<div class="table-responsive">
 								<table class="table table-hover">
@@ -105,7 +105,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 										for _, row := range d.Plans {
 											<tr data-plan={ row.Code }>
 												<td>
-													<a href={ templ.SafeURL(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID)) }><strong>{ row.Name }</strong></a>
+													<a href={ templ.SafeURL(planEditURL(row.ID)) } { modalLoad(planEditURL(row.ID), "plan-modal")... }><strong>{ row.Name }</strong></a>
 													<small class="text-muted text-mono"> { row.Code }</small>
 													if row.Default {
 														<span class="label label-info">{ p.T("billing.admin.default") }</span>
@@ -119,7 +119,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 												<td class="hidden-xs text-right">{ fmt.Sprint(row.Subscribers) }</td>
 												<td class="text-right">
 													@RowActions() {
-														@RowEdit(fmt.Sprintf("/admin/billing/plans/%d/edit", row.ID), p.T("billing.admin.edit"), nil)
+														@RowEdit("", p.T("billing.admin.edit"), modalLoad(planEditURL(row.ID), "plan-modal"))
 													}
 												</td>
 											</tr>
@@ -160,23 +160,33 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 				</div>
 			</div>
 		</section>
+		@FormModal("plan-modal", "xl")
 		@featureModal(p)
 	}
 }
 
+func planEditURL(id uint) string {
+	return fmt.Sprintf("/admin/billing/plans/%d/edit", id)
+}
+
+// AdminPlanPage is the form as a page (no JavaScript / direct link).
 templ AdminPlanPage(p *Page, form PlanForm) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
 			<div class="row">
 				<div class="col-lg-9">
-					@AdminPlanForm(p, form)
+					<div class="box modal-page">
+						@AdminPlanForm(p, form)
+					</div>
 				</div>
 			</div>
 		</section>
 	}
 }
 
+// AdminPlanForm is the modal's content; a 422 swaps it in place with the
+// errors.
 templ AdminPlanForm(p *Page, form PlanForm) {
 	<form
 		id="plan-form"
@@ -191,7 +201,17 @@ templ AdminPlanForm(p *Page, form PlanForm) {
 		hx-disinherit="*"
 		novalidate
 	>
-		@Box(BoxProps{Title: p.T("billing.admin.plan_details"), Footer: contentFormActions(p, "/admin/billing/plans")}) {
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="plan-form-title">
+				if form.ID == 0 {
+					{ p.T("billing.admin.plan_create") }
+				} else {
+					{ p.T("billing.admin.plan_edit") }
+				}
+			</h4>
+		</div>
+		<div class="modal-body">
 			<div class="row">
 				<div class="col-sm-6">
 					@FormGroup("name", p.T("billing.admin.name"), form.Errors["name"], "") {
@@ -245,8 +265,7 @@ templ AdminPlanForm(p *Page, form PlanForm) {
 					</div>
 				</div>
 			</div>
-		}
-		@Box(BoxProps{Title: p.T("billing.admin.entitlements"), Subtitle: p.T("billing.admin.entitlements_desc")}) {
+			<h5 class="form-section">{ p.T("billing.admin.entitlements") } <small class="text-muted">{ p.T("billing.admin.entitlements_desc") }</small></h5>
 			<div class="row">
 				for _, key := range planLimitKeys() {
 					<div class="col-sm-6">
@@ -267,7 +286,8 @@ templ AdminPlanForm(p *Page, form PlanForm) {
 					</div>
 				}
 			</div>
-		}
+		</div>
+		@ModalFormFooter(p.T("billing.admin.close"), p.T("billing.admin.save"))
 	</form>
 }
 

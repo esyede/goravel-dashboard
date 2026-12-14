@@ -426,6 +426,13 @@ func (s *BillingTestSuite) TestAdminManagesPlansAndSubscriptions() {
 	s.Equal(uint64(150000), created.PriceMonthly)
 	s.Contains(*created.Entitlements, `"team_invites":25`)
 
+	res, err := s.Http(s.T()).WithCookie(admin).WithHeader("HX-Request", "true").Get(fmt.Sprintf("/admin/billing/plans/%d/edit", created.ID))
+	s.Require().Nil(err)
+	fragment := s.Content(res)
+	s.Contains(fragment, `id="plan-form"`)
+	s.NotContains(fragment, "<html", "the modal gets the form only")
+	s.Contains(s.Content(s.Get(admin, "/admin/billing/plans/create")), `class="box modal-page"`)
+
 	s.PostForm(admin, fmt.Sprintf("/admin/billing/teams/%d/grant", s.team.ID), fmt.Sprintf("plan=%d&days=30", created.ID)).AssertFound()
 	s.Equal(25, services.TeamLimit(s.team, services.LimitTeamInvites))
 	s.Contains(s.Content(s.Get(admin, "/admin/billing/subscriptions")), fmt.Sprintf(`data-subscription="%d"`, s.team.ID))

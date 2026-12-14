@@ -788,7 +788,7 @@ func AdminChannelPage(p *Page, form ChannelForm) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<section class=\"content\"><div class=\"row\"><div class=\"col-lg-10\"><div class=\"box channel-form-page\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<section class=\"content\"><div class=\"row\"><div class=\"col-lg-10\"><div class=\"box modal-page\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

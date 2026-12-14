@@ -95,6 +95,11 @@ func (s *ContentTestSuite) TestAdminManagesBanners() {
 	s.Contains(list, "https://example.com/promo")
 	s.Get(s.admin, fmt.Sprintf("/admin/banners/%d/image", banner.ID)).AssertOk()
 	s.Contains(s.Content(s.Get(s.admin, fmt.Sprintf("/admin/banners/%d/edit", banner.ID))), `value="Promo"`)
+	res, err := s.Http(s.T()).WithCookie(s.admin).WithHeader("HX-Request", "true").Get(fmt.Sprintf("/admin/banners/%d/edit", banner.ID))
+	s.Require().Nil(err)
+	fragment := s.Content(res)
+	s.Contains(fragment, `id="banner-form"`)
+	s.NotContains(fragment, "<html", "the modal gets the form only")
 
 	// Saving without a new image keeps the file; unchecking hides the banner.
 	s.multipart(s.admin, "PATCH", fmt.Sprintf("/admin/banners/%d", banner.ID), map[string]string{"title": "Promo 2", "sort_order": "0"}, nil).AssertFound()

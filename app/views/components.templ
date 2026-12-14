@@ -181,6 +181,46 @@ templ LinkButton(href, class, icon, label string) {
 	</a>
 }
 
+// ModalLink is a LinkButton that loads href into the modal id over htmx;
+// without JavaScript it is a plain link to the form's own page.
+templ ModalLink(href, modal, class, icon, label string) {
+	<a href={ templ.SafeURL(href) } class={ "btn " + class } { modalLoad(href, modal)... }>
+		if icon != "" {
+			<i class={ "fa fa-" + icon }></i>
+		}
+		{ label }
+	</a>
+}
+
+// modalLoad: the htmx attributes that load href into the modal id.
+func modalLoad(href, modal string) templ.Attributes {
+	return templ.Attributes{
+		"hx-get": href, "hx-target": "#" + modal + "-content", "hx-swap": "innerHTML", "hx-push-url": "false",
+		"x-data": true, "x-on:click": "AdminLTE.openModal('#" + modal + "')",
+	}
+}
+
+// FormModal is an empty modal (a skeleton) that a ModalLink fills with a form.
+templ FormModal(id, size string) {
+	<div class="modal" id={ id } tabindex="-1" aria-hidden="true" aria-labelledby={ strings.TrimSuffix(id, "-modal") + "-form-title" }>
+		<div class={ "modal-dialog", templ.KV("modal-"+size, size != "") }>
+			<div class="modal-content" id={ id + "-content" }>
+				<div class="modal-body" aria-busy="true">
+					<span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+// ModalFormFooter closes the modal or saves its form.
+templ ModalFormFooter(close, save string) {
+	<div class="modal-footer">
+		<button type="button" class="btn btn-default" data-dismiss="modal">{ close }</button>
+		<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { save }</button>
+	</div>
+}
+
 // ModalProps configures a Modal; Footer holds its buttons.
 type ModalProps struct {
 	ID       string

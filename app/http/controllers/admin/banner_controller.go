@@ -59,7 +59,7 @@ func (r *BannerController) Index(ctx http.Context) http.Response {
 
 // Create shows an empty form.
 func (r *BannerController) Create(ctx http.Context) http.Response {
-	return views.Render(ctx, http.StatusOK, views.AdminBannerPage(r.formPage(ctx, nil), views.BannerForm{SortOrder: "0", Active: true, MaxMB: services.BannerImageMaxMB()}))
+	return r.render(ctx, http.StatusOK, r.formPage(ctx, nil), views.BannerForm{SortOrder: "0", Active: true, MaxMB: services.BannerImageMaxMB()})
 }
 
 // Store saves a new banner (multipart: title, image, link_url, sort_order, is_active).
@@ -91,7 +91,7 @@ func (r *BannerController) Edit(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 
-	return views.Render(ctx, http.StatusOK, views.AdminBannerPage(r.formPage(ctx, row), r.form(row)))
+	return r.render(ctx, http.StatusOK, r.formPage(ctx, row), r.form(row))
 }
 
 // Update saves the form; an empty image field keeps the current image.
@@ -205,11 +205,16 @@ func (r *BannerController) invalid(ctx http.Context, row *models.Banner, errs ma
 	for field, key := range errs {
 		form.Errors[field] = p.Tf(key, map[string]string{"mb": strconv.Itoa(form.MaxMB)})
 	}
+	return r.render(ctx, http.StatusUnprocessableEntity, p, form)
+}
+
+// render sends the form alone for the modal (htmx), or on its own page.
+func (r *BannerController) render(ctx http.Context, status int, p *views.Page, form views.BannerForm) http.Response {
 	if views.IsHtmx(ctx) {
-		return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminBannerForm(p, form))
+		return views.Render(ctx, status, views.AdminBannerForm(p, form))
 	}
 
-	return views.Render(ctx, http.StatusUnprocessableEntity, views.AdminBannerPage(p, form))
+	return views.Render(ctx, status, views.AdminBannerPage(p, form))
 }
 
 func (r *BannerController) form(row *models.Banner) views.BannerForm {
