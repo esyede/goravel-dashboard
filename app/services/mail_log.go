@@ -42,6 +42,19 @@ func OpenMailLog(template, recipient, subject, status string) uint {
 	return row.ID
 }
 
+// FailMailLog marks a mail failed that never reached a worker (the queue
+// refused it). Only a row still queued: a job run in place has recorded
+// its own outcome.
+func FailMailLog(id uint, err error) {
+	if id == 0 || err == nil {
+		return
+	}
+	if _, updateErr := facades.Orm().Query().Model(&models.MailLog{}).Where("id", id).Where("status", MailStatusQueued).
+		Update(map[string]any{"status": MailStatusFailed, "error": clip(err.Error(), mailErrorMax)}); updateErr != nil {
+		facades.Log().Error(fmt.Sprintf("mail log %d: %v", id, updateErr))
+	}
+}
+
 // RecordDelivery records how a delivery attempt of a logged mail ended:
 // err is Deliver's answer, suppressed a mail not sent to a suppressed
 // address.

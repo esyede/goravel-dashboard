@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"time"
 
 	contractsqueue "github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
@@ -39,6 +40,13 @@ func (r *AdminAlertService) Check() ([]string, error) {
 	if !settings.Bool(nil, FeatureSettingKey(FeatureAlerts)) {
 		return nil, nil
 	}
+	// Instances that each run the schedule take turns: the cooldown is a
+	// read then a write, so two at once would both mail.
+	lock := NewDBLock("admin_alerts", 5*time.Minute)
+	if !lock.Get() {
+		return nil, nil
+	}
+	defer lock.Release()
 	now := carbon.Now()
 	cooldown := settings.Int(nil, "alerts.cooldown_minutes")
 	var raised []string
@@ -54,13 +62,17 @@ func (r *AdminAlertService) Check() ([]string, error) {
 		if last.ID != 0 && last.CreatedAt != nil {
 			since = last.CreatedAt.Carbon.Copy()
 		}
+		// One kind failing to measure (a queue driver down) must not
+		// silence the others.
 		count, err := r.measure(kind, since, now)
 		if err != nil {
-			return raised, err
+			facades.Log().Error(fmt.Sprintf("admin alert check %s: %v", kind, err))
+			continue
 		}
 		if count > 0 {
-			if err := r.raise(kind, count); err != nil {
-				return raised, err
+			r.raise(kind, count, now)
+			if kind == AlertQueueStuck {
+				r.resendHeartbeat()
 			}
 			raised = append(raised, kind)
 		}
@@ -122,15 +134,35 @@ func (r *AdminAlertService) queueStuck(now *carbon.Carbon) (uint64, error) {
 		OnConnection(connection).OnQueue(queue).Dispatch()
 }
 
-// raise records the alert and mails every active admin at once: through
-// the queue, an alert about the queue would never leave.
-func (r *AdminAlertService) raise(kind string, count uint64) error {
-	if err := facades.Orm().Query().Create(&models.AdminAlert{Kind: kind, Count: count}); err != nil {
-		return err
+// resendHeartbeat sends the stuck queue's test job again: the first may
+// be lost (a queue flushed, the job deleted), which would otherwise read as
+// stuck forever. The wait still counts from the first.
+func (r *AdminAlertService) resendHeartbeat() {
+	connection := facades.Config().GetString("queue.default")
+	queue := facades.Config().GetString("queue.connections."+connection+".queue", "default")
+	var beat models.QueueHeartbeat
+	if err := facades.Orm().Query().Where("connection", connection).Where("queue", queue).First(&beat); err != nil || beat.ID == 0 {
+		return
 	}
+	if err := facades.Queue().Job(&jobs.QueueHeartbeat{}, []contractsqueue.Arg{{Type: "uint", Value: beat.ID}}).
+		OnConnection(connection).OnQueue(queue).Dispatch(); err != nil {
+		facades.Log().Error(fmt.Sprintf("queue heartbeat resend: %v", err))
+	}
+}
+
+// raise mails every active admin at once (through the queue, an alert
+// about the queue would never leave), then records the alert. It is dated
+// now, the end of what was counted, so the next count starts right after.
+func (r *AdminAlertService) raise(kind string, count uint64, now *carbon.Carbon) {
+	defer func() {
+		if err := facades.Orm().Query().Create(&models.AdminAlert{Kind: kind, Count: count, CreatedAt: carbon.NewDateTime(now.Copy())}); err != nil {
+			facades.Log().Error(fmt.Sprintf("admin alert record %s: %v", kind, err))
+		}
+	}()
 	var admins []models.Admin
 	if err := facades.Orm().Query().WhereNull("suspended_at").Get(&admins); err != nil {
-		return err
+		facades.Log().Error(fmt.Sprintf("admin alert recipients %s: %v", kind, err))
+		return
 	}
 	data := map[string]string{"count": fmt.Sprint(count), "link": support.AppURL() + AlertLink(kind)}
 	mail := NewMailService()
@@ -142,8 +174,6 @@ func (r *AdminAlertService) raise(kind string, count uint64) error {
 			facades.Log().Error(fmt.Sprintf("admin alert mail %s: %v", kind, err))
 		}
 	}
-
-	return nil
 }
 
 func copyData(data map[string]string) map[string]string {

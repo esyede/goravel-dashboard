@@ -103,26 +103,41 @@ func (r *FailedJobService) Retry(job *FailedJob) error {
 }
 
 // RetryAll retries the oldest failed jobs, a batch at a time: how many went
-// back and how many could not.
+// back and how many could not. Jobs that cannot go back stay in the table,
+// so it reads on past them (a few batches at most) instead of stalling on
+// the same ones every time.
 func (r *FailedJobService) RetryAll() (retried, skipped int, err error) {
-	var jobs []FailedJob
-	if err := facades.Orm().Query().Table(failedJobsTable()).OrderBy("id").Limit(RetryAllBatch).Get(&jobs); err != nil {
-		return 0, 0, err
-	}
-	for i := range jobs {
-		switch err := r.Retry(&jobs[i]); {
-		case err == nil:
-			retried++
-		case errors.Is(err, ErrFailedJobNotRetryable):
-			skipped++
-		case errors.Is(err, ErrFailedJobGone):
-		default:
+	var after uint
+	for page := 0; page < retryAllPages && retried < RetryAllBatch; page++ {
+		var jobs []FailedJob
+		if err := facades.Orm().Query().Table(failedJobsTable()).Where("id > ?", after).
+			OrderBy("id").Limit(RetryAllBatch).Get(&jobs); err != nil {
 			return retried, skipped, err
+		}
+		for i := range jobs {
+			after = jobs[i].ID
+			if retried == RetryAllBatch {
+				break
+			}
+			switch err := r.Retry(&jobs[i]); {
+			case err == nil:
+				retried++
+			case errors.Is(err, ErrFailedJobNotRetryable):
+				skipped++
+			case errors.Is(err, ErrFailedJobGone):
+			default:
+				return retried, skipped, err
+			}
+		}
+		if len(jobs) < RetryAllBatch {
+			break
 		}
 	}
 
 	return retried, skipped, nil
 }
+
+const retryAllPages = 4
 
 // Delete drops a failed job for good.
 func (r *FailedJobService) Delete(job *FailedJob) error {

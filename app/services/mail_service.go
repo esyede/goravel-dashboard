@@ -75,12 +75,15 @@ func (r *MailService) Send(key, locale, to string, data map[string]string) error
 	}
 
 	logID := OpenMailLog(key, to, subject, MailStatusQueued)
-	return facades.Queue().Job(&jobs.SendMail{}, []queue.Arg{
+	err = facades.Queue().Job(&jobs.SendMail{}, []queue.Arg{
 		{Type: "string", Value: to},
 		{Type: "string", Value: subject},
 		{Type: "string", Value: htmlBody},
 		{Type: "uint", Value: logID},
 	}).OnConnection(facades.Config().GetString("queue.default", "sync")).Dispatch()
+	FailMailLog(logID, err)
+
+	return err
 }
 
 // SendNow renders and delivers immediately, bypassing the queue (mail:preview).

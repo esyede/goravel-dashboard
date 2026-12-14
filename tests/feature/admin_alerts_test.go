@@ -130,6 +130,8 @@ func (s *AdminAlertsTestSuite) TestAQueueNobodyWorksIsReported() {
 	s.Nil(err)
 	s.Equal([]string{services.AlertQueueStuck}, raised)
 	s.Contains(strings.Join(s.mails(), "\n"), "<strong>20 minutes</strong>")
+	// The test job may be lost: a new one goes out with the alert.
+	s.Len(queued(), 2, "sent again")
 
 	// A worker runs it: the next check sends a fresh one and stays quiet.
 	s.Nil(facades.Queue().Job(&jobs.QueueHeartbeat{}, []contractsqueue.Arg{{Type: "uint", Value: beat.ID}}).DispatchSync())
