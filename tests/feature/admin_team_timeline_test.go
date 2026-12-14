@@ -100,3 +100,29 @@ func (s *AdminTeamTimelineTestSuite) TestTheTimelinePagesBackInTime() {
 	s.NotContains(second, "data-older")
 	s.Contains(second, "Back to the newest")
 }
+
+// Rows written in one request share their second: none is lost or shown
+// twice where a page breaks among them.
+func (s *AdminTeamTimelineTestSuite) TestEventsOfOneMomentAreNotLostAtAPageBreak() {
+	s.Admin("Root", "root@example.com")
+	team, owner := s.acme()
+	carbon.SetTestNow(carbon.Now().StartOfSecond())
+	for range 45 {
+		s.log(models.ActivityLog{ActorType: "user", ActorID: &owner.ID, TeamID: &team.ID, Action: "team.rename"})
+	}
+	carbon.ClearTestNow()
+	cookie := s.AdminLogin("root@example.com")
+
+	shown := 0
+	url := fmt.Sprintf("/admin/teams/%d", team.ID)
+	for range 3 {
+		page := s.Content(s.Get(cookie, url))
+		shown += strings.Count(page, `data-event="activity"`)
+		older := regexp.MustCompile(`href="(/admin/teams/\d+\?before=[^"#]+)`).FindStringSubmatch(page)
+		if older == nil {
+			break
+		}
+		url = strings.ReplaceAll(older[1], "&amp;", "&")
+	}
+	s.Equal(45, shown)
+}

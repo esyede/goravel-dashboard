@@ -168,16 +168,18 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 // timeline fills the timeline and subscription card of a team's page.
 func (r *TeamController) timeline(ctx http.Context, p *views.Page, team *models.Team) views.TeamShowData {
 	var data views.TeamShowData
-	var before *carbon.DateTime
+	var cursor *services.TimelineCursor
 	if raw := ctx.Request().Query("before"); raw != "" {
 		if at, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-			before = carbon.NewDateTime(carbon.FromStdTime(at))
+			skip, _ := strconv.Atoi(ctx.Request().Query("skip"))
+			cursor = &services.TimelineCursor{At: carbon.NewDateTime(carbon.FromStdTime(at.UTC())), Skip: min(max(skip, 0), 10000)}
 			data.Paged = true
 		}
 	}
-	events, next := services.TeamTimeline(team, before)
+	events, next := services.TeamTimeline(team, cursor)
 	if next != nil {
-		data.OlderURL = fmt.Sprintf("/admin/teams/%d?before=%s#timeline", team.ID, url.QueryEscape(next.StdTime().UTC().Format(time.RFC3339Nano)))
+		query := url.Values{"before": {next.At.StdTime().UTC().Format(time.RFC3339Nano)}, "skip": {strconv.Itoa(next.Skip)}}
+		data.OlderURL = fmt.Sprintf("/admin/teams/%d?%s#timeline", team.ID, query.Encode())
 	}
 	for _, event := range events {
 		row := views.TimelineRow{
