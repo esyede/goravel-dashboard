@@ -20,6 +20,10 @@ type BillingStatus struct {
 	CanTrial          bool
 	TrialDays         int
 	Open              *InvoiceRow // unpaid invoice, if any
+	// The share of the paid (or trial) period used, and the days left in it.
+	PeriodUsed int
+	DaysLeft   int
+	HasPeriod  bool
 }
 
 // PlanCard is one plan for sale.
@@ -201,33 +205,42 @@ templ BillingPage(p *Page, d BillingData) {
 templ billingCurrent(p *Page, s BillingStatus) {
 	<div class="box box-primary" data-billing-state={ s.State }>
 		<div class="box-body billing-current">
-			<div>
-				<span class="text-muted">{ p.T("billing.current_plan") }</span>
-				<h3 class="billing-plan-name">
-					{ orDefault(s.PlanName, p.T("billing.free")) }
-					if s.State != "free" {
-						<span class={ "label", billingStateClass(s.State) }>{ p.T("billing.states." + s.State) }</span>
+			<div class="billing-current-main">
+				<span class={ "billing-plan-icon", "billing-plan-icon-" + s.State }><i class={ "fa", "fa-" + billingPlanIcon(s.State) }></i></span>
+				<div class="billing-current-text">
+					<span class="text-muted">{ p.T("billing.current_plan") }</span>
+					<h3 class="billing-plan-name">
+						{ orDefault(s.PlanName, p.T("billing.free")) }
+						if s.State != "free" {
+							<span class={ "label", billingStateClass(s.State) }>{ p.T("billing.states." + s.State) }</span>
+						}
+					</h3>
+					<p class="text-muted no-margin">
+						switch s.State {
+							case "trialing":
+								{ p.Tf("billing.trial_until", map[string]string{"date": s.EndsAt.Text}) }
+							case "active":
+								if s.CancelAtPeriodEnd {
+									{ p.Tf("billing.ends_on", map[string]string{"date": s.EndsAt.Text}) }
+								} else {
+									{ p.Tf("billing.renews_on", map[string]string{"date": s.EndsAt.Text, "period": p.T("billing.periods." + s.Period)}) }
+								}
+							case "grace":
+								{ p.Tf("billing.grace_until", map[string]string{"date": s.GraceEndsAt.Text}) }
+							default:
+								{ p.T("billing.free_desc") }
+						}
+					</p>
+					if s.NextPlan != "" {
+						<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> { p.Tf("billing.next_plan", map[string]string{"plan": s.NextPlan, "date": s.EndsAt.Text}) }</p>
 					}
-				</h3>
-				<p class="text-muted no-margin">
-					switch s.State {
-						case "trialing":
-							{ p.Tf("billing.trial_until", map[string]string{"date": s.EndsAt.Text}) }
-						case "active":
-							if s.CancelAtPeriodEnd {
-								{ p.Tf("billing.ends_on", map[string]string{"date": s.EndsAt.Text}) }
-							} else {
-								{ p.Tf("billing.renews_on", map[string]string{"date": s.EndsAt.Text, "period": p.T("billing.periods." + s.Period)}) }
-							}
-						case "grace":
-							{ p.Tf("billing.grace_until", map[string]string{"date": s.GraceEndsAt.Text}) }
-						default:
-							{ p.T("billing.free_desc") }
+					if s.HasPeriod && (s.State == "active" || s.State == "trialing") {
+						<div class="billing-period" data-days-left={ fmt.Sprint(s.DaysLeft) }>
+							<div class="progress progress-xs"><div class={ "progress-bar", templ.KV("progress-bar-warning", s.DaysLeft <= 3) } style={ fmt.Sprintf("width: %d%%", s.PeriodUsed) }></div></div>
+							<span>{ p.Tf("billing.days_left", map[string]string{"count": fmt.Sprint(s.DaysLeft)}) }</span>
+						</div>
 					}
-				</p>
-				if s.NextPlan != "" {
-					<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> { p.Tf("billing.next_plan", map[string]string{"plan": s.NextPlan, "date": s.EndsAt.Text}) }</p>
-				}
+				</div>
 			</div>
 			<div class="billing-current-actions">
 				if s.Open != nil {
@@ -249,6 +262,18 @@ templ billingCurrent(p *Page, s BillingStatus) {
 			</div>
 		</div>
 	</div>
+}
+
+func billingPlanIcon(state string) string {
+	switch state {
+	case "active":
+		return "diamond"
+	case "trialing":
+		return "gift"
+	case "grace":
+		return "exclamation-triangle"
+	}
+	return "cube"
 }
 
 templ periodSwitch(p *Page, period string) {

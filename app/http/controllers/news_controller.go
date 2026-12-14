@@ -145,11 +145,17 @@ func NewsCards(user *models.User, rows []models.News, excerpt int) []views.NewsC
 	read := services.NewNewsService().ReadIDs(user, ids)
 
 	cards := make([]views.NewsCard, 0, len(rows))
+	zone := support.UserZone(user)
 	for _, row := range rows {
-		cards = append(cards, views.NewsCard{
+		card := views.NewsCard{
 			ID: row.ID, Title: row.Title, Excerpt: services.NewsExcerpt(services.NewsRowPlain(&row), excerpt),
-			Date: support.StampTime(support.UserZone(user), row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
-		})
+			Date: support.StampTime(zone, row.PublishedAt, newsDateLayout), Views: row.Views, Read: read[row.ID],
+		}
+		if row.PublishedAt != nil {
+			at := row.PublishedAt.StdTime().In(zone)
+			card.Day, card.Month = at.Day(), int(at.Month())
+		}
+		cards = append(cards, card)
 	}
 
 	return cards

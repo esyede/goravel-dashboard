@@ -238,6 +238,14 @@ func (r *BillingController) statusView(team *models.Team, status services.TeamBi
 		out.GraceEndsAt = support.StampTime(zone, status.GraceEndsAt, "d-m-Y")
 		out.Period = sub.Period
 		out.CancelAtPeriodEnd = sub.CancelAtPeriodEnd
+		if sub.StartsAt != nil && sub.EndsAt != nil {
+			starts, ends := sub.StartsAt.StdTime(), sub.EndsAt.StdTime()
+			total := max(ends.Sub(starts), time.Second)
+			left := min(max(time.Until(ends), 0), total)
+			out.HasPeriod = true
+			out.DaysLeft = int((left + 24*time.Hour - time.Second) / (24 * time.Hour))
+			out.PeriodUsed = int((total - left) * 100 / total)
+		}
 	}
 	if status.NextPlan != nil {
 		out.NextPlan = status.NextPlan.Name

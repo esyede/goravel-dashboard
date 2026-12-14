@@ -34,7 +34,18 @@ func (r *SettingsController) ShowProfile(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 	user := support.User(ctx)
 
-	return views.Render(ctx, http.StatusOK, views.Profile(p, views.ProfileForm{Name: user.Name, Locale: user.Locale, Timezone: user.Timezone}))
+	summary := views.ProfileSummary{
+		Email:     user.Email,
+		Joined:    support.StampTime(p.TimeZone(), user.CreatedAt, "d-m-Y").Text,
+		Teams:     len(services.TeamsOf(user)),
+		TwoFactor: user.TOTPConfirmedAt != nil,
+		KYCStatus: "none",
+	}
+	if latest := services.NewKYCService().Latest(user); latest != nil {
+		summary.KYCStatus = latest.Status
+	}
+
+	return views.Render(ctx, http.StatusOK, views.Profile(p, views.ProfileForm{Name: user.Name, Locale: user.Locale, Timezone: user.Timezone}, summary))
 }
 
 // UpdateProfile stores name, locale and display timezone (§6).

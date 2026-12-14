@@ -44,6 +44,28 @@ func (f InboxFilters) active() bool {
 	return f.Days != (support.DayRange{}) || f.State != "" || f.Type != ""
 }
 
+func categoryIcon(category string) string {
+	switch category {
+	case "security":
+		return "shield"
+	case "kyc":
+		return "user"
+	case "news":
+		return "megaphone"
+	case "billing":
+		return "credit-card"
+	case "invite":
+		return "envelope"
+	case "permissions":
+		return "key"
+	case "team":
+		return "briefcase"
+	case "member":
+		return "users"
+	}
+	return "bell"
+}
+
 func categoryTone(category string) string {
 	switch category {
 	case "security":
@@ -104,11 +126,12 @@ templ NotificationsIndex(p *Page, items []InboxItem, filters InboxFilters, pager
 								for _, item := range items {
 									<tr class={ templ.KV("unread", !item.Read) } data-notification={ fmt.Sprint(item.ID) } data-read={ fmt.Sprint(item.Read) }>
 										<td class="mailbox-star" style="width:1%">
-											if item.Read {
-												<i class="fa fa-circle-o text-muted" aria-hidden="true"></i>
-											} else {
-												<i class="fa fa-circle text-primary" aria-hidden="true"></i>
-											}
+											<span class={ "inbox-icon", "inbox-icon-" + orDefault(item.Category(), "none") } aria-hidden="true">
+												<i class={ "fa", "fa-" + categoryIcon(item.Category()) }></i>
+												if !item.Read {
+													<span class="inbox-unread"></span>
+												}
+											</span>
 										</td>
 										<td class="mailbox-subject">
 											<form hx-post={ fmt.Sprintf("/notifications/%d/read", item.ID) } class="no-margin">
@@ -157,10 +180,20 @@ type ProfileForm struct {
 	Timezone string // "" follows the app's display timezone
 }
 
-templ Profile(p *Page, form ProfileForm) {
+// ProfileSummary is the account at a glance, above its forms.
+type ProfileSummary struct {
+	Email     string
+	Joined    string
+	Teams     int
+	TwoFactor bool
+	KYCStatus string
+}
+
+templ Profile(p *Page, form ProfileForm, summary ProfileSummary) {
 	@Shell(p) {
 		@ContentHeader(p, profileActions(p))
 		<section class="content">
+			@profileSummary(p, form, summary)
 			<div class="row row-stretch">
 				<div class={ templ.KV("col-md-7", p.Feature("email_change")), templ.KV("col-xs-12", !p.Feature("email_change")) }>
 					<form hx-patch="/settings/profile" hx-disabled-elt="find button[type=submit]" novalidate>
@@ -239,6 +272,37 @@ templ Profile(p *Page, form ProfileForm) {
 			}
 		</section>
 	}
+}
+
+templ profileSummary(p *Page, form ProfileForm, s ProfileSummary) {
+	<div class="box profile-summary">
+		<div class="box-body">
+			<span class="avatar profile-avatar bg-primary">{ initials(p.DisplayName()) }</span>
+			<div class="profile-who">
+				<h3>{ form.Name }</h3>
+				<p>{ s.Email }</p>
+			</div>
+			<dl class="profile-facts">
+				<div><dt>{ p.T("settings.profile.joined") }</dt><dd>{ s.Joined }</dd></div>
+				<div><dt>{ p.T("settings.profile.teams") }</dt><dd>{ fmt.Sprint(s.Teams) }</dd></div>
+				if p.Feature("two_factor") {
+					<div>
+						<dt>2FA</dt>
+						<dd>
+							if s.TwoFactor {
+								<span class="label label-success">{ p.T("settings.two_factor.status_on") }</span>
+							} else {
+								<span class="label label-default">{ p.T("settings.two_factor.status_off") }</span>
+							}
+						</dd>
+					</div>
+				}
+				if p.Feature("kyc") {
+					<div><dt>KYC</dt><dd><a href="/settings/kyc">@KYCStatusLabel(p, s.KYCStatus)</a></dd></div>
+				}
+			</dl>
+		</div>
+	</div>
 }
 
 templ profileActions(p *Page) {

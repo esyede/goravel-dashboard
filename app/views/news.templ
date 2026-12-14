@@ -27,6 +27,9 @@ type NewsCard struct {
 	Date    support.Stamp
 	Views   uint
 	Read    bool
+	// Day and Month of the publish date, for the news page's calendar tile.
+	Day   int
+	Month int
 }
 
 // NewsArticle is one article page.
@@ -168,31 +171,43 @@ templ NewsBox(p *Page, news []NewsCard) {
 	@Box(BoxProps{Title: p.T("news.latest"), Tools: viewAll("/news", p.T("news.view_all")), ID: "dashboard-news"}) {
 		<ul class="plain-list news-list">
 			for _, item := range news {
-				@newsItem(p, item)
+				@newsItem(p, item, false)
 			}
 		</ul>
 	}
 }
 
-// newsItem: title, excerpt with "read more", date and views.
-templ newsItem(p *Page, item NewsCard) {
-	<li class="news-item" data-news={ fmt.Sprint(item.ID) }>
-		<a href={ templ.SafeURL(newsURL(item.ID)) } class="news-title" data-full={ item.Title }>
-			<i class="fa fa-megaphone"></i>
-			{ item.Title }
-			if !item.Read {
-				<span class="label label-primary">{ p.T("news.new") }</span>
-			}
-		</a>
-		<p class="news-excerpt">
-			<span class="news-excerpt-text">{ item.Excerpt }</span>
-			<a href={ templ.SafeURL(newsURL(item.ID)) }>{ p.T("news.read_more") }</a>
-		</p>
-		<small class="news-meta">
-			<span><i class="fa fa-clock-o"></i>{ " " }@When(item.Date)</span>
-			<span><i class="fa fa-eye" aria-label={ p.T("news.views") }></i> { fmt.Sprint(item.Views) }</span>
-		</small>
+// newsItem: title, excerpt with "read more", date and views; dated puts a
+// calendar tile before it (the news page).
+templ newsItem(p *Page, item NewsCard, dated bool) {
+	<li class={ "news-item", templ.KV("news-item-dated", dated) } data-news={ fmt.Sprint(item.ID) }>
+		if dated {
+			<span class="news-date" aria-hidden="true"><b>{ fmt.Sprintf("%02d", item.Day) }</b><small>{ p.T(fmt.Sprintf("ui.months_short.%d", item.Month)) }</small></span>
+			<div class="news-item-body">
+				@newsItemBody(p, item)
+			</div>
+		} else {
+			@newsItemBody(p, item)
+		}
 	</li>
+}
+
+templ newsItemBody(p *Page, item NewsCard) {
+	<a href={ templ.SafeURL(newsURL(item.ID)) } class="news-title" data-full={ item.Title }>
+		<i class="fa fa-megaphone"></i>
+		{ item.Title }
+		if !item.Read {
+			<span class="label label-primary">{ p.T("news.new") }</span>
+		}
+	</a>
+	<p class="news-excerpt">
+		<span class="news-excerpt-text">{ item.Excerpt }</span>
+		<a href={ templ.SafeURL(newsURL(item.ID)) }>{ p.T("news.read_more") }</a>
+	</p>
+	<small class="news-meta">
+		<span><i class="fa fa-clock-o"></i>{ " " }@When(item.Date)</span>
+		<span><i class="fa fa-eye" aria-label={ p.T("news.views") }></i> { fmt.Sprint(item.Views) }</span>
+	</small>
 }
 
 // NewsIndex is every published article, newest first.
@@ -206,7 +221,7 @@ templ NewsIndex(p *Page, d NewsIndexData) {
 				} else {
 					<ul class="plain-list news-list">
 						for _, item := range d.Items {
-							@newsItem(p, item)
+							@newsItem(p, item, true)
 						}
 					</ul>
 				}
