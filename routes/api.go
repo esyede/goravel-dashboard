@@ -24,7 +24,7 @@ func Api() {
 
 	// Read-only panel data for an admin's AI client.
 	mcpController := api.NewMcpController()
-	mcp := facades.Route().Middleware(middleware.Feature(services.FeatureMCP), middleware.AuthenticateMcp())
+	mcp := facades.Route().Middleware(frameworkmiddleware.Throttle("mcp"), middleware.Feature(services.FeatureMCP), middleware.AuthenticateMcp())
 	mcp.Post("/api/mcp", mcpController.Store)
 	mcp.Get("/api/mcp", mcpController.Show)
 }

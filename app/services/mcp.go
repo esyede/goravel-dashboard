@@ -344,9 +344,15 @@ func mcpActivityLog(args map[string]any) (any, error) {
 	}
 	rows := []map[string]any{}
 	for _, entry := range entries {
-		var properties any
+		var properties map[string]any
 		if len(entry.Properties) > 0 {
 			_ = json.Unmarshal([]byte(entry.Properties), &properties)
+		}
+		// Any IP address in them is masked too.
+		for key, value := range properties {
+			if ip, ok := value.(string); ok && (key == "ip" || strings.HasSuffix(key, "_ip")) {
+				properties[key] = MaskIP(ip)
+			}
 		}
 		rows = append(rows, map[string]any{
 			"at": entry.CreatedAt, "action": entry.Action, "actor": entry.ActorType, "actor_id": entry.ActorID,

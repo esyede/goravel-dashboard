@@ -20,6 +20,7 @@ type McpTokenRow struct {
 type McpTokensData struct {
 	Rows     []McpTokenRow
 	Endpoint string
+	RawToken string
 }
 
 func mcpTokenURL(id uint) string {
@@ -30,12 +31,12 @@ templ AdminMcpTokens(p *Page, d McpTokensData) {
 	@AdminShell(p) {
 		@ContentHeader(p, nil)
 		<section class="content">
-			if p.APIToken != "" {
+			if d.RawToken != "" {
 				<div class="alert alert-warning" x-data="{ copied: false }">
 					<h4>{ p.T("admin.mcp.raw_title") }</h4>
 					<p>{ p.T("admin.mcp.raw_warning") }</p>
 					<div class="input-group">
-						<input type="text" class="form-control text-mono" readonly value={ p.APIToken } data-mcp-token x-ref="token" x-on:focus="$el.select()"/>
+						<input type="text" class="form-control text-mono" readonly value={ d.RawToken } data-mcp-token x-ref="token" x-on:focus="$el.select()"/>
 						<span class="input-group-btn">
 							<button type="button" class="btn btn-warning" x-on:click="navigator.clipboard.writeText($refs.token.value).then(() => copied = true)">
 								<i class="fa fa-copy"></i>
@@ -45,7 +46,7 @@ templ AdminMcpTokens(p *Page, d McpTokensData) {
 						</span>
 					</div>
 					<p style="margin:12px 0 4px">{ p.T("admin.mcp.connect_hint") }</p>
-					<pre class="small no-margin" data-mcp-command>{ "claude mcp add --transport http admin-panel " + d.Endpoint + " --header \"Authorization: Bearer " + p.APIToken + "\"" }</pre>
+					<pre class="small no-margin" data-mcp-command>{ "claude mcp add --transport http admin-panel " + d.Endpoint + " --header \"Authorization: Bearer " + d.RawToken + "\"" }</pre>
 				</div>
 			}
 			<div class="row">

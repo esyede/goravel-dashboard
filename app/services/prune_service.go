@@ -43,6 +43,12 @@ func (r *PruneService) Prune() (PruneResult, error) {
 	}
 	result["admin_auth_tokens"] = res.RowsAffected
 
+	res, err = facades.Orm().Query().Where("expires_at < ?", tokenCutoff).Delete(&models.AdminMcpToken{})
+	if err != nil {
+		return result, err
+	}
+	result["admin_mcp_tokens"] = res.RowsAffected
+
 	if days := settings.Int(nil, "prune.notifications_days"); days > 0 {
 		cutoff := carbon.NewDateTime(now.Copy().SubDays(days))
 		deleted, err := pruneInBatches("notifications", func(query orm.Query) orm.Query {

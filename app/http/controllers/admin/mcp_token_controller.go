@@ -29,6 +29,9 @@ func (r *McpTokenController) Index(ctx http.Context) http.Response {
 	_ = facades.Orm().Query().Where("admin_id", admin.ID).OrderByDesc("id").Find(&tokens)
 
 	data := views.McpTokensData{Endpoint: support.AppURL() + "/api/mcp"}
+	if session := ctx.Request().Session(); session != nil {
+		data.RawToken, _ = session.Pull("flash.mcp_token").(string)
+	}
 	for _, token := range tokens {
 		data.Rows = append(data.Rows, views.McpTokenRow{
 			ID: token.ID, Name: token.Name,
@@ -58,6 +61,10 @@ func (r *McpTokenController) Store(ctx http.Context) http.Response {
 		support.FlashErrors(ctx, support.FlattenErrors(validator.Errors().All()))
 		return back
 	}
+	if strings.TrimSpace(ctx.Request().Input("name")) == "" {
+		support.FlashErrors(ctx, map[string]string{"name": "admin.mcp.name_required"})
+		return back
+	}
 
 	admin := support.Admin(ctx)
 	raw, token, err := services.CreateMcpToken(admin, strings.TrimSpace(ctx.Request().Input("name")))
@@ -69,7 +76,7 @@ func (r *McpTokenController) Store(ctx http.Context) http.Response {
 	if err := services.Log(ctx, "admin.mcp_token_created", "", nil, nil, map[string]any{"name": token.Name}); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
-	support.FlashApiToken(ctx, raw)
+	support.FlashMcpToken(ctx, raw)
 	support.FlashSuccess(ctx, "admin.mcp.created")
 
 	return back

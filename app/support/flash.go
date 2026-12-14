@@ -92,6 +92,13 @@ func FlattenErrors(all map[string]map[string]string) map[string]string {
 	return errors
 }
 
+// FlashMcpToken queues the one-time raw MCP token, for the MCP page alone.
+func FlashMcpToken(ctx http.Context, raw string) {
+	if session := ctx.Request().Session(); session != nil {
+		session.Put("flash.mcp_token", raw)
+	}
+}
+
 // FlashApiToken queues the one-time raw API token (I15, M14-3).
 func FlashApiToken(ctx http.Context, raw string) {
 	if session := ctx.Request().Session(); session != nil {

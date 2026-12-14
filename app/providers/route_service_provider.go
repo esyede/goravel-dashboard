@@ -135,6 +135,17 @@ func (receiver *RouteServiceProvider) configureRateLimiting() {
 		return limits
 	})
 
+	// Payment callbacks, per IP: anyone can post one, and each is recorded.
+	// A gateway retries a refused callback, so a burst is not lost.
+	facades.RateLimiter().ForWithLimits("webhooks", func(ctx http.Context) []http.Limit {
+		return []http.Limit{limit.PerMinute(240).By("ip:" + support.ClientIP(ctx)).Response(throttled("webhooks", "ip"))}
+	})
+
+	// The MCP endpoint, per IP, before a token is looked at.
+	facades.RateLimiter().ForWithLimits("mcp", func(ctx http.Context) []http.Limit {
+		return []http.Limit{limit.PerMinute(300).By("ip:" + support.ClientIP(ctx)).Response(throttled("mcp", "ip"))}
+	})
+
 	// api.rate_per_minute requests / minute / token (60 by default, §4.7);
 	// the key is a hash, never the raw secret.
 	facades.RateLimiter().ForWithLimits("api", func(ctx http.Context) []http.Limit {

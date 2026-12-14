@@ -195,5 +195,5 @@ func Web() {
 	// Payment gateway callbacks (/api/webhooks/{gateway}): never
 	// feature-gated (a payment that arrives after billing was switched off
 	// must still be recorded); signed by the gateway, no session.
-	facades.Route().Post(services.GatewayCallbackPath("{gateway}"), billingController.GatewayCallback)
+	facades.Route().Middleware(frameworkmiddleware.Throttle("webhooks")).Post(services.GatewayCallbackPath("{gateway}"), billingController.GatewayCallback)
 }

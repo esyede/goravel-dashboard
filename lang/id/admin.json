@@ -569,6 +569,7 @@
     "endpoint": "Endpoint",
     "endpoint_hint": "Streamable HTTP; kirim token sebagai Authorization: Bearer.",
     "created": "Token dibuat.",
-    "revoked": "Token dicabut."
+    "revoked": "Token dicabut.",
+    "name_required": "Beri nama token."
   }
 }

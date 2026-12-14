@@ -70,6 +70,9 @@ func (s *AdminMcpTestSuite) TestAdminsMintAndRevokeTheirTokens() {
 	s.switchOn(true)
 	s.Admin("Root", "root@example.com")
 	cookie := s.AdminLogin("root@example.com")
+	s.PostForm(cookie, "/admin/mcp", "name=+++").AssertFound()
+	tokens, _ := facades.Orm().Query().Model(&models.AdminMcpToken{}).Count()
+	s.Zero(tokens, "a blank name is refused")
 	s.PostForm(cookie, "/admin/mcp", "name=Claude+on+my+laptop").AssertFound()
 
 	page := s.Content(s.Get(cookie, "/admin/mcp"))
@@ -160,6 +163,12 @@ func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
 
 	calls, _ := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "admin.mcp_tool_called").Where("actor_type", "admin").Where("actor_id", admin.ID).Count()
 	s.Equal(int64(4), calls)
+
+	// An address kept in an entry's details is masked like the entry's own.
+	s.Require().Nil(facades.Orm().Query().Create(&models.ActivityLog{ActorType: "user", ActorID: &team.OwnerID, TeamID: &team.ID,
+		Action: "device.revoked_by_email", Category: "device", Properties: models.JSON(`{"ip":"198.51.100.9"}`)}))
+	audit := content(s.call(raw, 9, "tools/call", map[string]any{"name": "activity_log", "arguments": map[string]any{"team_id": team.ID}}))
+	s.Equal("198.51.100.x", audit["entries"].([]any)[0].(map[string]any)["properties"].(map[string]any)["ip"])
 
 	// Expired, or the admin suspended: the token no longer works.
 	carbon.SetTestNow(carbon.Now().AddDays(91))

@@ -114,7 +114,9 @@ func (r *McpController) call(ctx http.Context, message *rpcMessage) http.Respons
 
 	admin := ctx.Value("mcp_admin").(*models.Admin)
 	token := ctx.Value("mcp_token").(*models.AdminMcpToken)
-	props := map[string]any{"tool": name, "arguments": args, "token": token.Name}
+	// The arguments as given, cut short: a client may send anything.
+	given, _ := json.Marshal(args)
+	props := map[string]any{"tool": name, "arguments": support.Truncate(string(given), 500), "token": token.Name}
 	if err := services.LogAs(ctx, "admin", &admin.ID, "admin.mcp_tool_called", "", nil, nil, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
