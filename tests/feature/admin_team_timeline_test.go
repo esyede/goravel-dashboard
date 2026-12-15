@@ -67,7 +67,9 @@ func (s *AdminTeamTimelineTestSuite) TestTheTeamPageTellsWhatHappenedToTheTeam()
 	}
 
 	page := s.Content(s.Get(s.AdminLogin("root@example.com"), fmt.Sprintf("/admin/teams/%d", team.ID)))
-	s.Contains(page, `data-event="activity"`)
+	s.Contains(page, `<table class="table table-hover activity-table" data-timeline>`)
+	s.Contains(page, `<tr data-event="activity">`)
+	s.Contains(page, `<tr data-event="notification">`)
 	s.Contains(page, "bank transfer")
 	s.Contains(page, "Invoice raised")
 	s.Contains(page, "Invoice paid")

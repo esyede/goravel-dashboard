@@ -183,7 +183,7 @@ func (r *TeamController) timeline(ctx http.Context, p *views.Page, team *models.
 	}
 	for _, event := range events {
 		row := views.TimelineRow{
-			Kind: event.Kind, At: appsupport.AdminStamp(event.At, "H:i"), Day: appsupport.AdminStamp(event.At, "Y-m-d").Text,
+			Kind: event.Kind, At: appsupport.AdminStamp(event.At, "Y-m-d H:i"),
 			InvoiceID: event.InvoiceID, Number: event.Number, Status: event.Status, Outcome: event.Outcome,
 			UserID: event.UserID, To: event.To, Title: event.Title,
 		}

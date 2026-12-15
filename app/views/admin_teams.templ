@@ -114,7 +114,6 @@ type TeamShowData struct {
 // TimelineRow is one event on a team's timeline, ready to show.
 type TimelineRow struct {
 	Kind      string
-	Day       string
 	At        support.Stamp
 	Actor     string
 	ActorType string
@@ -141,63 +140,33 @@ func invoiceAdminURL(number string) string {
 	return "/admin/billing/invoices/" + number
 }
 
-func timelineIcon(row TimelineRow) string {
+templ timelineActivity(p *Page, row TimelineRow) {
 	switch row.Kind {
-	case "activity":
-		if row.ActorType == "admin" {
-			return "fa fa-shield bg-warning"
-		}
-		return "fa fa-user bg-info"
-	case "invoice_created":
-		return "fa fa-file-text-o bg-gray"
-	case "invoice_paid":
-		return "fa fa-check bg-success"
-	case "payment":
-		switch row.Outcome {
-		case "paid":
-			return "fa fa-credit-card bg-success"
-		case "closed":
-			return "fa fa-credit-card bg-gray"
-		}
-		return "fa fa-credit-card bg-danger"
-	}
-
-	return "fa fa-bell bg-purple"
-}
-
-templ timelineItem(p *Page, row TimelineRow) {
-	<i class={ timelineIcon(row) }></i>
-	<div class="timeline-item">
-		<span class="time">@When(row.At)</span>
-		<p class="timeline-header">
-			switch row.Kind {
-				case "activity":
-					if row.ActorType == "user" && row.ActorID != 0 {
-						<a href={ templ.SafeURL(userURL(row.ActorID, "")) }>{ row.Actor }</a>
-					} else {
-						<a>{ row.Actor }</a>
-					}
-					{ " " + row.Label }
-				case "invoice_created", "invoice_paid":
-					{ p.T("admin.teams.timeline." + row.Kind) + " " }
-					<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
-					if row.Kind == "invoice_created" {
-						{ " " }
-						<span class={ "label", invoiceStatusClass(row.Status) }>{ p.T("billing.invoice.statuses." + row.Status) }</span>
-					}
-				case "payment":
-					<span class={ "label", paymentOutcomeClass(row.Outcome) } data-outcome={ row.Outcome }>{ p.T("billing.admin.outcomes." + row.Outcome) }</span>
-					{ " " }
-					<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
-				default:
-					{ p.T("admin.teams.timeline.notified") + " " }
-					<a href={ templ.SafeURL(userURL(row.UserID, "")) }>{ orDefault(row.To, "—") }</a>{ ": " + row.Title }
+		case "activity":
+			if row.ActorType == "user" && row.ActorID != 0 {
+				<a href={ templ.SafeURL(userURL(row.ActorID, "")) }><strong>{ row.Actor }</strong></a>
+			} else {
+				<strong>{ row.Actor }</strong>
 			}
-		</p>
-		if row.Detail != "" {
-			<div class="timeline-body">{ row.Detail }</div>
-		}
-	</div>
+			{ " " + row.Label }
+		case "invoice_created", "invoice_paid":
+			{ p.T("admin.teams.timeline." + row.Kind) + " " }
+			<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
+			if row.Kind == "invoice_created" {
+				{ " " }
+				<span class={ "label", invoiceStatusClass(row.Status) }>{ p.T("billing.invoice.statuses." + row.Status) }</span>
+			}
+		case "payment":
+			<span class={ "label", paymentOutcomeClass(row.Outcome) } data-outcome={ row.Outcome }>{ p.T("billing.admin.outcomes." + row.Outcome) }</span>
+			{ " " }
+			<a href={ templ.SafeURL(invoiceAdminURL(row.Number)) }>{ row.Number }</a>
+		default:
+			{ p.T("admin.teams.timeline.notified") + " " }
+			<a href={ templ.SafeURL(userURL(row.UserID, "")) }><strong>{ orDefault(row.To, "—") }</strong></a>{ ": " + row.Title }
+	}
+	if row.Detail != "" {
+		<span class="text-muted">{ " · " + row.Detail }</span>
+	}
 }
 
 templ teamTimeline(p *Page, d TeamShowData) {
@@ -206,22 +175,28 @@ templ teamTimeline(p *Page, d TeamShowData) {
 			<div class="box-heading"><h3 class="box-title">{ p.T("admin.teams.timeline.title") }</h3><p class="box-subtitle">{ p.T("admin.teams.timeline.subtitle") }</p></div>
 			<div class="box-tools"><a href={ templ.SafeURL(fmt.Sprintf("/admin/activity-logs?team=%d", d.Team.ID)) } class="btn btn-default btn-xs"><i class="fa fa-file-text-o"></i> { p.T("admin.teams.timeline.full_log") }</a></div>
 		</div>
-		<div class="box-body">
-			if len(d.Timeline) == 0 {
-				@EmptyState("clock-o", p.T("admin.teams.timeline.empty"), "", nil)
-			} else {
-				<ul class="timeline" data-timeline>
-					for i, row := range d.Timeline {
-						if i == 0 || row.Day != d.Timeline[i-1].Day {
-							<li class="time-label"><span>{ row.Day }</span></li>
+		if len(d.Timeline) == 0 {
+			<div class="box-body">@EmptyState("clock-o", p.T("admin.teams.timeline.empty"), "", nil)</div>
+		} else {
+			<div class="box-body no-padding">
+				<table class="table table-hover activity-table" data-timeline>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("ui.activity.when") }</th>
+							<th scope="col">{ p.T("ui.activity.what") }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range d.Timeline {
+							<tr data-event={ row.Kind }>
+								<td class="text-muted activity-when">@activityWhen(row.At)</td>
+								<td class="activity-what">@timelineActivity(p, row)</td>
+							</tr>
 						}
-						<li data-event={ row.Kind }>
-							@timelineItem(p, row)
-						</li>
-					}
-				</ul>
-			}
-		</div>
+					</tbody>
+				</table>
+			</div>
+		}
 		if d.OlderURL != "" || d.Paged {
 			<div class="box-footer">
 				if d.Paged {
