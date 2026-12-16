@@ -1,0 +1,77 @@
+package views
+
+import (
+	"strconv"
+
+	"goravel/app/services"
+)
+
+templ documentationLink(path, label string) {
+	<a class="btn btn-default btn-sm" href={ templ.SafeURL(path) }><i class="fa fa-book" aria-hidden="true"></i> { label }</a>
+}
+
+templ ApiDocumentation(p *Page, endpoint string) {
+	@Shell(p) {
+		@ContentHeader(p, documentationLink(p.TeamURL("/settings/api"), p.T("team.settings.api.title")))
+		<section class="content">
+			@Box(BoxProps{Title: p.T("developers.api.start")}) {
+				<p>{ p.T("developers.api.intro") }</p>
+				<p>{ p.T("developers.api.token") }</p>
+				<pre><code>{ "curl -H \"Authorization: Bearer $API_TOKEN\" \"" + endpoint + "/me\"" }</code></pre>
+				<p>{ p.T("developers.api.example") }</p>
+				<pre class="no-margin"><code>{ `{"data":{"id":1,"name":"Budi","email":"budi@example.test","locale":"id","team":{"id":` + strconv.FormatUint(uint64(p.Team.ID), 10) + `,"name":"Example Team"}}}` }</code></pre>
+			}
+			@Box(BoxProps{Title: p.T("developers.api.endpoints")}) {
+				<dl>
+					<dt><code>GET /api/v1/me</code></dt><dd>{ p.T("developers.api.me") }</dd>
+					<dt><code>{ "GET /api/v1" + p.TeamURL("") }</code></dt><dd>{ p.T("developers.api.team") }</dd>
+					<dt><code>{ "GET /api/v1" + p.TeamURL("/members") + "?page=1" }</code></dt><dd>{ p.T("developers.api.members") }</dd>
+				</dl>
+				<p class="no-margin">{ p.T("developers.api.pagination") }</p>
+			}
+			@documentationErrors(p, "developers.api.not_found", "developers.api.forbidden")
+		</section>
+	}
+}
+
+templ McpDocumentation(p *Page, endpoint string) {
+	@AdminShell(p) {
+		@ContentHeader(p, documentationLink("/admin/mcp", p.T("admin.mcp.tokens")))
+		<section class="content">
+			@Box(BoxProps{Title: p.T("developers.mcp.connect")}) {
+				<p>{ p.T("developers.mcp.intro") }</p>
+				<p>{ p.T("developers.mcp.token") }</p>
+				<dl>
+					<dt>{ p.T("admin.mcp.endpoint") }</dt><dd><code>{ endpoint }</code></dd>
+					<dt>Transport</dt><dd>Streamable HTTP</dd>
+					<dt>Authorization</dt><dd><code>Bearer &lt;MCP_TOKEN&gt;</code></dd>
+				</dl>
+				<p>{ p.T("developers.mcp.example") }</p>
+				<pre><code>{ "claude mcp add --transport http admin-panel \"" + endpoint + "\" --header \"Authorization: Bearer $MCP_TOKEN\"" }</code></pre>
+				<p class="no-margin">{ p.T("developers.mcp.verify") }</p>
+			}
+			@Box(BoxProps{Title: p.T("developers.mcp.tools")}) {
+				<dl class="no-margin">
+					for _, tool := range services.McpTools() {
+						{{ name, _ := tool["name"].(string) }}
+						<dt><code>{ name }</code></dt><dd>{ p.T("developers.mcp.tool." + name) }</dd>
+					}
+				</dl>
+			}
+			@documentationErrors(p, "developers.mcp.not_found", "")
+		</section>
+	}
+}
+
+templ documentationErrors(p *Page, notFound, forbidden string) {
+	@Box(BoxProps{Title: p.T("developers.errors")}) {
+		<dl class="no-margin">
+			<dt>401</dt><dd>{ p.T("developers.unauthorized") }</dd>
+			if forbidden != "" {
+				<dt>403</dt><dd>{ p.T(forbidden) }</dd>
+			}
+			<dt>404</dt><dd>{ p.T(notFound) }</dd>
+			<dt>429</dt><dd>{ p.T("developers.rate_limit") }</dd>
+		</dl>
+	}
+}

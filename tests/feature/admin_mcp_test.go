@@ -64,6 +64,7 @@ func (s *AdminMcpTestSuite) TestTheEndpointIsClosedUntilTheFeatureIsOn() {
 	s.Require().Nil(err)
 	s.rpc(raw, nil, `{"jsonrpc":"2.0","id":1,"method":"ping"}`).AssertNotFound()
 	s.Get(s.AdminLogin("root@example.com"), "/admin/mcp").AssertNotFound()
+	s.Get(s.AdminLogin("root@example.com"), "/admin/mcp/docs").AssertNotFound()
 }
 
 func (s *AdminMcpTestSuite) TestAdminsMintAndRevokeTheirTokens() {
@@ -77,6 +78,11 @@ func (s *AdminMcpTestSuite) TestAdminsMintAndRevokeTheirTokens() {
 
 	page := s.Content(s.Get(cookie, "/admin/mcp"))
 	s.Contains(page, "Claude on my laptop")
+	s.Contains(page, "/admin/mcp/docs")
+	docs := s.Get(cookie, "/admin/mcp/docs")
+	docs.AssertOk()
+	s.Contains(s.Content(docs), "Bearer $MCP_TOKEN")
+	s.Contains(s.Content(docs), "find_users")
 	s.Contains(page, "claude mcp add --transport http")
 	raw := regexp.MustCompile(`mcp_[0-9a-f]{64}`).FindString(page)
 	s.Require().NotEmpty(raw, "the raw token is shown once")

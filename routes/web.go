@@ -168,6 +168,7 @@ func Web() {
 	team.Get("/teams/{team}/settings/general", teamController.SettingsGeneral)
 	apiTokens := teamFeature(services.FeatureAPI)
 	apiTokens.Get("/teams/{team}/settings/api", teamController.SettingsApi)
+	apiTokens.Get("/teams/{team}/settings/api/docs", teamController.ApiDocumentation)
 	// A token outlives an impersonation and acts as the user: an admin
 	// viewing as them cannot mint one (I10).
 	apiTokens.Middleware(middleware.NotImpersonating("", "team.api.impersonating")).Post("/teams/{team}/settings/api", teamController.StoreApiToken)

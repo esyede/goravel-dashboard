@@ -457,10 +457,13 @@ templ TeamAPI(p *Page, d TokensData) {
 
 templ apiActions(p *Page, d TokensData) {
 	<span class="text-muted small" data-token-usage>{ p.Tf("team.settings.api.usage", map[string]string{"used": strconv.Itoa(d.Active), "limit": strconv.Itoa(d.Limit)}) }</span>
+	@documentationLink(p.TeamURL("/settings/api/docs"), p.T("developers.api.title"))
 	if d.Active >= d.Limit {
-		<button type="button" class="btn btn-primary btn-sm" disabled title={ p.Tf("team.settings.api.limit_reached", map[string]string{"n": strconv.Itoa(d.Limit)}) }>
-			<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
-		</button>
+		<span tabindex="0" title={ p.Tf("team.settings.api.limit_reached", map[string]string{"n": strconv.Itoa(d.Limit)}) }>
+			<button type="button" class="btn btn-primary btn-sm" disabled>
+				<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }
+			</button>
+		</span>
 	} else {
 		<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal">
 			<i class="fa fa-plus"></i> { p.T("team.settings.api.create") }

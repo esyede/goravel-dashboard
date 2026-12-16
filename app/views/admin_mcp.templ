@@ -29,7 +29,7 @@ func mcpTokenURL(id uint) string {
 
 templ AdminMcpTokens(p *Page, d McpTokensData) {
 	@AdminShell(p) {
-		@ContentHeader(p, nil)
+		@ContentHeader(p, documentationLink("/admin/mcp/docs", p.T("developers.mcp.title")))
 		<section class="content">
 			if d.RawToken != "" {
 				<div class="alert alert-warning" x-data="{ copied: false }">

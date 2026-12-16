@@ -140,6 +140,7 @@ func (s *ApiTokensUITestSuite) TestPageGatedToManagers() {
 
 	res := s.Get(cookie, s.page)
 	res.AssertForbidden()
+	s.Get(cookie, s.page+"/docs").AssertForbidden()
 
 	s.PostForm(cookie, s.page, url.Values{"name": {"Nope"}}.Encode()).AssertFound()
 	follow := s.Content(s.Get(cookie, s.page))
@@ -154,7 +155,11 @@ func (s *ApiTokensUITestSuite) TestPageGatedToManagers() {
 	row.Role = services.RoleAdmin
 	s.Nil(facades.Orm().Query().Save(&row))
 
-	s.Get(cookie, s.page).AssertOk()
+	s.Contains(s.Content(s.Get(cookie, s.page)), s.page+"/docs")
+	docs := s.Get(cookie, s.page+"/docs")
+	docs.AssertOk()
+	s.Contains(s.Content(docs), "Bearer $API_TOKEN")
+	s.Contains(s.Content(docs), fmt.Sprintf("/api/v1/teams/%d/members?page=1", s.team.ID))
 	s.PostForm(cookie, s.page, url.Values{"name": {"Audit"}}.Encode()).AssertFound()
 
 	count, err = facades.Orm().Query().Model(&models.ApiToken{}).Count()
@@ -211,7 +216,8 @@ func (s *ApiTokensUITestSuite) TestTeamHoldsUpToItsLimitOfWorkingTokens() {
 
 	body := s.Content(s.Get(cookie, s.page))
 	s.Contains(body, "2 of 2 active keys")
-	s.Contains(body, `disabled title="This team already has 2 active API keys`)
+	s.Contains(body, `tabindex="0" title="This team already has 2 active API keys`)
+	s.Contains(body, `class="btn btn-primary btn-sm" disabled`)
 
 	res := s.PostForm(cookie, s.page, "name=Three")
 	s.Equal(s.page, res.Headers().Get("Location"))

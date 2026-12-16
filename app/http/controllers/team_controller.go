@@ -610,6 +610,16 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 	return rows
 }
 
+func (r *TeamController) ApiDocumentation(ctx http.Context) http.Response {
+	if !r.canManageTokens(ctx) {
+		return views.MemberErrorPage(ctx, http.StatusForbidden)
+	}
+	p := r.teamPage(ctx, "developers.api.title", "")
+	p.Crumbs = append(p.Crumbs[:1], views.Crumb{Label: p.T("team.settings.api.title"), Href: p.TeamURL("/settings/api")}, views.Crumb{Label: p.Title})
+
+	return views.Render(ctx, http.StatusOK, views.ApiDocumentation(p, support.AppURL()+"/api/v1"))
+}
+
 // SettingsApi renders the team's API token page (§6, I15, M14-3) — owner or
 // manage_settings only.
 func (r *TeamController) SettingsApi(ctx http.Context) http.Response {

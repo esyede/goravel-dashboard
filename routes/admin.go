@@ -76,6 +76,7 @@ func Admin() {
 	logs.Delete("/admin/logs/{file}", logController.Destroy)
 	mcp := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureMCP))
 	mcp.Get("/admin/mcp", mcpTokenController.Index)
+	mcp.Get("/admin/mcp/docs", mcpTokenController.Documentation)
 	mcp.Post("/admin/mcp", mcpTokenController.Store)
 	mcp.Delete("/admin/mcp/{token}", mcpTokenController.Destroy)
 	backups := facades.Route().Middleware(middleware.AuthenticateAdmin(), middleware.RequireAdminTwoFactor(), middleware.Feature(services.FeatureBackup))

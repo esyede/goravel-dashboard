@@ -50,6 +50,14 @@ func (r *McpTokenController) Index(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminMcpTokens(p, data))
 }
 
+func (r *McpTokenController) Documentation(ctx http.Context) http.Response {
+	p := views.NewAdminPage(ctx)
+	p.Title = p.T("developers.mcp.title")
+	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"}, {Label: p.T("admin.mcp.title"), Href: "/admin/mcp"}, {Label: p.Title}}
+
+	return views.Render(ctx, http.StatusOK, views.McpDocumentation(p, support.AppURL()+"/api/mcp"))
+}
+
 func (r *McpTokenController) Store(ctx http.Context) http.Response {
 	back := ctx.Response().Redirect(http.StatusFound, "/admin/mcp")
 	validator, err := ctx.Request().Validate(map[string]any{"name": "required|string|max:100"})

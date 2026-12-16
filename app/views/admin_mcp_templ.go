@@ -65,7 +65,7 @@ func AdminMcpTokens(p *Page, d McpTokensData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ContentHeader(p, nil).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ContentHeader(p, documentationLink("/admin/mcp/docs", p.T("developers.mcp.title"))).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
