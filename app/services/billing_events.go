@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/goravel/framework/contracts/database/orm"
@@ -251,8 +252,17 @@ func (r *BillingService) reconcile() int {
 	}
 	checked := 0
 	for i := range open {
-		if _, err := r.SyncInvoice(&open[i]); err != nil {
-			facades.Log().Warning(fmt.Sprintf("billing run: payment status of %s: %v", open[i].Number, err))
+		invoice := &open[i]
+		if _, err := r.SyncInvoice(invoice); err != nil {
+			if errors.Is(err, ErrGatewayNotConfigured) {
+				gateway := deref(invoice.Gateway)
+				key := "billing:reconcile:gateway-not-configured:" + gateway
+				if facades.Cache().Add(key, true, time.Hour) {
+					facades.Log().Warning(fmt.Sprintf("billing run: payment gateway %s not configured (invoice %s)", gateway, invoice.Number))
+				}
+				continue
+			}
+			facades.Log().Warning(fmt.Sprintf("billing run: payment status of %s: %v", invoice.Number, err))
 			continue
 		}
 		checked++
