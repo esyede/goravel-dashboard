@@ -34,9 +34,10 @@ const (
 // the transaction signature exactly as documented.
 type fakeTripay struct {
 	*httptest.Server
-	mu       sync.Mutex
-	created  []map[string]string
-	refCount int
+	mu              sync.Mutex
+	created         []map[string]string
+	loseCreateReply bool
+	refCount        int
 	// detailStatus is what /transaction/detail reports ("" = UNPAID).
 	detailStatus string
 }
@@ -73,13 +74,30 @@ func (f *fakeTripay) handle(w http.ResponseWriter, r *http.Request) {
 		f.created = append(f.created, form)
 		f.refCount++
 		ref := fmt.Sprintf("T0001REF%04d", f.refCount)
+		lost := f.loseCreateReply
+		f.loseCreateReply = false
 		f.mu.Unlock()
+		if lost {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "", "data": map[string]any{
 			"reference": ref, "merchant_ref": form["merchant_ref"], "payment_method": form["method"], "payment_name": "BRI Virtual Account",
 			"amount": json.Number(form["amount"]), "fee_customer": 0, "pay_code": "57585748548596587", "checkout_url": "https://tripay.co.id/checkout/" + ref,
 			"status": "UNPAID", "expired_time": carbon.Now().AddDay().Timestamp(),
 			"instructions": []map[string]any{{"title": "Internet Banking", "steps": []string{"Login", "Pay <b>57585748548596587</b>"}}},
 		}})
+	case "/merchant/transactions":
+		f.mu.Lock()
+		rows := []map[string]any{}
+		for i, form := range f.created {
+			if form["merchant_ref"] == r.URL.Query().Get("merchant_ref") {
+				rows = append(rows, map[string]any{"reference": fmt.Sprintf("T0001REF%04d", i+1),
+					"merchant_ref": form["merchant_ref"], "status": "UNPAID", "fee_customer": 0, "pay_code": "57585748548596587"})
+			}
+		}
+		f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": rows})
 	case "/transaction/detail":
 		f.mu.Lock()
 		status := f.detailStatus
@@ -132,7 +150,9 @@ func (s *BillingTestSuite) TearDownSuite() {
 
 func (s *BillingTestSuite) SetupTest() {
 	s.TruncateAllTables()
-	s.tripay.created, s.tripay.detailStatus = nil, ""
+	s.tripay.mu.Lock()
+	s.tripay.created, s.tripay.detailStatus, s.tripay.refCount, s.tripay.loseCreateReply = nil, "", 0, false
+	s.tripay.mu.Unlock()
 	s.billing = services.NewBillingService()
 	// TriPay credentials as saved on Settings › Features › Billing.
 	s.Empty(services.NewSettingsService().Update(map[string]string{
@@ -783,7 +803,7 @@ func (s *BillingTestSuite) paymentEvents(invoice *models.Invoice) []string {
 	return out
 }
 
-// Every word from the gateway is recorded with what billing made of it.
+// Payment outcomes are recorded without storing raw webhook bodies.
 func (s *BillingTestSuite) TestPaymentEventsAreRecorded() {
 	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
 	s.Require().Nil(err)
@@ -801,7 +821,7 @@ func (s *BillingTestSuite) TestPaymentEventsAreRecorded() {
 	s.Require().Nil(facades.Orm().Query().Where("outcome", services.PaymentOutcomeSignature).FirstOrFail(&forged))
 	s.Nil(forged.InvoiceID)
 	s.NotNil(forged.IP)
-	s.Len(*forged.Payload, 2048)
+	s.Nil(forged.Payload)
 	var applied models.PaymentEvent
 	s.Require().Nil(facades.Orm().Query().Where("outcome", services.PaymentOutcomePaid).FirstOrFail(&applied))
 	s.Equal("T0001REF0001", *applied.Reference)
@@ -898,4 +918,25 @@ func (s *BillingTestSuite) TestAdminsMarkManyInvoicesPaidByHand() {
 		s.Equal(models.InvoicePaid, paid.Status)
 		s.Equal("manual:"+number, *paid.GatewayReference)
 	}
+}
+
+func (s *BillingTestSuite) TestRetryRecoversTheOriginalGatewayAttempt() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().NoError(err)
+	s.tripay.mu.Lock()
+	s.tripay.loseCreateReply = true
+	s.tripay.mu.Unlock()
+
+	s.Require().Error(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+	pending := s.lastInvoice()
+	s.Require().NotNil(pending.PendingPaymentGateway)
+	s.Require().NoError(s.billing.Pay(s.owner, s.team, pending, "BRIVA"))
+	recovered := s.lastInvoice()
+	s.Require().NotNil(recovered.GatewayReference)
+	s.Equal("T0001REF0001", *recovered.GatewayReference)
+	s.Equal(1, recovered.Attempts)
+	s.Nil(recovered.PendingPaymentGateway)
+	s.tripay.mu.Lock()
+	s.Len(s.tripay.created, 1)
+	s.tripay.mu.Unlock()
 }

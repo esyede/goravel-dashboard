@@ -63,6 +63,19 @@ app port. Probes: `GET /up` is liveness (`200` while the process serves, nothing
 the load balancer at `/ready` and restarts at `/up`; `SHUTDOWN_DRAIN_SECONDS` (e.g. `5`) keeps serving
 that long after SIGTERM so the balancer sees `/ready` fail first.
 
+## Access logs and payment recovery
+
+Configure the load balancer and reverse proxy to redact token-bearing paths, including
+member and admin magic links, invitations and device revocation links. Access and error logs
+should omit bearer headers, cookies and query strings. Keep `APP_DEBUG=false` on public
+instances. Go's framework request logger prints the full path when debug mode is enabled.
+
+A payment attempt with an uncertain gateway response keeps its merchant reference. A retry and
+the billing scheduler look up that reference in TriPay. An empty lookup leaves the attempt
+pending. Check the merchant dashboard by that exact reference before resolving the invoice
+manually, especially if a transaction might still be payable. Keep the billing scheduler
+running so pending lookups and receipt emails can be retried.
+
 ## Email and spam
 
 The login and register forms mail a link to any address typed in, as any signup that confirms the

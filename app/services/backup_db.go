@@ -21,6 +21,9 @@ import (
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/postgres"
+
+	"goravel/app/models"
+	"goravel/app/support"
 )
 
 // The database part of a backup, through the Goravel schema and query
@@ -137,6 +140,10 @@ func dumpTables() ([]string, error) {
 // dumped without its parent, and the upload list matches the dump. MySQL's
 // default REPEATABLE READ and SQLite's transactions already give that view;
 // PostgreSQL needs asking for it.
+var restoredCredentials = map[string]bool{
+	"auth_tokens": true, "admin_auth_tokens": true, "api_tokens": true, "admin_mcp_tokens": true,
+}
+
 func dumpSnapshot(archive *zip.Writer) (map[string]int64, []string, error) {
 	tables, err := dumpTables()
 	if err != nil {
@@ -161,6 +168,9 @@ func dumpSnapshot(archive *zip.Writer) (map[string]int64, []string, error) {
 	}
 	counts := map[string]int64{}
 	for _, table := range tables {
+		if restoredCredentials[table] {
+			continue
+		}
 		count, err := dumpTable(tx, archive, table)
 		if err != nil {
 			return nil, nil, fmt.Errorf("dump %s: %w", table, err)
@@ -391,7 +401,7 @@ func restoreDatabase(archive *zip.Reader) (map[string]int64, error) {
 		}
 		for _, table := range ordered {
 			entry := entries[table]
-			if entry == nil {
+			if entry == nil || restoredCredentials[table] {
 				continue
 			}
 			count, err := restoreTable(tx, table, entry)
@@ -400,7 +410,17 @@ func restoreDatabase(archive *zip.Reader) (map[string]int64, error) {
 			}
 			counts[table] = count
 		}
-		return resetSequences(tx, ordered)
+		if err := resetSequences(tx, ordered); err != nil {
+			return err
+		}
+		if _, err := tx.Where("key", RestoreSessionEpoch).Delete(&models.Setting{}); err != nil {
+			return err
+		}
+		epoch, _, err := support.GenerateToken()
+		if err != nil {
+			return err
+		}
+		return tx.Create(&models.Setting{Key: RestoreSessionEpoch, Group: "security", Value: models.JSON(strconv.Quote(epoch))})
 	})
 
 	return counts, err

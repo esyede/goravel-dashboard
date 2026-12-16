@@ -665,3 +665,23 @@ func (s *BackupTestSuite) TestHealthDetectsFailureStalenessAndMissingArchive() {
 	s.Require().NoError(err)
 	s.Equal("the latest complete archive is absent from the backup disk", issue)
 }
+
+func (s *BackupTestSuite) TestRestoreInvalidatesOldCredentialsAndSessions() {
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+	user := s.User("Member", "member@saas.test")
+	link, err := services.NewAuthService().RequestMagicLink(user.Email)
+	s.Require().NoError(err)
+	s.Get(admin, "/admin/dashboard").AssertOk()
+
+	result, err := services.NewBackupService().Run()
+	s.Require().NoError(err)
+	_, err = services.NewBackupService().Restore(filepath.Join(s.backups, services.BackupFolder, result.Name), false)
+	s.Require().NoError(err)
+
+	_, _, err = services.NewAuthService().ConsumeMagicLink(link, "en")
+	s.ErrorIs(err, services.ErrInvalidLink)
+	s.Get(admin, "/admin/dashboard").AssertFound()
+	fresh := s.AdminLogin("admin@saas.test")
+	s.Get(fresh, "/admin/dashboard").AssertOk()
+}

@@ -87,10 +87,18 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 		if err := lockTeam(tx, team.ID); err != nil {
 			return err
 		}
-		if hasPendingIn(tx, team, email) {
+		pending, err := hasPendingIn(tx, team, email)
+		if err != nil {
+			return err
+		}
+		if pending {
 			return ErrInvitationPending
 		}
-		if slotsUsedIn(tx, team) >= limit {
+		used, err := slotsUsedIn(tx, team)
+		if err != nil {
+			return err
+		}
+		if used >= limit {
 			return ErrTeamMemberLimit
 		}
 		if err := spendDailyInviteMail(team); err != nil {
@@ -146,8 +154,14 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 			return err
 		}
 		// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
-		if support.TokenExpired(invitation.ExpiresAt) && slotsUsedIn(tx, team) >= limit {
-			return ErrTeamMemberLimit
+		if support.TokenExpired(invitation.ExpiresAt) {
+			used, err := slotsUsedIn(tx, team)
+			if err != nil {
+				return err
+			}
+			if used >= limit {
+				return ErrTeamMemberLimit
+			}
 		}
 		// Only from the token this request loaded: a double submit rotates
 		// (and mails) once.
@@ -211,6 +225,7 @@ func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invita
 
 	if _, err := facades.Orm().Query().
 		Where("id", invitation.ID).WhereNull("accepted_at").
+		Where("token_hash", invitation.TokenHash).Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
 		Delete(&models.TeamInvitation{}); err != nil {
 		return fmt.Errorf("revoke invitation: %w", err)
 	}
@@ -287,6 +302,7 @@ func (r *InvitationService) decline(invitation *models.TeamInvitation) (*models.
 func (r *InvitationService) dropInvitation(invitation *models.TeamInvitation) error {
 	result, err := facades.Orm().Query().
 		Where("id", invitation.ID).WhereNull("accepted_at").
+		Where("token_hash", invitation.TokenHash).Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
 		Delete(&models.TeamInvitation{})
 	if err != nil {
 		return fmt.Errorf("drop invitation: %w", err)
@@ -345,24 +361,27 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 	limit := int64(TeamLimit(&team, LimitTeamInvites))
 	joinLimit := int64(NewSettingsService().Int(nil, "limits.teams_joined_per_user"))
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
-		// The member's row lock serialises their accepts, so two invitations
-		// accepted at once cannot pass the join limit.
-		var locked models.User
-		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
-			return fmt.Errorf("lock user: %w", err)
-		}
 		// The team row lock serialises accepts and invites, so the seat
 		// count below cannot be raced past the cap (I4). Both locks come
 		// before any plain read: MySQL fixes its snapshot at the first one.
 		if err := lockTeam(tx, team.ID); err != nil {
 			return err
 		}
+		// The member's row lock serialises their accepts, so two invitations
+		// accepted at once cannot pass the join limit.
+		var locked models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().First(&locked); err != nil {
+			return fmt.Errorf("lock user: %w", err)
+		}
+		if locked.ID == 0 || locked.SuspendedAt != nil || NormalizeEmail(locked.Email) != NormalizeEmail(invitation.Email) {
+			return ErrInvitationEmailMismatch
+		}
 		if joinedTeams(tx, user) >= joinLimit {
 			return ErrInvitationJoinLimit
 		}
 		// Claim the invitation atomically so a link can never be used twice (I3, I5).
 		result, err := tx.Table("team_invitations").
-			Where("id = ? AND accepted_at IS NULL", invitation.ID).
+			Where("id = ? AND accepted_at IS NULL AND token_hash = ? AND expires_at > ?", invitation.ID, invitation.TokenHash, carbon.NewDateTime(carbon.Now())).
 			Update("accepted_at", carbon.NewDateTime(carbon.Now()))
 		if err != nil {
 			return fmt.Errorf("mark invitation accepted: %w", err)
@@ -381,7 +400,10 @@ func (r *InvitationService) accept(user *models.User, invitation *models.TeamInv
 
 		// unique(team_id, user_id) turns away a second accept meanwhile.
 		if err := tx.Create(&models.TeamUser{TeamID: team.ID, UserID: user.ID, Role: role}); err != nil {
-			return ErrInvitationAlreadyMember
+			if support.UniqueViolation(err) {
+				return ErrInvitationAlreadyMember
+			}
+			return fmt.Errorf("create membership: %w", err)
 		}
 		// With the membership: a failure here must not leave the member
 		// joined but still looking at their old team.
@@ -427,14 +449,18 @@ func (r *InvitationService) PendingCount(team *models.Team) int64 {
 // SlotsUsed counts invited seats — accepted non-owner members + live
 // invitations — against TeamLimit(team, LimitTeamInvites) (I4, D24).
 func (r *InvitationService) SlotsUsed(team *models.Team) int64 {
-	return slotsUsedIn(facades.Orm().Query(), team)
+	used, err := slotsUsedIn(facades.Orm().Query(), team)
+	if err != nil {
+		facades.Log().Error(err.Error())
+	}
+	return used
 }
 
-func slotsUsedIn(tx orm.Query, team *models.Team) int64 {
+func slotsUsedIn(tx orm.Query, team *models.Team) (int64, error) {
 	members, err := tx.Model(&models.TeamUser{}).
 		Where("team_id", team.ID).Where("user_id <> ?", team.OwnerID).Count()
 	if err != nil {
-		members = 0
+		return 0, fmt.Errorf("count team members: %w", err)
 	}
 
 	pending, err := tx.Model(&models.TeamInvitation{}).
@@ -443,14 +469,14 @@ func slotsUsedIn(tx orm.Query, team *models.Team) int64 {
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
 		Count()
 	if err != nil {
-		pending = 0
+		return 0, fmt.Errorf("count pending team invitations: %w", err)
 	}
 
-	return members + pending
+	return members + pending, nil
 }
 
 // hasPending reports whether a live invitation already exists for the email (I3).
-func hasPendingIn(tx orm.Query, team *models.Team, email string) bool {
+func hasPendingIn(tx orm.Query, team *models.Team, email string) (bool, error) {
 	total, err := tx.Model(&models.TeamInvitation{}).
 		Where("team_id", team.ID).
 		Where("email", email).
@@ -458,7 +484,7 @@ func hasPendingIn(tx orm.Query, team *models.Team, email string) bool {
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
 		Count()
 
-	return err == nil && total > 0
+	return total > 0, err
 }
 
 // HasPendingForEmail reports whether a live invitation waits for the email in

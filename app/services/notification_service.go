@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	translationcontract "github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -33,6 +34,10 @@ func NewNotificationService() *NotificationService {
 // Notify stores one user-scoped notification (I14). data is stored as JSON
 // (e.g. {"url": "/teams/1/dashboard"} for the inbox deep link).
 func (r *NotificationService) Notify(user *models.User, notificationType, title, body string, data map[string]any) error {
+	return r.notifyIn(facades.Orm().Query(), user, notificationType, title, body, data)
+}
+
+func (r *NotificationService) notifyIn(query orm.Query, user *models.User, notificationType, title, body string, data map[string]any) error {
 	if user == nil {
 		return fmt.Errorf("notification: %w", ErrNotificationNotFound)
 	}
@@ -53,7 +58,7 @@ func (r *NotificationService) Notify(user *models.User, notificationType, title,
 		Body:   body,
 		Data:   payload,
 	}
-	if err := facades.Orm().Query().Create(&row); err != nil {
+	if err := query.Create(&row); err != nil {
 		return fmt.Errorf("create notification: %w", err)
 	}
 
@@ -62,10 +67,14 @@ func (r *NotificationService) Notify(user *models.User, notificationType, title,
 
 // NotifyText renders the catalog text in the recipient's locale and stores it.
 func (r *NotificationService) NotifyText(user *models.User, notificationType string, replaces map[string]string, data map[string]any) error {
+	return r.notifyTextIn(facades.Orm().Query(), user, notificationType, replaces, data)
+}
+
+func (r *NotificationService) notifyTextIn(query orm.Query, user *models.User, notificationType string, replaces map[string]string, data map[string]any) error {
 	option := translationcontract.Option{Locale: user.Locale, Replace: replaces}
 	lang := facades.Lang(context.Background())
 
-	return r.Notify(user, notificationType,
+	return r.notifyIn(query, user, notificationType,
 		lang.Get("notification."+notificationType+".title", option),
 		lang.Get("notification."+notificationType+".body", option),
 		data)

@@ -117,19 +117,8 @@ func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models
 
 	var user models.User
 	isNew := false
-	exists := facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil
-
-	// A login link never makes an account.
-	if !exists && token.Purpose == PurposeLogin {
-		return models.User{}, false, ErrInvalidLink
-	}
-	// Closed signups refuse a signup link mailed before they closed (M9-1).
-	if !exists && !NewSettingsService().Bool(nil, "auth.signup_enabled") {
-		return models.User{}, false, ErrSignupOff
-	}
-	if exists && user.SuspendedAt != nil {
-		return models.User{}, false, ErrSuspended
-	}
+	exists := false
+	signupEnabled := NewSettingsService().Bool(nil, "auth.signup_enabled")
 
 	if !support.IsAllowedLocale(locale) {
 		locale = "en"
@@ -137,6 +126,34 @@ func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models
 	// The claim and the account change commit together: a failure leaves
 	// the link usable.
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var accountID uint
+		switch {
+		case token.UserID != nil:
+			accountID = *token.UserID
+		case token.Purpose == PurposeSignup:
+			var candidate models.User
+			if err := tx.Where("email", email).First(&candidate); err != nil {
+				return err
+			}
+			accountID = candidate.ID
+		default:
+			return ErrInvalidLink
+		}
+		if accountID != 0 {
+			if err := tx.Where("id", accountID).LockForUpdate().First(&user); err != nil {
+				return fmt.Errorf("lock sign-in account: %w", err)
+			}
+			if user.ID == 0 || NormalizeEmail(user.Email) != email {
+				return ErrInvalidLink
+			}
+			exists = true
+		}
+		switch {
+		case !exists && !signupEnabled:
+			return ErrSignupOff
+		case exists && user.SuspendedAt != nil:
+			return ErrSuspended
+		}
 		if err := r.claim(tx, &token); err != nil {
 			return err
 		}
@@ -184,7 +201,7 @@ func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models
 func (r *AuthService) claim(query orm.Query, token *models.AuthToken) error {
 	now := carbon.NewDateTime(carbon.Now())
 	result, err := query.Table("auth_tokens").
-		Where("id = ? AND used_at IS NULL", token.ID).
+		Where("id = ? AND used_at IS NULL AND expires_at > ?", token.ID, now).
 		Update("used_at", now)
 	if err != nil {
 		return fmt.Errorf("claim token: %w", err)
@@ -264,21 +281,25 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 	}
 
 	var user models.User
-	if err := facades.Orm().Query().Where("id", *token.UserID).FirstOrFail(&user); err != nil {
-		return models.User{}, ErrInvalidLink
-	}
 
 	email := NormalizeEmail(token.Email)
 
 	var taken models.User
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&taken); err == nil && taken.ID != user.ID {
+	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&taken); err == nil && taken.ID != actorID {
 		return models.User{}, ErrEmailTaken
 	}
 
-	previous := user.Email
-	user.Email = email
-	user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
+	var previous string
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := tx.Where("id", actorID).LockForUpdate().First(&user); err != nil {
+			return err
+		}
+		if user.ID == 0 || user.SuspendedAt != nil {
+			return ErrInvalidLink
+		}
+		previous = user.Email
+		user.Email = email
+		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
 		if err := r.claim(tx, &token); err != nil {
 			return err
 		}
@@ -289,7 +310,7 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 			Update(map[string]any{"email": user.Email, "email_verified_at": user.EmailVerifiedAt}); err != nil {
 			return fmt.Errorf("apply email change: %w", err)
 		}
-		return nil
+		return revokePendingAuthLinks(tx, user.ID)
 	})
 	// Another account took the address since the check; the rollback
 	// keeps the link.
@@ -317,4 +338,9 @@ func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User,
 // NormalizeEmail lowercases and trims an address (I6).
 func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func revokePendingAuthLinks(tx orm.Query, userID uint) error {
+	_, err := tx.Where("user_id", userID).WhereNull("used_at").Delete(&models.AuthToken{})
+	return err
 }

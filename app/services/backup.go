@@ -18,6 +18,8 @@ import (
 	contractsdb "github.com/goravel/framework/contracts/database/db"
 	"github.com/goravel/framework/contracts/filesystem"
 	"github.com/goravel/framework/facades"
+
+	"goravel/app/models"
 )
 
 // Backups (feature "backup", off by default): `artisan app:backup`, run on
@@ -773,6 +775,9 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 	if err != nil {
 		return nil, err
 	}
+	if len(manifest.Missing) != 0 {
+		return nil, errors.New("backup lists missing uploads; restore a complete archive")
+	}
 	// Everything the uploads need is fetched and checked before the database
 	// is replaced, so a missing or damaged copy stops the restore while
 	// nothing has changed yet.
@@ -785,23 +790,77 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 	if err != nil {
 		return nil, err
 	}
+	diskName := UploadDiskName()
+	staged := make(map[string]bool, len(uploads))
+	for _, upload := range uploads {
+		expected, listed := manifest.Files[upload.key]
+		if staged[upload.key] || (len(manifest.Files) != 0 && !listed) {
+			return nil, fmt.Errorf("restore %s: unexpected or duplicate upload", upload.key)
+		}
+		staged[upload.key] = true
+		if err := restoreUpload(diskName, upload, expected); err != nil {
+			return nil, fmt.Errorf("restore %s: %w", upload.key, err)
+		}
+	}
+	for key := range manifest.Files {
+		if !staged[key] {
+			return nil, fmt.Errorf("restore %s: upload listed in manifest is missing", key)
+		}
+	}
 	tables, err := restoreDatabase(&archive.Reader)
 	if err != nil {
 		return nil, err
 	}
-	result := &RestoreResult{CreatedAt: manifest.CreatedAt, Database: manifest.Database, Tables: tables}
-	diskName := UploadDiskName()
-	for _, upload := range uploads {
-		if err := putFileStream(diskName, upload.key, upload.path); err != nil {
-			return result, fmt.Errorf("restore %s: %w", upload.key, err)
-		}
-		result.Uploads++
-	}
+	result := &RestoreResult{CreatedAt: manifest.CreatedAt, Database: manifest.Database, Tables: tables, Uploads: len(uploads)}
 	removeUnreferencedUploads(diskName)
 	ForgetSettingsCache()
-	_ = facades.Cache().Flush()
+	if !facades.Cache().Flush() {
+		return result, errors.New("database and uploads restored; cache flush failed")
+	}
 
 	return result, nil
+}
+
+const RestoreSessionEpoch = "security.restore_session_epoch"
+
+func CurrentRestoreSessionEpoch() (string, error) {
+	var setting models.Setting
+	if err := facades.Orm().Query().Where("key", RestoreSessionEpoch).First(&setting); err != nil {
+		return "", err
+	}
+	if setting.ID == 0 {
+		return "", nil
+	}
+	var epoch string
+	err := json.Unmarshal([]byte(setting.Value), &epoch)
+	return epoch, err
+}
+
+func restoreUpload(diskName string, upload stagedUpload, expected string) error {
+	file, err := os.Open(upload.path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	staged := sha256.New()
+	if _, err := io.Copy(staged, file); err != nil {
+		return err
+	}
+	digest := hex.EncodeToString(staged.Sum(nil))
+	if expected != "" && digest != expected {
+		return errors.New("upload does not match the manifest")
+	}
+	hash, err := hashUpload(diskName, upload.key)
+	if errors.Is(err, errUploadMissing) {
+		return putFileStream(diskName, upload.key, upload.path)
+	}
+	if err != nil {
+		return err
+	}
+	if digest != hash {
+		return errors.New("upload conflicts with the target; use isolated upload storage")
+	}
+	return nil
 }
 
 // removeUnreferencedUploads deletes the uploads no restored row refers to:

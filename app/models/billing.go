@@ -76,35 +76,37 @@ func (Subscription) TableName() string {
 
 // Invoice is one bill of a team, with its current gateway payment.
 type Invoice struct {
-	ID                   uint `gorm:"primaryKey"`
-	Number               string
-	TeamID               uint
-	PlanID               uint
-	PlanName             string
-	Period               string
-	Kind                 string
-	Status               string
-	Amount               uint64
-	DueAt                *carbon.DateTime
-	PaidAt               *carbon.DateTime
-	CreatedBy            *uint
-	Attempts             int
-	Gateway              *string // payment gateway name (tripay, …)
-	GatewayReference     *string
-	GatewayMerchantRef   *string
-	GatewayStatus        *string
-	PaymentMethod        *string
-	PaymentName          *string
-	PayCode              *string
-	CheckoutURL          *string `gorm:"column:checkout_url"`
-	QrURL                *string `gorm:"column:qr_url"`
-	FeeCustomer          uint64
-	TotalAmount          uint64
-	Instructions         *string
-	TransactionExpiresAt *carbon.DateTime
-	GatewayCheckedAt     *carbon.DateTime // when the heartbeat last asked the gateway
-	CreatedAt            *carbon.DateTime `gorm:"autoCreateTime"`
-	UpdatedAt            *carbon.DateTime `gorm:"autoUpdateTime"`
+	ID                    uint `gorm:"primaryKey"`
+	Number                string
+	TeamID                uint
+	PlanID                uint
+	PlanName              string
+	Period                string
+	Kind                  string
+	Status                string
+	Amount                uint64
+	DueAt                 *carbon.DateTime
+	PaidAt                *carbon.DateTime
+	CreatedBy             *uint
+	Attempts              int
+	PendingPaymentGateway *string
+	PendingPaymentChannel *string
+	Gateway               *string // payment gateway name (tripay, …)
+	GatewayReference      *string
+	GatewayMerchantRef    *string
+	GatewayStatus         *string
+	PaymentMethod         *string
+	PaymentName           *string
+	PayCode               *string
+	CheckoutURL           *string `gorm:"column:checkout_url"`
+	QrURL                 *string `gorm:"column:qr_url"`
+	FeeCustomer           uint64
+	TotalAmount           uint64
+	Instructions          *string
+	TransactionExpiresAt  *carbon.DateTime
+	GatewayCheckedAt      *carbon.DateTime // when the heartbeat last asked the gateway
+	CreatedAt             *carbon.DateTime `gorm:"autoCreateTime"`
+	UpdatedAt             *carbon.DateTime `gorm:"autoUpdateTime"`
 }
 
 func (Invoice) TableName() string {
@@ -160,4 +162,24 @@ type PaymentChannel struct {
 
 func (PaymentChannel) TableName() string {
 	return "payment_channels"
+}
+
+type BillingMail struct {
+	ID          uint `gorm:"primaryKey"`
+	InvoiceID   uint
+	Recipient   string
+	Locale      string
+	Data        JSON
+	AvailableAt int64
+}
+
+func (BillingMail) TableName() string { return "billing_mail_outbox" }
+
+type PaymentAttempt struct {
+	ID          uint `gorm:"primaryKey"`
+	InvoiceID   uint
+	MerchantRef string
+	Attempt     int
+	Gateway     string
+	Reference   *string
 }

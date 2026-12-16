@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -83,33 +84,36 @@ func (r *AdminAuthService) ConsumeMagicLink(raw string) (models.Admin, error) {
 
 	var admin models.Admin
 	if token.AdminID == nil {
-		return models.Admin{}, ErrAdminInvalidLink
+		return admin, ErrAdminInvalidLink
 	}
-	if err := facades.Orm().Query().Where("id", *token.AdminID).FirstOrFail(&admin); err != nil {
-		return models.Admin{}, ErrAdminInvalidLink
-	}
-	if admin.SuspendedAt != nil {
-		return models.Admin{}, ErrAdminSuspended
-	}
-
-	// Claim atomically: of two concurrent clicks only one logs in (I5).
-	result, err := facades.Orm().Query().Table("admin_auth_tokens").
-		Where("id = ? AND used_at IS NULL", token.ID).
-		Update("used_at", carbon.NewDateTime(carbon.Now()))
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		if err := tx.Where("id", *token.AdminID).Where("email", token.Email).LockForUpdate().First(&admin); err != nil {
+			return err
+		}
+		if admin.ID == 0 {
+			return ErrAdminInvalidLink
+		}
+		if admin.SuspendedAt != nil {
+			return ErrAdminSuspended
+		}
+		now := carbon.NewDateTime(carbon.Now())
+		result, err := tx.Table("admin_auth_tokens").
+			Where("id = ? AND used_at IS NULL AND expires_at > ?", token.ID, now).
+			Update("used_at", now)
+		if err != nil {
+			return fmt.Errorf("claim admin magic link: %w", err)
+		}
+		if result.RowsAffected == 0 {
+			return ErrAdminInvalidLink
+		}
+		admin.EmailVerifiedAt, admin.LastLoginAt = now, now
+		_, err = tx.Model(&models.Admin{}).Where("id", admin.ID).Update(map[string]any{
+			"email_verified_at": now, "last_login_at": now,
+		})
+		return err
+	})
 	if err != nil {
-		return models.Admin{}, fmt.Errorf("mark admin magic link used: %w", err)
-	}
-	if result.RowsAffected == 0 {
-		return models.Admin{}, ErrAdminInvalidLink
-	}
-
-	// Only these columns: a full-row save would write back the whole row as
-	// read above, undoing a suspension or role change made meanwhile.
-	admin.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
-	admin.LastLoginAt = carbon.NewDateTime(carbon.Now())
-	if _, err := facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).
-		Update(map[string]any{"email_verified_at": admin.EmailVerifiedAt, "last_login_at": admin.LastLoginAt}); err != nil {
-		return models.Admin{}, fmt.Errorf("update admin on login: %w", err)
+		return models.Admin{}, err
 	}
 
 	return admin, nil

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -82,9 +83,12 @@ type BillingRunResult struct {
 // idempotent.
 func (r *BillingService) Run() BillingRunResult {
 	var result BillingRunResult
+	if err := deliverBillingMail(nil); err != nil {
+		facades.Log().Error("process billing mail outbox: " + err.Error())
+	}
 	// Before the billing switch, as callbacks are: a payment made before it
 	// was switched off still counts.
-	result.Checked = r.reconcile()
+	result.Checked = r.reconcilePending() + r.reconcile()
 	if !FeatureEnabled(nil, FeatureBilling) {
 		return result
 	}
@@ -93,32 +97,27 @@ func (r *BillingService) Run() BillingRunResult {
 
 	// Renewal invoices. Teams with an open invoice are skipped in the query
 	// (issueRenewal checks again under the lock), not one by one.
-	var due []models.Subscription
-	if err := facades.Orm().Query().WhereIn("period", []any{models.PeriodMonthly, models.PeriodYearly}).
-		WhereNull("canceled_at").Where("cancel_at_period_end", false).
-		Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(billingDays("renewal_days")))).
-		Where("ends_at > ?", carbon.NewDateTime(now.Copy().SubDays(grace))).
-		Where("NOT EXISTS (SELECT 1 FROM invoices i WHERE i.team_id = subscriptions.team_id AND i.status = ?)", models.InvoiceUnpaid).
-		Get(&due); err != nil {
-		facades.Log().Error(fmt.Sprintf("billing run: due renewals: %v", err))
-	}
-	for i := range due {
-		if r.issueRenewal(&due[i], grace) {
+	renewalDays := billingDays("renewal_days")
+	eachBillingSubscription(func() orm.Query {
+		return facades.Orm().Query().WhereIn("period", []any{models.PeriodMonthly, models.PeriodYearly}).
+			WhereNull("canceled_at").Where("cancel_at_period_end", false).
+			Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(renewalDays))).
+			Where("ends_at > ?", carbon.NewDateTime(now.Copy().SubDays(grace))).
+			Where("NOT EXISTS (SELECT 1 FROM invoices i WHERE i.team_id = subscriptions.team_id AND i.status = ?)", models.InvoiceUnpaid)
+	}, func(sub *models.Subscription) {
+		if r.issueRenewal(sub, grace, renewalDays) {
 			result.Renewals++
 		}
-	}
+	})
 
-	// Reminders: 7, 3 and 1 day(s) before the end.
-	var ending []models.Subscription
-	if err := facades.Orm().Query().WhereNull("canceled_at").Where("cancel_at_period_end", false).
-		Where("ends_at > ?", carbon.NewDateTime(now)).Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(7))).Get(&ending); err != nil {
-		facades.Log().Error(fmt.Sprintf("billing run: reminders: %v", err))
-	}
-	for i := range ending {
-		if r.remind(&ending[i]) {
+	eachBillingSubscription(func() orm.Query {
+		return facades.Orm().Query().WhereNull("canceled_at").Where("cancel_at_period_end", false).
+			Where("ends_at > ?", carbon.NewDateTime(now)).Where("ends_at <= ?", carbon.NewDateTime(now.Copy().AddDays(7)))
+	}, func(sub *models.Subscription) {
+		if r.remind(sub) {
 			result.Reminders++
 		}
-	}
+	})
 
 	// Overdue invoices.
 	expired, err := facades.Orm().Query().Model(&models.Invoice{}).Where("status", models.InvoiceUnpaid).
@@ -130,34 +129,50 @@ func (r *BillingService) Run() BillingRunResult {
 	}
 
 	// Plans that ended (trial over, or grace over).
-	var lapsed []models.Subscription
-	if err := facades.Orm().Query().WhereNull("canceled_at").WhereNull("ended_notified_at").
-		Where("ends_at <= ?", carbon.NewDateTime(now)).Get(&lapsed); err != nil {
-		facades.Log().Error(fmt.Sprintf("billing run: lapsed plans: %v", err))
-	}
-	for i := range lapsed {
-		if subscriptionState(&lapsed[i]) != BillingFree {
-			continue // still in grace
+	eachBillingSubscription(func() orm.Query {
+		return facades.Orm().Query().WhereNull("canceled_at").WhereNull("ended_notified_at").
+			Where("ends_at <= ?", carbon.NewDateTime(now))
+	}, func(sub *models.Subscription) {
+		if subscriptionStateWithGrace(sub, grace) != BillingFree {
+			return // still in grace
 		}
 		// Claim with a conditional update: never overwrite a row a payment
 		// just extended, and notify once even with several schedulers.
-		claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", lapsed[i].ID).
-			WhereNull("canceled_at").WhereNull("ended_notified_at").Where("ends_at <= ?", carbon.NewDateTime(now.Copy().SubDays(lapsedGrace(&lapsed[i], grace)))).
+		claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", sub.ID).
+			WhereNull("canceled_at").WhereNull("ended_notified_at").Where("ends_at <= ?", carbon.NewDateTime(now.Copy().SubDays(lapsedGrace(sub, grace)))).
 			Update("ended_notified_at", carbon.NewDateTime(now))
 		if err != nil || claimed.RowsAffected == 0 {
-			continue
+			return
 		}
 		result.Ended++
-		if team, owner := billingTeam(lapsed[i].TeamID); team != nil && owner != nil {
-			plan, _ := r.plans.Find(lapsed[i].PlanID)
+		if team, owner := billingTeam(sub.TeamID); team != nil && owner != nil {
+			plan, _ := r.plans.Find(sub.PlanID)
 			notify(owner, "billing.ended", map[string]string{"plan": planName(plan), "team": team.Name}, map[string]any{"url": billingURL(team)})
 		}
-	}
+	})
 	if result.Ended > 0 {
 		ForgetBillingCache()
 	}
 
 	return result
+}
+
+func eachBillingSubscription(query func() orm.Query, visit func(*models.Subscription)) {
+	var lastID uint
+	for {
+		var rows []models.Subscription
+		if err := query().Where("id > ?", lastID).OrderBy("id").Limit(200).Get(&rows); err != nil {
+			facades.Log().Error("billing run: list subscriptions: " + err.Error())
+			return
+		}
+		if len(rows) == 0 {
+			return
+		}
+		lastID = rows[len(rows)-1].ID
+		for i := range rows {
+			visit(&rows[i])
+		}
+	}
 }
 
 // lapsedGrace is the grace a lapsed subscription had (none for trials and
@@ -173,7 +188,7 @@ func lapsedGrace(sub *models.Subscription, grace int) int {
 // issueRenewal creates the renewal invoice of a subscription (once). The
 // subscription row is locked while checking and issuing, so concurrent
 // schedulers (several replicas) cannot both issue one.
-func (r *BillingService) issueRenewal(sub *models.Subscription, grace int) bool {
+func (r *BillingService) issueRenewal(sub *models.Subscription, grace, renewalDays int) bool {
 	team, _ := billingTeam(sub.TeamID)
 	if team == nil {
 		return false
@@ -183,6 +198,12 @@ func (r *BillingService) issueRenewal(sub *models.Subscription, grace int) bool 
 		locked, err := lockedSubscription(tx, sub.TeamID)
 		if err != nil || locked == nil || locked.ID != sub.ID || locked.CancelAtPeriodEnd || locked.CanceledAt != nil {
 			return err
+		}
+		now := carbon.Now()
+		if (locked.Period != models.PeriodMonthly && locked.Period != models.PeriodYearly) ||
+			locked.EndsAt == nil || locked.EndsAt.Gt(now.Copy().AddDays(renewalDays)) ||
+			!locked.EndsAt.Gt(now.Copy().SubDays(grace)) {
+			return nil
 		}
 		// Any open invoice (renewal or an upgrade being paid) wins.
 		var open int64
@@ -243,7 +264,7 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 	// Claim the stage atomically and touch only that column: a full Save
 	// of this (possibly stale) row could undo a payment made meanwhile.
 	claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", sub.ID).
-		Where("ends_at = ?", sub.EndsAt).Where("(reminder_stage = 0 OR reminder_stage > ?)", stage).
+		Where("ends_at = ?", sub.EndsAt).WhereNull("canceled_at").Where("cancel_at_period_end", false).Where("(reminder_stage = 0 OR reminder_stage > ?)", stage).
 		Update("reminder_stage", stage)
 	if err != nil || claimed.RowsAffected == 0 {
 		return false
@@ -276,19 +297,66 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 	return true
 }
 
-// notifyPaid tells the owner, in the app and by email.
-func (r *BillingService) notifyPaid(team *models.Team, invoice *models.Invoice) {
-	owner := userByID(team.OwnerID)
-	sub := subscriptionOf(team)
-	if owner == nil || sub == nil {
-		return
+func recordPaidNotice(tx orm.Query, team *models.Team, invoice *models.Invoice, notificationsEnabled bool) error {
+	var owner models.User
+	if err := tx.Where("id", team.OwnerID).FirstOrFail(&owner); err != nil {
+		return err
 	}
-	until := formatDate(owner, sub.EndsAt)
-	notify(owner, "billing.paid", map[string]string{"plan": invoice.PlanName, "team": team.Name, "date": until}, map[string]any{"url": invoiceURL(team, invoice)})
-	r.mail("billing.paid", owner, map[string]string{
+	var sub models.Subscription
+	if err := tx.Where("team_id", team.ID).FirstOrFail(&sub); err != nil {
+		return err
+	}
+	until := formatDate(&owner, sub.EndsAt)
+	link := invoiceURL(team, invoice)
+	if notificationsEnabled {
+		replaces := map[string]string{"plan": invoice.PlanName, "team": team.Name, "date": until}
+		if err := NewNotificationService().notifyTextIn(tx, &owner, "billing.paid", replaces, map[string]any{"url": link}); err != nil {
+			return err
+		}
+	}
+	data, err := json.Marshal(map[string]string{
 		"team": team.Name, "plan": invoice.PlanName, "number": invoice.Number,
-		"amount": support.FormatIDR(invoice.TotalAmount), "date": until, "link": absoluteURL(invoiceURL(team, invoice)),
+		"amount": support.FormatIDR(invoice.TotalAmount), "date": until, "link": absoluteURL(link),
 	})
+	if err != nil {
+		return err
+	}
+	return tx.Create(&models.BillingMail{InvoiceID: invoice.ID, Recipient: owner.Email, Locale: owner.Locale,
+		Data: models.JSON(data), AvailableAt: carbon.Now().Timestamp()})
+}
+
+func deliverBillingMail(invoiceID *uint) error {
+	available := carbon.Now().Timestamp()
+	query := facades.Orm().Query().Where("available_at <= ?", available)
+	if invoiceID != nil {
+		query = query.Where("invoice_id", *invoiceID)
+	}
+	var rows []models.BillingMail
+	if err := query.OrderBy("id").Limit(100).Get(&rows); err != nil {
+		return err
+	}
+	for _, row := range rows {
+		claimed, err := facades.Orm().Query().Model(&models.BillingMail{}).
+			Where("id", row.ID).Where("available_at <= ?", available).Update("available_at", available+300)
+		if err != nil {
+			return err
+		}
+		if claimed.RowsAffected == 0 {
+			continue
+		}
+		var data map[string]string
+		if err := json.Unmarshal([]byte(row.Data), &data); err != nil {
+			return err
+		}
+		if err := NewMailService().Send("billing.paid", row.Locale, row.Recipient, data); err != nil {
+			facades.Log().Error("billing mail will be retried: " + err.Error())
+			continue
+		}
+		if _, err := facades.Orm().Query().Delete(&row); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *BillingService) mail(key string, to *models.User, data map[string]string) {

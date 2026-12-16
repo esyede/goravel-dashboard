@@ -188,3 +188,17 @@ func (s *AuthServiceTestSuite) TestConsumeVerifiesExistingUser() {
 	s.NotNil(user.EmailVerifiedAt)
 	s.NotNil(user.LastLoginAt)
 }
+
+func (s *AuthServiceTestSuite) TestLoginLinkCannotFollowAnEmailToAnotherAccount() {
+	original := models.User{Name: "Original", Email: "member@saas.test"}
+	s.Require().NoError(facades.Orm().Query().Create(&original))
+	raw, err := s.auth.RequestMagicLink(original.Email)
+	s.Require().NoError(err)
+
+	_, err = facades.Orm().Query().Model(&models.User{}).Where("id", original.ID).Update("email", "moved@saas.test")
+	s.Require().NoError(err)
+	s.Require().NoError(facades.Orm().Query().Create(&models.User{Name: "Replacement", Email: original.Email}))
+
+	_, _, err = s.auth.ConsumeMagicLink(raw, "en")
+	s.ErrorIs(err, services.ErrInvalidLink)
+}

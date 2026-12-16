@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 
@@ -20,6 +21,7 @@ import (
 var (
 	ErrGatewayNotConfigured = errors.New("billing.gateway_not_configured")
 	ErrGatewayRequest       = errors.New("billing.gateway_failed")
+	ErrGatewayRejected      = fmt.Errorf("%w: gateway declined the request", ErrGatewayRequest)
 	ErrGatewaySignature     = errors.New("billing.gateway_signature")
 )
 
@@ -114,6 +116,10 @@ type PaymentGateway interface {
 // Settings › Features › Billing, stored like every setting (secrets
 // encrypted; an environment variable named in Env wins). Lang keys
 // ui.settings_fields.<key with _ for .>.label/.help, or Label/Help.
+type gatewayPaymentRecovery interface {
+	PaymentByMerchantRef(string) (*Payment, error)
+}
+
 type GatewaySettings interface {
 	Settings() []SettingField
 }

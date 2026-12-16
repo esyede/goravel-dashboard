@@ -89,7 +89,7 @@ jobs:
         env:
           KNOWN: GO-2026-6974 GO-2026-6615 GO-2026-6508
         run: |
-          go run golang.org/x/vuln/cmd/govulncheck@latest -format json ./... > vuln.json
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -format json ./... > vuln.json
           reached=$(jq -r 'select(.finding) | .finding | select(.trace[0].function) | .osv' vuln.json | sort -u)
           echo "Advisories the code reaches: $(echo $reached)"
           status=0

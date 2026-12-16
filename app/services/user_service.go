@@ -34,28 +34,35 @@ func NewUserService() *UserService {
 func (r *UserService) Update(user *models.User, name, email, locale string) error {
 	email = NormalizeEmail(email)
 
-	if email != user.Email {
-		var existing models.User
-		if err := facades.Orm().Query().Where("email", email).Where("id <> ?", user.ID).FirstOrFail(&existing); err == nil {
-			return ErrEmailTaken
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		var current models.User
+		if err := tx.Where("id", user.ID).LockForUpdate().FirstOrFail(&current); err != nil {
+			return err
 		}
-
-		user.Email = email
-		user.EmailVerifiedAt = carbon.NewDateTime(carbon.Now())
+		fields := map[string]any{"name": strings.TrimSpace(name), "locale": locale}
+		emailChanged := email != current.Email
+		if emailChanged {
+			fields["email"] = email
+			fields["email_verified_at"] = carbon.NewDateTime(carbon.Now())
+		}
+		if _, err := tx.Model(&models.User{}).Where("id", current.ID).Update(fields); err != nil {
+			if support.UniqueViolation(err) {
+				return ErrEmailTaken
+			}
+			return fmt.Errorf("update user: %w", err)
+		}
+		if emailChanged {
+			if err := revokePendingAuthLinks(tx, current.ID); err != nil {
+				return err
+			}
+			user.EmailVerifiedAt = fields["email_verified_at"].(*carbon.DateTime)
+		}
+		return nil
+	})
+	if err == nil {
+		user.Name, user.Email, user.Locale = strings.TrimSpace(name), email, locale
 	}
-
-	user.Name = strings.TrimSpace(name)
-	user.Locale = locale
-
-	// Only the edited columns: the admin's form must not write back a 2FA
-	// or suspension state that changed since the page was loaded.
-	if _, err := facades.Orm().Query().Model(&models.User{}).Where("id", user.ID).Update(map[string]any{
-		"name": user.Name, "locale": user.Locale, "email": user.Email, "email_verified_at": user.EmailVerifiedAt,
-	}); err != nil {
-		return fmt.Errorf("update user: %w", err)
-	}
-
-	return nil
+	return err
 }
 
 // Suspend blocks the account immediately and revokes outstanding tokens (I9).

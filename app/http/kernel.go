@@ -5,9 +5,11 @@ import (
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
+	goravelsession "github.com/goravel/framework/session"
 	sessionmiddleware "github.com/goravel/framework/session/middleware"
 
 	"goravel/app/http/middleware"
+	"goravel/app/services"
 	"goravel/app/support"
 )
 
@@ -22,6 +24,7 @@ func (kernel Kernel) Middleware() []http.Middleware {
 		middleware.SecurityHeaders(),
 		middleware.ValidInput(),
 		&webSession{inner: sessionmiddleware.StartSession()},
+		&checkRestoreSessionEpoch{},
 	}
 }
 
@@ -44,6 +47,31 @@ func (r *webSession) Handle(ctx http.Context) {
 	}
 
 	r.inner.Handle(ctx)
+}
+
+type checkRestoreSessionEpoch struct{}
+
+func (*checkRestoreSessionEpoch) Signature() string { return "check_restore_session_epoch" }
+
+func (*checkRestoreSessionEpoch) Handle(ctx http.Context) {
+	if session := ctx.Request().Session(); session != nil {
+		epoch, err := services.CurrentRestoreSessionEpoch()
+		if err != nil {
+			facades.Log().Error("verify session after restore: " + err.Error())
+			ctx.Response().String(http.StatusServiceUnavailable, "Service unavailable").Render()
+			return
+		}
+		previous, _ := session.Get(services.RestoreSessionEpoch).(string)
+		if previous != epoch {
+			if err := session.Invalidate(); err != nil {
+				ctx.Response().String(http.StatusServiceUnavailable, "Service unavailable").Render()
+				return
+			}
+			session.Put(services.RestoreSessionEpoch, epoch)
+			goravelsession.WriteCookie(ctx, session)
+		}
+	}
+	ctx.Request().Next()
 }
 
 // readableWithoutSession are pages a visitor reads without a session: none

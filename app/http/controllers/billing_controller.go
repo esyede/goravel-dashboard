@@ -208,9 +208,13 @@ func (r *BillingController) CancelInvoice(ctx http.Context) http.Response {
 // signature). It answers {"success": true} once handled, so the gateway
 // stops retrying.
 func (r *BillingController) GatewayCallback(ctx http.Context) http.Response {
-	body, err := io.ReadAll(io.LimitReader(ctx.Request().Origin().Body, 1<<20))
+	const maxBody = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(ctx.Request().Origin().Body, maxBody+1))
 	if err != nil {
 		return ctx.Response().Json(http.StatusBadRequest, map[string]any{"success": false})
+	}
+	if len(body) > maxBody {
+		return ctx.Response().Json(http.StatusRequestEntityTooLarge, map[string]any{"success": false})
 	}
 	gateway := ctx.Request().Route("gateway")
 	err = r.billing.HandleCallback(gateway, body, func(name string) string { return ctx.Request().Header(name) }, support.ClientIP(ctx))

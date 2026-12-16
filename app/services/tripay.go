@@ -238,6 +238,43 @@ func (r *Tripay) CreatePayment(request PaymentRequest) (*Payment, error) {
 	}, nil
 }
 
+// PaymentByMerchantRef recovers an attempt when create may have succeeded.
+func (r *Tripay) PaymentByMerchantRef(merchantRef string) (*Payment, error) {
+	var rows []struct {
+		Reference   string          `json:"reference"`
+		MerchantRef string          `json:"merchant_ref"`
+		Status      string          `json:"status"`
+		FeeCustomer *uint64         `json:"fee_customer"`
+		PayCode     json.RawMessage `json:"pay_code"`
+		CheckoutURL string          `json:"checkout_url"`
+		QrURL       string          `json:"qr_url"`
+		ExpiredAt   int64           `json:"expired_at"`
+	}
+	path := "/merchant/transactions?" + url.Values{"merchant_ref": {merchantRef}}.Encode()
+	if err := r.call(nethttp.MethodGet, path, nil, &rows); err != nil {
+		return nil, err
+	}
+	var payment *Payment
+	for _, row := range rows {
+		if row.MerchantRef != merchantRef {
+			continue
+		}
+		if payment != nil || row.Reference == "" || row.Status == "" || row.FeeCustomer == nil {
+			return nil, ErrGatewayRequest
+		}
+		var code string
+		if err := json.Unmarshal(row.PayCode, &code); err != nil && len(row.PayCode) > 0 {
+			var number json.Number
+			if json.Unmarshal(row.PayCode, &number) == nil {
+				code = number.String()
+			}
+		}
+		payment = &Payment{Reference: row.Reference, Status: strings.ToUpper(row.Status), FeeCustomer: *row.FeeCustomer,
+			PayCode: code, CheckoutURL: row.CheckoutURL, QrURL: row.QrURL, ExpiresAt: row.ExpiredAt}
+	}
+	return payment, nil
+}
+
 // Transaction asks TriPay where a payment stands.
 func (r *Tripay) Transaction(reference string) (*PaymentEvent, []byte, error) {
 	if !r.Configured() {
@@ -344,6 +381,10 @@ func (r *Tripay) call(method, path string, form url.Values, out any) error {
 		return fmt.Errorf("%w: status %d, unreadable answer", ErrGatewayRequest, response.StatusCode)
 	}
 	if !envelope.Success {
+		switch response.StatusCode {
+		case 400, 401, 403, 422:
+			return ErrGatewayRejected
+		}
 		return fmt.Errorf("%w: %s", ErrGatewayRequest, envelope.Message)
 	}
 

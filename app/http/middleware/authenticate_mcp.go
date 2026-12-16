@@ -59,6 +59,8 @@ func (r *authenticateMcp) Handle(ctx http.Context) {
 	_, _, reset, ok, err := limit.PerMinute(perMinute).GetStore().Take(ctx, key)
 	if err != nil {
 		facades.Log().Error("mcp rate: " + err.Error())
+		mcpRefusal(ctx, http.StatusServiceUnavailable, "rate limiter unavailable")
+		return
 	} else if !ok {
 		resetAt := carbon.FromTimestampNano(int64(reset)).SetTimezone(carbon.UTC)
 		ctx.Response().Header("Retry-After", strconv.FormatInt(max(carbon.Now().DiffInSeconds(resetAt), 1), 10))

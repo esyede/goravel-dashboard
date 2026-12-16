@@ -78,7 +78,11 @@ func (r *ApiTokenService) Create(actor *models.User, team *models.Team, name str
 		if err := lockTeam(tx, team.ID); err != nil {
 			return err
 		}
-		if activeTokensIn(tx, team) >= int64(limit) {
+		active, err := activeTokensIn(tx, team)
+		if err != nil {
+			return fmt.Errorf("count active API tokens: %w", err)
+		}
+		if active >= int64(limit) {
 			return &TokenLimitError{Limit: limit}
 		}
 		if err := tx.Create(&token); err != nil {
@@ -220,20 +224,19 @@ func (r *ApiTokenService) Page(team *models.Team, status string, limit, offset i
 // ActiveCount is how many of the team's tokens still work (neither revoked
 // nor expired); TeamLimit(team, LimitAPITokens) caps it.
 func (r *ApiTokenService) ActiveCount(team *models.Team) int64 {
-	return activeTokensIn(facades.Orm().Query(), team)
+	total, err := activeTokensIn(facades.Orm().Query(), team)
+	if err != nil {
+		facades.Log().Error("count active API tokens: " + err.Error())
+	}
+	return total
 }
 
-func activeTokensIn(query orm.Query, team *models.Team) int64 {
-	total, err := query.Model(&models.ApiToken{}).
+func activeTokensIn(query orm.Query, team *models.Team) (int64, error) {
+	return query.Model(&models.ApiToken{}).
 		Where("team_id", team.ID).
 		WhereNull("revoked_at").
 		Where("(expires_at IS NULL OR expires_at > ?)", carbon.NewDateTime(carbon.Now())).
 		Count()
-	if err != nil {
-		return 0
-	}
-
-	return total
 }
 
 // Count is how many tokens the team has (any status).

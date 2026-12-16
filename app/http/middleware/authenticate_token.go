@@ -88,7 +88,10 @@ func takeTeamRate(ctx http.Context, team *models.Team) bool {
 	tokens, remaining, reset, ok, err := limit.PerMinute(perMinute).GetStore().Take(ctx, key)
 	if err != nil {
 		facades.Log().Error("api team rate: " + err.Error())
-		return true
+		ctx.Response().Json(http.StatusServiceUnavailable, support.APIErrorBody(
+			"server_error", facades.Lang(ctx).Get("api.errors.server_error"), nil,
+		)).Render()
+		return false
 	}
 	if ok {
 		return true
