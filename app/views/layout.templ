@@ -301,31 +301,15 @@ templ layout(p *Page, nav []navGroup) {
 							<kbd>/</kbd>
 						</div>
 					</form>
-					<ul class="sidebar-menu" data-widget="tree">
-						for _, group := range nav {
-							if len(group.Items) > 0 {
-								<li class="header">{ group.Label }</li>
-								for _, item := range group.Items {
-									if len(item.Children) > 0 {
-										@navTree(item)
-									} else {
-										<li class={ templ.KV("active", item.Active) }>
-											<a
-												href={ templ.SafeURL(item.Href) }
-												if item.Active {
-													aria-current="page"
-												}
-											>
-												<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
-												if item.Badge > 0 {
-													<span class="pull-right-container"><span class="label label-primary pull-right">{ strconv.FormatInt(item.Badge, 10) }</span></span>
-												}
-											</a>
-										</li>
-									}
-								}
-							}
+					<ul id="app-sidebar-menu" class="sidebar-menu" data-widget="tree"
+						if p.IsAdmin && p.Path == "/admin/features" {
+							hx-get="/admin/features/sidebar"
+							hx-trigger="admin-features-changed from:body"
+							hx-swap="innerHTML"
+							hx-sync="this:replace"
 						}
+					>
+						@sidebarItems(nav)
 					</ul>
 				</section>
 			</aside>
@@ -597,4 +581,36 @@ func footerZoneHint(p *Page) string {
 	}
 
 	return p.T("ui.footer.timezone_member")
+}
+
+
+templ AdminSidebarItems(p *Page) {
+	@sidebarItems(p.adminNav())
+}
+
+templ sidebarItems(nav []navGroup) {
+	for _, group := range nav {
+		if len(group.Items) > 0 {
+			<li class="header">{ group.Label }</li>
+			for _, item := range group.Items {
+				if len(item.Children) > 0 {
+					@navTree(item)
+				} else {
+					<li class={ templ.KV("active", item.Active) }>
+						<a
+							href={ templ.SafeURL(item.Href) }
+							if item.Active {
+								aria-current="page"
+							}
+						>
+							<i class={ "fa fa-" + item.Icon }></i> <span>{ item.Label }</span>
+							if item.Badge > 0 {
+								<span class="pull-right-container"><span class="label label-primary pull-right">{ strconv.FormatInt(item.Badge, 10) }</span></span>
+							}
+						</a>
+					</li>
+				}
+			}
+		}
+	}
 }

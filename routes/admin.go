@@ -128,6 +128,7 @@ func Admin() {
 	billing.Patch("/admin/billing/channels/{channel}/toggle", channelController.Toggle)
 	billing.Delete("/admin/billing/channels/{channel}", channelController.Destroy)
 	panel.Get("/admin/features", featureController.Index)
+	panel.Get("/admin/features/sidebar", featureController.Sidebar)
 	panel.Patch("/admin/features/{feature}", featureController.Update)
 	panel.Get("/admin/features/{feature}/settings", featureController.Settings)
 	panel.Patch("/admin/features/{feature}/settings", featureController.SaveSettings)

@@ -1,6 +1,10 @@
 package views
 
-import "fmt"
+import (
+	"fmt"
+
+	"goravel/app/services"
+)
 
 // FeatureRow is one switch on the admin Features page.
 type FeatureRow struct {
@@ -90,24 +94,40 @@ templ FeatureRowItem(p *Page, row FeatureRow) {
 				</a>
 			}
 			<label aria-label={ p.T("ui.features.items." + row.Key + ".name") }>
+				{{ question, label, tone := featureConfirmation(p, row) }}
 				@Switch("enabled", row.Enabled, false, templ.Attributes{
 					"hx-patch":   "/admin/features/" + row.Key,
 					"hx-trigger": "change",
 					"hx-target":  "#feature-" + row.Key,
-					"hx-swap":    "outerHTML",
-					"data-confirm-off":   confirmOff(p, row),
-					"data-confirm-title": p.T("ui.features.items." + row.Key + ".name"),
-					"data-confirm-label": p.T("ui.features.switch_off"),
+					"hx-swap":              "outerHTML",
+					"hx-disabled-elt":      "this",
+					"data-feature-confirm": question,
+					"data-confirm-title":   p.T("ui.features.items." + row.Key + ".name"),
+					"data-confirm-label":   label,
+					"data-confirm-tone":    tone,
 				})
 			</label>
 		</div>
 	</li>
 }
 
-func confirmOff(p *Page, row FeatureRow) string {
-	if !row.Compliance {
-		return ""
+func featureConfirmation(p *Page, row FeatureRow) (question, label, tone string) {
+	if row.Enabled {
+		label, tone = p.T("ui.features.switch_off"), "danger"
+		if row.Compliance {
+			return p.T("ui.features.confirm_compliance"), label, tone
+		}
+		switch row.Key {
+		case services.FeatureAPI, services.FeatureMCP, services.FeatureBilling, services.FeatureBackup, services.FeatureAlerts, services.FeatureTurnstile:
+			question = p.T("ui.features.confirm_off." + row.Key)
+		}
+		return question, label, tone
 	}
 
-	return p.T("ui.features.confirm_compliance")
+	label, tone = p.T("ui.features.switch_on"), "primary"
+	switch row.Key {
+	case services.FeatureAPI, services.FeatureMCP, services.FeatureImpersonation, services.FeatureBilling, services.FeatureBackup, services.FeatureTurnstile:
+		question = p.T("ui.features.confirm_on." + row.Key)
+	}
+	return question, label, tone
 }

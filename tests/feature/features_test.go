@@ -183,6 +183,7 @@ func (s *FeaturesTestSuite) TestAdminTogglesOverHtmx() {
 	s.Nil(err)
 	res.AssertOk()
 	s.Contains(res.Headers().Get("HX-Trigger"), "Feature switched off.")
+	s.Equal("admin-features-changed", res.Headers().Get("HX-Trigger-After-Swap"))
 	row := s.Content(res)
 	s.True(strings.HasPrefix(strings.TrimSpace(row), `<li id="feature-api"`))
 	s.False(services.FeatureEnabled(nil, services.FeatureAPI))
@@ -196,8 +197,42 @@ func (s *FeaturesTestSuite) TestAdminTogglesOverHtmx() {
 	s.Nil(err)
 	res.AssertNotFound()
 
-	// Members never reach the admin page.
+	for _, enabled := range []bool{true, false} {
+		res, err := s.Http(s.T()).WithCookie(s.admin).WithHeader("HX-Request", "true").
+			WithHeader("Content-Type", "application/x-www-form-urlencoded").
+			Patch("/admin/features/mcp", strings.NewReader(fmt.Sprintf("enabled=%t", enabled)))
+		s.Require().NoError(err)
+		res.AssertOk()
+		sidebar := s.Get(s.admin, "/admin/features/sidebar")
+		sidebar.AssertOk()
+		body := s.Content(sidebar)
+		s.Equal(enabled, strings.Contains(body, `href="/admin/mcp"`))
+		s.Contains(body, `href="/admin/features" aria-current="page"`)
+	}
+
+	// Members never reach the admin pages.
 	s.Get(s.member, "/admin/features").AssertFound()
+	s.Get(s.member, "/admin/features/sidebar").AssertFound()
+}
+
+func (s *FeaturesTestSuite) TestOnlyHighImpactFeatureChangesDisplayConfirmation() {
+	page := s.Get(s.admin, "/admin/features")
+	page.AssertOk()
+	s.Contains(s.Content(page), "This feature may be legally required")
+
+	for _, change := range []struct{ feature, enabled, confirmation string }{
+		{"mcp", "true", "Connected clients will lose access"},
+		{"mcp", "false", "Clients with valid MCP tokens"},
+		{"api", "true", "Team API requests will stop working"},
+		{"banners", "false", `data-feature-confirm=""`},
+	} {
+		res, err := s.Http(s.T()).WithCookie(s.admin).WithHeader("HX-Request", "true").
+			WithHeader("Content-Type", "application/x-www-form-urlencoded").
+			Patch("/admin/features/"+change.feature, strings.NewReader("enabled="+change.enabled))
+		s.Require().NoError(err)
+		res.AssertOk()
+		s.Contains(s.Content(res), change.confirmation)
+	}
 }
 
 func (s *FeaturesTestSuite) switchFeature(key string, enabled bool) {

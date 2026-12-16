@@ -46,6 +46,11 @@ func (r *FeatureController) Index(ctx http.Context) http.Response {
 	return views.Render(ctx, http.StatusOK, views.AdminFeatures(p, groups))
 }
 
+func (r *FeatureController) Sidebar(ctx http.Context) http.Response {
+	ctx.Response().Header("Cache-Control", "no-store")
+	return views.Render(ctx, http.StatusOK, views.AdminSidebarItems(views.NewAdminPage(ctx)))
+}
+
 // Update switches one feature; "enabled=true" turns it on, anything else off.
 func (r *FeatureController) Update(ctx http.Context) http.Response {
 	key := ctx.Request().Route("feature")
@@ -77,6 +82,7 @@ func (r *FeatureController) Update(ctx http.Context) http.Response {
 	p.Features[key] = enabled
 	trigger, _ := json.Marshal(map[string]any{"toast": map[string]string{"type": "success", "message": p.T(message)}})
 	ctx.Response().Header("HX-Trigger", string(trigger))
+	ctx.Response().Header("HX-Trigger-After-Swap", "admin-features-changed")
 
 	feature, _ := services.FeatureSpecOf(key)
 
