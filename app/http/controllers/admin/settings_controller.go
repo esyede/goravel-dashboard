@@ -241,7 +241,7 @@ func (r *SettingsController) TestMail(ctx http.Context) http.Response {
 
 // ShowTwoFactor renders the admin 2FA management page (§6, M12-3).
 func (r *SettingsController) ShowTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
+	if !services.TwoFactorEnabled(ctx) && !services.AdminMFARequired(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 
@@ -281,7 +281,7 @@ func (r *SettingsController) DestroyPasskey(ctx http.Context) http.Response {
 // EnableTwoFactor starts the setup (no code) or confirms it (with code) — the
 // §6 map has one enable route for both phases (M12-3).
 func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) {
+	if !services.TwoFactorEnabled(ctx) && !services.AdminMFARequired(ctx) {
 		return r.notFound(ctx)
 	}
 
@@ -325,7 +325,10 @@ func (r *SettingsController) EnableTwoFactor(ctx http.Context) http.Response {
 
 // DisableTwoFactor turns 2FA off (valid code required, I16).
 func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
+	if facades.Config().GetBool("app.admin_require_mfa") {
+		return views.RenderError(ctx, http.StatusForbidden)
+	}
+	if !services.TwoFactorEnabled(ctx) && !services.AdminMFARequired(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 
@@ -348,7 +351,7 @@ func (r *SettingsController) DisableTwoFactor(ctx http.Context) http.Response {
 
 // RegenerateRecoveryCodes mints a fresh batch shown once (I16).
 func (r *SettingsController) RegenerateRecoveryCodes(ctx http.Context) http.Response {
-	if !services.TwoFactorEnabled(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
+	if !services.TwoFactorEnabled(ctx) && !services.AdminMFARequired(ctx) && support.Admin(ctx).TOTPConfirmedAt == nil {
 		return r.notFound(ctx)
 	}
 

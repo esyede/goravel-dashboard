@@ -51,3 +51,26 @@ func (r *Backup) Handle(ctx console.Context) error {
 
 	return nil
 }
+
+type BackupCheck struct{}
+
+func (*BackupCheck) Signature() string { return "backup:check" }
+func (*BackupCheck) Description() string {
+	return "Check backup completion, freshness and archive presence for remote monitoring"
+}
+func (*BackupCheck) Extend() command.Extend { return command.Extend{} }
+
+func (*BackupCheck) Handle(ctx console.Context) error {
+	if !services.FeatureEnabled(nil, services.FeatureBackup) {
+		return errors.New("the backup feature is off")
+	}
+	issue, err := services.NewBackupService().HealthIssue()
+	if err != nil {
+		return err
+	}
+	if issue != "" {
+		return errors.New(issue)
+	}
+	ctx.Info("backup healthy")
+	return nil
+}

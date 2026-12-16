@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
@@ -45,11 +46,53 @@ func LogAs(ctx http.Context, actorType string, actorID *uint, action string, sub
 		row.Properties = models.JSON(encoded)
 	}
 
-	if err := facades.Orm().Query().Create(&row); err != nil {
+	err := facades.Orm().Query().Create(&row)
+	if facades.Config().GetBool("app.audit_log_export") {
+		var activityID *uint
+		if err == nil {
+			activityID = &row.ID
+		}
+		event := map[string]any{
+			"action": action, "actor_type": actorType, "actor_id": actorID, "team_id": teamID,
+			"subject_type": subjectType, "subject_id": subjectID, "activity_id": activityID,
+		}
+		switch action {
+		case "admin.backup_downloaded", "admin.backup_deleted":
+			event["archive"] = props["file"]
+		case "admin.kyc_file_viewed":
+			event["file_kind"] = props["file"]
+		}
+		emitAuditEvent(event)
+	}
+	if err != nil {
 		return fmt.Errorf("create activity log: %w", err)
 	}
 
 	return nil
+}
+
+func LogBackupRestored(snapshotAt time.Time) {
+	if facades.Config().GetBool("app.audit_log_export") {
+		emitAuditEvent(map[string]any{
+			"action": "backup.restored", "actor_type": "console", "snapshot_at": snapshotAt.UTC(),
+		})
+	}
+}
+
+func LogOperatorAccessChange(action string, id uint, role string) {
+	if facades.Config().GetBool("app.audit_log_export") {
+		emitAuditEvent(map[string]any{
+			"action": action, "actor_type": "console", "subject_type": "admin",
+			"subject_id": id, "access_role": role,
+		})
+	}
+}
+
+func emitAuditEvent(event map[string]any) {
+	event["occurred_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	if encoded, err := json.Marshal(event); err == nil {
+		facades.Log().Info("audit.event " + string(encoded))
+	}
 }
 
 // activityActor derives the acting account from the session (§4.3, I10).

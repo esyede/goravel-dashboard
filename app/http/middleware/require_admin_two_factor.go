@@ -7,13 +7,10 @@ import (
 
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
-// requireAdminTwoFactorAllow stays reachable while setup is mandatory (I16).
-var requireAdminTwoFactorAllow = []string{
-	"/admin/settings/two-factor",
-	"/admin/logout",
-}
+const adminTwoFactorSetup = "/admin/settings/two-factor"
 
 type requireAdminTwoFactor struct {
 }
@@ -30,20 +27,31 @@ func (r *requireAdminTwoFactor) Signature() string {
 
 func (r *requireAdminTwoFactor) Handle(ctx http.Context) {
 	admin := support.Admin(ctx)
-	if admin == nil || admin.TOTPConfirmedAt != nil ||
-		!services.TwoFactorEnabled(ctx) ||
-		!services.NewSettingsService().Bool(ctx, "security.require_admin_2fa") {
-		ctx.Request().Next()
+	if admin == nil {
+		views.RenderError(ctx, http.StatusForbidden).Render()
 		return
 	}
-
-	for _, prefix := range requireAdminTwoFactorAllow {
-		if strings.HasPrefix(ctx.Request().Path(), prefix) {
-			ctx.Request().Next()
-			return
-		}
+	path := ctx.Request().Path()
+	setup := path == adminTwoFactorSetup || strings.HasPrefix(path, adminTwoFactorSetup+"/")
+	if !setup && path != "/admin/logout" && admin.TOTPConfirmedAt == nil && services.AdminMFARequired(ctx) {
+		support.FlashError(ctx, "admin.two_factor.required")
+		ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor").Render()
+		return
 	}
-
-	support.FlashError(ctx, "admin.two_factor.required")
-	ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor").Render()
+	if !admin.CanAccess(ctx.Request().Method(), path) {
+		views.RenderError(ctx, http.StatusForbidden).Render()
+		return
+	}
+	if !admin.IsPlatformOperator() && (path == "/admin" || path == "/admin/dashboard") {
+		feature, destination, _, _ := admin.Section()
+		if feature != "" && services.FeatureEnabled(ctx, feature) {
+			ctx.Response().Redirect(http.StatusFound, destination).Render()
+		} else if admin.TOTPConfirmedAt != nil || services.AdminMFARequired(ctx) || services.TwoFactorEnabled(ctx) {
+			ctx.Response().Redirect(http.StatusFound, "/admin/settings/two-factor").Render()
+		} else {
+			views.RenderError(ctx, http.StatusForbidden).Render()
+		}
+		return
+	}
+	ctx.Request().Next()
 }

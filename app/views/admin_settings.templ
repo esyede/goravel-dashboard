@@ -233,16 +233,18 @@ templ TwoFactorManage(p *Page, base string, confirmed bool, passkeys PasskeyPane
 			</form>
 		}
 		@passkeyBox(p, passkeys)
-		@Box(BoxProps{Title: p.T("settings.two_factor.disable"), Tone: "danger"}) {
+        if !p.AdminMFAEnforced {
+            @Box(BoxProps{Title: p.T("settings.two_factor.disable"), Tone: "danger"}) {
 			<form hx-post={ base + "/disable" } hx-disabled-elt="find button[type=submit]">
 				@FormGroup("disable-code", p.T("settings.two_factor.disable_label"), "", p.T("settings.two_factor.disable_hint")) {
 					<input id="disable-code" name="code" class="form-control" autocomplete="one-time-code" required/>
 				}
 				<button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-times"></i> { p.T("settings.two_factor.disable") }</button>
-			</form>
-		}
-	} else {
-		@Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint"), Tools: twoFactorStatus(p, "off")}) {
+            </form>
+            }
+        }
+    } else {
+        @Box(BoxProps{Title: p.T("settings.two_factor.status_title"), Subtitle: p.T("settings.two_factor.enable_hint"), Tools: twoFactorStatus(p, "off")}) {
 			<div class="second-step-hero">
 				<span class="second-step-hero-icon" aria-hidden="true"><i class="fa fa-shield"></i></span>
 				<div>

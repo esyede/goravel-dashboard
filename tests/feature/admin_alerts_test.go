@@ -154,3 +154,12 @@ func (s *AdminAlertsTestSuite) TestAlertsStayQuietWhenSwitchedOff() {
 	s.Empty(raised)
 	s.Empty(s.mails())
 }
+
+func (s *AdminAlertsTestSuite) TestMissingCompleteBackupAlertsOperators() {
+	s.Admin("Root", "admin@saas.test")
+	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBackup): "true"}))
+	raised, err := s.alerts.Check()
+	s.Require().NoError(err)
+	s.Contains(raised, services.AlertBackup)
+	s.Contains(strings.Join(s.mails(), "\n"), "Backup needs attention")
+}

@@ -115,9 +115,11 @@ type Page struct {
 	Impersonator string
 
 	// Admin panel.
-	IsAdmin    bool
-	AdminName  string
-	AdminEmail string
+	IsAdmin          bool
+	AdminMFAEnforced bool
+	AdminAccessRole  string
+	AdminName        string
+	AdminEmail       string
 }
 
 func newPage(ctx http.Context) *Page {
@@ -280,6 +282,11 @@ func NewAdminPage(ctx http.Context) *Page {
 	}
 	if admin != nil {
 		p.AdminName, p.AdminEmail = admin.Name, admin.Email
+		p.AdminAccessRole = admin.AccessRole
+		p.AdminMFAEnforced = facades.Config().GetBool("app.admin_require_mfa")
+		if services.AdminMFARequired(ctx) {
+			p.Features["two_factor"] = true
+		}
 		if admin.TOTPConfirmedAt != nil {
 			p.Features["two_factor"] = true // see NewPage
 		}

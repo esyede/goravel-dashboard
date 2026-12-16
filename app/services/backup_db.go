@@ -119,7 +119,7 @@ func dumpTables() ([]string, error) {
 	skip := map[string]bool{
 		config.GetString("database.migrations.table", "migrations"): true,
 		config.GetString("queue.failed.table", "failed_jobs"):       true,
-		"jobs": true, "failed_jobs": true, "cache": true, "cache_locks": true, "sessions": true, "locks": true,
+		"jobs": true, "failed_jobs": true, "cache": true, "cache_locks": true, "sessions": true, "locks": true, "backup_health": true,
 	}
 	names := []string{}
 	for _, table := range tables {

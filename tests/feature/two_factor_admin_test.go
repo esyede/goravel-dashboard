@@ -241,3 +241,19 @@ func (s *TwoFactorAdminTestSuite) postWith(cookie *http.Cookie, uri, form string
 
 	return res
 }
+
+func (s *TwoFactorAdminTestSuite) TestRequiredOperatorMFACanEnrollWithGlobalTwoFactorOff() {
+	admin := s.Admin("Operator", "operator@example.com")
+	s.Empty(s.settings.Update(map[string]string{"security.two_factor_enabled": "false"}))
+	previous := facades.Config().GetBool("app.admin_require_mfa")
+	facades.Config().Add("app.admin_require_mfa", true)
+	s.T().Cleanup(func() { facades.Config().Add("app.admin_require_mfa", previous) })
+
+	cookie := s.AdminLogin(admin.Email)
+	s.Equal("/admin/settings/two-factor", s.get(cookie, "/admin/dashboard").Headers().Get("Location"))
+	s.get(cookie, "/admin/settings/two-factor").AssertOk()
+	s.post(cookie, "/admin/settings/two-factor/enable", "").AssertFound()
+	refreshed := s.adminByID(admin.Email)
+	s.NotEmpty(refreshed.TOTPSecret)
+	s.post(cookie, "/admin/settings/two-factor/disable", "").AssertForbidden()
+}

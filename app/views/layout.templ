@@ -1,5 +1,7 @@
 package views
 
+import "goravel/app/models"
+
 import (
 	"fmt"
 	"strconv"
@@ -93,6 +95,18 @@ func (p *Page) accountItems() []navItem {
 }
 
 func (p *Page) adminNav() []navGroup {
+    if p.AdminAccessRole != "" && p.AdminAccessRole != "platform" {
+        operator := models.Admin{AccessRole: p.AdminAccessRole}
+        feature, path, label, icon := operator.Section()
+        var items []navItem
+        if feature != "" && p.Feature(feature) {
+            items = append(items, p.item(path, label, icon))
+        }
+        if p.Feature("two_factor") {
+            items = append(items, p.item("/admin/settings/two-factor", "settings.two_factor.title", "lock"))
+        }
+        return []navGroup{{Label: p.T("ui.admin.manage"), Items: items}}
+    }
 	manage := []navItem{
 		p.item("/admin/users", "ui.admin.users", "users"),
 		p.item("/admin/teams", "ui.admin.teams", "briefcase"),

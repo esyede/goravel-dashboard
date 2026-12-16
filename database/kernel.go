@@ -56,6 +56,8 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000043CreateMailLogsTable{},
 		&migrations.M20210101000044CreateAdminMcpTokensTable{},
 		&migrations.M20210101000045IndexInvoicesForReconcile{},
+		&migrations.M20210101000046AddAccessRoleToAdmins{},
+		&migrations.M20210101000047CreateBackupHealthTable{},
 	}
 }
 

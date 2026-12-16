@@ -227,7 +227,23 @@ func (r *BackupService) Last() *BackupLast {
 }
 
 func (r *BackupService) run() (result *BackupResult, err error) {
+	startedAt := time.Now().Unix()
 	defer func() {
+		if recovered := recover(); recovered != nil {
+			if healthErr := recordBackupHealth(startedAt, nil); healthErr != nil {
+				facades.Log().Error("backup health update: " + healthErr.Error())
+			}
+			panic(recovered)
+		}
+		if err != nil {
+			result = nil
+		}
+		if healthErr := recordBackupHealth(startedAt, result); healthErr != nil {
+			facades.Log().Error("backup health update: " + healthErr.Error())
+			if err == nil {
+				err = healthErr
+			}
+		}
 		last := BackupLast{At: time.Now().In(backupZone())}
 		if err != nil {
 			last.Error = err.Error()

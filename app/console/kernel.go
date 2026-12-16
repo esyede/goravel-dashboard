@@ -39,6 +39,7 @@ func (kernel Kernel) Commands() []console.Command {
 	return []console.Command{
 		&commands.MailPreview{},
 		&commands.AdminCreate{},
+		&commands.AdminRole{},
 		&commands.Prune{},
 		&commands.NewsNotify{},
 		&commands.BillingRun{},
@@ -46,6 +47,7 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.AdminAlerts{},
 		&commands.RotateKey{},
 		&commands.Backup{},
+		&commands.BackupCheck{},
 		&commands.Restore{},
 		&commands.Serve{},
 	}

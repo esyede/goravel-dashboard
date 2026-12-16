@@ -614,3 +614,54 @@ func (s *BackupTestSuite) TestDamagedBlobStopsTheRestoreBeforeTheDatabase() {
 	s.Nil(err)
 	s.Zero(count, "nothing was restored")
 }
+
+func (s *BackupTestSuite) TestScopedOperatorsCannotUseOtherAdminRoutes() {
+	reviewer := models.Admin{Name: "Reviewer", Email: "reviewer@example.com", AccessRole: "kyc"}
+	operator := models.Admin{Name: "Backup", Email: "backups@example.com", AccessRole: "backup"}
+	s.Require().NoError(facades.Orm().Query().Create(&reviewer))
+	s.Require().NoError(facades.Orm().Query().Create(&operator))
+
+	reviewerCookie := s.AdminLogin(reviewer.Email)
+	s.Get(reviewerCookie, "/admin/backups").AssertForbidden()
+	s.Get(reviewerCookie, "/admin/settings").AssertForbidden()
+	operatorCookie := s.AdminLogin(operator.Email)
+	s.Equal("/admin/backups", s.Get(operatorCookie, "/admin/dashboard").Headers().Get("Location"))
+	s.Get(operatorCookie, "/admin/backups").AssertOk()
+}
+
+func (s *BackupTestSuite) TestHealthDetectsFailureStalenessAndMissingArchive() {
+	backups := services.NewBackupService()
+	issue, err := backups.HealthIssue()
+	s.Require().NoError(err)
+	s.Equal("no complete backup has been recorded", issue)
+
+	result, err := backups.Run()
+	s.Require().NoError(err)
+	issue, err = backups.HealthIssue()
+	s.Require().NoError(err)
+	s.Empty(issue)
+
+	previous := services.BackupDisk
+	services.BackupDisk = "missing-backup-disk"
+	_, err = backups.Run()
+	services.BackupDisk = previous
+	s.Require().Error(err)
+	issue, err = backups.HealthIssue()
+	s.Require().NoError(err)
+	s.Equal("the latest backup failed", issue)
+
+	result, err = backups.Run()
+	s.Require().NoError(err)
+	_, err = facades.DB().Table("backup_health").Where("id", 1).Update(map[string]any{"success_at": time.Now().Add(-32 * time.Hour).Unix()})
+	s.Require().NoError(err)
+	issue, err = backups.HealthIssue()
+	s.Require().NoError(err)
+	s.Equal("the latest complete backup is too old", issue)
+
+	_, err = facades.DB().Table("backup_health").Where("id", 1).Update(map[string]any{"success_at": time.Now().Unix()})
+	s.Require().NoError(err)
+	s.Require().NoError(os.Remove(filepath.Join(s.backups, services.BackupFolder, result.Name)))
+	issue, err = backups.HealthIssue()
+	s.Require().NoError(err)
+	s.Equal("the latest complete archive is absent from the backup disk", issue)
+}

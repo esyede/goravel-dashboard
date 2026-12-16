@@ -6,6 +6,9 @@ import (
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 
+	goravelsession "github.com/goravel/framework/session"
+	"github.com/spf13/cast"
+	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
 )
@@ -24,6 +27,17 @@ func (r *impersonationAudit) Signature() string {
 
 func (r *impersonationAudit) Handle(ctx http.Context) {
 	session := ctx.Request().Session()
+	if session != nil && session.Get(support.ImpersonatorKey) != nil {
+		var admin models.Admin
+		id := cast.ToUint(session.Get(support.ImpersonatorKey))
+		if err := facades.Orm().Query().FindOrFail(&admin, id); err != nil || !admin.IsPlatformOperator() ||
+			admin.SuspendedAt != nil || (services.AdminMFARequired(ctx) && admin.TOTPConfirmedAt == nil) {
+			_ = session.Invalidate()
+			goravelsession.WriteCookie(ctx, session)
+			ctx.Response().Redirect(http.StatusFound, "/admin/login").Render()
+			return
+		}
+	}
 	method := ctx.Request().Method()
 
 	if session != nil && session.Get(support.ImpersonatorKey) != nil &&

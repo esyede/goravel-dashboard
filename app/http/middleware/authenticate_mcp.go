@@ -49,6 +49,11 @@ func (r *authenticateMcp) Handle(ctx http.Context) {
 		return
 	}
 
+	if !admin.IsPlatformOperator() || (services.AdminMFARequired(ctx) && admin.TOTPConfirmedAt == nil) {
+		mcpRefusal(ctx, http.StatusForbidden, "operator access denied")
+		return
+	}
+
 	perMinute := max(services.NewSettingsService().Int(nil, "mcp.rate_per_minute"), 1)
 	key := fmt.Sprintf("mcp:%d:%d", perMinute, token.ID)
 	_, _, reset, ok, err := limit.PerMinute(perMinute).GetStore().Take(ctx, key)

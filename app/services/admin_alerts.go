@@ -18,12 +18,13 @@ import (
 // Each kind waits out a cooldown, so a storm is one mail, and the next mail
 // counts everything since the last one.
 const (
+	AlertBackup     = "backup_unhealthy"
 	AlertFailedJobs = "failed_jobs"
 	AlertQueueStuck = "queue_stuck"
 	AlertPayments   = "payments_refused"
 )
 
-var alertKinds = []string{AlertFailedJobs, AlertQueueStuck, AlertPayments}
+var alertKinds = []string{AlertFailedJobs, AlertQueueStuck, AlertPayments, AlertBackup}
 
 // AlertShownHours is how long an alert shows on the dashboard.
 const AlertShownHours = 24
@@ -89,6 +90,20 @@ func (r *AdminAlertService) measure(kind string, since, now *carbon.Carbon) (uin
 		return uint64(count), err
 	case AlertQueueStuck:
 		return r.queueStuck(now)
+	case AlertBackup:
+		if !FeatureEnabled(nil, FeatureBackup) {
+			return 0, nil
+		}
+		issue, err := NewBackupService().HealthIssue()
+		if err != nil {
+			facades.Log().Error("backup health check failed: " + err.Error())
+			return 1, nil
+		}
+		if issue != "" {
+			facades.Log().Warning("backup unhealthy: " + issue)
+			return 1, nil
+		}
+		return 0, nil
 	default:
 		count, err := facades.Orm().Query().Model(&models.PaymentEvent{}).Where("created_at > ?", after).
 			WhereIn("outcome", []any{PaymentOutcomeAmount, PaymentOutcomeSignature}).Count()
@@ -167,6 +182,9 @@ func (r *AdminAlertService) raise(kind string, count uint64, now *carbon.Carbon)
 	data := map[string]string{"count": fmt.Sprint(count), "link": support.AppURL() + AlertLink(kind)}
 	mail := NewMailService()
 	for _, admin := range admins {
+		if !admin.IsPlatformOperator() && !(kind == AlertBackup && admin.AccessRole == "backup") {
+			continue
+		}
 		if NewMailSuppressionService().Suppressed(admin.Email) {
 			continue
 		}
@@ -187,6 +205,9 @@ func copyData(data map[string]string) map[string]string {
 
 // AlertLink is where an admin goes to see the trouble.
 func AlertLink(kind string) string {
+	if kind == AlertBackup {
+		return "/admin/backups"
+	}
 	if kind == AlertPayments {
 		return "/admin/billing/invoices"
 	}

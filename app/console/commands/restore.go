@@ -112,6 +112,7 @@ func (r *Restore) Handle(ctx console.Context) error {
 	if err != nil {
 		return err
 	}
+	services.LogBackupRestored(result.CreatedAt)
 	tables := make([]string, 0, len(result.Tables))
 	rows := int64(0)
 	for table, count := range result.Tables {

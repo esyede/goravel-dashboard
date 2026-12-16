@@ -506,6 +506,11 @@ func TwoFactorEnabled(ctx http.Context) bool {
 	return NewSettingsService().Bool(ctx, "security.two_factor_enabled")
 }
 
+func AdminMFARequired(ctx http.Context) bool {
+	return facades.Config().GetBool("app.admin_require_mfa") ||
+		(TwoFactorEnabled(ctx) && NewSettingsService().Bool(ctx, "security.require_admin_2fa"))
+}
+
 // LockedLocale returns the default locale while the app is locked to it
 // (app.lock_locale): pages, emails and every member then use it, whatever
 // they chose.

@@ -10,6 +10,7 @@ func init() {
 		// Run `app:backup` from the in-process scheduler while the "backup"
 		// feature is on (see app/console/kernel.go). The disk and how many
 		// archives to keep are set in Admin → Settings → Features → Backup.
-		"schedule": config.Env("BACKUP_SCHEDULE", "30 2 * * *"),
+		"schedule":      config.Env("BACKUP_SCHEDULE", "30 2 * * *"),
+		"max_age_hours": config.Env("BACKUP_MAX_AGE_HOURS", 30),
 	})
 }
