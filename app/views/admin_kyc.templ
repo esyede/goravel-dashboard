@@ -147,25 +147,25 @@ templ kycWho(p *Page) {
 // had when the page loaded, before Alpine sets the clicked row's.
 templ kycApproveModal(p *Page) {
 	<div class="modal" id="approve-kyc-modal" tabindex="-1" aria-hidden="true">
-		<div class="modal-dialog modal-lg">
+		<div class="modal-dialog modal-compact">
 			<form class="modal-content" method="post" x-bind:action="'/admin/kyc/' + row.id + '/approve'" hx-disabled-elt="find button[type=submit]">
 				@CSRFField(p)
 				@kycModalHeader(p.T("admin.kyc.approve_title"))
 				<div class="modal-body">
 					@kycWho(p)
-					<div class="row">
+					<div class="kyc-review-photos">
 						for _, kind := range []string{"document", "selfie"} {
-							<div class="col-sm-6">
+							<div>
 								<p class="text-bold">{ p.T("kyc." + kind) }</p>
 								<template x-if="row.id">
 									<a x-bind:href={ "'/admin/kyc/' + row.id + '/files/" + kind + "'" } target="_blank" rel="noopener" hx-boost="false" title={ p.T("admin.kyc.open_full") }>
-										<img x-bind:src={ "'/admin/kyc/' + row.id + '/files/" + kind + "'" } alt={ p.T("kyc." + kind) } class="kyc-image" style="max-height:320px;object-fit:contain"/>
+										<img x-bind:src={ "'/admin/kyc/' + row.id + '/files/" + kind + "'" } alt={ p.T("kyc." + kind) } class="kyc-image"/>
 									</a>
 								</template>
 							</div>
 						}
 					</div>
-					<div class="callout callout-info" style="margin:12px 0 0"><p>{ p.T("admin.kyc.checklist") }</p></div>
+					<div class="callout callout-info kyc-review-checklist"><p>{ p.T("admin.kyc.checklist") }</p></div>
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("admin.users.cancel") }</button>

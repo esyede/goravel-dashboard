@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -111,16 +112,30 @@ func (r *ChannelService) filtered(filter ChannelFilter) orm.Query {
 	return query
 }
 
-// Groups are the distinct groups (filter options).
-func (r *ChannelService) Groups() []string {
-	var rows []models.PaymentChannel
-	_ = facades.Orm().Query().Select("group_name").Group("group_name").OrderBy("group_name").Get(&rows)
-	out := make([]string, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, row.GroupName)
-	}
+var channelGroups = []string{"Virtual Account", "Bank Transfer", "QRIS", "E-Wallet", "Convenience Store", "Crypto", "Other"}
 
-	return out
+func ChannelGroups() []string {
+	return slices.Clone(channelGroups)
+}
+
+func IsChannelGroup(group string) bool {
+	return slices.Contains(channelGroups, group)
+}
+
+func importedChannelGroup(group string) string {
+	group = strings.TrimSpace(group)
+	if strings.EqualFold(group, "Bank") {
+		return "Bank Transfer"
+	}
+	if strings.EqualFold(group, "E-Wallets") {
+		return "E-Wallet"
+	}
+	for _, name := range channelGroups {
+		if strings.EqualFold(name, group) {
+			return name
+		}
+	}
+	return "Other"
 }
 
 // Payable are the channels a member can pay amount with: active, gateway
@@ -205,7 +220,7 @@ func (r *ChannelService) Validate(input ChannelInput, existing *models.PaymentCh
 	if utf8.RuneCountInString(input.Description) > 500 {
 		errs["description"] = "billing.errors.description"
 	}
-	if group := strings.TrimSpace(input.Group); group == "" || utf8.RuneCountInString(group) > 60 {
+	if !IsChannelGroup(strings.TrimSpace(input.Group)) {
 		errs["group"] = "billing.errors.channel_group"
 	}
 	if _, ok := FindPaymentGateway(input.Gateway); !ok {
@@ -309,7 +324,7 @@ func (r *ChannelService) Import(gatewayName string) (int, error) {
 			continue
 		}
 		input := ChannelInput{
-			Code: channel.Code, Name: channel.Name, Group: channel.Group, Gateway: gatewayName, GatewayCode: channel.Code,
+			Code: channel.Code, Name: channel.Name, Group: importedChannelGroup(channel.Group), Gateway: gatewayName, GatewayCode: channel.Code,
 			FeeFlat: channel.FeeFlat, FeePercent: channel.FeePercent, MinAmount: channel.MinAmount, MaxAmount: channel.MaxAmount,
 			Icon: channel.Icon, SortOrder: 100 + i, Active: true,
 		}

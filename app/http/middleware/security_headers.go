@@ -28,7 +28,7 @@ func contentSecurityPolicy() string {
 		"default-src 'self'",
 		"script-src 'self' " + strings.Join(views.InlineScriptHashes(), " ") + " 'unsafe-eval' " + turnstileOrigin,
 		"style-src 'self' 'unsafe-inline'",
-		"img-src 'self' data: blob:",
+		"img-src 'self' data: blob: https://tripay.co.id",
 		"font-src 'self' data:",
 		"connect-src 'self'",
 		"frame-src " + turnstileOrigin,

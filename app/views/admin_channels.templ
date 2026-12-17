@@ -66,6 +66,15 @@ type ChannelForm struct {
 	Errors      map[string]string
 }
 
+func channelIconURL(icon string) templ.SafeURL {
+	if strings.HasPrefix(icon, "data:image/png;base64,") ||
+		strings.HasPrefix(icon, "data:image/jpeg;base64,") ||
+		strings.HasPrefix(icon, "data:image/webp;base64,") {
+		return templ.SafeURL(icon)
+	}
+	return templ.URL(icon)
+}
+
 func channelURL(id uint, suffix string) string {
 	return fmt.Sprintf("/admin/billing/channels/%d%s", id, suffix)
 }
@@ -151,7 +160,7 @@ templ ChannelRowItem(p *Page, row ChannelRow) {
 		<td class="text-mono">
 			<span class="activity-actor">
 				if row.Icon != "" {
-					<img src={ row.Icon } alt="" class="channel-icon" loading="lazy"/>
+					<img src={ channelIconURL(row.Icon) } alt="" class="channel-icon" loading="lazy"/>
 				} else {
 					<span class={ "activity-avatar", templ.KV("activity-avatar-muted", !row.Active) } aria-hidden="true"><i class={ "fa", "fa-" + channelGroupIcon(row.Group) }></i></span>
 				}
@@ -193,7 +202,7 @@ templ ChannelRowItem(p *Page, row ChannelRow) {
 // channelModal holds the create/edit form, loaded over htmx.
 templ channelModal(p *Page) {
 	<div class="modal" id="channel-modal" tabindex="-1" aria-hidden="true" aria-labelledby="channel-form-title">
-		<div class="modal-dialog modal-xl">
+		<div class="modal-dialog modal-compact">
 			<div class="modal-content" id="channel-modal-content">
 				<div class="modal-body" aria-busy="true">
 					<span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span>
@@ -219,11 +228,12 @@ templ AdminChannelPage(p *Page, form ChannelForm) {
 	}
 }
 
-// AdminChannelForm is the modal's content (header, two columns, footer);
+// AdminChannelForm is the modal's content;
 // a 422 swaps it in place with the errors.
 templ AdminChannelForm(p *Page, form ChannelForm) {
 	<form
 		id="channel-form"
+		class="compact-form"
 		data-dirty-form
 		method="post"
 		enctype="multipart/form-data"
@@ -244,114 +254,114 @@ templ AdminChannelForm(p *Page, form ChannelForm) {
 			<h4 class="modal-title" id="channel-form-title">{ form.Title }</h4>
 		</div>
 		<div class="modal-body">
-			<div class="row">
-				<div class="col-sm-3">
-					@FormGroup("code", p.T("billing.admin.channel_code"), form.Errors["code"], "") {
-						@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 40, Disabled: form.ID != 0, Placeholder: "BRIVA", Err: form.Errors["code"]})
+			<div class={ "form-group", templ.KV("has-error", form.Errors["icon"] != "") } x-data="{
+            saved: null,
+            selected: '',
+            preview(file) {
+                const image = this.$refs.iconPreview;
+                this.saved ??= image.getAttribute('src') || '';
+                this.destroy();
+                this.selected = file ? URL.createObjectURL(file) : '';
+                const src = this.selected || this.saved;
+                if (src) image.src = src;
+                else image.removeAttribute('src');
+            },
+            destroy() {
+                if (this.selected) URL.revokeObjectURL(this.selected);
+            }
+        }">
+				<img
+					class="channel-icon-preview"
+					alt={ p.T("billing.admin.icon_preview") }
+					if form.Icon != "" {
+						src={ channelIconURL(form.Icon) }
 					}
-				</div>
-				<div class="col-sm-6">
-					@FormGroup("name", p.T("billing.admin.channel_name"), form.Errors["name"], "") {
-						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Placeholder: "BRI Virtual Account", Err: form.Errors["name"]})
-					}
-				</div>
-				<div class="col-sm-3">
-					@FormGroup("group", p.T("billing.admin.group"), form.Errors["group"], "") {
-						<input type="text" id="group" name="group" value={ form.Group } maxlength="60" list="channel-groups" class="form-control" placeholder="Virtual Account"/>
-						<datalist id="channel-groups">
-							for _, group := range form.Groups {
-								<option value={ group }></option>
-							}
-						</datalist>
-					}
-				</div>
+					referrerpolicy="no-referrer"
+					x-ref="iconPreview"
+				/>
+				<label class="control-label" for="icon">{ p.T("billing.admin.icon") }</label>
+				<input
+					type="file" id="icon" name="icon" accept="image/png,image/jpeg,image/webp" class="form-control"
+					aria-describedby="channel-icon-help"
+					x-on:change="preview($event.target.files[0])"
+				/>
+				<p class="help-block" id="channel-icon-help">{ orDefault(form.Errors["icon"], p.T("billing.admin.icon_help")) }</p>
 			</div>
-			<div class="row">
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("gateway", p.T("billing.admin.provider"), form.Errors["gateway"], "") {
-						@Select("gateway", form.Providers, form.Gateway, nil)
+			<div class="compact-form-pair">
+				@FormGroup("name", p.T("billing.admin.channel_name"), form.Errors["name"], "") {
+					@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Placeholder: "BRI Virtual Account", Err: form.Errors["name"]})
+				}
+				@FormGroup("code", p.T("billing.admin.channel_code"), form.Errors["code"], "") {
+					@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 40, Disabled: form.ID != 0, Placeholder: "BRIVA", Err: form.Errors["code"]})
+				}
+			</div>
+			<div class="compact-form-pair">
+				@FormGroup("status", p.T("billing.invoice.status"), "", "") {
+					@Select("status", []Option{{"active", p.T("billing.admin.channel_active")}, {"inactive", p.T("billing.admin.channel_inactive")}}, map[bool]string{true: "active", false: "inactive"}[form.Active], nil)
+				}
+				@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
+					@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
+				}
+			</div>
+			@FormGroup("group", p.T("billing.admin.group"), form.Errors["group"], "") {
+				<select id="group" name="group" class="form-control" required
+					if form.Errors["group"] != "" {
+						aria-invalid="true"
+						aria-describedby="group-error"
 					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("gateway_code", p.T("billing.admin.provider_code"), form.Errors["gateway_code"], "") {
-						@Input(InputProps{ID: "gateway_code", Value: form.GatewayCode, MaxLength: 60, Placeholder: "BRIVA", Err: form.Errors["gateway_code"]})
+				>
+					<option value="">{ p.T("billing.admin.group_select") }</option>
+					for _, option := range form.Groups {
+						<option value={ option } selected?={ option == form.Group }>{ option }</option>
 					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("status", p.T("billing.invoice.status"), "", "") {
-						@Select("status", []Option{{"active", p.T("billing.admin.channel_active")}, {"inactive", p.T("billing.admin.channel_inactive")}}, map[bool]string{true: "active", false: "inactive"}[form.Active], nil)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
-						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
-					}
-				</div>
+				</select>
+			}
+			<div class="compact-form-pair">
+				@FormGroup("gateway", p.T("billing.admin.provider"), form.Errors["gateway"], "") {
+					@Select("gateway", form.Providers, form.Gateway, nil)
+				}
+				@FormGroup("gateway_code", p.T("billing.admin.provider_code"), form.Errors["gateway_code"], "") {
+					@Input(InputProps{ID: "gateway_code", Value: form.GatewayCode, MaxLength: 60, Placeholder: "BRIVA", Err: form.Errors["gateway_code"]})
+				}
+			</div>
+			<div class="compact-form-pair">
+				@FormGroup("min_amount", p.T("billing.admin.min_amount"), form.Errors["min_amount"], "") {
+					@rupiahInput("min_amount", form.MinAmount)
+				}
+				@FormGroup("max_amount", p.T("billing.admin.max_amount"), form.Errors["max_amount"], "") {
+					@rupiahInput("max_amount", form.MaxAmount)
+				}
+			</div>
+			<div class="compact-form-pair">
+				@FormGroup("fee_flat", p.T("billing.admin.fee_flat"), form.Errors["fee_flat"], "") {
+					@rupiahInput("fee_flat", form.FeeFlat)
+				}
+				@FormGroup("fee_percent", p.T("billing.admin.fee_percent"), form.Errors["fee_percent"], "") {
+					<div class="input-group">
+						<input type="text" id="fee_percent" name="fee_percent" value={ form.FeePercent } inputmode="decimal" class="form-control" placeholder="0.70"/>
+						<span class="input-group-addon">%</span>
+					</div>
+				}
+			</div>
+			<div class="compact-form-pair">
+				@FormGroup("fee_min", p.T("billing.admin.fee_min"), form.Errors["fee_min"], "") {
+					@rupiahInput("fee_min", form.FeeMin)
+				}
+				@FormGroup("fee_max", p.T("billing.admin.fee_max"), form.Errors["fee_max"], "") {
+					@rupiahInput("fee_max", form.FeeMax)
+				}
+			</div>
+			<div class="compact-form-pair">
+				@FormGroup("expiry_min", p.T("billing.admin.expiry_min"), "", "") {
+					@minutesInput(p, "expiry_min", form.ExpiryMin)
+				}
+				@FormGroup("expiry_max", p.T("billing.admin.expiry_max"), form.Errors["expiry_max"], "") {
+					@minutesInput(p, "expiry_max", form.ExpiryMax)
+				}
 			</div>
 			@FormGroup("description", p.T("billing.admin.description"), form.Errors["description"], "") {
 				@Textarea("description", form.Description, 2, 500, false, form.Errors["description"])
 			}
-			<div class="row">
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("fee_flat", p.T("billing.admin.fee_flat"), form.Errors["fee_flat"], "") {
-						@rupiahInput("fee_flat", form.FeeFlat)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("fee_percent", p.T("billing.admin.fee_percent"), form.Errors["fee_percent"], "") {
-						<div class="input-group">
-							<input type="text" id="fee_percent" name="fee_percent" value={ form.FeePercent } inputmode="decimal" class="form-control" placeholder="0.70"/>
-							<span class="input-group-addon">%</span>
-						</div>
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("fee_min", p.T("billing.admin.fee_min"), form.Errors["fee_min"], "") {
-						@rupiahInput("fee_min", form.FeeMin)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("fee_max", p.T("billing.admin.fee_max"), form.Errors["fee_max"], "") {
-						@rupiahInput("fee_max", form.FeeMax)
-					}
-				</div>
-			</div>
-			<div class="row">
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("min_amount", p.T("billing.admin.min_amount"), form.Errors["min_amount"], "") {
-						@rupiahInput("min_amount", form.MinAmount)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("max_amount", p.T("billing.admin.max_amount"), form.Errors["max_amount"], "") {
-						@rupiahInput("max_amount", form.MaxAmount)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("expiry_min", p.T("billing.admin.expiry_min"), "", "") {
-						@minutesInput(p, "expiry_min", form.ExpiryMin)
-					}
-				</div>
-				<div class="col-sm-3 col-xs-6">
-					@FormGroup("expiry_max", p.T("billing.admin.expiry_max"), form.Errors["expiry_max"], "") {
-						@minutesInput(p, "expiry_max", form.ExpiryMax)
-					}
-				</div>
-			</div>
-			<div class="row">
-				<div class="col-sm-12">
-					<div class={ "form-group", templ.KV("has-error", form.Errors["icon"] != "") }>
-						<label class="control-label" for="icon">{ p.T("billing.admin.icon") }</label>
-						<div class="channel-icon-field">
-							if form.Icon != "" {
-								<img src={ form.Icon } alt={ p.T("billing.admin.icon_current") } class="channel-icon-current"/>
-							}
-							<input type="file" id="icon" name="icon" accept="image/png,image/jpeg,image/webp" class="form-control"/>
-						</div>
-						<p class="help-block">{ orDefault(form.Errors["icon"], p.T("billing.admin.icon_help")) }</p>
-					</div>
-				</div>
-			</div>
 			<p class="help-block no-margin">{ p.T("billing.admin.channel_form_note") }</p>
 		</div>
 		<div class="modal-footer">

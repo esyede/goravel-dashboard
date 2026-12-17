@@ -26,7 +26,7 @@ func (r *M20210101000026CreatePaymentChannelsTable) Up() error {
 		table.String("code", 40)
 		table.String("name", 100)
 		table.String("description", 500).Nullable()
-		table.String("group_name", 60)
+		table.Enum("group_name", []any{"Virtual Account", "Bank Transfer", "QRIS", "E-Wallet", "Convenience Store", "Crypto", "Other"})
 		table.String("gateway", 30)
 		table.String("gateway_code", 60)
 		table.UnsignedBigInteger("fee_flat").Default(0)

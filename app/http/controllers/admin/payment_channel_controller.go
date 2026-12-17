@@ -37,12 +37,15 @@ func (r *PaymentChannelController) Index(ctx http.Context) http.Response {
 	if filter.Status != "active" && filter.Status != "inactive" {
 		filter.Status = ""
 	}
+	if !services.IsChannelGroup(filter.Group) {
+		filter.Group = ""
+	}
 	_, total := r.channels.List(filter, 1, 0)
 	page, lastPage, offset, perPage := appsupport.Paginate(ctx, total)
 	rows, _ := r.channels.List(filter, perPage, offset)
 	data := views.ChannelsData{Filter: views.ChannelFilterView{
 		Provider: filter.Gateway, Status: filter.Status, Group: filter.Group, Code: filter.Code, Name: filter.Name,
-	}, Groups: r.channels.Groups(), Providers: providerOptions(),
+	}, Groups: services.ChannelGroups(), Providers: providerOptions(),
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/channels", Query: url.Values{
 			"provider": {filter.Gateway}, "status": {filter.Status}, "group": {filter.Group}, "code": {filter.Code}, "name": {filter.Name},
 		}, PerPage: perPage}}
@@ -71,7 +74,7 @@ func (r *PaymentChannelController) Create(ctx http.Context) http.Response {
 
 func (r *PaymentChannelController) renderForm(ctx http.Context, status int, titleKey string, form views.ChannelForm) http.Response {
 	p := r.page(ctx, titleKey, true)
-	form.Title, form.Providers, form.Groups = p.T(titleKey), providerOptions(), r.channels.Groups()
+	form.Title, form.Providers, form.Groups = p.T(titleKey), providerOptions(), services.ChannelGroups()
 	if views.IsHtmx(ctx) {
 		return views.Render(ctx, status, views.AdminChannelForm(p, form))
 	}

@@ -491,7 +491,7 @@ func (s *BillingTestSuite) TestAnyGatewayPlugsIn() {
 	services.RegisterPaymentGateway(manualPay{})
 	defer services.UnregisterPaymentGateway("manualpay")
 
-	_, err := services.NewChannelService().Create(services.ChannelInput{Code: "BANK", Name: "Manual bank transfer", Group: "Bank", Gateway: "manualpay", GatewayCode: "BANK", Active: true})
+	_, err := services.NewChannelService().Create(services.ChannelInput{Code: "BANK", Name: "Manual bank transfer", Group: "Bank Transfer", Gateway: "manualpay", GatewayCode: "BANK", Active: true})
 	s.Require().Nil(err)
 	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
 	s.Require().Nil(err)
@@ -615,6 +615,9 @@ func (s *BillingTestSuite) TestAdminManagesChannels() {
 	s.Require().Nil(err)
 	fragment := s.Content(res)
 	s.Contains(fragment, `id="channel-form"`)
+	s.Contains(fragment, `<select id="group" name="group"`)
+	s.Contains(fragment, `value="Virtual Account" selected`)
+	s.Contains(fragment, `value="Crypto"`)
 	s.NotContains(fragment, "<html", "the modal gets the form only")
 
 	bad := s.multipartForm(admin, "POST", "/admin/billing/channels", map[string]string{
@@ -623,6 +626,7 @@ func (s *BillingTestSuite) TestAdminManagesChannels() {
 	bad.AssertStatus(http.StatusUnprocessableEntity)
 	body := s.Content(bad)
 	s.Contains(body, "Use 2–40 capital letters")
+	s.Contains(body, "Select a payment channel group.")
 	s.Contains(body, "The minimum cannot be above the maximum.")
 
 	s.multipartForm(admin, "POST", "/admin/billing/channels", map[string]string{
@@ -636,6 +640,9 @@ func (s *BillingTestSuite) TestAdminManagesChannels() {
 	s.Equal(4320, bca.ExpiryMax)
 	s.Require().NotNil(bca.Icon)
 	s.True(strings.HasPrefix(*bca.Icon, "data:image/png;base64,"))
+	iconForm := s.Content(s.Get(admin, fmt.Sprintf("/admin/billing/channels/%d/edit", bca.ID)))
+	s.Contains(iconForm, `class="channel-icon-preview"`)
+	s.Contains(iconForm, *bca.Icon)
 
 	toggled := s.PatchForm(admin, fmt.Sprintf("/admin/billing/channels/%d/toggle", bca.ID), "")
 	toggled.AssertOk()
@@ -652,6 +659,8 @@ func (s *BillingTestSuite) TestAdminManagesChannels() {
 	s.Equal("tripay", qris.Gateway)
 	s.Equal(uint64(750), qris.FeeFlat)
 	s.Equal(uint64(50000), qris.MaxAmount)
+	_, err = facades.Orm().Query().Exec("UPDATE payment_channels SET group_name = ? WHERE id = ?", "Unknown group", qris.ID)
+	s.Error(err)
 }
 
 func (s *BillingTestSuite) multipartForm(cookie *http.Cookie, method, uri string, fields map[string]string, icon []byte) testinghttp.Response {

@@ -161,7 +161,7 @@ templ AdminPlans(p *Page, d AdminPlansData) {
 				</div>
 			</div>
 		</section>
-		@FormModal("plan-modal", "xl")
+		@FormModal("plan-modal", "compact")
 		@featureModal(p)
 	}
 }
@@ -191,6 +191,7 @@ templ AdminPlanPage(p *Page, form PlanForm) {
 templ AdminPlanForm(p *Page, form PlanForm) {
 	<form
 		id="plan-form"
+		class="compact-form"
 		data-dirty-form
 		if form.ID == 0 {
 			hx-post="/admin/billing/plans"
@@ -214,80 +215,58 @@ templ AdminPlanForm(p *Page, form PlanForm) {
 			</h4>
 		</div>
 		<div class="modal-body">
-			<div class="row">
-				<div class="col-sm-6">
-					@FormGroup("name", p.T("billing.admin.name"), form.Errors["name"], "") {
-						@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Required: true, Err: form.Errors["name"]})
-					}
-				</div>
-				<div class="col-sm-6">
-					@FormGroup("code", p.T("billing.admin.code"), form.Errors["code"], p.T("billing.admin.code_help")) {
-						@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 50, Disabled: form.ID != 0, Err: form.Errors["code"]})
-					}
-				</div>
-			</div>
+			@FormGroup("name", p.T("billing.admin.name"), form.Errors["name"], "") {
+				@Input(InputProps{ID: "name", Value: form.Name, MaxLength: 100, Required: true, Err: form.Errors["name"]})
+			}
+			@FormGroup("code", p.T("billing.admin.code"), form.Errors["code"], p.T("billing.admin.code_help")) {
+				@Input(InputProps{ID: "code", Value: form.Code, MaxLength: 50, Disabled: form.ID != 0, Err: form.Errors["code"]})
+			}
 			@FormGroup("description", p.T("billing.admin.description"), form.Errors["description"], "") {
 				@Textarea("description", form.Description, 2, 500, false, form.Errors["description"])
 			}
-			<div class="row">
-				<div class="col-sm-4">
-					@FormGroup("price_monthly", p.T("billing.admin.price_monthly"), form.Errors["price_monthly"], p.T("billing.admin.price_help")) {
-						@Input(InputProps{ID: "price_monthly", Type: "number", Value: form.PriceMonthly, Err: form.Errors["price_monthly"]})
-					}
-				</div>
-				<div class="col-sm-4">
-					@FormGroup("price_yearly", p.T("billing.admin.price_yearly"), form.Errors["price_yearly"], p.T("billing.admin.price_help")) {
-						@Input(InputProps{ID: "price_yearly", Type: "number", Value: form.PriceYearly, Err: form.Errors["price_yearly"]})
-					}
-				</div>
-				<div class="col-sm-4">
-					@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
-						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
-					}
-				</div>
+			<div class="compact-form-pair">
+				@FormGroup("price_monthly", p.T("billing.admin.price_monthly"), form.Errors["price_monthly"], p.T("billing.admin.price_help")) {
+					@Input(InputProps{ID: "price_monthly", Type: "number", Value: form.PriceMonthly, Err: form.Errors["price_monthly"]})
+				}
+				@FormGroup("price_yearly", p.T("billing.admin.price_yearly"), form.Errors["price_yearly"], p.T("billing.admin.price_help")) {
+					@Input(InputProps{ID: "price_yearly", Type: "number", Value: form.PriceYearly, Err: form.Errors["price_yearly"]})
+				}
 			</div>
-			<div class="row">
-				<div class="col-sm-6">
-					<div class="form-group">
-						<div class="switch-line">
-							@Switch("is_active", form.Active, false, templ.Attributes{"aria-label": p.T("billing.admin.active")})
-							<span>{ p.T("billing.admin.active") } <small class="text-muted">{ p.T("billing.admin.active_help") }</small></span>
-						</div>
+			@FormGroup("sort_order", p.T("billing.admin.sort_order"), "", "") {
+				@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder})
+			}
+			<div class="compact-form-pair">
+				<div class="form-group">
+					<div class="switch-line">
+						@Switch("is_active", form.Active, false, templ.Attributes{"aria-label": p.T("billing.admin.active")})
+						<span>{ p.T("billing.admin.active") } <small class="text-muted">{ p.T("billing.admin.active_help") }</small></span>
 					</div>
 				</div>
-				<div class="col-sm-6">
-					<div class={ "form-group", templ.KV("has-error", form.Errors["is_default"] != "") }>
-						<div class="switch-line">
-							@Switch("is_default", form.Default, false, templ.Attributes{"aria-label": p.T("billing.admin.default")})
-							<span>{ p.T("billing.admin.default") } <small class="text-muted">{ p.T("billing.admin.default_help") }</small></span>
-						</div>
-						if form.Errors["is_default"] != "" {
-							<p class="help-block">{ form.Errors["is_default"] }</p>
-						}
+				<div class={ "form-group", templ.KV("has-error", form.Errors["is_default"] != "") }>
+					<div class="switch-line">
+						@Switch("is_default", form.Default, false, templ.Attributes{"aria-label": p.T("billing.admin.default")})
+						<span>{ p.T("billing.admin.default") } <small class="text-muted">{ p.T("billing.admin.default_help") }</small></span>
 					</div>
+					if form.Errors["is_default"] != "" {
+						<p class="help-block">{ form.Errors["is_default"] }</p>
+					}
 				</div>
 			</div>
 			<h5 class="form-section">{ p.T("billing.admin.entitlements") } <small class="text-muted">{ p.T("billing.admin.entitlements_desc") }</small></h5>
-			<div class="row">
-				for _, key := range planLimitKeys() {
-					<div class="col-sm-6">
-						@FormGroup("limit_"+key, p.T("billing.admin.limit_"+key), form.Errors["limit_"+key], p.T("billing.admin.limit_help")) {
-							@Input(InputProps{ID: "limit_" + key, Type: "number", Value: form.Limits[key], Err: form.Errors["limit_"+key]})
-						}
-					</div>
+			for _, key := range planLimitKeys() {
+				@FormGroup("limit_"+key, p.T("billing.admin.limit_"+key), form.Errors["limit_"+key], p.T("billing.admin.limit_help")) {
+					@Input(InputProps{ID: "limit_" + key, Type: "number", Value: form.Limits[key], Err: form.Errors["limit_"+key]})
 				}
-				for _, key := range planCapabilities() {
-					<div class="col-sm-6">
-						@FormGroup("allow_"+key, p.T("billing.allows."+key), "", "") {
-							@Select("allow_"+key, []Option{
-								{"", p.T("billing.admin.allow_default")},
-								{"yes", p.T("billing.admin.allow_yes")},
-								{"no", p.T("billing.admin.allow_no")},
-							}, form.Allows[key], nil)
-						}
-					</div>
+			}
+			for _, key := range planCapabilities() {
+				@FormGroup("allow_"+key, p.T("billing.allows."+key), "", "") {
+					@Select("allow_"+key, []Option{
+						{"", p.T("billing.admin.allow_default")},
+						{"yes", p.T("billing.admin.allow_yes")},
+						{"no", p.T("billing.admin.allow_no")},
+					}, form.Allows[key], nil)
 				}
-			</div>
+			}
 		</div>
 		@ModalFormFooter(p.T("billing.admin.close"), p.T("billing.admin.save"))
 	</form>
