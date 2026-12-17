@@ -556,7 +556,7 @@ func featureModal(p *Page) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"modal\" id=\"feature-modal\" tabindex=\"-1\" aria-hidden=\"true\" aria-labelledby=\"feature-settings-title\"><div class=\"modal-dialog\"><div class=\"modal-content\" id=\"feature-modal-content\"><div class=\"modal-body\" aria-busy=\"true\"><span class=\"skeleton skeleton-title\"></span><span class=\"skeleton\"></span><span class=\"skeleton\"></span><span class=\"skeleton skeleton-short\"></span></div></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<div class=\"modal\" id=\"feature-modal\" tabindex=\"-1\" aria-hidden=\"true\" aria-labelledby=\"feature-settings-title\"><div class=\"modal-dialog modal-compact\"><div class=\"modal-content\" id=\"feature-modal-content\"><div class=\"modal-body\" aria-busy=\"true\"><span class=\"skeleton skeleton-title\"></span><span class=\"skeleton\"></span><span class=\"skeleton\"></span><span class=\"skeleton skeleton-short\"></span></div></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

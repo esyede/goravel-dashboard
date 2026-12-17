@@ -110,7 +110,7 @@ templ AdminBannersIndex(p *Page, d BannersData) {
 			}
 			@ConfirmModal(p)
 		</section>
-		@FormModal("banner-modal", "")
+		@FormModal("banner-modal", "compact")
 	}
 }
 
@@ -135,6 +135,7 @@ templ AdminBannerPage(p *Page, form BannerForm) {
 templ AdminBannerForm(p *Page, form BannerForm) {
 	<form
 		id="banner-form"
+		class="compact-form"
 		data-dirty-form
 		method="post"
 		enctype="multipart/form-data"
@@ -172,20 +173,16 @@ templ AdminBannerForm(p *Page, form BannerForm) {
 			@FormGroup("link_url", p.T("banners.admin.field_link"), form.Errors["link_url"], p.T("banners.admin.field_link_help")) {
 				@Input(InputProps{ID: "link_url", Value: form.LinkURL, MaxLength: 500, Placeholder: "https://… /news/1", Err: form.Errors["link_url"]})
 			}
-			<div class="row">
-				<div class="col-sm-6">
-					@FormGroup("sort_order", p.T("banners.admin.field_order"), form.Errors["sort_order"], p.T("banners.admin.field_order_help")) {
-						@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder, Err: form.Errors["sort_order"]})
-					}
-				</div>
-				<div class="col-sm-6">
-					<div class="form-group">
-						<label class="control-label">{ p.T("banners.admin.field_active") }</label>
-						<div class="switch-line">
-							@Switch("is_active", form.Active, false, templ.Attributes{"aria-label": p.T("banners.admin.field_active")})
-							<span class="text-muted">{ p.T("banners.admin.field_active_help") }</span>
-						</div>
-					</div>
+			<div class="compact-form-pair">
+				@FormGroup("sort_order", p.T("banners.admin.field_order"), form.Errors["sort_order"], p.T("banners.admin.field_order_help")) {
+					@Input(InputProps{ID: "sort_order", Type: "number", Value: form.SortOrder, Err: form.Errors["sort_order"]})
+				}
+				<div class="form-group">
+					<label class="form-toggle" for="banner-active">
+						@Switch("is_active", form.Active, false, templ.Attributes{"id": "banner-active", "aria-describedby": "banner-active-help"})
+						{ p.T("banners.admin.field_active") }
+					</label>
+					<p class="help-block" id="banner-active-help">{ p.T("banners.admin.field_active_help") }</p>
 				</div>
 			</div>
 		</div>

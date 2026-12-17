@@ -189,7 +189,7 @@ templ kycRejectModal(p *Page, reasons []string) {
 					}
 					<div class="radio"><label><input type="radio" name="reason" value="other" x-model="reason"/> { p.T("admin.kyc.reason_other") }</label></div>
 					<div class="form-group" x-show="reason === 'other'" x-cloak>
-						<textarea name="other_reason" class="form-control" rows="3" maxlength="1000" placeholder={ p.T("admin.kyc.reason_other_placeholder") } x-bind:required="reason === 'other'"></textarea>
+						<textarea name="other_reason" aria-label={ p.T("admin.kyc.reason_other") } class="form-control" rows="3" maxlength="1000" placeholder={ p.T("admin.kyc.reason_other_placeholder") } x-bind:required="reason === 'other'"></textarea>
 					</div>
 					<p class="help-block">{ p.T("admin.kyc.reason_help") }</p>
 				</div>
