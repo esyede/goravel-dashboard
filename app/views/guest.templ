@@ -13,13 +13,13 @@ templ GuestShell(p *Page, wide bool) {
 			<i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
 		</a>
 		<main id="main" class={ "login-box", templ.KV("login-box-wide", wide) }>
-			<div class="login-logo"><a href="/"><span><b>{ p.AppName }</b></span></a></div>
+			<div class="login-logo"><a href="/" hx-boost="false"><span><b>{ p.AppName }</b></span></a></div>
 			<div class="login-box-body">
 				{ children... }
 			</div>
 			<p class="text-center text-muted" style="margin-top:16px">
 				<small>
-					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a>
+					<a href="/terms" hx-boost="false">{ p.T("ui.footer.terms") }</a> · <a href="/privacy" hx-boost="false">{ p.T("ui.footer.privacy") }</a>
 					if !p.LocaleLocked {
 						·
 						if p.Locale == "id" {
@@ -327,15 +327,6 @@ templ InvitationShow(p *Page, inv InvitationView) {
 				<button type="submit" class="btn btn-default btn-block">{ p.T("invitation.show.decline_cta") }</button>
 			</form>
 		}
-	}
-}
-
-// ---- Legal pages ------------------------------------------------------
-templ Legal(p *Page, content string) {
-	@GuestShell(p, true) {
-		<article class="legal-content">
-			@templ.Raw(content)
-		</article>
 	}
 }
 

@@ -117,7 +117,7 @@ func (p *Page) adminNav() []navGroup {
 		manage = append(manage, kyc)
 	}
 
-	var content []navItem
+	content := []navItem{p.item("/admin/public-pages", "site.admin.title", "align-left")}
 	if p.Feature("banners") {
 		content = append(content, p.item("/admin/banners", "ui.admin.banners", "image"))
 	}
@@ -324,7 +324,7 @@ templ layout(p *Page, nav []navGroup) {
 			</main>
 			<footer class="main-footer">
 				<div class="pull-right hidden-xs">
-					<a href="/terms">{ p.T("ui.footer.terms") }</a> · <a href="/privacy">{ p.T("ui.footer.privacy") }</a>
+					<a href="/terms" hx-boost="false">{ p.T("ui.footer.terms") }</a> · <a href="/privacy" hx-boost="false">{ p.T("ui.footer.privacy") }</a>
 				</div>
 				<strong>{ p.AppName }</strong>
 				@footerZone(p)

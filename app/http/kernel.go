@@ -78,7 +78,7 @@ func (*checkRestoreSessionEpoch) Handle(ctx http.Context) {
 // is started for a GET that brings no session cookie, so crawlers and link
 // previews do not leave a session file per request. With the cookie (a
 // member, a chosen locale) the page has its session as usual.
-var readableWithoutSession = map[string]bool{"/terms": true, "/privacy": true}
+var readableWithoutSession = map[string]bool{"/": true, "/faq": true, "/terms": true, "/privacy": true}
 
 func isRead(ctx http.Context) bool {
 	method := ctx.Request().Method()

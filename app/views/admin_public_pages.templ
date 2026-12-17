@@ -1,0 +1,146 @@
+package views
+
+import "strconv"
+
+type PublicPagesData struct {
+	Kind       string
+	Locale     string
+	Content    string
+	Error      string
+	FAQVisible bool
+}
+
+templ AdminPublicPages(p *Page, data PublicPagesData) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			if data.Error != "" {
+				<div class="alert alert-danger" role="alert">{ p.T(data.Error) }</div>
+			}
+			{{ action := templ.SafeURL("/admin/public-pages/" + data.Kind + "-" + data.Locale) }}
+			if data.Kind == "faq" {
+				<form class="box public-page-editor" method="post" action={ action } hx-boost="false" data-dirty-form x-data="{ rows: JSON.parse($el.dataset.questions) }" x-on:input="$event.target.closest('.public-faq-grid') && $el.classList.add('is-dirty')" data-questions={ data.Content }>
+					@CSRFField(p)
+					@publicPageHeading(p, data)
+					@PublicPageVisibility(p, action, data.FAQVisible)
+					<div class="box-body">
+						<input type="hidden" name="content" x-bind:value="JSON.stringify(rows)"/>
+						<div class="public-faq-grid">
+							<template x-for="(row, i) in rows">
+								<fieldset class="public-faq-item">
+									<div class="form-group">
+										<label x-bind:for="'question-' + i">{ p.T("site.admin.question") } <span x-text="i + 1"></span></label>
+										<input class="form-control" x-bind:id="'question-' + i" x-model="row.question" maxlength="200" required/>
+									</div>
+									<div class="form-group">
+										<label x-bind:for="'answer-' + i">{ p.T("site.admin.answer") }</label>
+										<textarea class="form-control" x-bind:id="'answer-' + i" x-model="row.answer" rows="2" maxlength="1500" required></textarea>
+									</div>
+									<button class="btn btn-default btn-sm" type="button" x-on:click="rows.splice(i, 1); $el.form.classList.add('is-dirty')" x-bind:disabled="rows.length <= 1">{ p.T("site.admin.remove") }</button>
+								</fieldset>
+							</template>
+						</div>
+					</div>
+					@publicPageFooter(p, data)
+				</form>
+			} else {
+				<form class="box public-page-editor" method="post" action={ action } hx-boost="false" data-dirty-form>
+					@CSRFField(p)
+					@publicPageHeading(p, data)
+					@PublicPageVisibility(p, action, data.FAQVisible)
+					<div class="box-body">
+						<p class="help-block">{ p.T("site.admin.terms_hint") }</p>
+						@RichEditor(p, "content", data.Content, "", "")
+					</div>
+					@publicPageFooter(p, data)
+				</form>
+			}
+		</section>
+	}
+}
+
+func publicPageLabel(p *Page, page string) string {
+	if page == "faq" {
+		return "FAQ"
+	}
+	return p.T("site.terms_title")
+}
+
+templ publicPageHeading(p *Page, data PublicPagesData) {
+	<div class="box-header with-border public-page-editor-bar">
+		<nav aria-label={ p.T("site.admin.title") }>
+			<ul class="nav nav-pills">
+				for _, page := range []string{"faq", "terms"} {
+					<li class={ templ.KV("active", page == data.Kind) }>
+						<a
+							href={ templ.SafeURL("/admin/public-pages/" + page + "-" + data.Locale) }
+							if page == data.Kind {
+								aria-current="page"
+							}
+						>{ publicPageLabel(p, page) }</a>
+					</li>
+				}
+			</ul>
+		</nav>
+		<nav class="btn-group public-page-languages" aria-label={ p.T("site.admin.language") }>
+			for _, language := range []string{"en", "id"} {
+				<a
+					class={ "btn btn-default btn-sm", templ.KV("active", data.Locale == language) }
+					href={ templ.SafeURL("/admin/public-pages/" + data.Kind + "-" + language) }
+					if data.Locale == language {
+						aria-current="page"
+					}
+				>
+					if language == "en" {
+						English
+					} else {
+						Indonesia
+					}
+				</a>
+			}
+		</nav>
+	</div>
+}
+
+templ PublicPageVisibility(p *Page, action templ.SafeURL, visible bool) {
+	{{ question, label, tone := "site.admin.confirm_show_faq", "ui.features.switch_on", "primary" }}
+	if visible {
+		{{ question, label, tone = "site.admin.confirm_hide_faq", "ui.features.switch_off", "danger" }}
+	}
+	<div class="feature-row public-page-visibility" id="public-faq-visibility" data-faq-visible={ strconv.FormatBool(visible) }>
+		<div>
+			<strong>{ p.T("site.admin.visibility") }</strong>
+			<p id="faq-visible-help" class="text-muted">{ p.T("site.admin.visibility_hint") }</p>
+		</div>
+		<div class="feature-row-actions">
+			<label>
+				@Switch("", visible, false, templ.Attributes{
+					"role":                 "switch",
+					"aria-label":           p.T("site.admin.visibility"),
+					"aria-describedby":     "faq-visible-help",
+					"hx-post":              string(action),
+					"hx-params":            "visible",
+					"hx-trigger":           "change",
+					"hx-target":            "#public-faq-visibility",
+					"hx-swap":              "outerHTML",
+					"hx-disabled-elt":      "this",
+					"hx-vals":              `{"visible":"` + strconv.FormatBool(!visible) + `"}`,
+					"data-feature-confirm": p.T(question),
+					"data-confirm-title":   p.T("site.admin.visibility"),
+					"data-confirm-label":   p.T(label),
+					"data-confirm-tone":    tone,
+				})
+			</label>
+		</div>
+	</div>
+}
+
+templ publicPageFooter(p *Page, data PublicPagesData) {
+	<div class="box-footer public-page-actions">
+		if data.Kind == "faq" {
+			<button class="btn btn-default public-page-add" type="button" x-on:click="rows.push({ question: '', answer: '' }); $el.form.classList.add('is-dirty')" x-bind:disabled="rows.length >= 20">{ p.T("site.admin.add") }</button>
+		}
+		<button class="btn btn-primary" type="submit">{ p.T("site.admin.save") }</button>
+		<a class={ "btn btn-default", templ.KV("public-page-faq-preview", data.Kind == "faq") } href={ templ.SafeURL("/" + data.Kind) } target="_blank" rel="noopener" hx-boost="false">{ p.T("site.admin.view") }</a>
+	</div>
+}

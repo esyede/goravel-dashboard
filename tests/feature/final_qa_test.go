@@ -60,7 +60,8 @@ func (s *FinalQATestSuite) TestEveryWebRouteClicksThrough() {
 	base := fmt.Sprintf("/teams/%d", team.ID)
 
 	// Guest surface.
-	s.Get(nil, "/").AssertFound()
+	s.Get(nil, "/").AssertOk()
+	s.Get(nil, "/faq").AssertOk()
 	s.Get(nil, "/login").AssertOk()
 	s.post(nil, "/login/magic-link", "email=budi%40example.com").AssertFound()
 	s.Get(nil, "/terms").AssertOk()

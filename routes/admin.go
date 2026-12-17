@@ -139,6 +139,10 @@ func Admin() {
 	panel.Patch("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings)
 	panel.Post("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings) // no-JS form
 	panel.Post("/admin/features/billing/gateways/{gateway}/test", featureController.TestGateway)
+	publicPagesController := admin.PublicPagesController{}
+	panel.Get("/admin/public-pages", publicPagesController.Index)
+	panel.Get("/admin/public-pages/{page}", publicPagesController.Show)
+	panel.Post("/admin/public-pages/{page}", publicPagesController.Update)
 	panel.Get("/admin/settings", settingsController.Index)
 	panel.Patch("/admin/settings", settingsController.Update)
 	panel.Get("/admin/settings/gdrive/connect", settingsController.GDriveConnect)

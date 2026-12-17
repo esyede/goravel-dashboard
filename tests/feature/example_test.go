@@ -25,8 +25,9 @@ func (s *ExampleTestSuite) SetupTest() {
 func (s *ExampleTestSuite) TearDownTest() {
 }
 
-func (s *ExampleTestSuite) TestRootRedirectsToDashboard() {
+func (s *ExampleTestSuite) TestRootShowsPublicLandingPage() {
 	res, err := s.Http(s.T()).Get("/")
 	s.Nil(err)
-	res.AssertFound()
+	res.AssertOk()
+	s.Contains(s.Content(res), "A workspace for your whole team")
 }

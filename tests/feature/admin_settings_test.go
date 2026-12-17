@@ -185,3 +185,47 @@ func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 	s.Contains(after, "Version")
 	s.Regexp(`Logs\s*<a href="/admin/logs" class="pull-right text-mono">[0-9.]+ [KM]?B</a>`, after)
 }
+
+func (s *AdminSettingsTestSuite) TestPublicPagesCanBeEditedAndFAQHidden() {
+	const faq = "/admin/public-pages/faq-en"
+	const terms = "/admin/public-pages/terms-en"
+	s.Get(nil, faq).AssertFound()
+
+	cookie := s.login()
+	editor := s.Get(cookie, faq)
+	editor.AssertOk()
+	s.Contains(s.Content(editor), "How do I sign in?")
+	invalid := s.PostForm(cookie, faq, url.Values{"content": {"[]"}}.Encode())
+	invalid.AssertStatus(http.StatusUnprocessableEntity)
+
+	res := s.PostForm(cookie, faq, url.Values{"content": {`[{"question":"Can I edit the FAQ?","answer":"Updated answer."}]`}}.Encode())
+	res.AssertFound()
+	s.Contains(s.Content(s.Get(nil, "/faq")), "Updated answer.")
+	s.Contains(s.Content(s.Get(nil, "/")), "Can I edit the FAQ?")
+
+	res = s.PostForm(cookie, terms, url.Values{"content": {"<script>blocked-script</script><h2>Updated terms</h2><p>New content.</p>"}}.Encode())
+	res.AssertFound()
+	legal := s.Content(s.Get(nil, "/terms"))
+	s.Contains(legal, "<h2>Updated terms</h2>")
+	s.NotContains(legal, "blocked-script")
+	res, err := s.Http(s.T()).Get("/locale/id")
+	s.NoError(err)
+	for _, localized := range res.Cookies() {
+		if localized.Name == facades.Config().GetString("session.cookie") {
+			s.Contains(s.Content(s.Get(localized, "/faq")), "Pertanyaan umum")
+			s.NotContains(s.Content(s.Get(localized, "/terms")), "Updated terms")
+		}
+	}
+
+	toggle, err := s.Http(s.T()).WithCookie(cookie).WithHeader("HX-Request", "true").
+		WithHeader("Content-Type", "application/x-www-form-urlencoded").Post(faq, strings.NewReader("visible=false"))
+	s.Require().NoError(err)
+	toggle.AssertOk()
+	s.Contains(s.Content(toggle), `data-faq-visible="false"`)
+	s.NotContains(s.Content(toggle), "public-page-editor")
+	s.Get(nil, "/faq").AssertNotFound()
+	s.NotContains(s.Content(s.Get(nil, "/")), `href="/faq"`)
+	s.Contains(s.Content(s.Get(nil, "/terms")), "Updated terms")
+	s.PostForm(cookie, faq, url.Values{"visible": {"true"}}.Encode()).AssertFound()
+	s.Contains(s.Content(s.Get(nil, "/faq")), "Updated answer.")
+}

@@ -33,7 +33,14 @@ func (r *LegalController) render(ctx http.Context, name string) http.Response {
 	p := views.NewPage(ctx)
 	p.Title = p.T("ui.footer." + name)
 
-	return views.Render(ctx, http.StatusOK, views.Legal(p, readLegalPage(name, p.Locale)))
+	var body string
+	if name == "terms" {
+		p.Title = p.T("site.terms_title")
+		body = services.SiteTerms(ctx, p.Locale)
+	} else {
+		body = readLegalPage(name, p.Locale)
+	}
+	return views.Render(ctx, http.StatusOK, views.SiteLegal(p, body, name == "terms", r.settings.Bool(ctx, services.SiteFAQVisible), r.settings.Bool(ctx, "auth.signup_enabled")))
 }
 
 // readLegalPage loads resources/views/legal/{name}.{locale}.tmpl (en fallback).

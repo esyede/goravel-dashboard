@@ -76,6 +76,11 @@ const (
 // settingSpecs is the strict I12 whitelist; unknown keys are rejected.
 // Feature and system fields register themselves (registerSettingFields).
 var settingSpecs = map[string]SettingField{
+	"site.faq_visible":   {Kind: KindBool, Group: "site", Default: "true"},
+	"site.faq.en":        {Kind: KindString, Group: "site"},
+	"site.faq.id":        {Kind: KindString, Group: "site"},
+	"site.terms.en":      {Kind: KindString, Group: "site"},
+	"site.terms.id":      {Kind: KindString, Group: "site"},
 	"app.name":           {Kind: KindString, Group: "app"},
 	"app.support_email":  {Kind: KindString, Group: "app"},
 	"app.default_locale": {Kind: KindString, Group: "app", Default: "en"},
@@ -450,6 +455,12 @@ func validateSetting(key, value string) string {
 		return ""
 	case KindLines:
 		if utf8.RuneCountInString(value) > 4000 {
+			return "admin.settings.errors.too_long"
+		}
+		return ""
+	}
+	if field.Group == "site" && field.Kind == KindString {
+		if len(value) > SiteContentLimit {
 			return "admin.settings.errors.too_long"
 		}
 		return ""

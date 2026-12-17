@@ -40,9 +40,9 @@ func Web() {
 	newsController := controllers.NewNewsController()
 	billingController := controllers.NewBillingController()
 
-	facades.Route().Get("/", func(ctx http.Context) http.Response {
-		return ctx.Response().Redirect(http.StatusFound, "/dashboard")
-	})
+	siteController := controllers.SiteController{}
+	facades.Route().Get("/", siteController.Home)
+	facades.Route().Get("/faq", siteController.FAQ)
 
 	healthController := controllers.NewHealthController()
 	facades.Route().Get(controllers.HealthPath, healthController.Show)

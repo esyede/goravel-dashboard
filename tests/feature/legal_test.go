@@ -53,11 +53,22 @@ func (s *LegalTestSuite) TestLegalPagesPublicAndLocalized() {
 	s.Contains(s.Content(s.Get(cookie, "/privacy")), "Kebijakan Privasi")
 }
 
+func (s *LegalTestSuite) TestPublicPagesShareNavigationAndSignupState() {
+	for _, path := range []string{"/", "/faq", "/terms", "/privacy"} {
+		body := s.Content(s.Get(nil, path))
+		s.Contains(body, `href="/#features"`)
+		s.Contains(body, `class="site-nav-action site-nav-signup" href="/register"`)
+	}
+	s.Contains(s.Content(s.Get(nil, "/terms")), `href="/terms" aria-current="page">Terms`)
+	s.Empty(services.NewSettingsService().Update(map[string]string{"auth.signup_enabled": "false"}))
+	s.NotContains(s.Content(s.Get(nil, "/terms")), "site-nav-signup")
+}
+
 // A visitor without a session cookie reads the legal pages without one being
 // started (no session file per crawler hit); the sign-in page still needs
 // its session for the form's CSRF token.
 func (s *LegalTestSuite) TestLegalPagesStartNoSessionForNewVisitors() {
-	for _, path := range []string{"/terms", "/privacy"} {
+	for _, path := range []string{"/", "/faq", "/terms", "/privacy"} {
 		res := s.Get(nil, path)
 		res.AssertOk()
 		s.Empty(res.Headers().Values("Set-Cookie"), path)
