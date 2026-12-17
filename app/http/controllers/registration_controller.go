@@ -90,7 +90,12 @@ func (r *RegistrationController) Store(ctx http.Context) http.Response {
 	}
 
 	var user models.User
-	if facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil {
+	lookup := facades.Orm().Query().Where("email", email).FirstOrFail(&user)
+	if !services.ReserveMail(ctx, services.SignupMail) {
+		support.FlashError(ctx, "auth.register.daily_cap")
+		return ctx.Response().Redirect(http.StatusFound, "/register")
+	}
+	if lookup == nil {
 		if err := mailLoginLink(&user); err != nil {
 			facades.Log().Error(fmt.Sprintf("send magic link mail: %v", err))
 		}

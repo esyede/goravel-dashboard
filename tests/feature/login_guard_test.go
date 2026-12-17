@@ -240,20 +240,22 @@ func (s *LoginGuardTestSuite) TestMXCheck() {
 // logged once and the admin dashboard warns.
 func (s *LoginGuardTestSuite) TestDailyCap() {
 	s.set(map[string]string{"login.daily_cap": "2"})
+	for _, email := range []string{"b@example.com", "c@example.com", "d@example.com", "e@example.com"} {
+		s.User("Member", email)
+	}
 	s.Contains(s.post(nil, url.Values{"email": {"a@example.com"}}), "data-login-sent")
 	s.Contains(s.post(nil, url.Values{"email": {"b@example.com"}}), "data-login-sent")
 
 	for _, email := range []string{"c@example.com", "d@example.com"} {
 		page := s.post(nil, url.Values{"email": {email}})
-		s.NotContains(page, "data-login-sent")
-		s.Contains(page, "Sign-in emails are paused for today")
+		s.Contains(page, "data-login-sent")
 		s.Equal(int64(0), s.links(email))
 	}
 
 	logged, err := facades.Orm().Query().Model(&models.ActivityLog{}).Where("action", "auth.login_mail_cap_reached").Count()
 	s.Nil(err)
 	s.Equal(int64(1), logged)
-	s.Equal(int64(2), services.LoginCapReachedToday())
+	s.Equal(int64(2), services.MailRefusalsToday(services.LoginMail))
 
 	s.Admin("Root", "admin@saas.test")
 	admin := s.AdminLogin("admin@saas.test")
@@ -262,8 +264,35 @@ func (s *LoginGuardTestSuite) TestDailyCap() {
 	// Raising the cap lets links go out again the same day.
 	s.set(map[string]string{"login.daily_cap": "0"})
 	s.Contains(s.post(nil, url.Values{"email": {"e@example.com"}}), "data-login-sent")
-	s.Equal(int64(0), services.LoginCapReachedToday())
+	s.Equal(int64(0), services.MailRefusalsToday(services.LoginMail))
 	s.NotContains(s.Content(s.Get(admin, "/admin/dashboard")), "data-login-cap")
+}
+
+func (s *LoginGuardTestSuite) TestSignupTrafficDoesNotSpendLoginBudgetOrRateLimit() {
+	s.set(map[string]string{"login.daily_cap": "1", "login.signup_daily_cap": "1", "login.limit_ip_day": "2"})
+	mails := s.QueueMails()
+
+	first := s.PostForm(nil, "/register", url.Values{"name": {"New member"}, "email": {"new@example.com"}, "terms": {"1"}}.Encode())
+	first.AssertFound()
+	s.Contains(s.Content(s.Get(s.SessionCookie(first.Cookies()), "/register")), "data-register-sent")
+
+	taken := url.Values{"name": {"Ayu"}, "email": {"ayu@example.com"}, "terms": {"1"}}
+	blocked := s.PostForm(nil, "/register", taken.Encode())
+	blocked.AssertFound()
+	s.Contains(s.Content(s.Get(s.SessionCookie(blocked.Cookies()), "/register")), "Sign-up emails are paused")
+	s.PostForm(nil, "/register", taken.Encode()).AssertTooManyRequests()
+
+	s.Contains(s.post(nil, url.Values{"email": {"unknown@example.com"}}), "data-login-sent")
+	s.Contains(s.post(nil, url.Values{"email": {"ayu@example.com"}}), "data-login-sent")
+	s.Len(mails(), 2)
+	s.Len(mailTo(mails(), "ayu@example.com"), 1)
+	s.Empty(mailTo(mails(), "unknown@example.com"))
+	s.Equal(int64(1), services.MailRefusalsToday(services.SignupMail))
+	s.Equal(int64(0), services.MailRefusalsToday(services.LoginMail))
+
+	s.Admin("Root", "admin@saas.test")
+	admin := s.AdminLogin("admin@saas.test")
+	s.Contains(s.Content(s.Get(admin, "/admin/dashboard")), "data-signup-cap")
 }
 
 // The rate limits come from the settings.

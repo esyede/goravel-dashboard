@@ -12,7 +12,6 @@ import (
 
 	"goravel/app/models"
 	"goravel/app/services"
-	"goravel/app/support"
 	"goravel/tests"
 )
 
@@ -215,9 +214,8 @@ func mailTo(mails []string, email string) []string {
 	return found
 }
 
-// The login form mails an account its login link and an unknown address a
-// pointer to the register form, with no token; the answer is the same.
-func (s *AuthFlowTestSuite) TestLoginMailsLinkOrRegisterHint() {
+// The login form confirms the request in both cases and only mails existing users.
+func (s *AuthFlowTestSuite) TestLoginOnlyMailsExistingAccounts() {
 	s.User("Ayu", "member@example.com")
 	mails := s.QueueMails()
 
@@ -230,10 +228,7 @@ func (s *AuthFlowTestSuite) TestLoginMailsLinkOrRegisterHint() {
 	member := mailTo(mails(), "member@example.com")
 	s.Require().Len(member, 1)
 	s.Contains(member[0], "/login/magic/")
-	unknown := mailTo(mails(), "new@example.com")
-	s.Require().Len(unknown, 1)
-	s.Contains(unknown[0], support.AppURL()+"/register")
-	s.NotContains(unknown[0], "/login/magic/")
+	s.Empty(mailTo(mails(), "new@example.com"))
 
 	s.Equal(int64(1), s.tokens("email = ? AND purpose = ?", "member@example.com", services.PurposeLogin))
 	s.Equal(int64(0), s.tokens("email = ?", "new@example.com"))
@@ -413,7 +408,7 @@ func (s *AuthFlowTestSuite) TestLinkLifetimesFollowLoginProtectionSettings() {
 	sent := mailTo(mails(), "member@example.com")
 	s.Require().Len(sent, 1)
 	s.Contains(sent[0], "expires in 45 minutes")
-	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/login")), "It expires in 45 minutes.")
+	s.Contains(s.Content(s.Get(s.SessionCookie(res.Cookies()), "/login")), "expires in 45 minutes.")
 
 	var login models.AuthToken
 	s.Nil(facades.Orm().Query().Where("email = ? AND purpose = ?", "member@example.com", services.PurposeLogin).FirstOrFail(&login))

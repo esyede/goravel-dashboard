@@ -67,7 +67,7 @@ func Web() {
 
 	registrationController := controllers.NewRegistrationController()
 	facades.Route().Middleware(middleware.RedirectIfAuthenticated()).Get("/register", registrationController.Show)
-	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), middleware.Turnstile("/register"), frameworkmiddleware.Throttle("magic-link")).Post("/register", registrationController.Store)
+	facades.Route().Middleware(middleware.RedirectIfAuthenticated(), middleware.Turnstile("/register"), frameworkmiddleware.Throttle("signup")).Post("/register", registrationController.Store)
 
 	facades.Route().Get("/login/magic/{token}", authController.ShowMagic)
 	facades.Route().Post("/login/magic/{token}", authController.ConsumeMagic)

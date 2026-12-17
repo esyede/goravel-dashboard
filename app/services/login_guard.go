@@ -11,9 +11,8 @@ import (
 	"goravel/app/support"
 )
 
-// LoginGuardSettings are the abuse guards of the member login form (the
-// only public form that sends mail to any address): rate limits, the daily
-// budget of login mails, the bot traps and the MX check; plus the link
+// LoginGuardSettings are the abuse guards for login and registration:
+// rate limits, email budgets, bot traps and the MX check, plus the link
 // lifetimes, the 2FA step and the admin login limits. They live on
 // Settings › System and apply to the next request, no restart needed.
 var LoginGuardSettings = []SettingField{
@@ -22,9 +21,9 @@ var LoginGuardSettings = []SettingField{
 	{Key: "login.limit_email_day", Kind: KindInt, Default: "20", Min: 1, Max: 10000},
 	{Key: "login.limit_ip_10m", Kind: KindInt, Default: "20", Min: 1, Max: 10000},
 	{Key: "login.limit_ip_day", Kind: KindInt, Default: "100", Min: 1, Max: 100000},
-	// The whole app's login mails per day (UTC): a fixed worst case on what
-	// a flood from many addresses can cost. 0 = no cap.
+	// Each form has its own email budget per UTC day. 0 = no cap.
 	{Key: "login.daily_cap", Kind: KindInt, Default: "1000", Min: 0, Max: 1000000},
+	{Key: "login.signup_daily_cap", Kind: KindInt, Default: "250", Min: 0, Max: 1000000},
 	// A form posted sooner than this after the page was shown is a bot's.
 	{Key: "login.min_fill_seconds", Kind: KindInt, Default: "2", Min: 0, Max: 60},
 	{Key: "login.check_mx", Kind: KindBool, Default: "true"},
@@ -99,27 +98,35 @@ func LoginPostedTooFast(ctx http.Context) bool {
 	return time.Since(time.Unix(shown, 0)) < time.Duration(least)*time.Second
 }
 
-// loginMailCountKey counts the day's login mails (UTC date).
-func loginMailCountKey(day time.Time) string {
-	return "login-mail:count:" + day.UTC().Format("2006-01-02")
+type MailForm string
+
+const (
+	LoginMail  MailForm = "login"
+	SignupMail MailForm = "signup"
+)
+
+func (form MailForm) dailyCap(ctx http.Context) int {
+	key := "login.daily_cap"
+	if form == SignupMail {
+		key = "login.signup_daily_cap"
+	}
+	return NewSettingsService().Int(ctx, key)
 }
 
-// TakeLoginMail spends one login mail from the day's budget
-// (login.daily_cap): false once the budget is spent. The first refusal of
-// the day is logged and recorded in the activity log; LoginCapReachedToday
-// shows it on the admin dashboard.
-//
-// The count lives in the cache store: with the default per-process memory
-// store each instance has its own count, and a restart starts it over.
-func TakeLoginMail(ctx http.Context) bool {
-	limit := NewSettingsService().Int(ctx, "login.daily_cap")
+func (form MailForm) dailyKey() string {
+	return string(form) + "-mail:count:" + time.Now().UTC().Format("2006-01-02")
+}
+
+// ReserveMail spends one email from this form's budget for the UTC day.
+func ReserveMail(ctx http.Context, form MailForm) bool {
+	limit := form.dailyCap(ctx)
 	if limit <= 0 {
 		return true
 	}
 
-	count, err := facades.Cache().Increment(loginMailCountKey(time.Now()))
+	count, err := facades.Cache().Increment(form.dailyKey())
 	if err != nil {
-		facades.Log().Error(fmt.Sprintf("login mail budget: %v", err))
+		facades.Log().Error(fmt.Sprintf("%s email budget: %v", form, err))
 		return true // a broken cache must not stop every login
 	}
 	if count <= int64(limit) {
@@ -127,28 +134,24 @@ func TakeLoginMail(ctx http.Context) bool {
 	}
 
 	if count == int64(limit)+1 {
-		facades.Log().Error(fmt.Sprintf("login mail: the daily cap of %d mails is reached; further login links are refused until 00:00 UTC (Settings › System › Login protection)", limit))
-		if err := Log(ctx, "auth.login_mail_cap_reached", "", nil, nil, map[string]any{"cap": limit}); err != nil {
+		facades.Log().Error(fmt.Sprintf("%s: the daily email cap of %d is reached; further emails are refused until 00:00 UTC", form, limit))
+		action := "auth." + string(form) + "_mail_cap_reached"
+		if err := Log(ctx, action, "", nil, nil, map[string]any{"cap": limit}); err != nil {
 			facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 		}
 	}
-
 	return false
 }
 
-// LoginCapReachedToday reports whether today's login mail budget is spent:
-// the number of mails refused so far (0 = none).
-func LoginCapReachedToday() int64 {
-	limit := NewSettingsService().Int(nil, "login.daily_cap")
+// MailRefusalsToday counts requests refused after this form's budget was spent.
+func MailRefusalsToday(form MailForm) int64 {
+	limit := form.dailyCap(nil)
 	if limit <= 0 {
 		return 0
 	}
-	// Adding 0 reads the counter the same way on every cache store (the
-	// memory store keeps it as a pointer).
-	count, err := facades.Cache().Increment(loginMailCountKey(time.Now()), 0)
+	count, err := facades.Cache().Increment(form.dailyKey(), 0)
 	if err != nil {
 		return 0
 	}
-
 	return max(count-int64(limit), 0)
 }

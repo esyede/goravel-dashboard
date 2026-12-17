@@ -49,6 +49,7 @@ type AdminDashboardData struct {
 	// LoginMailsRefused counts today's login mails refused once the daily
 	// cap was reached (0 = not reached).
 	LoginMailsRefused int64
+	SignupMailsRefused int64
 	// Alerts are the last day's admin alerts, one per kind.
 	Alerts []DashboardAlert
 }
@@ -104,6 +105,18 @@ func barWidth(value, peak int64) string {
 	return fmt.Sprintf("--w: %d%%", value*100/max(1, peak))
 }
 
+templ mailCapAlert(p *Page, form string, refused int64) {
+	if refused > 0 {
+		<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" { templ.Attributes{"data-" + form + "-cap": true}... }>
+			<div>
+				<h4><i class="fa fa-envelope"></i> { p.T("admin.dashboard." + form + "_cap_title") }</h4>
+				<p>{ p.Count("admin.dashboard." + form + "_cap_body", int(refused)) }</p>
+			</div>
+			<a href="/admin/settings" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> { p.T("admin.dashboard.login_cap_action") }</a>
+		</div>
+	}
+}
+
 templ AdminDashboard(p *Page, d AdminDashboardData) {
 	@AdminShell(p) {
 		@ContentHeader(p, adminDashboardActions(p))
@@ -117,15 +130,8 @@ templ AdminDashboard(p *Page, d AdminDashboardData) {
 					<a href={ templ.SafeURL(alert.Link) } class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> { p.T("admin.dashboard.alerts." + alert.Kind + ".action") }</a>
 				</div>
 			}
-			if d.LoginMailsRefused > 0 {
-				<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-login-cap>
-					<div>
-						<h4><i class="fa fa-envelope"></i> { p.T("admin.dashboard.login_cap_title") }</h4>
-						<p>{ p.Count("admin.dashboard.login_cap_body", int(d.LoginMailsRefused)) }</p>
-					</div>
-					<a href="/admin/settings" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> { p.T("admin.dashboard.login_cap_action") }</a>
-				</div>
-			}
+			@mailCapAlert(p, "login", d.LoginMailsRefused)
+			@mailCapAlert(p, "signup", d.SignupMailsRefused)
 			if p.Feature("kyc") && p.KYCPending > 0 {
 				<div class="alert alert-warning alert-banner" style="margin:0 0 16px" role="status" data-kyc-pending={ itoa(p.KYCPending) }>
 					<div>

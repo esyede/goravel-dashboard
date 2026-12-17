@@ -33,11 +33,8 @@ func (r *AuthController) ShowLogin(ctx http.Context) http.Response {
 	return renderLogin(ctx, "/login/magic-link", "auth.login", services.TurnstileSiteKey(ctx))
 }
 
-// MagicLink answers the login form (D1, I5). It always says "check your
-// email", so the form never reveals which addresses have an account: an
-// account gets its login link, an unknown address a note that points to
-// the register form (while signups are open). Bots and bounced addresses
-// get the same answer without a mail.
+// MagicLink uses the same confirmation for known and unknown addresses,
+// including while the email budget is exhausted.
 func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	validator, err := ctx.Request().Validate(map[string]any{
 		"email": "required|email",
@@ -60,15 +57,9 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 	}
 
 	var user models.User
-	if facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil {
+	if facades.Orm().Query().Where("email", email).FirstOrFail(&user) == nil && services.ReserveMail(ctx, services.LoginMail) {
 		if err := mailLoginLink(&user); err != nil {
 			facades.Log().Error(fmt.Sprintf("send magic link mail: %v", err))
-		}
-	} else if services.NewSettingsService().Bool(ctx, "auth.signup_enabled") {
-		if err := services.NewMailService().Send("auth.no_account", services.VisitorLocale(ctx), email, map[string]string{
-			"link": support.AppURL() + "/register",
-		}); err != nil {
-			facades.Log().Error(fmt.Sprintf("send no account mail: %v", err))
 		}
 	}
 
@@ -78,7 +69,7 @@ func (r *AuthController) MagicLink(ctx http.Context) http.Response {
 
 // screenMailForm runs the checks the login and register forms share before
 // any mail, in order: the honeypot, the fill time, the mail domain, the
-// suppression list and the day's mail budget. It returns the answer to give
+// suppression list. It returns the answer to give
 // instead (a redirect to back, the form's page), nil when the post passes.
 func screenMailForm(ctx http.Context, email, back string) http.Response {
 	sent := func() http.Response {
@@ -107,9 +98,6 @@ func screenMailForm(ctx http.Context, email, back string) http.Response {
 	// budget; the visitor sees the usual answer.
 	if services.NewMailSuppressionService().Suppressed(email) {
 		return sent()
-	}
-	if !services.TakeLoginMail(ctx) {
-		return refuse("auth.login.daily_cap")
 	}
 
 	return nil
