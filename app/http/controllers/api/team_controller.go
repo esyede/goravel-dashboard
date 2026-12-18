@@ -23,7 +23,11 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 		return errorResponse(ctx, http.StatusNotFound, "not_found", nil)
 	}
 
-	membersCount, _ := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", team.ID).Count()
+	membersCount, err := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", team.ID).Count()
+	if err != nil {
+		facades.Log().Error("api team: count members: " + err.Error())
+		return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)
+	}
 
 	return ctx.Response().Json(http.StatusOK, data(map[string]any{
 		"id":            team.ID,

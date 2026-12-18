@@ -142,7 +142,10 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 		}
 		return b
 	}
-	total, _ := builder().Count()
+	total, err := builder().Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count rows", err)
+	}
 	page, lastPage, offset, perPage := pageOf(ctx, total)
 	var rows []struct {
 		TeamID   uint
@@ -153,8 +156,10 @@ func (r *BillingController) Subscriptions(ctx http.Context) http.Response {
 		Cancel   bool
 		Canceled *carbon.DateTime
 	}
-	_ = builder().Select("s.team_id", "t.name AS team_name", "pl.name AS plan_name", "s.period", "s.ends_at", "s.cancel_at_period_end AS cancel", "s.canceled_at AS canceled").
-		OrderByDesc("s.updated_at").Limit(perPage).Offset(offset).Get(&rows)
+	if err := builder().Select("s.team_id", "t.name AS team_name", "pl.name AS plan_name", "s.period", "s.ends_at", "s.cancel_at_period_end AS cancel", "s.canceled_at AS canceled").
+		OrderByDesc("s.updated_at").Limit(perPage).Offset(offset).Get(&rows); err != nil {
+		return views.RenderFailure(ctx, "get subscriptions", err)
+	}
 
 	data := views.AdminSubscriptionsData{Query: query, Plans: r.grantablePlans(),
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/subscriptions", Query: url.Values{"q": {query}}, PerPage: perPage}}
@@ -228,13 +233,18 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 		}
 		return b
 	}
-	total, _ := builder().Count()
+	total, err := builder().Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count rows", err)
+	}
 	page, lastPage, offset, perPage := pageOf(ctx, total)
 	var rows []struct {
 		models.Invoice
 		BilledTeam string
 	}
-	_ = builder().Select("i.*", "COALESCE(t.name, i.team_name, '') AS billed_team").OrderByDesc("i.id").Limit(perPage).Offset(offset).Get(&rows)
+	if err := builder().Select("i.*", "COALESCE(t.name, i.team_name, '') AS billed_team").OrderByDesc("i.id").Limit(perPage).Offset(offset).Get(&rows); err != nil {
+		return views.RenderFailure(ctx, "get rows", err)
+	}
 
 	data := views.AdminInvoicesData{Status: status, Query: query,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/invoices", Query: url.Values{"status": {status}, "q": {query}}, PerPage: perPage}}
@@ -265,13 +275,17 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 	teamName := deref(invoice.TeamName)
 	if invoice.TeamID != nil {
 		var team models.Team
-		_ = facades.Orm().Query().Where("id", *invoice.TeamID).First(&team)
+		if err := facades.Orm().Query().Where("id", *invoice.TeamID).First(&team); err != nil {
+			return views.RenderFailure(ctx, "first rows", err)
+		}
 		if team.ID != 0 {
 			teamName = team.Name
 		}
 	}
 	var events []models.PaymentEvent
-	_ = facades.Orm().Query().Where("invoice_id", invoice.ID).OrderByDesc("id").Limit(invoiceEventsShown).Get(&events)
+	if err := facades.Orm().Query().Where("invoice_id", invoice.ID).OrderByDesc("id").Limit(invoiceEventsShown).Get(&events); err != nil {
+		return views.RenderFailure(ctx, "get rows", err)
+	}
 
 	gateway, found := services.FindPaymentGateway(deref(invoice.Gateway))
 	_, checks := gateway.(services.GatewayStatusChecker)

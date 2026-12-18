@@ -42,7 +42,10 @@ func (r *MailSuppressionController) Index(ctx http.Context) http.Response {
 	args = append(args, dayArgs...)
 	where := strings.Join(clauses, " AND ")
 
-	total, _ := facades.Orm().Query().Table("mail_suppressions").Where(where, args...).Count()
+	total, err := facades.Orm().Query().Table("mail_suppressions").Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count mail_suppressions", err)
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	var found []struct {
@@ -51,8 +54,10 @@ func (r *MailSuppressionController) Index(ctx http.Context) http.Response {
 		Reason    string
 		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("mail_suppressions").Select("id", "email", "reason", "created_at").
-		Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Get(&found)
+	if err := facades.Orm().Query().Table("mail_suppressions").Select("id", "email", "reason", "created_at").
+		Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Get(&found); err != nil {
+		return views.RenderFailure(ctx, "get mail_suppressions", err)
+	}
 
 	data := views.SuppressionsData{
 		Query: query, Days: days,

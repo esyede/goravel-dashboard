@@ -20,7 +20,10 @@ func (r *MeController) Me(ctx http.Context) http.Response {
 	token, _ := ctx.Value("api_token").(*models.ApiToken)
 
 	var team models.Team
-	_ = facades.Orm().Query().Where("id", token.TeamID).FirstOrFail(&team)
+	if err := facades.Orm().Query().Where("id", token.TeamID).FirstOrFail(&team); err != nil {
+		facades.Log().Error("api me: team: " + err.Error())
+		return errorResponse(ctx, http.StatusInternalServerError, "server_error", nil)
+	}
 
 	return ctx.Response().Json(http.StatusOK, data(map[string]any{
 		"id":     user.ID,

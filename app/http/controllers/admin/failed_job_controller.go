@@ -36,15 +36,22 @@ func (r *FailedJobController) Index(ctx http.Context) http.Response {
 		where = "(LOWER(payload) LIKE LOWER(?) ESCAPE '!' OR LOWER(exception) LIKE LOWER(?) ESCAPE '!' OR LOWER(queue) LIKE LOWER(?) ESCAPE '!')"
 		args = []any{like, like, like}
 	}
-	total, _ := facades.Orm().Query().Table(table).Where(where, args...).Count()
+	total, err := facades.Orm().Query().Table(table).Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count rows", err)
+	}
 	failed := total
 	if query != "" {
-		failed, _ = facades.Orm().Query().Table(table).Count()
+		if failed, err = facades.Orm().Query().Table(table).Count(); err != nil {
+			return views.RenderFailure(ctx, "count failed jobs", err)
+		}
 	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	var found []services.FailedJob
-	_ = facades.Orm().Query().Table(table).Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Get(&found)
+	if err := facades.Orm().Query().Table(table).Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Get(&found); err != nil {
+		return views.RenderFailure(ctx, "get rows", err)
+	}
 
 	data := views.FailedJobsData{
 		Query: query, Failed: failed, Depth: depthView(r.jobs.Depth()),

@@ -100,12 +100,20 @@ func (r *UserController) Index(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
 
-	total, _ := facades.Orm().Query().Table("users u").Where(where, args...).Count()
+	total, err := facades.Orm().Query().Table("users u").Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count users u", err)
+	}
 
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
-	rows := r.rows(where, args, perPage, offset)
-	r.attachTeams(rows)
+	rows, err := r.rows(where, args, perPage, offset)
+	if err == nil {
+		err = r.attachTeams(rows)
+	}
+	if err != nil {
+		return views.RenderFailure(ctx, "list users", err)
+	}
 
 	p := views.NewAdminPage(ctx)
 	p.Title = p.T("admin.users.title")
@@ -143,7 +151,10 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 	where, args := filters.where()
 
 	// The filters go in the log without the search text (a name or an email).
-	rows, _ := facades.Orm().Query().Table("users u").Where(where, args...).Count()
+	rows, err := facades.Orm().Query().Table("users u").Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count users u", err)
+	}
 	logged := map[string]any{}
 	for key, value := range filters.Values() {
 		logged[key] = value[0]
@@ -173,7 +184,11 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 		const batch = 1000
 		lastID := uint(0)
 		for {
-			rows := r.rows(where+" AND u.id > ?", append(slices.Clone(args), lastID), batch, 0)
+			rows, err := r.rows(where+" AND u.id > ?", append(slices.Clone(args), lastID), batch, 0)
+			if err != nil {
+				// A cut-short file must not pass for the whole list.
+				return err
+			}
 			for _, row := range rows {
 				if err := writer.Write([]string{
 					strconv.FormatUint(uint64(row.ID), 10), csvSafe(row.Name), csvSafe(row.Email), row.Status,
@@ -223,7 +238,7 @@ func (r *UserController) ExportData(ctx http.Context) http.Response {
 }
 
 // rows queries the user list with teams count; limit 0 returns all rows (M7-1).
-func (r *UserController) rows(where string, args []any, limit, offset int) []userRow {
+func (r *UserController) rows(where string, args []any, limit, offset int) ([]userRow, error) {
 	query := facades.Orm().Query().Table("users u").
 		Select("u.id", "u.name", "u.email", "u.suspended_at", "u.last_login_at", "u.created_at", "u.totp_confirmed_at", "u.email_verified_at",
 			"(SELECT count(*) FROM team_user tu WHERE tu.user_id = u.id) AS teams",
@@ -245,7 +260,9 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 		Teams           int64
 		KYC             string
 	}
-	_ = query.Get(&found)
+	if err := query.Get(&found); err != nil {
+		return nil, err
+	}
 
 	rows := make([]userRow, 0, len(found))
 	for _, user := range found {
@@ -259,7 +276,7 @@ func (r *UserController) rows(where string, args []any, limit, offset int) []use
 		rows = append(rows, row)
 	}
 
-	return rows
+	return rows, nil
 }
 
 // Show renders the user detail page: profile, memberships, recent activity (§6, M7-2).
@@ -270,12 +287,19 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 	}
 
 	p := r.detailPage(ctx, user)
-	activity, activityPager := r.activityPage(ctx, p, user)
+	activity, activityPager, err := r.activityPage(ctx, p, user)
+	if err != nil {
+		return views.RenderFailure(ctx, "user activity", err)
+	}
+	memberships, err := r.membershipRows(user)
+	if err != nil {
+		return views.RenderFailure(ctx, "user memberships", err)
+	}
 
 	return views.Render(ctx, http.StatusOK, views.AdminUserShow(p, views.UserShowData{
 		User:          r.detail(user),
 		Form:          views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
-		Memberships:   r.membershipRows(user),
+		Memberships:   memberships,
 		Activity:      activity,
 		ActivityPager: activityPager,
 		Devices:       views.DeviceRows(services.NewDeviceService().Active(user), 0, support.AppZone()),
@@ -495,17 +519,19 @@ func (r *UserController) detail(user *models.User) views.UserDetail {
 }
 
 // membershipRows lists the user's teams with permission flags (M7-2).
-func (r *UserController) membershipRows(user *models.User) []views.MembershipRow {
+func (r *UserController) membershipRows(user *models.User) ([]views.MembershipRow, error) {
 	var rows []struct {
 		TeamID   uint
 		TeamName string
 		OwnerID  uint
 		Role     string
 	}
-	_ = facades.Orm().Query().Table("team_user tu").
+	if err := facades.Orm().Query().Table("team_user tu").
 		Join("JOIN teams t ON t.id = tu.team_id").
 		Select("t.id AS team_id", "t.name AS team_name", "t.owner_id", "tu.role").
-		Where("tu.user_id = ?", user.ID).OrderBy("t.id").Get(&rows)
+		Where("tu.user_id = ?", user.ID).OrderBy("t.id").Get(&rows); err != nil {
+		return nil, err
+	}
 
 	memberships := make([]views.MembershipRow, 0, len(rows))
 	for _, row := range rows {
@@ -522,14 +548,17 @@ func (r *UserController) membershipRows(user *models.User) []views.MembershipRow
 		})
 	}
 
-	return memberships
+	return memberships, nil
 }
 
 // activityPage is one page (?page=, ?per_page=) of the user's trail: what
 // they did and what was done to their account, newest first (M7-2).
-func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *models.User) ([]views.ActivityEntry, views.Pager) {
+func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *models.User) ([]views.ActivityEntry, views.Pager, error) {
 	const mine = "(actor_type = 'user' AND actor_id = ?) OR (subject_type = 'user' AND subject_id = ?)"
-	total, _ := facades.Orm().Query().Table("activity_logs").Where(mine, user.ID, user.ID).Count()
+	total, err := facades.Orm().Query().Table("activity_logs").Where(mine, user.ID, user.ID).Count()
+	if err != nil {
+		return nil, views.Pager{}, err
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 	pager := views.Pager{Page: page, LastPage: lastPage, Total: total, Base: fmt.Sprintf("/admin/users/%d", user.ID), PerPage: perPage}
 
@@ -539,10 +568,12 @@ func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *mod
 		ActorType string
 		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("activity_logs").
+	if err := facades.Orm().Query().Table("activity_logs").
 		Select("id", "action", "actor_type", "created_at").
 		Where(mine, user.ID, user.ID).
-		OrderByDesc("id").Limit(perPage).Offset(offset).Get(&rows)
+		OrderByDesc("id").Limit(perPage).Offset(offset).Get(&rows); err != nil {
+		return nil, views.Pager{}, err
+	}
 
 	activity := make([]views.ActivityEntry, 0, len(rows))
 	for _, row := range rows {
@@ -560,18 +591,18 @@ func (r *UserController) activityPage(ctx http.Context, p *views.Page, user *mod
 		activity = append(activity, p.NewActivityEntry(actor, row.Action, support.AdminStamp(row.CreatedAt, "Y-m-d H:i")).By(row.ActorType))
 	}
 
-	return activity, pager
+	return activity, pager, nil
 }
 
 // attachTeams fills each row's team list (id + name) so the panel can link to
 // team pages (M7-1). One query for the whole page.
-func (r *UserController) attachTeams(rows []userRow) {
+func (r *UserController) attachTeams(rows []userRow) error {
 	ids := make([]any, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
 	if len(ids) == 0 {
-		return
+		return nil
 	}
 
 	var found []struct {
@@ -579,10 +610,12 @@ func (r *UserController) attachTeams(rows []userRow) {
 		TeamID uint
 		Name   string
 	}
-	_ = facades.Orm().Query().Table("team_user tu").
+	if err := facades.Orm().Query().Table("team_user tu").
 		Join("JOIN teams t ON t.id = tu.team_id").
 		Select("tu.user_id", "t.id AS team_id", "t.name").
-		WhereIn("tu.user_id", ids).Get(&found)
+		WhereIn("tu.user_id", ids).Get(&found); err != nil {
+		return err
+	}
 
 	byUser := map[uint][]map[string]any{}
 	for _, row := range found {
@@ -592,6 +625,8 @@ func (r *UserController) attachTeams(rows []userRow) {
 	for i := range rows {
 		rows[i].TeamList = byUser[rows[i].ID]
 	}
+
+	return nil
 }
 
 func (r *UserController) filters(ctx http.Context) userFilters {

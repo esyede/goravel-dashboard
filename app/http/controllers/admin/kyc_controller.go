@@ -52,7 +52,10 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 	args = append(args, dayArgs...)
 	where := strings.Join(clauses, " AND ")
 
-	total, _ := facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").Where(where, args...).Count()
+	total, err := facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count kyc_submissions k", err)
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	var found []struct {
@@ -66,10 +69,12 @@ func (r *KYCController) Index(ctx http.Context) http.Response {
 		Reviewer        *string
 		RejectionReason *string
 	}
-	_ = facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").
+	if err := facades.Orm().Query().Table("kyc_submissions k").Join("JOIN users u ON u.id = k.user_id").
 		Join("LEFT JOIN admins a ON a.id = k.reviewed_by").
 		Select("k.id", "k.user_id", "u.name", "u.email", "k.status", "k.created_at", "k.reviewed_at", "a.name AS reviewer", "k.rejection_reason").
-		Where(where, args...).OrderByDesc("k.id").Limit(perPage).Offset(offset).Get(&found)
+		Where(where, args...).OrderByDesc("k.id").Limit(perPage).Offset(offset).Get(&found); err != nil {
+		return views.RenderFailure(ctx, "get kyc_submissions k", err)
+	}
 
 	statusParam := status // pending is the default: keep it out of the URL
 	if status == models.KYCPending {

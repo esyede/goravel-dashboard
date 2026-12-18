@@ -70,7 +70,10 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 	args = append(args, dayArgs...)
 	where := strings.Join(clauses, " AND ")
 
-	total, _ := facades.Orm().Query().Table("teams t").Where(where, args...).Count()
+	total, err := facades.Orm().Query().Table("teams t").Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count teams t", err)
+	}
 
 	page, lastPage, offset, perPage := appsupport.Paginate(ctx, total)
 
@@ -88,7 +91,11 @@ func (r *TeamController) Index(ctx http.Context) http.Response {
 			"q": {query}, "from": {days.From}, "to": {days.To}, "members": {size},
 		}, PerPage: perPage},
 	}
-	for _, row := range r.rows(where, args, perPage, offset) {
+	rows, err := r.rows(where, args, perPage, offset)
+	if err != nil {
+		return views.RenderFailure(ctx, "list teams", err)
+	}
+	for _, row := range rows {
 		data.Rows = append(data.Rows, views.TeamListRow(row))
 	}
 
@@ -112,7 +119,9 @@ func (r *TeamController) Options(ctx http.Context) http.Response {
 		ID   uint
 		Name string
 	}
-	_ = builder.OrderBy("name").OrderBy("id").Limit(teamOptionsLimit + 1).Get(&teams)
+	if err := builder.OrderBy("name").OrderBy("id").Limit(teamOptionsLimit + 1).Get(&teams); err != nil {
+		return views.RenderFailure(ctx, "get rows", err)
+	}
 
 	more := len(teams) > teamOptionsLimit
 	if more {
@@ -142,9 +151,12 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 		}
 	}
 
-	pending, _ := facades.Orm().Query().Model(&models.TeamInvitation{}).
+	pending, err := facades.Orm().Query().Model(&models.TeamInvitation{}).
 		Where("team_id", team.ID).WhereNull("accepted_at").
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count TeamInvitation", err)
+	}
 
 	p := views.NewAdminPage(ctx)
 	p.Title = team.Name
@@ -160,7 +172,9 @@ func (r *TeamController) Show(ctx http.Context) http.Response {
 		ID: team.ID, Name: team.Name, OwnerID: team.OwnerID, OwnerName: ownerName,
 		CreatedAt: appsupport.AdminStamp(team.CreatedAt, "Y-m-d H:i"), PendingInvites: pending,
 	}
-	data.Members = r.memberRows(team)
+	if data.Members, err = r.memberRows(team); err != nil {
+		return views.RenderFailure(ctx, "team members", err)
+	}
 
 	return views.Render(ctx, http.StatusOK, views.AdminTeamShow(p, data))
 }
@@ -265,7 +279,7 @@ func nonEmpty(values ...string) []string {
 
 // rows queries the team list with member counts; limit 0 returns
 // all rows (M7-1).
-func (r *TeamController) rows(where string, args []any, limit, offset int) []teamRow {
+func (r *TeamController) rows(where string, args []any, limit, offset int) ([]teamRow, error) {
 	var found []struct {
 		ID        uint
 		Name      string
@@ -284,7 +298,9 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
-	_ = query.Get(&found)
+	if err := query.Get(&found); err != nil {
+		return nil, err
+	}
 
 	rows := make([]teamRow, 0, len(found))
 	for _, row := range found {
@@ -297,29 +313,30 @@ func (r *TeamController) rows(where string, args []any, limit, offset int) []tea
 			CreatedAt: appsupport.AdminStamp(row.CreatedAt, "Y-m-d H:i"),
 		})
 	}
-	r.attachLastActivity(rows)
 
-	return rows
+	return rows, r.attachLastActivity(rows)
 }
 
 // attachLastActivity fills each row's newest audit entry time and open
 // invitation count (one query each).
-func (r *TeamController) attachLastActivity(rows []teamRow) {
+func (r *TeamController) attachLastActivity(rows []teamRow) error {
 	ids := make([]any, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
 	if len(ids) == 0 {
-		return
+		return nil
 	}
 
 	var found []struct {
 		TeamID uint
 		Last   *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("activity_logs").
+	if err := facades.Orm().Query().Table("activity_logs").
 		Select("team_id", "MAX(created_at) AS last").
-		WhereIn("team_id", ids).Group("team_id").Get(&found)
+		WhereIn("team_id", ids).Group("team_id").Get(&found); err != nil {
+		return err
+	}
 
 	last := map[uint]appsupport.Stamp{}
 	for _, row := range found {
@@ -333,11 +350,13 @@ func (r *TeamController) attachLastActivity(rows []teamRow) {
 		TeamID uint
 		Open   int64
 	}
-	_ = facades.Orm().Query().Table("team_invitations").
+	if err := facades.Orm().Query().Table("team_invitations").
 		Select("team_id", "count(*) AS open").
 		WhereIn("team_id", ids).WhereNull("accepted_at").
 		Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
-		Group("team_id").Get(&pending)
+		Group("team_id").Get(&pending); err != nil {
+		return err
+	}
 	open := map[uint]int64{}
 	for _, row := range pending {
 		open[row.TeamID] = row.Open
@@ -345,20 +364,24 @@ func (r *TeamController) attachLastActivity(rows []teamRow) {
 	for i := range rows {
 		rows[i].Pending = open[rows[i].ID]
 	}
+
+	return nil
 }
 
 // memberRows lists the team's members with their roles (§6).
-func (r *TeamController) memberRows(team *models.Team) []views.TeamMemberRow {
+func (r *TeamController) memberRows(team *models.Team) ([]views.TeamMemberRow, error) {
 	var found []struct {
 		UserID uint
 		Role   string
 		Name   string
 		Email  string
 	}
-	_ = facades.Orm().Query().Table("team_user tu").
+	if err := facades.Orm().Query().Table("team_user tu").
 		Join("JOIN users u ON u.id = tu.user_id").
 		Select("tu.user_id", "tu.role", "u.name", "u.email").
-		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&found)
+		Where("tu.team_id = ?", team.ID).OrderBy("tu.id").Get(&found); err != nil {
+		return nil, err
+	}
 
 	rows := make([]views.TeamMemberRow, 0, len(found))
 	for _, row := range found {
@@ -369,7 +392,7 @@ func (r *TeamController) memberRows(team *models.Team) []views.TeamMemberRow {
 		rows = append(rows, views.TeamMemberRow{UserID: row.UserID, Role: role, Name: row.Name, Email: row.Email})
 	}
 
-	return rows
+	return rows, nil
 }
 
 func (r *TeamController) findTeam(ctx http.Context) (*models.Team, bool) {

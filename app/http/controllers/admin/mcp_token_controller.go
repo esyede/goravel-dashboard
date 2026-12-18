@@ -26,7 +26,9 @@ func NewMcpTokenController() *McpTokenController {
 func (r *McpTokenController) Index(ctx http.Context) http.Response {
 	admin := support.Admin(ctx)
 	var tokens []models.AdminMcpToken
-	_ = facades.Orm().Query().Where("admin_id", admin.ID).OrderByDesc("id").Find(&tokens)
+	if err := facades.Orm().Query().Where("admin_id", admin.ID).OrderByDesc("id").Find(&tokens); err != nil {
+		return views.RenderFailure(ctx, "find rows", err)
+	}
 
 	data := views.McpTokensData{Endpoint: support.AppURL() + "/api/mcp"}
 	if session := ctx.Request().Session(); session != nil {

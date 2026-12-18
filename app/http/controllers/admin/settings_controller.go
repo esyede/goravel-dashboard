@@ -97,7 +97,10 @@ func (r *SettingsController) Index(ctx http.Context) http.Response {
 
 // suppressedCount is the number of addresses on the mail suppression list.
 func suppressedCount() int64 {
-	count, _ := facades.Orm().Query().Model(&models.MailSuppression{}).Count()
+	count, err := facades.Orm().Query().Model(&models.MailSuppression{}).Count()
+	if err != nil {
+		facades.Log().Error("count mail suppressions: " + err.Error())
+	}
 
 	return count
 }

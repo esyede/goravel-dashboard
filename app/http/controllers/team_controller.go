@@ -117,15 +117,27 @@ func (r *TeamController) Dashboard(ctx http.Context) http.Response {
 		data.News = NewsCards(support.User(ctx), services.NewNewsService().Latest(services.DashboardNewsCount()), 90)
 	}
 
-	data.MemberTotal = int(r.memberCount(team, ""))
-	for _, row := range r.memberPage(team, "", views.DashboardMembers, 0, support.Zone(ctx)) {
+	memberTotal, err := r.memberCount(team, "")
+	if err != nil {
+		return views.RenderFailure(ctx, "count members", err)
+	}
+	data.MemberTotal = int(memberTotal)
+	members, err := r.memberPage(team, "", views.DashboardMembers, 0, support.Zone(ctx))
+	if err != nil {
+		return views.RenderFailure(ctx, "list members", err)
+	}
+	activity, err := r.activityRows(team, teamActivityFilter{}, views.TeamActivityLimit, 0, support.Zone(ctx))
+	if err != nil {
+		return views.RenderFailure(ctx, "team activity", err)
+	}
+	for _, row := range members {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
 			ID: member["id"].(uint), Name: member["name"].(string), Email: member["email"].(string),
 			Role: member["role"].(string), IsOwner: member["isOwner"].(bool),
 		})
 	}
-	for _, row := range r.activityRows(team, teamActivityFilter{}, views.TeamActivityLimit, 0, support.Zone(ctx)) {
+	for _, row := range activity {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
 		actorType, _ := entry["actorType"].(string)
@@ -167,7 +179,7 @@ func (f teamActivityFilter) apply(query orm.Query) orm.Query {
 	return query
 }
 
-func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilter, limit, offset int, zone *time.Location) []any {
+func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilter, limit, offset int, zone *time.Location) ([]any, error) {
 	var entries []struct {
 		ID          uint
 		Action      string
@@ -184,7 +196,9 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
 			"COALESCE(NULLIF(u.name, ''), u.email, NULLIF(a.name, ''), a.email, '') AS actor_name").
 		Where("al.team_id = ?", team.ID)
-	_ = filter.apply(query).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries)
+	if err := filter.apply(query).OrderByDesc("al.id").Limit(limit).Offset(offset).Get(&entries); err != nil {
+		return nil, err
+	}
 
 	rows := make([]any, 0, len(entries))
 	for _, entry := range entries {
@@ -195,7 +209,7 @@ func (r *TeamController) activityRows(team *models.Team, filter teamActivityFilt
 		})
 	}
 
-	return rows
+	return rows, nil
 }
 
 // Activity lists the team's full audit trail with pagination (§6, M8-4).
@@ -211,13 +225,17 @@ func (r *TeamController) Activity(ctx http.Context) http.Response {
 	filter := teamActivityFilter{Days: support.DayRangeFrom(ctx), Member: uint(member), Category: category}
 	total, err := filter.apply(facades.Orm().Query().Table("activity_logs al").Where("al.team_id = ?", team.ID)).Count()
 	if err != nil {
-		total = 0
+		return views.RenderFailure(ctx, "count team activity", err)
 	}
 	page, pages, offset, perPage := support.Paginate(ctx, total)
 
 	p := r.teamPage(ctx, "team.activity.title", "team.activity.subtitle")
 	var entries []views.ActivityEntry
-	for _, row := range r.activityRows(team, filter, perPage, offset, support.Zone(ctx)) {
+	rows, err := r.activityRows(team, filter, perPage, offset, support.Zone(ctx))
+	if err != nil {
+		return views.RenderFailure(ctx, "team activity", err)
+	}
+	for _, row := range rows {
 		entry := row.(map[string]any)
 		actor := teamActor(p, entry)
 		actorType, _ := entry["actorType"].(string)
@@ -286,7 +304,9 @@ func (r *TeamController) MemberOptions(ctx http.Context) http.Response {
 	}
 
 	var members []memberOption
-	_ = builder.OrderBy("u.name").OrderBy("u.id").Limit(memberOptionsLimit + 1).Get(&members)
+	if err := builder.OrderBy("u.name").OrderBy("u.id").Limit(memberOptionsLimit + 1).Get(&members); err != nil {
+		return views.RenderFailure(ctx, "get rows", err)
+	}
 
 	more := len(members) > memberOptionsLimit
 	if more {
@@ -412,15 +432,23 @@ func (r *TeamController) Members(ctx http.Context) http.Response {
 		IsAdmin:     role == services.RoleAdmin,
 		RoleFilter:  ctx.Request().Query("role"),
 	}
-	all := r.memberCount(team, "")
+	all, err := r.memberCount(team, "")
+	if err != nil {
+		return views.RenderFailure(ctx, "count members", err)
+	}
 	data.Total = int(all)
 	filtered := all
 	if data.RoleFilter != "" {
-		filtered = r.memberCount(team, data.RoleFilter)
+		if filtered, err = r.memberCount(team, data.RoleFilter); err != nil {
+			return views.RenderFailure(ctx, "count members", err)
+		}
 	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, filtered)
 	data.Pager = views.Pager{Page: page, LastPage: lastPage, Total: filtered, Base: p.TeamURL("/settings/members"), Query: url.Values{"role": {data.RoleFilter}}, PerPage: perPage}
-	rows := r.memberPage(team, data.RoleFilter, perPage, offset, support.Zone(ctx))
+	rows, err := r.memberPage(team, data.RoleFilter, perPage, offset, support.Zone(ctx))
+	if err != nil {
+		return views.RenderFailure(ctx, "list members", err)
+	}
 	for _, row := range rows {
 		member := row.(map[string]any)
 		data.Members = append(data.Members, views.MemberRow{
@@ -558,7 +586,7 @@ func (r *TeamController) memberQuery(team *models.Team, role string) contractsor
 // memberCount is how many members memberQuery finds, from team_user alone:
 // every row has its user (the foreign key cascades), so the join would only
 // make the count slower.
-func (r *TeamController) memberCount(team *models.Team, role string) int64 {
+func (r *TeamController) memberCount(team *models.Team, role string) (int64, error) {
 	q := facades.Orm().Query().Table("team_user").Where("team_id = ?", team.ID)
 	switch {
 	case role == services.RoleOwner:
@@ -566,14 +594,12 @@ func (r *TeamController) memberCount(team *models.Team, role string) int64 {
 	case role != "":
 		q = q.Where("role = ? AND user_id <> ?", role, team.OwnerID)
 	}
-	total, _ := q.Count()
-
-	return total
+	return q.Count()
 }
 
 // memberPage is one page of the team's members (limit 0 = all), optionally
 // one role. One query: members join their user rows.
-func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int, zone *time.Location) []any {
+func (r *TeamController) memberPage(team *models.Team, role string, limit, offset int, zone *time.Location) ([]any, error) {
 	var members []struct {
 		ID          uint
 		Name        string
@@ -587,7 +613,7 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 		page = page.Limit(limit).Offset(offset)
 	}
 	if err := page.Get(&members); err != nil {
-		return []any{}
+		return nil, err
 	}
 
 	rows := make([]any, 0, len(members))
@@ -607,7 +633,7 @@ func (r *TeamController) memberPage(team *models.Team, role string, limit, offse
 		})
 	}
 
-	return rows
+	return rows, nil
 }
 
 func (r *TeamController) ApiDocumentation(ctx http.Context) http.Response {

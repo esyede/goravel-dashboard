@@ -90,10 +90,12 @@ func (r *DashboardController) aggregates() views.AdminDashboardData {
 // count per team over the team_id index first, then fetch just 5 names.
 func (r *DashboardController) topTeams() []views.TopTeam {
 	var teams []views.TopTeam
-	_ = facades.Orm().Query().Table("(SELECT team_id, count(*) AS members FROM team_user GROUP BY team_id ORDER BY members DESC, team_id LIMIT 5) c").
+	if err := facades.Orm().Query().Table("(SELECT team_id, count(*) AS members FROM team_user GROUP BY team_id ORDER BY members DESC, team_id LIMIT 5) c").
 		Join("JOIN teams t ON t.id = c.team_id").
 		Select("t.id", "t.name", "c.members").
-		OrderByDesc("c.members").OrderBy("t.id").Get(&teams)
+		OrderByDesc("c.members").OrderBy("t.id").Get(&teams); err != nil {
+		facades.Log().Error("admin dashboard top teams: " + err.Error())
+	}
 
 	return teams
 }
@@ -106,9 +108,11 @@ func (r *DashboardController) recentSignups() []views.SignupRow {
 		Email     string
 		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("users").
+	if err := facades.Orm().Query().Table("users").
 		Select("id", "name", "email", "created_at").
-		OrderByDesc("id").Limit(5).Get(&users)
+		OrderByDesc("id").Limit(5).Get(&users); err != nil {
+		facades.Log().Error("admin dashboard signups: " + err.Error())
+	}
 
 	rows := make([]views.SignupRow, 0, len(users))
 	for _, user := range users {
@@ -128,12 +132,14 @@ func (r *DashboardController) recentActivity(p *views.Page) []views.ActivityEntr
 		ActorName string
 		CreatedAt *carbon.DateTime
 	}
-	_ = facades.Orm().Query().Table("activity_logs al").
+	if err := facades.Orm().Query().Table("activity_logs al").
 		Join("LEFT JOIN admins au ON al.actor_type = 'admin' AND au.id = al.actor_id").
 		Join("LEFT JOIN users uu ON al.actor_type = 'user' AND uu.id = al.actor_id").
 		Select("al.id", "al.action", "al.actor_type", "al.created_at",
 			"COALESCE(au.name, uu.name, '') AS actor_name").
-		OrderByDesc("al.id").Limit(views.AdminActivityRows).Get(&entries)
+		OrderByDesc("al.id").Limit(views.AdminActivityRows).Get(&entries); err != nil {
+		facades.Log().Error("admin dashboard activity: " + err.Error())
+	}
 
 	rows := make([]views.ActivityEntry, 0, len(entries))
 	for _, entry := range entries {

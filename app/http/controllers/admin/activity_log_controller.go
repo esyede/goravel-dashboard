@@ -96,7 +96,10 @@ type activityFacets struct {
 func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	filters := r.filters(ctx)
 	where, args := filters.where()
-	total := r.total(filters, where, args)
+	total, err := r.total(filters, where, args)
+	if err != nil {
+		return views.RenderFailure(ctx, "count activity", err)
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 
 	p := views.NewAdminPage(ctx)
@@ -118,7 +121,14 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 			}
 		}
 	}
-	facets := r.facets(filters)
+	facets, err := r.facets(filters)
+	if err != nil {
+		return views.RenderFailure(ctx, "activity facets", err)
+	}
+	rows, err := r.rows(filters, where, args, perPage, offset)
+	if err != nil {
+		return views.RenderFailure(ctx, "list activity", err)
+	}
 	data := views.ActivityIndexData{
 		Filters: viewFilters,
 		Actions: r.actions(),
@@ -129,7 +139,7 @@ func (r *ActivityLogController) Index(ctx http.Context) http.Response {
 	for _, category := range facets.Categories {
 		data.Categories = append(data.Categories, views.FacetCount{Name: category.Name, Count: category.Count})
 	}
-	for _, row := range r.rows(filters, where, args, perPage, offset) {
+	for _, row := range rows {
 		data.Rows = append(data.Rows, views.ActivityLogRow(row))
 	}
 
@@ -149,30 +159,25 @@ func (f activityFilters) cacheKey(kind string) string {
 }
 
 // total counts the filtered entries (cached, see facetsTTL).
-func (r *ActivityLogController) total(filters activityFilters, where string, args []any) int64 {
+func (r *ActivityLogController) total(filters activityFilters, where string, args []any) (int64, error) {
 	var total int64
-	if err := services.RememberJSON(filters.cacheKey("total"), facetsTTL, func() (any, error) {
+	err := services.RememberJSON(filters.cacheKey("total"), facetsTTL, func() (any, error) {
 		return filters.query().Where(where, args...).Count()
-	}, &total); err != nil {
-		facades.Log().Error(fmt.Sprintf("activity total: %v", err))
-	}
+	}, &total)
 
-	return total
+	return total, err
 }
 
-func (r *ActivityLogController) facets(filters activityFilters) activityFacets {
+func (r *ActivityLogController) facets(filters activityFilters) (activityFacets, error) {
 	var facets activityFacets
-	if err := services.RememberJSON(filters.cacheKey("facets"), facetsTTL, func() (any, error) {
-		return r.countFacets(filters), nil
-	}, &facets); err != nil {
-		facades.Log().Error(fmt.Sprintf("activity facets: %v", err))
+	err := services.RememberJSON(filters.cacheKey("facets"), facetsTTL, func() (any, error) {
 		return r.countFacets(filters)
-	}
+	}, &facets)
 
-	return facets
+	return facets, err
 }
 
-func (r *ActivityLogController) countFacets(filters activityFilters) activityFacets {
+func (r *ActivityLogController) countFacets(filters activityFilters) (activityFacets, error) {
 	facets := activityFacets{Actors: map[string]int64{"user": 0, "admin": 0, "system": 0}, Categories: []activityCategory{}}
 
 	withoutActor := filters
@@ -182,8 +187,10 @@ func (r *ActivityLogController) countFacets(filters activityFilters) activityFac
 		ActorType string
 		Count     int64
 	}
-	_ = filters.query().Select("al.actor_type", "count(*) AS count").
-		Where(where, args...).Group("al.actor_type").Get(&actors)
+	if err := filters.query().Select("al.actor_type", "count(*) AS count").
+		Where(where, args...).Group("al.actor_type").Get(&actors); err != nil {
+		return facets, err
+	}
 	for _, row := range actors {
 		facets.Actors[row.ActorType] = row.Count
 	}
@@ -196,8 +203,10 @@ func (r *ActivityLogController) countFacets(filters activityFilters) activityFac
 		Category string
 		Count    int64
 	}
-	_ = filters.query().Select("al.category", "count(*) AS count").
-		Where(where, args...).Group("al.category").Get(&categories)
+	if err := filters.query().Select("al.category", "count(*) AS count").
+		Where(where, args...).Group("al.category").Get(&categories); err != nil {
+		return facets, err
+	}
 	for _, row := range categories {
 		facets.Categories = append(facets.Categories, activityCategory{Name: row.Category, Count: row.Count})
 	}
@@ -208,11 +217,11 @@ func (r *ActivityLogController) countFacets(filters activityFilters) activityFac
 		return facets.Categories[i].Name < facets.Categories[j].Name
 	})
 
-	return facets
+	return facets, nil
 }
 
 // rows queries one page of activity entries with actor/team display names (M8-2).
-func (r *ActivityLogController) rows(filters activityFilters, where string, args []any, limit, offset int) []activityRow {
+func (r *ActivityLogController) rows(filters activityFilters, where string, args []any, limit, offset int) ([]activityRow, error) {
 	var found []struct {
 		ID          uint
 		CreatedAt   *carbon.DateTime
@@ -237,7 +246,7 @@ func (r *ActivityLogController) rows(filters activityFilters, where string, args
 		order = "al.created_at DESC, al.id DESC"
 	}
 	pageSQL, pageArgs := pageIDs(filters, where, args, order, limit, offset)
-	_ = activityQuery().
+	if err := activityQuery().
 		Select("al.id", "al.created_at", "al.actor_type", "al.action",
 			"COALESCE(al.actor_id, 0) AS actor_id",
 			"COALESCE(al.subject_type, '') AS subject_type", "COALESCE(al.subject_id, 0) AS subject_id",
@@ -246,7 +255,9 @@ func (r *ActivityLogController) rows(filters activityFilters, where string, args
 			"COALESCE(au.name, uu.name, '') AS actor_name",
 			"COALESCE(al.team_id, 0) AS team_id", "COALESCE(t.name, '') AS team_name").
 		Join("JOIN ("+pageSQL+") page ON page.id = al.id", pageArgs...).
-		OrderByRaw(order).Get(&found)
+		OrderByRaw(order).Get(&found); err != nil {
+		return nil, err
+	}
 
 	rows := make([]activityRow, 0, len(found))
 	for _, row := range found {
@@ -260,7 +271,7 @@ func (r *ActivityLogController) rows(filters activityFilters, where string, args
 		})
 	}
 
-	return rows
+	return rows, nil
 }
 
 // pageIDs is the SQL of one page of matching ids (the derived table of the

@@ -46,10 +46,15 @@ func (r *MailLogController) Index(ctx http.Context) http.Response {
 	args = append(args, dayArgs...)
 	where := strings.Join(clauses, " AND ")
 
-	total, _ := facades.Orm().Query().Model(&models.MailLog{}).Where(where, args...).Count()
+	total, err := facades.Orm().Query().Model(&models.MailLog{}).Where(where, args...).Count()
+	if err != nil {
+		return views.RenderFailure(ctx, "count MailLog", err)
+	}
 	page, lastPage, offset, perPage := support.Paginate(ctx, total)
 	var found []models.MailLog
-	_ = facades.Orm().Query().Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Find(&found)
+	if err := facades.Orm().Query().Where(where, args...).OrderByDesc("id").Limit(perPage).Offset(offset).Find(&found); err != nil {
+		return views.RenderFailure(ctx, "find rows", err)
+	}
 
 	data := views.MailLogsData{
 		Query: query, Status: status, Days: days,

@@ -481,6 +481,14 @@ func RenderError(ctx http.Context, status int) http.Response {
 	return Render(ctx, status, page)
 }
 
+// RenderFailure logs a failed read and renders the 500 page, so a list
+// never shows up empty or short because the database did not answer.
+func RenderFailure(ctx http.Context, what string, err error) http.Response {
+	facades.Log().Error(fmt.Sprintf("%s %s: %s: %v", ctx.Request().Method(), ctx.Request().Path(), what, err))
+
+	return RenderError(ctx, http.StatusInternalServerError)
+}
+
 // TimeZone is the page's display timezone (the app's when the page was not
 // built from a request).
 func (p *Page) TimeZone() *time.Location {
