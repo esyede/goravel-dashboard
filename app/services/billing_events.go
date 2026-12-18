@@ -38,6 +38,7 @@ const (
 	PaymentOutcomePending    = "pending"
 	PaymentOutcomeClosed     = "closed" // expired or failed at the gateway
 	PaymentOutcomeRefunded   = "refunded"
+	PaymentOutcomeOrphaned   = "orphaned" // the invoice's team was deleted before the payment landed: refund it
 	PaymentOutcomeIgnored    = "ignored"
 	PaymentOutcomeUnknown    = "unknown"
 	PaymentOutcomeAmount     = "amount"
@@ -224,7 +225,10 @@ func (r *BillingService) reconcilePending() int {
 		if claimed.RowsAffected == 0 {
 			continue
 		}
-		team, actor := billingTeam(invoice.TeamID)
+		if invoice.TeamID == nil {
+			continue
+		}
+		team, actor := billingTeam(*invoice.TeamID)
 		if team != nil && actor != nil && r.Pay(actor, team, invoice, "") == nil {
 			checked++
 		}

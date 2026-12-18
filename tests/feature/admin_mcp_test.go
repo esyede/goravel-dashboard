@@ -118,7 +118,7 @@ func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
 	user := s.User("Taylor", "taylor@example.com")
 	team := models.Team{Name: "Acme", OwnerID: user.ID}
 	s.Require().Nil(facades.Orm().Query().Create(&team))
-	invoice := models.Invoice{Number: "INV-202612-0001", TeamID: team.ID, PlanID: 1, PlanName: "Pro", Period: "monthly", Kind: "new", Status: "unpaid", Amount: 50000}
+	invoice := models.Invoice{Number: "INV-202612-0001", TeamID: &team.ID, PlanID: 1, PlanName: "Pro", Period: "monthly", Kind: "new", Status: "unpaid", Amount: 50000}
 	s.Require().Nil(facades.Orm().Query().Create(&invoice))
 	ip, payload := "203.0.113.7", `{"secret":"raw body"}`
 	s.Require().Nil(facades.Orm().Query().Create(&models.PaymentEvent{Gateway: "tripay", Source: "callback", InvoiceID: &invoice.ID, Outcome: "signature", IP: &ip, Payload: &payload}))

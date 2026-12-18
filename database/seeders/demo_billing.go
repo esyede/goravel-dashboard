@@ -129,7 +129,7 @@ func (d *demo) issue(teamKey, planCode, period, kind string, issued, due *carbon
 		team, plan := d.teams[teamKey], d.plans[planCode]
 		row := models.Invoice{
 			Number: fmt.Sprintf("INV%s%X", issued.Format("Ymd"), random),
-			TeamID: team.ID, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
+			TeamID: &team.ID, TeamName: &team.Name, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
 			Status: models.InvoiceUnpaid, Amount: plan.Price(period), DueAt: dt(due),
 			CreatedAt: dt(issued), UpdatedAt: dt(issued),
 		}
@@ -197,7 +197,7 @@ func (d *demo) attempt(invoice **models.Invoice, code string, opened, expires *c
 		if live {
 			status = services.PaymentPending
 		}
-		reference := fmt.Sprintf("T%d%010d", 4000+row.TeamID, row.ID*7919+salt)
+		reference := fmt.Sprintf("T%d%010d", 4000+*row.TeamID, row.ID*7919+salt)
 		values := map[string]any{
 			"attempts": 1, "gateway": "tripay", "gateway_reference": reference, "gateway_merchant_ref": row.Number + "-1",
 			"gateway_status": status, "payment_method": channel.Code, "payment_name": channel.Name,

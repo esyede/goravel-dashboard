@@ -53,7 +53,7 @@ func (s *AdminTeamTimelineTestSuite) TestTheTeamPageTellsWhatHappenedToTheTeam()
 	s.log(models.ActivityLog{ActorType: "user", ActorID: &owner.ID, TeamID: &other.ID, Action: "team.delete"})
 
 	now := carbon.NewDateTime(carbon.Now())
-	invoice := models.Invoice{Number: "INV-202612-0001", TeamID: team.ID, PlanID: 1, PlanName: "Pro", Period: "monthly", Kind: "new", Status: "paid", Amount: 50000, PaidAt: now}
+	invoice := models.Invoice{Number: "INV-202612-0001", TeamID: &team.ID, PlanID: 1, PlanName: "Pro", Period: "monthly", Kind: "new", Status: "paid", Amount: 50000, PaidAt: now}
 	s.Require().Nil(facades.Orm().Query().Create(&invoice))
 	for _, outcome := range []string{"opened", "duplicate"} {
 		s.Require().Nil(facades.Orm().Query().Create(&models.PaymentEvent{Gateway: "tripay", Source: "callback", InvoiceID: &invoice.ID, Outcome: outcome}))

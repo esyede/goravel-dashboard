@@ -78,7 +78,8 @@ func (Subscription) TableName() string {
 type Invoice struct {
 	ID                    uint `gorm:"primaryKey"`
 	Number                string
-	TeamID                uint
+	TeamID                *uint   // nil once the team is deleted; the invoice stays as the record
+	TeamName              *string // the team's name when billed
 	PlanID                uint
 	PlanName              string
 	Period                string

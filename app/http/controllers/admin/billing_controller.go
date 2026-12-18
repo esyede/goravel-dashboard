@@ -217,13 +217,14 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	}
 	query := strings.TrimSpace(ctx.Request().Query("q"))
 	builder := func() contractsorm.Query {
-		b := facades.Orm().Query().Table("invoices i").Join("JOIN teams t ON t.id = i.team_id")
+		// LEFT: an invoice outlives its team and keeps the name it was billed under.
+		b := facades.Orm().Query().Table("invoices i").Join("LEFT JOIN teams t ON t.id = i.team_id")
 		if status != "" {
 			b = b.Where("i.status = ?", status)
 		}
 		if query != "" {
 			like := "%" + appsupport.EscapeLike(query) + "%"
-			b = b.Where("(LOWER(i.number) LIKE LOWER(?) ESCAPE '!' OR LOWER(t.name) LIKE LOWER(?) ESCAPE '!')", like, like)
+			b = b.Where("(LOWER(i.number) LIKE LOWER(?) ESCAPE '!' OR LOWER(COALESCE(t.name, i.team_name)) LIKE LOWER(?) ESCAPE '!')", like, like)
 		}
 		return b
 	}
@@ -231,9 +232,9 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 	page, lastPage, offset, perPage := pageOf(ctx, total)
 	var rows []struct {
 		models.Invoice
-		TeamName string
+		BilledTeam string
 	}
-	_ = builder().Select("i.*", "t.name AS team_name").OrderByDesc("i.id").Limit(perPage).Offset(offset).Get(&rows)
+	_ = builder().Select("i.*", "COALESCE(t.name, i.team_name, '') AS billed_team").OrderByDesc("i.id").Limit(perPage).Offset(offset).Get(&rows)
 
 	data := views.AdminInvoicesData{Status: status, Query: query,
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/admin/billing/invoices", Query: url.Values{"status": {status}, "q": {query}}, PerPage: perPage}}
@@ -241,7 +242,7 @@ func (r *BillingController) Invoices(ctx http.Context) http.Response {
 		data.Rows = append(data.Rows, views.InvoiceRow{
 			Number: row.Number, PlanName: row.PlanName, Period: row.Period, Status: row.Status,
 			Amount: appsupport.FormatIDR(row.Amount), Created: appsupport.AdminStamp(row.CreatedAt, "d-m-Y H:i:s"),
-			Team: row.TeamName, TeamURL: fmt.Sprintf("/admin/teams/%d", row.TeamID),
+			Team: row.BilledTeam, TeamURL: adminTeamURL(row.TeamID),
 			URL: fmt.Sprintf("/admin/billing/invoices/%s", row.Number),
 		})
 	}
@@ -261,15 +262,21 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 	if !ok {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
-	var team models.Team
-	_ = facades.Orm().Query().Where("id", invoice.TeamID).First(&team)
+	teamName := deref(invoice.TeamName)
+	if invoice.TeamID != nil {
+		var team models.Team
+		_ = facades.Orm().Query().Where("id", *invoice.TeamID).First(&team)
+		if team.ID != 0 {
+			teamName = team.Name
+		}
+	}
 	var events []models.PaymentEvent
 	_ = facades.Orm().Query().Where("invoice_id", invoice.ID).OrderByDesc("id").Limit(invoiceEventsShown).Get(&events)
 
 	gateway, found := services.FindPaymentGateway(deref(invoice.Gateway))
 	_, checks := gateway.(services.GatewayStatusChecker)
 	data := views.AdminInvoiceData{
-		ID: invoice.ID, Invoice: adminInvoiceRow(invoice), Team: team.Name, TeamURL: fmt.Sprintf("/admin/teams/%d", invoice.TeamID),
+		ID: invoice.ID, Invoice: adminInvoiceRow(invoice), Team: teamName, TeamURL: adminTeamURL(invoice.TeamID),
 		Gateway: deref(invoice.Gateway), Reference: deref(invoice.GatewayReference), MerchantRef: deref(invoice.GatewayMerchantRef),
 		TxStatus: deref(invoice.GatewayStatus), Attempts: invoice.Attempts, CheckedAt: appsupport.AdminStamp(invoice.GatewayCheckedAt, "d-m-Y H:i:s"),
 		Syncable:   found && checks && invoice.GatewayReference != nil,
@@ -290,7 +297,7 @@ func (r *BillingController) Invoice(ctx http.Context) http.Response {
 
 	p := views.NewAdminPage(ctx)
 	p.Title = invoice.Number
-	p.Subtitle = team.Name
+	p.Subtitle = teamName
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.admin.dashboard"), Href: "/admin/dashboard"},
 		{Label: p.T("billing.admin.invoices_title"), Href: "/admin/billing/invoices"}, {Label: invoice.Number}}
 
@@ -334,7 +341,7 @@ func (r *BillingController) MarkInvoicePaid(ctx http.Context) http.Response {
 		appsupport.FlashError(ctx, billingErrorKey(err))
 		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
 	}
-	r.log(ctx, "admin.invoice_marked_paid", "team", &invoice.TeamID, map[string]any{"invoice": invoice.Number, "reason": reason})
+	r.log(ctx, "admin.invoice_marked_paid", "team", invoice.TeamID, map[string]any{"invoice": invoice.Number, "reason": reason})
 	if outcome == services.PaymentOutcomeSuperseded {
 		appsupport.FlashSuccess(ctx, "billing.admin.marked_superseded")
 	} else {
@@ -354,7 +361,7 @@ func (r *BillingController) CancelInvoice(ctx http.Context) http.Response {
 		appsupport.FlashError(ctx, billingErrorKey(err))
 		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
 	}
-	r.log(ctx, "admin.invoice_canceled", "team", &invoice.TeamID, map[string]any{"invoice": invoice.Number})
+	r.log(ctx, "admin.invoice_canceled", "team", invoice.TeamID, map[string]any{"invoice": invoice.Number})
 	appsupport.FlashSuccess(ctx, "billing.admin.voided")
 
 	return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
@@ -541,6 +548,14 @@ func (r *BillingController) log(ctx http.Context, action, subject string, id *ui
 	if err := services.Log(ctx, action, subject, id, nil, props); err != nil {
 		facades.Log().Error("activity log: " + err.Error())
 	}
+}
+
+// adminTeamURL links an invoice's team; none once the team is deleted.
+func adminTeamURL(teamID *uint) string {
+	if teamID == nil {
+		return ""
+	}
+	return fmt.Sprintf("/admin/teams/%d", *teamID)
 }
 
 func pageOf(ctx http.Context, total int64) (page, lastPage, offset, perPage int) {

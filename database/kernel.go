@@ -61,6 +61,7 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000048TrackPendingGatewayPayment{},
 		&migrations.M20210101000049CreateBillingMailOutbox{},
 		&migrations.M20210101000050CreatePaymentAttempts{},
+		&migrations.M20210101000051KeepInvoicesOfDeletedTeams{},
 	}
 }
 

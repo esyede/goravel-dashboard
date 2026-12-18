@@ -466,7 +466,7 @@ func (r *BillingService) Pay(actor *models.User, team *models.Team, invoice *mod
 	if err := owner(actor, team); err != nil {
 		return err
 	}
-	if invoice.Status != models.InvoiceUnpaid || invoice.TeamID != team.ID {
+	if invoice.Status != models.InvoiceUnpaid || invoice.TeamID == nil || *invoice.TeamID != team.ID {
 		return ErrBillingInvoice
 	}
 	pending := invoice.PendingPaymentGateway != nil
@@ -823,7 +823,13 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 			record.outcome = outcome
 			return record.persist(tx)
 		}
-		if err := lockBilling(tx, invoice.TeamID); err != nil {
+		if invoice.TeamID == nil {
+			facades.Log().Warning(fmt.Sprintf("%s callback %s: invoice %s was paid after its team was deleted; refund it", gatewayName, event.Reference, invoice.Number))
+			outcome = PaymentOutcomeOrphaned
+			return persist()
+		}
+		teamID := *invoice.TeamID
+		if err := lockBilling(tx, teamID); err != nil {
 			return err
 		}
 		var prior models.Invoice
@@ -873,7 +879,7 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 		// The money is recorded either way, but a withdrawn invoice paid
 		// after a newer one must not undo that one's plan (D25).
 		if prior.Status == models.InvoiceCanceled || prior.Status == models.InvoiceExpired {
-			newer, err := tx.Model(&models.Invoice{}).Where("team_id", invoice.TeamID).Where("status", models.InvoicePaid).
+			newer, err := tx.Model(&models.Invoice{}).Where("team_id", teamID).Where("status", models.InvoicePaid).
 				Where("id > ?", invoice.ID).Exists()
 			if err != nil {
 				return err
@@ -885,7 +891,7 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 			}
 		}
 		var team models.Team
-		if err := tx.Where("id", invoice.TeamID).FirstOrFail(&team); err != nil {
+		if err := tx.Where("id", teamID).FirstOrFail(&team); err != nil {
 			return err
 		}
 		outcome = PaymentOutcomePaid
@@ -1075,7 +1081,7 @@ func (r *BillingService) issueWith(query orm.Query, team *models.Team, plan *mod
 	}
 	row := models.Invoice{
 		Number: number,
-		TeamID: team.ID, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
+		TeamID: &team.ID, TeamName: &team.Name, PlanID: plan.ID, PlanName: plan.Name, Period: period, Kind: kind,
 		Status: models.InvoiceUnpaid, Amount: plan.Price(period), DueAt: carbon.NewDateTime(due), CreatedBy: by,
 	}
 	if err := query.Create(&row); err != nil {

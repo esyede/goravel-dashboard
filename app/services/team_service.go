@@ -21,6 +21,7 @@ var (
 	ErrTeamNotFound       = errors.New("team.not_found")
 	ErrTeamInvalidRole    = errors.New("team.invalid_role")
 	ErrTeamLimitReached   = errors.New("team.limit_reached")
+	ErrTeamOpenPayment    = errors.New("team.open_payment")
 )
 
 // TeamService owns every team rule (I1–I2) so controllers never re-implement them.
@@ -260,7 +261,10 @@ func (r *TeamService) RenameTeam(user *models.User, team *models.Team, name stri
 	return nil
 }
 
-// DeleteTeam is owner-only (I1); memberships and invitations cascade.
+// DeleteTeam is owner-only (I1); memberships and invitations cascade, and
+// the team's invoices stay as the record. It is refused while a bill is
+// unpaid or a payment is still open at the gateway (a canceled invoice's
+// payment can still settle), so no money lands on a team that is gone.
 func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	if !IsOwner(team, user) {
 		return ErrTeamForbidden
@@ -275,6 +279,20 @@ func (r *TeamService) DeleteTeam(user *models.User, team *models.Team) error {
 	// One transaction: a token created meanwhile, or any failure, leaves
 	// the team intact instead of a team without its tokens.
 	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		// Under the billing lock: a checkout meanwhile waits, then sees the team gone.
+		if err := lockBilling(tx, team.ID); err != nil {
+			return err
+		}
+		open, err := tx.Model(&models.Invoice{}).Where("team_id", team.ID).
+			Where("status = ? OR (status <> ? AND transaction_expires_at > ?)", models.InvoiceUnpaid, models.InvoicePaid, carbon.NewDateTime(carbon.Now())).
+			Exists()
+		if err != nil {
+			return fmt.Errorf("check open payments: %w", err)
+		}
+		if open {
+			return ErrTeamOpenPayment
+		}
+
 		// The team's API tokens die with it — the FK forbids dangling team_id (I15).
 		if _, err := tx.Where("team_id", team.ID).Delete(&models.ApiToken{}); err != nil {
 			return fmt.Errorf("revoke team api tokens: %w", err)

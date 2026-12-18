@@ -364,7 +364,11 @@ templ invoiceTable(p *Page, rows []InvoiceRow, admin bool) {
 							}
 						</td>
 						if admin {
-							<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{ initials(row.Team) }</span><a href={ templ.SafeURL(row.TeamURL) }>{ row.Team }</a></span></td>
+							<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{ initials(row.Team) }</span>if row.TeamURL != "" {
+								<a href={ templ.SafeURL(row.TeamURL) }>{ row.Team }</a>
+							} else {
+								{ row.Team }
+							}</span></td>
 						}
 						<td>{ row.PlanName } <small class="text-muted">· { p.T("billing.periods." + row.Period) }</small></td>
 						<td class="text-right text-mono">{ row.Amount }</td>

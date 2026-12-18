@@ -916,7 +916,7 @@ func (s *BillingTestSuite) TestAdminFollowsAndSettlesAnInvoice() {
 // unique key, so a shared one would refuse every invoice after the first.
 func (s *BillingTestSuite) TestAdminsMarkManyInvoicesPaidByHand() {
 	for _, number := range []string{"INV-202612-0901", "INV-202612-0902"} {
-		invoice := models.Invoice{Number: number, TeamID: s.team.ID, PlanID: s.pro.ID, PlanName: "Pro", Period: "monthly",
+		invoice := models.Invoice{Number: number, TeamID: &s.team.ID, PlanID: s.pro.ID, PlanName: "Pro", Period: "monthly",
 			Kind: "renewal", Status: models.InvoiceUnpaid, Amount: 99000}
 		s.Require().Nil(facades.Orm().Query().Create(&invoice))
 		outcome, err := s.billing.MarkPaidByHand(&invoice, "bank transfer")
@@ -948,4 +948,43 @@ func (s *BillingTestSuite) TestRetryRecoversTheOriginalGatewayAttempt() {
 	s.tripay.mu.Lock()
 	s.Len(s.tripay.created, 1)
 	s.tripay.mu.Unlock()
+}
+
+// A deleted team leaves its invoices as the record, but not while a
+// payment may still land on it.
+func (s *BillingTestSuite) TestDeletedTeamKeepsItsInvoices() {
+	teams := services.NewTeamService()
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.ErrorIs(teams.DeleteTeam(s.owner, s.team), services.ErrTeamOpenPayment)
+
+	body := s.callbackBody(invoice.Number+"-1", "T0001KEEP", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+	s.Require().Nil(teams.DeleteTeam(s.owner, s.team))
+
+	var kept models.Invoice
+	s.Require().Nil(facades.Orm().Query().Where("id", invoice.ID).FirstOrFail(&kept))
+	s.Nil(kept.TeamID)
+	s.Require().NotNil(kept.TeamName)
+	s.Equal("Acme", *kept.TeamName)
+	s.Equal(models.InvoicePaid, kept.Status)
+	s.Equal([]string{"callback:paid"}, s.paymentEvents(invoice))
+}
+
+// A payment that lands after its team is gone is kept for a refund.
+func (s *BillingTestSuite) TestPaymentAfterTeamIsGoneIsFlaggedForRefund() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	_, err = facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).Update("status", models.InvoiceCanceled)
+	s.Require().Nil(err)
+	s.Require().Nil(services.NewTeamService().DeleteTeam(s.owner, s.team))
+
+	body := s.callbackBody(invoice.Number+"-1", "T0001LOST", "PAID", 99000)
+	s.callback(body, sign(string(body))).AssertOk()
+
+	var kept models.Invoice
+	s.Require().Nil(facades.Orm().Query().Where("id", invoice.ID).FirstOrFail(&kept))
+	s.Nil(kept.TeamID)
+	s.Equal(models.InvoiceCanceled, kept.Status)
+	s.Equal([]string{"callback:orphaned"}, s.paymentEvents(invoice))
 }
