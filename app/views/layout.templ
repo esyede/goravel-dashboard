@@ -307,6 +307,7 @@ templ layout(p *Page, nav []navGroup) {
 							hx-trigger="admin-features-changed from:body"
 							hx-swap="innerHTML"
 							hx-sync="this:replace"
+							hx-disinherit="*"
 						}
 					>
 						@sidebarItems(nav)
