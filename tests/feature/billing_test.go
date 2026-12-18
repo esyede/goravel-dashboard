@@ -1011,3 +1011,49 @@ func (s *BillingTestSuite) TestAdminBillingChangesNeedTheirAuditRow() {
 	services.ForgetBillingCache()
 	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
 }
+
+// TriPay may deliver the same callback several times at once: the plan is
+// extended once, one paid event and one notification are recorded.
+func (s *BillingTestSuite) TestSimultaneousCallbacksPayOnce() {
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.pro.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.Require().Nil(s.billing.Pay(s.owner, s.team, invoice, "BRIVA"))
+	body := s.callbackBody(invoice.Number+"-1", "T0001REF0001", "PAID", 99000)
+	signature := sign(string(body))
+	header := func(name string) string {
+		if name == "X-Callback-Signature" {
+			return signature
+		}
+		return "payment_status"
+	}
+
+	errs := make([]error, 8)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = s.billing.HandleCallback("tripay", body, header, "127.0.0.1")
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		s.Nil(err)
+	}
+
+	events := s.paymentEvents(invoice)
+	paid := 0
+	for _, event := range events {
+		if event == "callback:paid" {
+			paid++
+		}
+	}
+	s.Equal(1, paid, events)
+	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
+	services.ForgetBillingCache()
+	ends := s.billing.Status(s.team).Subscription.EndsAt.StdTime()
+	s.InDelta(30, ends.Sub(carbon.Now().StdTime()).Hours()/24, 1.5, "one month, not eight")
+	count, err := facades.Orm().Query().Model(&models.Notification{}).Where("type", "billing.paid").Count()
+	s.Require().Nil(err)
+	s.Equal(int64(1), count)
+}
