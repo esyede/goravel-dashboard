@@ -17,7 +17,8 @@ For throwaway databases, keep their data in memory, e.g.
 (`--tmpfs /var/lib/postgresql/data` for `postgres:17-alpine`). CI (`.github/workflows/ci.yml`)
 runs this gate on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL 17, builds the container image
 and fails on new known vulnerabilities (govulncheck) on every push to `main` and every pull
-request.
+request. The vulnerability check also runs alone every Monday, so a new advisory is caught even
+while the code does not change.
 
 ---
 
