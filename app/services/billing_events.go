@@ -186,18 +186,21 @@ func (r *BillingService) MarkPaidByHand(invoice *models.Invoice, reason string) 
 }
 
 // VoidInvoice cancels an unpaid invoice (admin). A payment it opened stays
-// open at the gateway; paying it still settles the invoice.
-func (r *BillingService) VoidInvoice(invoice *models.Invoice) error {
-	result, err := facades.Orm().Query().Model(&models.Invoice{}).Where("id", invoice.ID).
-		Where("status", models.InvoiceUnpaid).Update("status", models.InvoiceCanceled)
-	if err != nil {
-		return fmt.Errorf("cancel invoice: %w", err)
-	}
-	if result.RowsAffected == 0 {
-		return ErrBillingInvoice
-	}
+// open at the gateway; paying it still settles the invoice. audit, when
+// given, is written in the same transaction.
+func (r *BillingService) VoidInvoice(invoice *models.Invoice, audit Audit) error {
+	return facades.Orm().Transaction(func(tx orm.Query) error {
+		result, err := tx.Model(&models.Invoice{}).Where("id", invoice.ID).
+			Where("status", models.InvoiceUnpaid).Update("status", models.InvoiceCanceled)
+		if err != nil {
+			return fmt.Errorf("cancel invoice: %w", err)
+		}
+		if result.RowsAffected == 0 {
+			return ErrBillingInvoice
+		}
 
-	return nil
+		return audited(tx, audit)
+	})
 }
 
 func (r *BillingService) reconcilePending() int {

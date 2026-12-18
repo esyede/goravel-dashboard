@@ -956,7 +956,8 @@ func (r *BillingService) apply(tx orm.Query, team *models.Team, invoice *models.
 }
 
 // Grant gives a team a plan for days without payment (admin; support cases).
-func (r *BillingService) Grant(team *models.Team, planID uint, days int) error {
+// audit, when given, is written in the same transaction.
+func (r *BillingService) Grant(team *models.Team, planID uint, days int, audit Audit) error {
 	plan, err := r.plans.Find(planID)
 	if err != nil || plan.IsDefault {
 		return ErrBillingPlan
@@ -964,7 +965,10 @@ func (r *BillingService) Grant(team *models.Team, planID uint, days int) error {
 	if days < 1 || days > 3660 {
 		return ErrBillingPlan
 	}
-	return r.mutateSubscription(team.ID, func(sub *models.Subscription) (*models.Subscription, error) {
+	return r.mutateSubscriptionIn(team.ID, func(tx orm.Query, sub *models.Subscription) (*models.Subscription, error) {
+		if err := audited(tx, audit); err != nil {
+			return nil, err
+		}
 		if sub == nil {
 			sub = &models.Subscription{TeamID: team.ID}
 		}
@@ -987,11 +991,14 @@ func (r *BillingService) Grant(team *models.Team, planID uint, days int) error {
 }
 
 // End stops a team's subscription now (admin): the default plan applies at
-// once, without grace.
-func (r *BillingService) End(team *models.Team) error {
-	err := r.mutateSubscription(team.ID, func(sub *models.Subscription) (*models.Subscription, error) {
+// once, without grace. audit, when given, is written in the same transaction.
+func (r *BillingService) End(team *models.Team, audit Audit) error {
+	err := r.mutateSubscriptionIn(team.ID, func(tx orm.Query, sub *models.Subscription) (*models.Subscription, error) {
 		if sub == nil || subscriptionState(sub) == BillingFree {
 			return nil, ErrBillingNotSubscribed
+		}
+		if err := audited(tx, audit); err != nil {
+			return nil, err
 		}
 		now := carbon.NewDateTime(carbon.Now())
 		sub.CanceledAt, sub.EndedNotifiedAt = now, now
@@ -1003,6 +1010,15 @@ func (r *BillingService) End(team *models.Team) error {
 	r.cancelOpenInvoices(team, 0)
 
 	return nil
+}
+
+// audited writes an action's audit row through its transaction, if any.
+func audited(tx orm.Query, audit Audit) error {
+	if audit == nil {
+		return nil
+	}
+
+	return audit(tx)
 }
 
 // sellable loads a plan a team may buy or trial.

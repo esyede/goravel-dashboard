@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -272,7 +274,7 @@ func (s *BillingTestSuite) TestLateCallbackOfCancelledInvoiceKeepsNewerPlan() {
 
 // Grace covers a late renewal, not a plan the owner cancelled.
 func (s *BillingTestSuite) TestNoGraceAfterCancellingRenewal() {
-	s.Nil(s.billing.Grant(s.team, s.pro.ID, 30))
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 30, nil))
 	carbon.SetTestNow(carbon.Now().AddDays(31))
 	services.ForgetBillingCache()
 	s.Equal(services.BillingGrace, s.billing.Status(s.team).State, "late renewal: grace")
@@ -377,7 +379,7 @@ func (s *BillingTestSuite) TestCallbackAmountMustMatch() {
 // the plan works through the grace period, then the team is back on Free.
 // Paying in grace continues from the old end.
 func (s *BillingTestSuite) TestRenewalGraceAndEnd() {
-	s.Nil(s.billing.Grant(s.team, s.pro.ID, 5))
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 5, nil))
 
 	result := s.billing.Run()
 	s.Equal(1, result.Renewals)
@@ -415,7 +417,7 @@ func (s *BillingTestSuite) TestRenewalGraceAndEnd() {
 
 // A cheaper plan is scheduled for the renewal, which then bills it.
 func (s *BillingTestSuite) TestDowngradeAtRenewal() {
-	s.Nil(s.billing.Grant(s.team, s.pro.ID, 20))
+	s.Nil(s.billing.Grant(s.team, s.pro.ID, 20, nil))
 	invoice, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
 	s.Nil(err)
 	s.Nil(invoice, "nothing to pay now")
@@ -571,7 +573,7 @@ func (s *BillingTestSuite) TestDeletingAChannelKeepsInvoices() {
 	pending, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
 	s.Require().Nil(err) // a cheaper plan while Pro is active: scheduled, no invoice
 	s.Nil(pending)
-	s.Nil(s.billing.End(s.team))
+	s.Nil(s.billing.End(s.team, nil))
 	open, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
 	s.Require().Nil(err)
 	s.Require().Nil(s.billing.Pay(s.owner, s.team, open, "QRIS"))
@@ -987,4 +989,25 @@ func (s *BillingTestSuite) TestPaymentAfterTeamIsGoneIsFlaggedForRefund() {
 	s.Nil(kept.TeamID)
 	s.Equal(models.InvoiceCanceled, kept.Status)
 	s.Equal([]string{"callback:orphaned"}, s.paymentEvents(invoice))
+}
+
+// An admin's grant, end or void and its audit row commit together: no
+// change without its row.
+func (s *BillingTestSuite) TestAdminBillingChangesNeedTheirAuditRow() {
+	lost := errors.New("audit row lost")
+	fail := func(orm.Query) error { return lost }
+
+	invoice, err := s.billing.Checkout(s.owner, s.team, s.lite.ID, models.PeriodMonthly)
+	s.Require().Nil(err)
+	s.ErrorIs(s.billing.VoidInvoice(invoice, fail), lost)
+	s.Equal(models.InvoiceUnpaid, s.lastInvoice().Status)
+
+	s.ErrorIs(s.billing.Grant(s.team, s.pro.ID, 30, fail), lost)
+	services.ForgetBillingCache()
+	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
+
+	s.Require().Nil(s.billing.Grant(s.team, s.pro.ID, 30, nil))
+	s.ErrorIs(s.billing.End(s.team, fail), lost)
+	services.ForgetBillingCache()
+	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
 }

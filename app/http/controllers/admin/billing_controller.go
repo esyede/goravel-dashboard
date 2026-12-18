@@ -186,11 +186,15 @@ func (r *BillingController) Grant(ctx http.Context) http.Response {
 	}
 	planID, _ := strconv.ParseUint(ctx.Request().Input("plan"), 10, 64)
 	days, _ := strconv.Atoi(ctx.Request().Input("days"))
-	if err := r.billing.Grant(team, uint(planID), days); err != nil {
+	entry := services.NewAudit(ctx, "admin.billing_granted", "team", &team.ID, nil, map[string]any{"plan": planID, "days": days})
+	if err := r.billing.Grant(team, uint(planID), days, entry.Record); err != nil {
+		if !errors.Is(err, services.ErrBillingPlan) {
+			facades.Log().Error("grant plan: " + err.Error())
+		}
 		appsupport.FlashError(ctx, "billing.admin.grant_invalid")
 		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
 	}
-	r.log(ctx, "admin.billing_granted", "team", &team.ID, map[string]any{"plan": planID, "days": days})
+	entry.Emit()
 	appsupport.FlashSuccess(ctx, "billing.admin.granted")
 
 	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
@@ -202,11 +206,12 @@ func (r *BillingController) End(ctx http.Context) http.Response {
 	if !ok {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
-	if err := r.billing.End(team); err != nil {
-		appsupport.FlashError(ctx, services.ErrBillingNotSubscribed.Error())
+	entry := services.NewAudit(ctx, "admin.billing_ended", "team", &team.ID, nil, nil)
+	if err := r.billing.End(team, entry.Record); err != nil {
+		appsupport.FlashServiceError(ctx, err)
 		return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
 	}
-	r.log(ctx, "admin.billing_ended", "team", &team.ID, nil)
+	entry.Emit()
 	appsupport.FlashSuccess(ctx, "billing.admin.ended")
 
 	return ctx.Response().Redirect(http.StatusFound, "/admin/billing/subscriptions")
@@ -371,11 +376,12 @@ func (r *BillingController) CancelInvoice(ctx http.Context) http.Response {
 	if !ok {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
-	if err := r.billing.VoidInvoice(invoice); err != nil {
+	entry := services.NewAudit(ctx, "admin.invoice_canceled", "team", invoice.TeamID, nil, map[string]any{"invoice": invoice.Number})
+	if err := r.billing.VoidInvoice(invoice, entry.Record); err != nil {
 		appsupport.FlashError(ctx, billingErrorKey(err))
 		return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))
 	}
-	r.log(ctx, "admin.invoice_canceled", "team", invoice.TeamID, map[string]any{"invoice": invoice.Number})
+	entry.Emit()
 	appsupport.FlashSuccess(ctx, "billing.admin.voided")
 
 	return ctx.Response().Redirect(http.StatusFound, invoicePage(invoice))

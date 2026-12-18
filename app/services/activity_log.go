@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/spf13/cast"
@@ -26,7 +27,34 @@ func Log(ctx http.Context, action string, subjectType string, subjectID *uint, t
 // LogAs is Log with a given actor, for an account the session does not
 // hold yet (a sign-in still at its 2FA challenge).
 func LogAs(ctx http.Context, actorType string, actorID *uint, action string, subjectType string, subjectID *uint, teamID *uint, props map[string]any) error {
-	row := models.ActivityLog{
+	entry := newAuditEntry(ctx, actorType, actorID, action, subjectType, subjectID, teamID, props)
+	err := entry.Record(facades.Orm().Query())
+	entry.Emit()
+
+	return err
+}
+
+// Audit writes an action's activity_logs row through the action's own
+// transaction, so the change and its audit row commit or roll back together.
+type Audit func(tx orm.Query) error
+
+// AuditEntry is one activity_logs row about to be written with an action.
+type AuditEntry struct {
+	row      models.ActivityLog
+	props    map[string]any
+	recorded bool
+}
+
+// NewAudit is Log for an action that runs in a transaction: pass Record to
+// the action, then Emit once it has committed.
+func NewAudit(ctx http.Context, action string, subjectType string, subjectID *uint, teamID *uint, props map[string]any) *AuditEntry {
+	actorType, actorID := activityActor(ctx)
+
+	return newAuditEntry(ctx, actorType, actorID, action, subjectType, subjectID, teamID, props)
+}
+
+func newAuditEntry(ctx http.Context, actorType string, actorID *uint, action string, subjectType string, subjectID *uint, teamID *uint, props map[string]any) *AuditEntry {
+	return &AuditEntry{props: props, row: models.ActivityLog{
 		Action:      action,
 		Category:    models.ActivityCategory(action),
 		SubjectType: subjectType,
@@ -36,39 +64,47 @@ func LogAs(ctx http.Context, actorType string, actorID *uint, action string, sub
 		UserAgent:   support.Truncate(ctx.Request().Header("User-Agent"), 255), // varchar(255)
 		ActorType:   actorType,
 		ActorID:     actorID,
-	}
+	}}
+}
 
-	if len(props) > 0 {
-		encoded, err := json.Marshal(props)
+// Record writes the row through tx.
+func (e *AuditEntry) Record(tx orm.Query) error {
+	if len(e.props) > 0 {
+		encoded, err := json.Marshal(e.props)
 		if err != nil {
 			return fmt.Errorf("marshal activity properties: %w", err)
 		}
-		row.Properties = models.JSON(encoded)
+		e.row.Properties = models.JSON(encoded)
 	}
-
-	err := facades.Orm().Query().Create(&row)
-	if facades.Config().GetBool("app.audit_log_export") {
-		var activityID *uint
-		if err == nil {
-			activityID = &row.ID
-		}
-		event := map[string]any{
-			"action": action, "actor_type": actorType, "actor_id": actorID, "team_id": teamID,
-			"subject_type": subjectType, "subject_id": subjectID, "activity_id": activityID,
-		}
-		switch action {
-		case "admin.backup_downloaded", "admin.backup_deleted":
-			event["archive"] = props["file"]
-		case "admin.kyc_file_viewed":
-			event["file_kind"] = props["file"]
-		}
-		emitAuditEvent(event)
-	}
-	if err != nil {
+	if err := tx.Create(&e.row); err != nil {
 		return fmt.Errorf("create activity log: %w", err)
 	}
+	e.recorded = true
 
 	return nil
+}
+
+// Emit sends the entry to the remote audit collector when that is on.
+func (e *AuditEntry) Emit() {
+	if !facades.Config().GetBool("app.audit_log_export") {
+		return
+	}
+	row := e.row
+	var activityID *uint
+	if e.recorded {
+		activityID = &row.ID
+	}
+	event := map[string]any{
+		"action": row.Action, "actor_type": row.ActorType, "actor_id": row.ActorID, "team_id": row.TeamID,
+		"subject_type": row.SubjectType, "subject_id": row.SubjectID, "activity_id": activityID,
+	}
+	switch row.Action {
+	case "admin.backup_downloaded", "admin.backup_deleted":
+		event["archive"] = e.props["file"]
+	case "admin.kyc_file_viewed":
+		event["file_kind"] = e.props["file"]
+	}
+	emitAuditEvent(event)
 }
 
 func LogBackupRestored(snapshotAt time.Time) {
