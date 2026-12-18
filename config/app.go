@@ -51,7 +51,7 @@ func init() {
 		// framework needs to place the application's name in a notification or
 		// any other location as required by the application or its packages.
 		"name":              config.Env("APP_NAME", "Goravel"),
-		"admin_require_mfa": config.Env("ADMIN_REQUIRE_MFA", false),
+		"admin_require_mfa": config.Env("ADMIN_REQUIRE_MFA", config.EnvString("APP_ENV", "production") == "production"),
 		"audit_log_export":  config.Env("AUDIT_LOG_EXPORT", false),
 
 		// Application Environment

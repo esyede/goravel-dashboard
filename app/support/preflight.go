@@ -96,6 +96,9 @@ func Preflight() (problems, warnings []string) {
 		*report = append(*report, "MAIL_DRIVER is \"dev\": mails are stored in storage/mail, not sent; set MAIL_DRIVER=smtp")
 	}
 
+	if env == "production" && !config.GetBool("app.admin_require_mfa") {
+		warnings = append(warnings, "ADMIN_REQUIRE_MFA is false: a mailbox alone opens the admin panel; remove it to require operator TOTP")
+	}
 	if parsed != nil && parsed.Scheme == "http" && !local {
 		warnings = append(warnings, "APP_URL is http://: HSTS and Secure session cookies stay off; publish the app over HTTPS")
 	}

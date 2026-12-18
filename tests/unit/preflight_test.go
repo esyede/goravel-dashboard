@@ -41,7 +41,7 @@ func TestCheckAppKey(t *testing.T) {
 func TestPreflight(t *testing.T) {
 	config := facades.Config()
 	saved := map[string]any{}
-	for _, key := range []string{"app.env", "app.debug", "http.url", "mail.driver", "database.default", "cache.default", "session.default"} {
+	for _, key := range []string{"app.env", "app.debug", "app.admin_require_mfa", "http.url", "mail.driver", "database.default", "cache.default", "session.default"} {
 		saved[key] = config.Get(key)
 	}
 	defer func() {
@@ -58,6 +58,7 @@ func TestPreflight(t *testing.T) {
 		config.Add("database.default", db)
 		config.Add("cache.default", "redis")
 		config.Add("session.default", "redis")
+		config.Add("app.admin_require_mfa", true)
 	}
 
 	set("production", false, "https://app.example.com", "smtp", "postgres")
@@ -98,4 +99,11 @@ func TestPreflight(t *testing.T) {
 	problems, warnings = support.Preflight()
 	assert.Empty(t, problems)
 	assert.Contains(t, strings.Join(warnings, "\n"), "CACHE_STORE=redis")
+
+	// Operator MFA turned off in production is allowed, and said so.
+	set("production", false, "https://app.example.com", "smtp", "postgres")
+	config.Add("app.admin_require_mfa", false)
+	problems, warnings = support.Preflight()
+	assert.Empty(t, problems)
+	assert.Contains(t, strings.Join(warnings, "\n"), "ADMIN_REQUIRE_MFA")
 }
