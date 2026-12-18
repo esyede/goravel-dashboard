@@ -52,7 +52,7 @@ templ McpDocumentation(p *Page, endpoint string) {
 			}
 			@Box(BoxProps{Title: p.T("developers.mcp.tools")}) {
 				<dl class="no-margin">
-					for _, tool := range services.McpTools() {
+					for _, tool := range services.McpTools(true) {
 						{{ name, _ := tool["name"].(string) }}
 						<dt><code>{ name }</code></dt><dd>{ p.T("developers.mcp.tool." + name) }</dd>
 					}

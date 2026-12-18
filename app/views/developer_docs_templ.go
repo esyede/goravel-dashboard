@@ -474,7 +474,7 @@ func McpDocumentation(p *Page, endpoint string) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				for _, tool := range services.McpTools() {
+				for _, tool := range services.McpTools(true) {
 					name, _ := tool["name"].(string)
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<dt><code>")
 					if templ_7745c5c3_Err != nil {

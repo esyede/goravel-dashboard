@@ -14,6 +14,7 @@ type McpTokenRow struct {
 	LastUsedAt support.Stamp
 	ExpiresAt  support.Stamp
 	Expired    bool
+	SqlAccess  bool
 }
 
 // McpTokensData drives Admin › AI access (MCP).
@@ -68,7 +69,13 @@ templ AdminMcpTokens(p *Page, d McpTokensData) {
 									<tbody>
 										for _, row := range d.Rows {
 											<tr data-mcp-token-row={ fmt.Sprint(row.ID) }>
-												<td><strong>{ row.Name }</strong><br/><small class="text-muted">@When(row.CreatedAt)</small></td>
+												<td>
+													<strong>{ row.Name }</strong>
+													if row.SqlAccess {
+														<span class="label label-warning" data-mcp-sql>{ p.T("admin.mcp.sql_badge") }</span>
+													}
+													<br/><small class="text-muted">@When(row.CreatedAt)</small>
+												</td>
 												<td class="hidden-xs text-muted">
 													if row.LastUsedAt.Text != "" {
 														@When(row.LastUsedAt)
@@ -103,6 +110,13 @@ templ AdminMcpTokens(p *Page, d McpTokensData) {
 								@FormGroup("mcp-name", p.T("admin.mcp.column_name"), p.Errors["name"], "") {
 									<input type="text" id="mcp-name" name="name" class="form-control" maxlength="100" required placeholder={ p.T("admin.mcp.name_placeholder") }/>
 								}
+								<div class="form-group">
+									<label class="form-toggle" for="mcp-sql">
+										@Switch("sql_access", false, false, templ.Attributes{"id": "mcp-sql", "aria-describedby": "mcp-sql-help"})
+										{ p.T("admin.mcp.sql_access") }
+									</label>
+									<p class="help-block" id="mcp-sql-help">{ p.T("admin.mcp.sql_access_help") }</p>
+								</div>
 								<p class="text-muted small no-margin">{ p.T("admin.mcp.new_hint") }</p>
 							</div>
 							<div class="box-footer"><button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-key"></i> { p.T("admin.mcp.create") }</button></div>

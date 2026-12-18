@@ -95,6 +95,8 @@ type AdminMcpToken struct {
 	LastUsedAt *carbon.DateTime
 	ExpiresAt  *carbon.DateTime
 	CreatedAt  *carbon.DateTime `gorm:"autoCreateTime"`
+	// SqlAccess lets the token run read-only SQL (sql_query, describe_tables).
+	SqlAccess bool `gorm:"column:sql_access"`
 }
 
 func (AdminMcpToken) TableName() string {

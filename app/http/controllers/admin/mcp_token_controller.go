@@ -36,7 +36,7 @@ func (r *McpTokenController) Index(ctx http.Context) http.Response {
 	}
 	for _, token := range tokens {
 		data.Rows = append(data.Rows, views.McpTokenRow{
-			ID: token.ID, Name: token.Name,
+			ID: token.ID, Name: token.Name, SqlAccess: token.SqlAccess,
 			CreatedAt:  support.AdminStamp(token.CreatedAt, "Y-m-d H:i"),
 			LastUsedAt: support.AdminStamp(token.LastUsedAt, "Y-m-d H:i"),
 			ExpiresAt:  support.AdminStamp(token.ExpiresAt, "Y-m-d"),
@@ -77,13 +77,15 @@ func (r *McpTokenController) Store(ctx http.Context) http.Response {
 	}
 
 	admin := support.Admin(ctx)
-	raw, token, err := services.CreateMcpToken(admin, strings.TrimSpace(ctx.Request().Input("name")))
+	sqlAccess := ctx.Request().Input("sql_access") == "true"
+	raw, token, err := services.CreateMcpToken(admin, strings.TrimSpace(ctx.Request().Input("name")), sqlAccess)
 	if err != nil {
 		facades.Log().Error(fmt.Sprintf("create mcp token: %v", err))
 		support.FlashError(ctx, "app.errors.server")
 		return back
 	}
-	if err := services.Log(ctx, "admin.mcp_token_created", "", nil, nil, map[string]any{"name": token.Name}); err != nil {
+	props := map[string]any{"name": token.Name, "sql_access": token.SqlAccess}
+	if err := services.Log(ctx, "admin.mcp_token_created", "", nil, nil, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}
 	support.FlashMcpToken(ctx, raw)

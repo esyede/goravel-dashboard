@@ -89,7 +89,8 @@ func (r *McpController) Store(ctx http.Context) http.Response {
 	case "ping":
 		return rpcAnswer(ctx, message.ID, map[string]any{})
 	case "tools/list":
-		return rpcAnswer(ctx, message.ID, map[string]any{"tools": services.McpTools()})
+		token := ctx.Value("mcp_token").(*models.AdminMcpToken)
+		return rpcAnswer(ctx, message.ID, map[string]any{"tools": services.McpTools(token.SqlAccess)})
 	case "tools/call":
 		return r.call(ctx, &message)
 	}
@@ -102,7 +103,8 @@ func (r *McpController) call(ctx http.Context, message *rpcMessage) http.Respons
 	if args == nil {
 		args = map[string]any{}
 	}
-	result, found, err := services.CallMcpTool(name, args)
+	token := ctx.Value("mcp_token").(*models.AdminMcpToken)
+	result, found, err := services.CallMcpTool(name, args, token.SqlAccess)
 	if !found {
 		return rpcError(ctx, message.ID, -32602, "unknown tool: "+name)
 	}
@@ -113,10 +115,10 @@ func (r *McpController) call(ctx http.Context, message *rpcMessage) http.Respons
 	}
 
 	admin := ctx.Value("mcp_admin").(*models.Admin)
-	token := ctx.Value("mcp_token").(*models.AdminMcpToken)
-	// The arguments as given, cut short: a client may send anything.
+	// The arguments as given, cut short (enough for a whole query): a client
+	// may send anything.
 	given, _ := json.Marshal(args)
-	props := map[string]any{"tool": name, "arguments": support.Truncate(string(given), 500), "token": token.Name}
+	props := map[string]any{"tool": name, "arguments": support.Truncate(string(given), 4500), "token": token.Name}
 	if err := services.LogAs(ctx, "admin", &admin.ID, "admin.mcp_tool_called", "", nil, nil, props); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}

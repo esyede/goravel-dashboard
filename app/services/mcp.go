@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -64,10 +65,34 @@ var mcpTools = []mcpTool{
 		}, []string{}, mcpActivityLog},
 }
 
-// McpTools is the tool list `tools/list` answers with.
-func McpTools() []map[string]any {
-	tools := make([]map[string]any, 0, len(mcpTools))
-	for _, tool := range mcpTools {
+// mcpSQLTools are listed and run only for a token allowed to run SQL.
+var mcpSQLTools = []mcpTool{
+	{"describe_tables", "Every table the SQL tool can read, with its columns and types; columns marked hidden or " +
+		"masked come back that way.", map[string]any{}, []string{}, McpDescribeTables},
+	{"sql_query", "Runs one read-only SELECT (CTEs, joins and aggregates allowed) and returns its rows. Secret " +
+		"columns (token hashes, 2FA secrets, payloads, payment codes) and the sessions and cache tables cannot be " +
+		"named; in results, secrets read [hidden] and names, email addresses, phone numbers and IP addresses are " +
+		"masked (plans and channels: use their code); a name or phone column must keep a name-like alias " +
+		"(lower(name) AS name). Only common functions; no comments or variables. Runs within 5 seconds.",
+		map[string]any{
+			"sql":   mcpText("The SELECT statement, written for the panel's database."),
+			"limit": mcpInt("At most 500 rows; 100 by default."),
+		}, []string{"sql"}, McpSQLQuery},
+}
+
+func availableMcpTools(sql bool) []mcpTool {
+	if !sql {
+		return mcpTools
+	}
+
+	return append(slices.Clone(mcpTools), mcpSQLTools...)
+}
+
+// McpTools is the tool list `tools/list` answers with; the SQL tools only
+// for a token allowed to run SQL.
+func McpTools(sql bool) []map[string]any {
+	tools := make([]map[string]any, 0, len(mcpTools)+len(mcpSQLTools))
+	for _, tool := range availableMcpTools(sql) {
 		tools = append(tools, map[string]any{
 			"name":        tool.name,
 			"description": tool.description,
@@ -80,9 +105,10 @@ func McpTools() []map[string]any {
 }
 
 // CallMcpTool runs a tool; found is false when there is no tool by that
-// name. A *McpRefusal error is the client's to read; any other is ours.
-func CallMcpTool(name string, args map[string]any) (result any, found bool, err error) {
-	for _, tool := range mcpTools {
+// name, or it is a SQL tool and sql is off. A *McpRefusal error is the
+// client's to read; any other is ours.
+func CallMcpTool(name string, args map[string]any, sql bool) (result any, found bool, err error) {
+	for _, tool := range availableMcpTools(sql) {
 		if tool.name == name {
 			result, err = tool.run(args)
 			return result, true, err

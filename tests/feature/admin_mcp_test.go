@@ -14,6 +14,7 @@ import (
 
 	"goravel/app/models"
 	"goravel/app/services"
+	"goravel/app/support"
 	"goravel/tests"
 )
 
@@ -60,7 +61,7 @@ func (s *AdminMcpTestSuite) call(bearer string, id int, method string, params an
 
 func (s *AdminMcpTestSuite) TestTheEndpointIsClosedUntilTheFeatureIsOn() {
 	admin := s.Admin("Root", "root@example.com")
-	raw, _, err := services.CreateMcpToken(admin, "Claude")
+	raw, _, err := services.CreateMcpToken(admin, "Claude", false)
 	s.Require().Nil(err)
 	s.rpc(raw, nil, `{"jsonrpc":"2.0","id":1,"method":"ping"}`).AssertNotFound()
 	s.Get(s.AdminLogin("root@example.com"), "/admin/mcp").AssertNotFound()
@@ -113,7 +114,7 @@ func (s *AdminMcpTestSuite) TestAdminsMintAndRevokeTheirTokens() {
 func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
 	s.switchOn(true)
 	admin := s.Admin("Root", "root@example.com")
-	raw, _, err := services.CreateMcpToken(admin, "Claude")
+	raw, _, err := services.CreateMcpToken(admin, "Claude", false)
 	s.Require().Nil(err)
 	user := s.User("Taylor", "taylor@example.com")
 	team := models.Team{Name: "Acme", OwnerID: user.ID}
@@ -183,4 +184,90 @@ func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
 	_, err = facades.Orm().Query().Model(&models.Admin{}).Where("id", admin.ID).Update("suspended_at", carbon.NewDateTime(carbon.Now()))
 	s.Require().Nil(err)
 	s.rpc(raw, nil, ping).AssertUnauthorized()
+}
+
+func (s *AdminMcpTestSuite) TestOnlyATokenAllowedSQLQueriesTheDatabaseAndSeesNoSecrets() {
+	s.switchOn(true)
+	admin := s.Admin("Root", "root@example.com")
+	toolNames := func(bearer string) []string {
+		var names []string
+		for _, tool := range s.call(bearer, 1, "tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any) {
+			names = append(names, tool.(map[string]any)["name"].(string))
+		}
+		return names
+	}
+	sql := func(bearer, query string, limit int) map[string]any {
+		args := map[string]any{"sql": query}
+		if limit > 0 {
+			args["limit"] = limit
+		}
+		return s.call(bearer, 1, "tools/call", map[string]any{"name": "sql_query", "arguments": args})
+	}
+
+	plain, _, err := services.CreateMcpToken(admin, "Lookups", false)
+	s.Require().Nil(err)
+	s.NotContains(toolNames(plain), "sql_query")
+	s.Equal(float64(-32602), sql(plain, "SELECT id FROM users", 0)["error"].(map[string]any)["code"])
+
+	cookie := s.AdminLogin("root@example.com")
+	s.PostForm(cookie, "/admin/mcp", "name=Analyst&sql_access=true").AssertFound()
+	s.Contains(s.Content(s.Get(cookie, "/admin/mcp")), "data-mcp-sql")
+	raw, _, err := services.CreateMcpToken(admin, "Analyst", true)
+	s.Require().Nil(err)
+	s.Contains(toolNames(raw), "sql_query")
+	s.Contains(toolNames(raw), "describe_tables")
+
+	user := s.User("Taylor Otwell", "taylor@example.com")
+	s.Require().Nil(facades.Orm().Query().Create(&models.Team{Name: "Acme", OwnerID: user.ID}))
+
+	found := sql(raw, "SELECT u.id, u.name, u.email, u.created_at, t.name AS team_name, count(*) AS teams "+
+		"FROM users u JOIN teams t ON t.owner_id = u.id GROUP BY u.id, u.name, u.email, u.created_at, t.name", 0)
+	result := found["result"].(map[string]any)["structuredContent"].(map[string]any)
+	s.Equal([]any{"id", "name", "email", "created_at", "team_name", "teams"}, result["columns"])
+	row := result["rows"].([]any)[0].([]any)
+	s.Equal(float64(user.ID), row[0])
+	s.Equal("T*** O***", row[1])
+	s.Equal("t***@example.com", row[2])
+	s.IsType("", row[3], "a time reads as text")
+	s.Equal("A***", row[4])
+	s.Equal(float64(1), row[5])
+
+	tokens := sql(raw, "SELECT * FROM admin_mcp_tokens ORDER BY id", 0)
+	result = tokens["result"].(map[string]any)["structuredContent"].(map[string]any)
+	column := -1
+	for i, name := range result["columns"].([]any) {
+		if name == "token_hash" {
+			column = i
+		}
+	}
+	s.Require().GreaterOrEqual(column, 0, "token_hash listed")
+	s.Equal("[hidden]", result["rows"].([]any)[0].([]any)[column])
+	encoded, _ := json.Marshal(tokens)
+	s.NotContains(string(encoded), support.HashToken(raw), "no token hash")
+
+	for _, refused := range []string{
+		"SELECT token_hash FROM admin_mcp_tokens",
+		"SELECT * FROM sessions",
+		"DELETE FROM users",
+		"SELECT id FROM users; DELETE FROM users",
+		"SELECT no_such_column FROM users",
+		"SELECT upper(name) FROM users",
+	} {
+		s.Equal(true, sql(raw, refused, 0)["result"].(map[string]any)["isError"], refused)
+	}
+	users, _ := facades.Orm().Query().Model(&models.User{}).Count()
+	s.Equal(int64(1), users)
+
+	limited := sql(raw, "SELECT id FROM admin_mcp_tokens", 1)["result"].(map[string]any)["structuredContent"].(map[string]any)
+	s.Equal(float64(1), limited["row_count"])
+	s.Equal(true, limited["truncated"])
+
+	schema := s.call(raw, 1, "tools/call", map[string]any{"name": "describe_tables", "arguments": map[string]any{}})
+	tables := schema["result"].(map[string]any)["structuredContent"].(map[string]any)["tables"].(map[string]any)
+	s.NotContains(tables, "sessions")
+	s.NotContains(tables, "cache")
+	described, _ := json.Marshal(tables["users"])
+	s.Contains(string(described), "totp_secret")
+	s.Contains(string(described), "(hidden)")
+	s.Contains(string(described), "(masked)")
 }

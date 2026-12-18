@@ -19,8 +19,9 @@ import (
 var ErrMcpTokenInvalid = errors.New("mcp.invalid_token")
 
 // CreateMcpToken mints a token for the read-only MCP endpoint that lasts
-// mcp.token_days. The raw `mcp_…` value is returned exactly once.
-func CreateMcpToken(admin *models.Admin, name string) (string, *models.AdminMcpToken, error) {
+// mcp.token_days; sqlAccess lets it run read-only SQL too. The raw `mcp_…`
+// value is returned exactly once.
+func CreateMcpToken(admin *models.Admin, name string, sqlAccess bool) (string, *models.AdminMcpToken, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", nil, fmt.Errorf("generate mcp token: %w", err)
@@ -32,6 +33,7 @@ func CreateMcpToken(admin *models.Admin, name string) (string, *models.AdminMcpT
 		Name:      name,
 		TokenHash: support.HashToken(raw),
 		ExpiresAt: carbon.NewDateTime(carbon.Now().AddDays(days)),
+		SqlAccess: sqlAccess,
 	}
 	if err := facades.Orm().Query().Create(&token); err != nil {
 		return "", nil, fmt.Errorf("create mcp token: %w", err)
