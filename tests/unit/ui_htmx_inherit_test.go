@@ -68,16 +68,17 @@ func TestConfirmationsUseTheDialog(t *testing.T) {
 	assert.Len(t, regexp.MustCompile(`(?m)^[^/\n]*\bconfirm\(`).FindAll(script, -1), 1, "app.js calls confirm() outside the fallback")
 }
 
-// Titles get AdminLTE's tooltip: app.js marks any titled element (but form
-// controls) before AdminLTE's bubbling handler, on hover and on focus.
+// Titles get AdminLTE's tooltip, not the browser's: the bundled AdminLTE
+// shows it for any titled element (but form controls) on hover and on
+// keyboard focus.
 func TestTitledElementsUseTheAppTooltip(t *testing.T) {
-	script, err := os.ReadFile(filepath.Join(support.RelativePath, "public/ui/app.js"))
+	script, err := os.ReadFile(filepath.Join(support.RelativePath, "public/ui/vendor/adminlte-2.0.0/adminlte.min.js"))
 	assert.Nil(t, err)
-	assert.Contains(t, string(script), `'[title]:not([data-toggle]):not(input):not(select):not(textarea):not(option):not(iframe)'`)
-	assert.Contains(t, string(script), `d.addEventListener('mouseover', markTooltip, true);`)
-	assert.Contains(t, string(script), `d.addEventListener('focusin', markTooltip, true);`)
+	assert.Contains(t, string(script), `var TIP = '[data-full], [data-toggle="tooltip"], :is([title], [data-original-title]):not(input, select, textarea, option, iframe)';`)
+	assert.Contains(t, string(script), `d.addEventListener('mouseover', function (e) {`)
+	assert.Contains(t, string(script), `d.addEventListener('focusin', function (e) { var el = closest(e.target, TIP);`)
 	// Cut-short text: the tooltip only while the ellipsis hides part of it.
-	assert.Contains(t, string(script), `if (cut.scrollWidth > cut.clientWidth) {`)
+	assert.Contains(t, string(script), `? (el.scrollWidth > el.clientWidth ? el.getAttribute('data-full') : '')`)
 }
 
 // A boosted page whose CSS or JS changed (a deploy) loads in full: a body
