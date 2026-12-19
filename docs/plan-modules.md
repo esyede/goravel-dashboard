@@ -31,7 +31,7 @@ modal is rendered from it (no template per feature):
 }},
 {Key: FeatureBilling, Group: "team", Off: true, Settings: []SettingField{
     {Key: "billing.trial_days", Kind: Int, Default: "14", Min: 0, Max: 90},
-    {Key: "tripay.api_key", Kind: Secret, Env: "TRIPAY_API_KEY"},
+    {Key: "tripay.api_key", Kind: Secret},
 }},
 ```
 

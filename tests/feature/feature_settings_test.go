@@ -6,7 +6,6 @@ import (
 	nethttp "net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -170,30 +169,22 @@ func (s *FeatureSettingsTestSuite) TestSecretsAreWriteOnly() {
 }
 
 // The panel's value wins; the environment variable is only the fallback
-// while nothing is saved (shown "From env", still editable), and clearing
-// the saved value returns to it.
+// while nothing is saved (shown "From env", still editable). Only the
+// settings an installation shares have one: the Google OAuth client.
 func (s *FeatureSettingsTestSuite) TestDatabaseFirstEnvironmentFallback() {
-	s.T().Setenv("TRIPAY_MERCHANT_CODE", "ENV-MERCHANT")
-	s.T().Setenv("TRIPAY_API_KEY", "ENV-api-key-1111")
+	s.T().Setenv("GDRIVE_CLIENT_ID", "env-cid.apps.googleusercontent.com")
+	s.T().Setenv("GDRIVE_CLIENT_SECRET", "GOCSPX-env")
 	admin := s.AdminLogin("admin@saas.test")
 
-	s.Equal("ENV-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
-	modal := s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay"))
-	s.Contains(modal, "TRIPAY_MERCHANT_CODE")
-	s.Contains(modal, `value="ENV-MERCHANT"`)
-	s.NotRegexp(`name="tripay__merchant_code"[^>]*disabled`, modal, "nothing is locked")
+	s.Equal("env-cid.apps.googleusercontent.com", s.settings.String(nil, "gdrive.oauth_client_id"))
+	s.Contains(s.Content(s.Get(admin, "/admin/features/backup/settings")), `value="env-cid.apps.googleusercontent.com"`)
 
-	s.patch("/admin/features/billing/gateways/tripay", url.Values{"tripay__merchant_code": {"DB-MERCHANT"}, "tripay__api_key": {"DB-api-key-2222"}})
-	s.Equal("DB-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
-	s.Equal("DB-api-key-2222", s.settings.String(nil, "tripay.api_key"))
-	s.NotContains(s.Content(s.Get(admin, "/admin/features/billing/gateways/tripay")), "TRIPAY_MERCHANT_CODE", "no longer from env")
-
-	// Removing the stored secret falls back to the environment again.
-	s.patch("/admin/features/billing/gateways/tripay", url.Values{"tripay__merchant_code": {"DB-MERCHANT"}, "tripay__api_key__clear": {"1"}})
-	s.Equal("ENV-api-key-1111", s.settings.String(nil, "tripay.api_key"))
-
-	os.Unsetenv("TRIPAY_MERCHANT_CODE")
-	s.Equal("DB-MERCHANT", s.settings.String(nil, "tripay.merchant_code"))
+	form := url.Values{"backup__disk": {"gdrive"}, "backup__keep": {"9"},
+		"gdrive__oauth_client_id": {"db-cid.apps.googleusercontent.com"}, "gdrive__oauth_client_secret": {"GOCSPX-db"}}
+	s.PostForm(admin, "/admin/features/backup/gdrive-client", form.Encode()).AssertOk()
+	s.Equal("db-cid.apps.googleusercontent.com", s.settings.String(nil, "gdrive.oauth_client_id"))
+	s.Equal("GOCSPX-db", s.settings.String(nil, "gdrive.oauth_client_secret"))
+	s.Contains(s.Content(s.Get(admin, "/admin/features/backup/settings")), `value="db-cid.apps.googleusercontent.com"`)
 }
 
 // Saving clears the settings cache: the new value applies at once.
@@ -238,8 +229,7 @@ func (s *FeatureSettingsTestSuite) TestSystemMailAndRetention() {
 	s.PatchForm(admin, "/admin/settings", form.Encode()).AssertFound()
 	s.Equal(365, s.settings.Int(nil, "prune.activity_logs_days"))
 
-	// The saved values reach the mailer, over any MAIL_* fallback.
-	s.T().Setenv("MAIL_HOST", "env-smtp.internal")
+	// The saved values reach the mailer.
 	smtp := services.MailSMTP()
 	s.Equal("smtp.example.com", smtp.Host)
 	s.Equal(587, smtp.Port)

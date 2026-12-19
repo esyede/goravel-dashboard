@@ -84,7 +84,7 @@ var Features = []FeatureSpec{
 	}},
 	{Key: FeatureNotifications, Group: "account", Settings: []SettingField{
 		// Read notifications older than this are pruned (0 = keep forever).
-		{Key: "prune.notifications_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650, Env: "PRUNE_NOTIFICATIONS_DAYS"},
+		{Key: "prune.notifications_days", Kind: KindInt, Default: "90", Min: 0, Max: 3650},
 	}},
 	{Key: FeatureEmailChange, Group: "account"},
 	{Key: FeatureDataExport, Group: "account", Compliance: true},
@@ -104,8 +104,8 @@ var Features = []FeatureSpec{
 	// Cloudflare Turnstile on the member login form; needs both keys first
 	// (on without them, the login works without a challenge).
 	{Key: FeatureTurnstile, Group: "security", Off: true, Settings: []SettingField{
-		{Key: "turnstile.site_key", Kind: KindString, Env: "TURNSTILE_SITE_KEY"},
-		{Key: "turnstile.secret_key", Kind: KindSecret, Env: "TURNSTILE_SECRET_KEY"},
+		{Key: "turnstile.site_key", Kind: KindString},
+		{Key: "turnstile.secret_key", Kind: KindSecret},
 	}},
 	{Key: FeatureImpersonation, Group: "admin"},
 	{Key: FeatureLogViewer, Group: "admin"},
@@ -130,7 +130,7 @@ var Features = []FeatureSpec{
 	// is the developer's own (one per app, GDRIVE_CLIENT_*), or one an
 	// installation saves in the panel.
 	{Key: FeatureBackup, Group: "admin", Off: true, Settings: []SettingField{
-		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3", "gdrive"}, Env: "BACKUP_DISK"},
+		{Key: "backup.disk", Kind: KindSelect, Default: "local", Options: []string{"local", "s3", "gdrive"}},
 		{Key: "backup.keep", Kind: KindInt, Default: "7", Min: 1, Max: 365},
 		{Key: "backup.s3_key", Kind: KindString, Env: "AWS_ACCESS_KEY_ID"},
 		{Key: "backup.s3_secret", Kind: KindSecret, Env: "AWS_ACCESS_KEY_SECRET"},

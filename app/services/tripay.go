@@ -111,9 +111,8 @@ func NewTripay() *Tripay {
 	return &Tripay{http: &nethttp.Client{Timeout: 8 * time.Second}}
 }
 
-// tripayConfig reads a credential: the TRIPAY_* environment variable when
-// set, else the value saved on Settings › Features › Billing (secrets
-// decrypted). base_url stays config-only (tests, proxies).
+// tripayConfig reads a credential saved on Settings › Features › Billing
+// (secrets decrypted). base_url stays config-only (tests, proxies).
 func tripayConfig(key string) string {
 	if key == "base_url" {
 		return facades.Config().GetString("billing.tripay.base_url")
@@ -182,13 +181,13 @@ func (r *Tripay) Channels() ([]GatewayChannel, error) {
 
 // CreatePayment opens a closed payment (one order line: the plan).
 // Settings are TriPay's admin fields (GatewaySettings): Merchant › API &
-// Integration in the TriPay dashboard; TRIPAY_* environment variables win.
+// Integration in the TriPay dashboard.
 func (r *Tripay) Settings() []SettingField {
 	return []SettingField{
-		{Key: "tripay.mode", Kind: KindSelect, Default: "sandbox", Options: []string{"sandbox", "production"}, Env: "TRIPAY_MODE"},
-		{Key: "tripay.merchant_code", Kind: KindString, Env: "TRIPAY_MERCHANT_CODE"},
-		{Key: "tripay.api_key", Kind: KindSecret, Env: "TRIPAY_API_KEY"},
-		{Key: "tripay.private_key", Kind: KindSecret, Env: "TRIPAY_PRIVATE_KEY"},
+		{Key: "tripay.mode", Kind: KindSelect, Default: "sandbox", Options: []string{"sandbox", "production"}},
+		{Key: "tripay.merchant_code", Kind: KindString},
+		{Key: "tripay.api_key", Kind: KindSecret},
+		{Key: "tripay.private_key", Kind: KindSecret},
 	}
 }
 

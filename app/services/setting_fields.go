@@ -12,12 +12,12 @@ import (
 // MailSettings is the SMTP connection (read on every send, so a change
 // needs no restart; see MailSMTP).
 var MailSettings = []SettingField{
-	{Key: "mail.host", Kind: KindString, Default: "127.0.0.1", Env: "MAIL_HOST"},
-	{Key: "mail.port", Kind: KindInt, Default: "1025", Min: 1, Max: 65535, Env: "MAIL_PORT"}, // local SMTP catcher
-	{Key: "mail.username", Kind: KindString, Env: "MAIL_USERNAME"},
-	{Key: "mail.password", Kind: KindSecret, Env: "MAIL_PASSWORD"},
-	{Key: "mail.from_address", Kind: KindString, Default: "noreply@saas.test", Email: true, Env: "MAIL_FROM_ADDRESS"},
-	{Key: "mail.from_name", Kind: KindString, Default: "SaaS Starter", Env: "MAIL_FROM_NAME"},
+	{Key: "mail.host", Kind: KindString, Default: "127.0.0.1"},
+	{Key: "mail.port", Kind: KindInt, Default: "1025", Min: 1, Max: 65535}, // local SMTP catcher
+	{Key: "mail.username", Kind: KindString},
+	{Key: "mail.password", Kind: KindSecret},
+	{Key: "mail.from_address", Kind: KindString, Default: "noreply@saas.test", Email: true},
+	{Key: "mail.from_name", Kind: KindString, Default: "SaaS Starter"},
 }
 
 // TeamSettings: how many teams one member may start, and how many others
@@ -31,11 +31,11 @@ var TeamSettings = []SettingField{
 // Notifications feature's own setting).
 var RetentionSettings = []SettingField{
 	// Expired links serve no purpose once past their lifetime.
-	{Key: "prune.token_grace_hours", Kind: KindInt, Default: "1", Min: 0, Max: 720, Env: "PRUNE_TOKEN_GRACE_HOURS"},
-	{Key: "prune.failed_jobs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650, Env: "PRUNE_FAILED_JOBS_DAYS"},
-	{Key: "prune.activity_logs_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650, Env: "PRUNE_ACTIVITY_LOGS_DAYS"},
-	{Key: "prune.payment_events_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650, Env: "PRUNE_PAYMENT_EVENTS_DAYS"},
-	{Key: "prune.mail_logs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650, Env: "PRUNE_MAIL_LOGS_DAYS"},
+	{Key: "prune.token_grace_hours", Kind: KindInt, Default: "1", Min: 0, Max: 720},
+	{Key: "prune.failed_jobs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650},
+	{Key: "prune.activity_logs_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650},
+	{Key: "prune.payment_events_days", Kind: KindInt, Default: "365", Min: 0, Max: 3650},
+	{Key: "prune.mail_logs_days", Kind: KindInt, Default: "30", Min: 0, Max: 3650},
 }
 
 func init() {

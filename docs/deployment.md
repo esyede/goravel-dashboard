@@ -63,6 +63,17 @@ app port. Probes: `GET /up` is liveness (`200` while the process serves, nothing
 the load balancer at `/ready` and restarts at `/up`; `SHUTDOWN_DRAIN_SECONDS` (e.g. `5`) keeps serving
 that long after SIGTERM so the balancer sees `/ready` fail first.
 
+## Optional variables
+
+Mail, display timezone, retention, Turnstile, TriPay and the backup disk are
+saved in Admin → Settings and have no variable. These are read when set and
+are not in `.env.example`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_LOCALE` | `en` | Locale of guests and new accounts until Settings › System sets one |
+| `TRIPAY_BASE_URL` | by mode | Points TriPay calls at a mock |
+
 ## Access logs and payment recovery
 
 Configure the load balancer and reverse proxy to redact token-bearing paths, including
@@ -160,7 +171,7 @@ destination with append-only ingestion and retention managed separately from the
 app and collector writer no permission to rewrite or delete stored events. Configure alerts for
 collector failures or missing ingestion. To validate, change a disposable operator's role and
 check that the destination records its ID and new role. Then test a panel action and trace its
-actor and subject IDs. Local activity pruning still follows `PRUNE_ACTIVITY_LOGS_DAYS`. Set the
+actor and subject IDs. Local activity pruning still follows the activity-log retention in Settings › System › Retention. Set the
 destination's retention for your investigation and privacy requirements. Log forwarding depends on
 the deployed collector and storage policy.
 
