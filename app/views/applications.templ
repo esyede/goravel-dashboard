@@ -1,0 +1,118 @@
+package views
+
+import "strconv"
+
+// ApplicationRow is one application on the admin Applications page.
+type ApplicationRow struct {
+	Key         string
+	Icon        string
+	Offered     bool
+	HasSettings bool
+	Teams       int // teams that switched it on
+}
+
+// ApplicationSettingsData is an application's settings modal.
+type ApplicationSettingsData struct {
+	Key    string
+	Fields []SettingInput
+}
+
+// AdminApplications lists the applications the admin offers to teams.
+templ AdminApplications(p *Page, rows []ApplicationRow) {
+	@AdminShell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="callout callout-info">
+				<p>{ p.T("apps.admin.intro") }</p>
+			</div>
+			<div class="row">
+				<div class="col-lg-8">
+					@Box(BoxProps{Title: p.T("apps.admin.list"), NoPadding: true}) {
+						<ul class="plain-list" data-applications>
+							for _, row := range rows {
+								@ApplicationRowItem(p, row)
+							}
+						</ul>
+					}
+				</div>
+			</div>
+		</section>
+		<div class="modal" id="application-modal" tabindex="-1" aria-hidden="true" aria-labelledby="application-settings-title">
+			<div class="modal-dialog modal-compact">
+				<div class="modal-content" id="application-modal-content">
+					<div class="modal-body" aria-busy="true">
+						<span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span>
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// ApplicationRowItem is swapped in place after each switch (hx-target).
+templ ApplicationRowItem(p *Page, row ApplicationRow) {
+	{{ name := p.T("apps." + row.Key + ".name") }}
+	<li id={ "application-" + row.Key } class="feature-row">
+		<div>
+			<strong><i class={ "fa fa-" + row.Icon + " fa-fw text-muted" } aria-hidden="true"></i> { name }</strong>
+			if row.Offered {
+				<span class="label label-success">{ p.T("apps.admin.offered_label") }</span>
+			} else {
+				<span class="label label-default">{ p.T("apps.admin.withdrawn_label") }</span>
+			}
+			<p class="text-muted">{ p.T("apps." + row.Key + ".description") }</p>
+			<p class="text-muted"><small data-app-teams={ row.Key }><i class="fa fa-briefcase"></i> { p.Count("apps.admin.teams_using", row.Teams) }</small></p>
+		</div>
+		<div class="feature-row-actions">
+			if row.HasSettings {
+				<a href={ templ.SafeURL("/admin/applications/" + row.Key + "/settings") } class="btn btn-default btn-xs" hx-get={ "/admin/applications/" + row.Key + "/settings" } hx-target="#application-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#application-modal')" data-app-settings={ row.Key }>
+					<i class="fa fa-sliders"></i> { p.T("ui.features.settings") }
+				</a>
+			}
+			<label aria-label={ name }>
+				@Switch("enabled", row.Offered, false, templ.Attributes{
+					"hx-patch":             "/admin/applications/" + row.Key,
+					"hx-trigger":           "change",
+					"hx-target":            "#application-" + row.Key,
+					"hx-swap":              "outerHTML",
+					"hx-disabled-elt":      "this",
+					"data-feature-confirm": withdrawQuestion(p, row),
+					"data-confirm-title":   name,
+					"data-confirm-label":   p.T(map[bool]string{true: "apps.admin.withdraw", false: "apps.admin.offer"}[row.Offered]),
+					"data-confirm-tone":    map[bool]string{true: "danger", false: "primary"}[row.Offered],
+					"data-app-switch":      row.Key,
+					"data-teams":           strconv.Itoa(row.Teams),
+				})
+			</label>
+		</div>
+	</li>
+}
+
+// withdrawQuestion: withdrawing an app teams use asks first.
+func withdrawQuestion(p *Page, row ApplicationRow) string {
+	if !row.Offered || row.Teams == 0 {
+		return ""
+	}
+
+	return p.Count("apps.admin.confirm_withdraw", row.Teams)
+}
+
+// ApplicationSettingsForm is the modal's content; a 422 swaps it in place
+// with the errors, a save reloads the page with a flash.
+templ ApplicationSettingsForm(p *Page, d ApplicationSettingsData) {
+	<form id="application-settings-form" data-dirty-form method="post" action={ templ.SafeURL("/admin/applications/" + d.Key + "/settings") } hx-patch={ "/admin/applications/" + d.Key + "/settings" } hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-app-settings-form={ d.Key }>
+		@CSRFField(p)
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="application-settings-title">{ p.Tf("ui.features.settings_title", map[string]string{"feature": p.T("apps." + d.Key + ".name")}) }</h4>
+		</div>
+		<div class="modal-body">
+			@SettingInputs(p, d.Fields)
+			<p class="help-block">{ p.T("apps.admin.settings_help") }</p>
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("ui.features.close") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("ui.features.save_settings") }</button>
+		</div>
+	</form>
+}

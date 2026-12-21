@@ -1,0 +1,98 @@
+package views
+
+import "fmt"
+
+// AppCard is one application on a team's Apps page.
+type AppCard struct {
+	Key     string
+	Icon    string
+	URL     string
+	Allowed bool // the team's plan includes it
+	Enabled bool // switched on (and allowed)
+}
+
+// AppCatalogData is a team's Apps page.
+type AppCatalogData struct {
+	Cards      []AppCard
+	Manages    bool // switches apps on and off (owner, admins)
+	CanUpgrade bool // the owner, while billing is on
+}
+
+// AppCatalog: the applications the admin offers, each switched on or off
+// for the whole team.
+templ AppCatalog(p *Page, d AppCatalogData) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			if !d.Manages {
+				<div class="callout callout-info"><p>{ p.T("apps.catalog.managers_only") }</p></div>
+			}
+			if len(d.Cards) == 0 {
+				@Box(BoxProps{}) {
+					@EmptyState("th-large", p.T("apps.catalog.empty"), "", nil)
+				}
+			} else {
+				<div class="row row-stretch">
+					for _, card := range d.Cards {
+						<div class="col-sm-6 col-lg-4">
+							@appCard(p, d, card)
+						</div>
+					}
+				</div>
+			}
+		</section>
+	}
+}
+
+templ appCard(p *Page, d AppCatalogData, card AppCard) {
+	{{ name := p.T("apps." + card.Key + ".name") }}
+	<div class={ "box app-card", templ.KV("box-success", card.Enabled) } data-app={ card.Key } data-enabled={ fmt.Sprint(card.Enabled) }>
+		<div class="box-body">
+			<div class="app-card-head">
+				<span class="app-card-icon" aria-hidden="true"><i class={ "fa fa-" + card.Icon }></i></span>
+				<div>
+					<h3 class="box-title">{ name }</h3>
+					if card.Enabled {
+						<span class="label label-success">{ p.T("apps.catalog.on") }</span>
+					} else if !card.Allowed {
+						<span class="label label-warning">{ p.T("apps.catalog.not_in_plan") }</span>
+					} else {
+						<span class="label label-default">{ p.T("apps.catalog.off") }</span>
+					}
+				</div>
+			</div>
+			<p class="text-muted">{ p.T("apps." + card.Key + ".description") }</p>
+			<ul class="app-card-points text-muted">
+				for _, point := range []string{"one", "two", "three"} {
+					<li><i class="fa fa-check text-success" aria-hidden="true"></i> { p.T("apps." + card.Key + ".points." + point) }</li>
+				}
+			</ul>
+		</div>
+		<div class="box-footer form-actions">
+			if card.Enabled {
+				@LinkButton(card.URL, "btn-primary btn-sm", "arrow-right", p.T("apps.catalog.open"))
+				if d.Manages {
+					<button
+						type="button"
+						class="btn btn-default btn-sm"
+						x-data
+						x-on:click={ confirmAction("DELETE", p.TeamURL("/apps/"+card.Key), p.Tf("apps.catalog.disable_title", map[string]string{"app": name}), p.T("apps.catalog.disable_body"), p.T("apps.catalog.disable")) }
+					><i class="fa fa-power-off"></i> { p.T("apps.catalog.disable") }</button>
+				}
+			} else if !card.Allowed {
+				if d.CanUpgrade {
+					@LinkButton(p.TeamURL("/billing"), "btn-warning btn-sm", "arrow-up", p.T("apps.catalog.upgrade"))
+				} else {
+					<span class="text-muted small">{ p.T("apps.catalog.ask_owner") }</span>
+				}
+			} else if d.Manages {
+				<form method="post" action={ templ.SafeURL(p.TeamURL("/apps/" + card.Key)) } class="inline-form">
+					@CSRFField(p)
+					<button type="submit" class="btn btn-success btn-sm"><i class="fa fa-plus"></i> { p.T("apps.catalog.enable") }</button>
+				</form>
+			} else {
+				<span class="text-muted small">{ p.T("apps.catalog.ask_admin") }</span>
+			}
+		</div>
+	</div>
+}

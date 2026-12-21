@@ -63,6 +63,10 @@ func (kernel Kernel) Migrations() []schema.Migration {
 		&migrations.M20210101000050CreatePaymentAttempts{},
 		&migrations.M20210101000051KeepInvoicesOfDeletedTeams{},
 		&migrations.M20210101000052AddSqlAccessToAdminMcpTokens{},
+		&migrations.M20210101000053CreateTeamAppsTable{},
+		&migrations.M20210101000054CreateNotesTable{},
+		&migrations.M20210101000055CreateTasksTable{},
+		&migrations.M20210101000056CreateRemindersTable{},
 	}
 }
 

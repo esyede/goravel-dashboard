@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
 	"github.com/goravel/framework/facades"
@@ -127,6 +128,11 @@ func (r *UserService) Delete(user *models.User) error {
 		// since the request began moved them to the new one.
 		if _, err := tx.Where("email", locked.Email).Delete(&models.TeamInvitation{}); err != nil {
 			return fmt.Errorf("delete invitations: %w", err)
+		}
+
+		// Their own reminders would have no one left to go to.
+		if _, err := tx.Where("user_id", user.ID).Where("audience", AudienceMe).Delete(&models.Reminder{}); err != nil {
+			return fmt.Errorf("delete reminders: %w", err)
 		}
 
 		if _, err := tx.Where("id", user.ID).Delete(&models.User{}); err != nil {
@@ -255,6 +261,11 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		})
 	}
 
+	apps, err := exportAppRows(user, zone)
+	if err != nil {
+		return nil, err
+	}
+
 	return map[string]any{
 		"profile": map[string]any{
 			"id":                user.ID,
@@ -276,7 +287,50 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		"api_tokens":    tokenRows,
 		"passkeys":      passkeyRows,
 		"activity_logs": activityRows,
+		"notes":         apps["notes"],
+		"tasks":         apps["tasks"],
+		"reminders":     apps["reminders"],
 	}, nil
+}
+
+// exportAppRows are the user's rows in the team apps: the notes they
+// wrote, the tasks they created or were given and the reminders they set.
+func exportAppRows(user *models.User, zone *time.Location) (map[string][]map[string]any, error) {
+	var notes []models.Note
+	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&notes); err != nil {
+		return nil, fmt.Errorf("export notes: %w", err)
+	}
+	var tasks []models.Task
+	if err := facades.Orm().Query().Where("created_by = ? OR assignee_id = ?", user.ID, user.ID).OrderByDesc("id").Get(&tasks); err != nil {
+		return nil, fmt.Errorf("export tasks: %w", err)
+	}
+	var reminders []models.Reminder
+	if err := facades.Orm().Query().Where("user_id", user.ID).OrderByDesc("id").Get(&reminders); err != nil {
+		return nil, fmt.Errorf("export reminders: %w", err)
+	}
+
+	out := map[string][]map[string]any{"notes": {}, "tasks": {}, "reminders": {}}
+	for _, note := range notes {
+		out["notes"] = append(out["notes"], map[string]any{
+			"id": note.ID, "team_id": note.TeamID, "title": note.Title, "body": note.Body,
+			"created_at": support.ExportTime(zone, note.CreatedAt), "updated_at": support.ExportTime(zone, note.UpdatedAt),
+		})
+	}
+	for _, task := range tasks {
+		out["tasks"] = append(out["tasks"], map[string]any{
+			"id": task.ID, "team_id": task.TeamID, "title": task.Title, "description": task.Description, "priority": task.Priority,
+			"created_by_me": task.CreatedBy != nil && *task.CreatedBy == user.ID, "assigned_to_me": task.AssigneeID != nil && *task.AssigneeID == user.ID,
+			"due_on": task.DueOn, "completed_at": support.ExportTime(zone, task.CompletedAt), "created_at": support.ExportTime(zone, task.CreatedAt),
+		})
+	}
+	for _, reminder := range reminders {
+		out["reminders"] = append(out["reminders"], map[string]any{
+			"id": reminder.ID, "team_id": reminder.TeamID, "title": reminder.Title, "note": reminder.Note, "audience": reminder.Audience,
+			"frequency": reminder.Frequency, "next_run_at": support.ExportTime(zone, reminder.NextRunAt), "created_at": support.ExportTime(zone, reminder.CreatedAt),
+		})
+	}
+
+	return out, nil
 }
 
 // rawJSON keeps a models.JSON column embedded as JSON in the export bundle.

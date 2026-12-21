@@ -1,0 +1,264 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+
+	"goravel/app/support"
+)
+
+// ReminderRow is one reminder in the Reminders list.
+type ReminderRow struct {
+	ID        uint
+	Title     string
+	Note      string
+	Frequency string
+	Audience  string
+	Author    string
+	Next      support.Stamp // zero once it stopped
+	LastSent  support.Stamp
+	CanManage bool
+}
+
+// ReminderFormData holds a reminder form's values; Errors are translated
+// messages.
+type ReminderFormData struct {
+	ID        uint
+	Title     string
+	Note      string
+	Audience  string
+	Frequency string
+	StartsAt  string // datetime-local, in the member's zone
+	Stopped   bool
+	// Min is the earliest pickable day, Zone the member's timezone, and
+	// CanAddressTeam whether "Whole team" may be chosen.
+	Min            string
+	Zone           string
+	CanAddressTeam bool
+	Errors         map[string]string
+}
+
+// RemindersIndexData is the Reminders list and the New reminder modal.
+type RemindersIndexData struct {
+	Active   int64
+	Limit    int64
+	CanWrite bool
+	Status   string // "" (scheduled) | stopped
+	Rows     []ReminderRow
+	Pager    Pager
+	Form     ReminderFormData
+}
+
+templ RemindersIndex(p *Page, d RemindersIndexData) {
+	@Shell(p) {
+		@ContentHeader(p, remindersActions(p, d))
+		<section class="content">
+			@Box(BoxProps{Footer: Pagination(p, d.Pager), PlainFooter: true, NoPadding: true}) {
+				@FilterBar(p, p.TeamURL("/reminders"), d.Status != "") {
+					@FilterSelect("status", p.T("apps.reminders.filter_status"), []Option{
+						{"", p.T("apps.reminders.status_scheduled")}, {"stopped", p.T("apps.reminders.status_stopped")},
+					}, d.Status)
+				}
+				if len(d.Rows) == 0 {
+					if d.Status != "" {
+						@EmptyState("bell", p.T("apps.reminders.empty_stopped"), "", nil)
+					} else {
+						@EmptyState("bell", p.T("apps.reminders.empty"), "", nil)
+					}
+				} else {
+					<div class="table-responsive">
+						<table class="table">
+							<thead>
+								<tr>
+									<th>{ p.T("apps.reminders.field_title") }</th>
+									<th>{ p.T("apps.reminders.next_run") }</th>
+									<th class="hidden-xs">{ p.T("apps.reminders.field_frequency") }</th>
+									<th class="hidden-xs">{ p.T("apps.reminders.field_audience") }</th>
+									<th class="hidden-xs">{ p.T("apps.reminders.author") }</th>
+									<th></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, reminder := range d.Rows {
+									@reminderRow(p, reminder)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+		if d.CanWrite {
+			<div
+				class="modal"
+				id="reminder-modal"
+				tabindex="-1"
+				aria-hidden="true"
+				aria-labelledby="reminder-modal-title"
+				if len(d.Form.Errors) > 0 {
+					x-data
+					x-init="$nextTick(() => AdminLTE.openModal($el))"
+				}
+			>
+				<div class="modal-dialog">
+					@ReminderModalForm(p, d.Form)
+				</div>
+			</div>
+		}
+	}
+}
+
+templ remindersActions(p *Page, d RemindersIndexData) {
+	<span class="text-muted small" data-app-usage>{ usageLabel(p, "apps.reminders.usage", d.Active, d.Limit) }</span>
+	if d.CanWrite {
+		if d.Active >= d.Limit {
+			<span tabindex="0" title={ p.Tf("apps.reminders.limit_reached", map[string]string{"n": strconv.FormatInt(d.Limit, 10)}) }>
+				<button type="button" class="btn btn-primary btn-sm" disabled><i class="fa fa-plus"></i> { p.T("apps.reminders.new") }</button>
+			</span>
+		} else {
+			<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#reminder-modal"><i class="fa fa-plus"></i> { p.T("apps.reminders.new") }</button>
+		}
+	}
+}
+
+templ reminderRow(p *Page, reminder ReminderRow) {
+	{{ url := p.TeamURL(fmt.Sprintf("/reminders/%d", reminder.ID)) }}
+	<tr data-reminder={ strconv.FormatUint(uint64(reminder.ID), 10) }>
+		<td>
+			<strong>{ reminder.Title }</strong>
+			if reminder.Note != "" {
+				<p class="text-muted small no-margin">{ reminder.Note }</p>
+			}
+		</td>
+		<td class="text-mono">
+			if reminder.Next.Text != "" {
+				@When(reminder.Next)
+			} else {
+				<span class="text-muted">{ p.T("apps.reminders.stopped") }</span>
+			}
+			if reminder.LastSent.Text != "" {
+				<br/>
+				<small class="text-muted">{ p.T("apps.reminders.last_sent") + " " + reminder.LastSent.Text }</small>
+			}
+		</td>
+		<td class="hidden-xs">{ p.T("apps.reminders.frequencies." + reminder.Frequency) }</td>
+		<td class="hidden-xs"><span class={ "label", templ.KV("label-primary", reminder.Audience == "team"), templ.KV("label-default", reminder.Audience != "team") }>{ p.T("apps.reminders.audiences." + reminder.Audience) }</span></td>
+		<td class="hidden-xs">{ orDash(reminder.Author) }</td>
+		<td class="text-right">
+			if reminder.CanManage {
+				@rowMenu(p, reminder.Title) {
+					<li><a href={ templ.SafeURL(url + "/edit") }><i class="fa fa-edit"></i> { p.T("apps.reminders.edit") }</a></li>
+					<li>
+						<a
+							href="#"
+							class="text-danger"
+							x-data
+							x-on:click.prevent={ confirmAction("DELETE", url, p.T("apps.reminders.delete_title"), p.Tf("apps.reminders.delete_body", map[string]string{"title": reminder.Title}), p.T("apps.reminders.delete")) }
+						><i class="fa fa-trash"></i> { p.T("apps.reminders.delete") }</a>
+					</li>
+				}
+			}
+		</td>
+	</tr>
+}
+
+// ReminderModalForm is the New reminder modal's form, swapped in place with
+// the errors on a 422.
+templ ReminderModalForm(p *Page, form ReminderFormData) {
+	<form class="modal-content" id="reminder-form" hx-post={ p.TeamURL("/reminders") } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="reminder-modal-title">{ p.T("apps.reminders.new") }<small class="modal-subtitle">{ p.T("apps.reminders.new_help") }</small></h4>
+		</div>
+		<div class="modal-body">
+			@reminderFields(p, form)
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("apps.cancel") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-bell"></i> { p.T("apps.reminders.schedule") }</button>
+		</div>
+	</form>
+}
+
+templ ReminderEdit(p *Page, form ReminderFormData) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-7">
+					if form.Stopped {
+						<div class="callout callout-warning"><p>{ p.T("apps.reminders.stopped_help") }</p></div>
+					}
+					@ReminderEditForm(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// ReminderEditForm is swapped in place with the errors on a 422.
+templ ReminderEditForm(p *Page, form ReminderFormData) {
+	<form id="reminder-form" hx-patch={ p.TeamURL(fmt.Sprintf("/reminders/%d", form.ID)) } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" data-dirty-form novalidate>
+		@Box(BoxProps{Footer: reminderEditActions(p)}) {
+			@reminderFields(p, form)
+		}
+	</form>
+}
+
+templ reminderEditActions(p *Page) {
+	@LinkButton(p.TeamURL("/reminders"), "btn-default", "", p.T("apps.cancel"))
+	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("apps.reminders.save") }</button>
+}
+
+templ reminderFields(p *Page, form ReminderFormData) {
+	@FormGroup("reminder-title", p.T("apps.reminders.field_title"), form.Errors["title"], "") {
+		<input
+			type="text"
+			id="reminder-title"
+			name="title"
+			class="form-control"
+			maxlength="200"
+			required
+			value={ form.Title }
+			placeholder={ p.T("apps.reminders.title_placeholder") }
+			if form.Errors["title"] != "" {
+				aria-invalid="true"
+				aria-describedby="reminder-title-error"
+			}
+		/>
+	}
+	@FormGroup("reminder-note", p.T("apps.reminders.field_note"), form.Errors["note"], "") {
+		<textarea id="reminder-note" name="note" class="form-control" rows="3" maxlength="1000">{ form.Note }</textarea>
+	}
+	<div class="compact-form-pair">
+		@FormGroup("reminder-starts", p.T("apps.reminders.field_starts_at"), form.Errors["starts_at"], p.Tf("apps.reminders.starts_help", map[string]string{"zone": form.Zone})) {
+			@DatePicker(p, "reminder-starts", "starts_at", form.StartsAt, true, form.Min, "", form.Errors["starts_at"])
+		}
+		@FormGroup("reminder-frequency", p.T("apps.reminders.field_frequency"), form.Errors["frequency"], "") {
+			<select id="reminder-frequency" name="frequency" class="form-control">
+				for _, frequency := range []string{"once", "daily", "weekly", "monthly"} {
+					<option value={ frequency } selected?={ frequency == orDefault(form.Frequency, "once") }>{ p.T("apps.reminders.frequencies." + frequency) }</option>
+				}
+			</select>
+		}
+	</div>
+	{{ audience := orDefault(form.Audience, "me") }}
+	{{ locked := !form.CanAddressTeam && audience != "team" }}
+	<div class={ "form-group", templ.KV("has-error", form.Errors["audience"] != "") }>
+		<label class="control-label">{ p.T("apps.reminders.field_audience") }</label>
+		<div>
+			<label class="radio-inline"><input type="radio" name="audience" value="me" checked?={ audience == "me" }/> { p.T("apps.reminders.audiences.me") }</label>
+			<label
+				class="radio-inline"
+				if locked {
+					title={ p.T("apps.reminders.errors.audience_team") }
+				}
+			><input type="radio" name="audience" value="team" checked?={ audience == "team" } disabled?={ locked }/> { p.T("apps.reminders.audiences.team") }</label>
+		</div>
+		if form.Errors["audience"] != "" {
+			<p class="help-block">{ form.Errors["audience"] }</p>
+		} else {
+			<p class="help-block">{ p.T("apps.reminders.audience_help") }</p>
+		}
+	</div>
+}

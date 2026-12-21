@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +43,10 @@ type Team struct {
 	// Allows: capabilities this team is entitled to (D24; feature switch
 	// included). Read it through Page.TeamAllows.
 	Allows map[string]bool
+	// AppsAvailable: the team may switch at least one application on;
+	// Apps are the ones working for it now (the sidebar's Apps group).
+	AppsAvailable bool
+	Apps          []services.AppSpec
 }
 
 // TeamChoice is one entry of the header team menu.
@@ -235,6 +240,7 @@ func NewPage(ctx http.Context) *Page {
 			CanManageSettings: permissions["manage_settings"] == true,
 			Allows:            services.TeamAllowances(ctx, team),
 		}
+		p.Team.AppsAvailable, p.Team.Apps = teamApps(ctx, team)
 	}
 
 	p.Onboarded = user.Name != "" && user.TermsAcceptedAt != nil
@@ -497,4 +503,22 @@ func (p *Page) TimeZone() *time.Location {
 	}
 
 	return p.Zone
+}
+
+// teamApps: whether the team may switch any application on, and the ones
+// it has switched on (one query for the team's choices).
+func teamApps(ctx http.Context, team *models.Team) (bool, []services.AppSpec) {
+	available := services.AvailableApps(ctx, team)
+	if len(available) == 0 {
+		return false, nil
+	}
+	on := services.SwitchedOnApps(team)
+	var enabled []services.AppSpec
+	for _, app := range available {
+		if slices.Contains(on, app.Key) {
+			enabled = append(enabled, app)
+		}
+	}
+
+	return true, enabled
 }

@@ -1,0 +1,306 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// TaskRow is one task in the Tasks list.
+type TaskRow struct {
+	ID          uint
+	Title       string
+	Description string
+	Priority    string
+	Assignee    string
+	Mine        bool
+	DueOn       string // YYYY-MM-DD, "" for none
+	Overdue     bool
+	DueToday    bool
+	Done        bool
+	CanDelete   bool
+}
+
+// TaskFormData holds a task form's values; Errors are translated messages.
+type TaskFormData struct {
+	ID           uint
+	Title        string
+	Description  string
+	Priority     string
+	AssigneeID   string
+	AssigneeName string
+	DueOn        string
+	Errors       map[string]string
+}
+
+// TasksIndexData is the Tasks list with its filters and the New task modal.
+type TasksIndexData struct {
+	Open            int64
+	Limit           int64
+	CanWrite        bool
+	Status          string
+	Assignee        string
+	Priority        string
+	Due             string
+	Query           string
+	Active          bool
+	AssigneeOptions []Option // the chosen member, for the remote select
+	Rows            []TaskRow
+	Pager           Pager
+	Form            TaskFormData
+}
+
+func taskTone(priority string) string {
+	switch priority {
+	case "high":
+		return "label-danger"
+	case "normal":
+		return "label-info"
+	}
+
+	return "label-default"
+}
+
+templ TasksIndex(p *Page, d TasksIndexData) {
+	@Shell(p) {
+		@ContentHeader(p, tasksActions(p, d))
+		<section class="content">
+			@Box(BoxProps{Footer: Pagination(p, d.Pager), PlainFooter: true, NoPadding: true}) {
+				@FilterBar(p, p.TeamURL("/tasks"), d.Active) {
+					@FilterSearch("q", d.Query, p.T("apps.tasks.search"))
+					@FilterSelect("status", p.T("apps.tasks.filter_status"), []Option{
+						{"", p.T("apps.tasks.status_open")}, {"done", p.T("apps.tasks.status_done")}, {"all", p.T("apps.tasks.status_all")},
+					}, d.Status)
+					@FilterRemoteSelect("assignee", p.T("apps.tasks.field_assignee"), p.TeamURL("/members/options"), append([]Option{
+						{"", p.T("apps.tasks.assignee_any")}, {"me", p.T("apps.tasks.assignee_me")}, {"none", p.T("apps.tasks.unassigned")},
+					}, d.AssigneeOptions...), d.Assignee)
+					@FilterSelect("priority", p.T("apps.tasks.field_priority"), []Option{
+						{"", p.T("apps.tasks.priority_any")}, {"high", p.T("apps.tasks.priorities.high")}, {"normal", p.T("apps.tasks.priorities.normal")}, {"low", p.T("apps.tasks.priorities.low")},
+					}, d.Priority)
+					@FilterSelect("due", p.T("apps.tasks.field_due"), []Option{
+						{"", p.T("apps.tasks.due_any")}, {"overdue", p.T("apps.tasks.due_overdue")}, {"today", p.T("apps.tasks.due_today")}, {"week", p.T("apps.tasks.due_week")},
+					}, d.Due)
+				}
+				if len(d.Rows) == 0 {
+					if d.Active {
+						@EmptyState("search", p.T("apps.tasks.no_results"), "", nil)
+					} else {
+						@EmptyState("check-square", p.T("apps.tasks.empty"), "", nil)
+					}
+				} else {
+					<div class="table-responsive">
+						<table class="table task-table">
+							<thead>
+								<tr>
+									<th style="width:1%"><span class="sr-only">{ p.T("apps.tasks.done_column") }</span></th>
+									<th>{ p.T("apps.tasks.field_title") }</th>
+									<th class="hidden-xs">{ p.T("apps.tasks.field_assignee") }</th>
+									<th>{ p.T("apps.tasks.field_due") }</th>
+									<th class="hidden-xs">{ p.T("apps.tasks.field_priority") }</th>
+									<th></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, task := range d.Rows {
+									@taskRow(p, d, task)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			}
+		</section>
+		if d.CanWrite {
+			<div
+				class="modal"
+				id="task-modal"
+				tabindex="-1"
+				aria-hidden="true"
+				aria-labelledby="task-modal-title"
+				if len(d.Form.Errors) > 0 {
+					x-data
+					x-init="$nextTick(() => AdminLTE.openModal($el))"
+				}
+			>
+				<div class="modal-dialog">
+					@TaskModalForm(p, d.Form)
+				</div>
+			</div>
+		}
+	}
+}
+
+templ tasksActions(p *Page, d TasksIndexData) {
+	<span class="text-muted small" data-app-usage>{ usageLabel(p, "apps.tasks.usage", d.Open, d.Limit) }</span>
+	if d.CanWrite {
+		if d.Open >= d.Limit {
+			<span tabindex="0" title={ p.Tf("apps.tasks.limit_reached", map[string]string{"n": strconv.FormatInt(d.Limit, 10)}) }>
+				<button type="button" class="btn btn-primary btn-sm" disabled><i class="fa fa-plus"></i> { p.T("apps.tasks.new") }</button>
+			</span>
+		} else {
+			<button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#task-modal"><i class="fa fa-plus"></i> { p.T("apps.tasks.new") }</button>
+		}
+	}
+}
+
+templ taskRow(p *Page, d TasksIndexData, task TaskRow) {
+	{{ url := p.TeamURL(fmt.Sprintf("/tasks/%d", task.ID)) }}
+	{{ toggle := p.T(map[bool]string{true: "apps.tasks.reopen", false: "apps.tasks.complete"}[task.Done]) }}
+	<tr data-task={ strconv.FormatUint(uint64(task.ID), 10) } class={ templ.KV("task-done", task.Done) }>
+		<td>
+			if d.CanWrite {
+				<button
+					type="button"
+					class={ "btn-icon task-check", templ.KV("is-done", task.Done) }
+					if task.Done {
+						hx-delete={ url + "/completion" }
+					} else {
+						hx-post={ url + "/completion" }
+					}
+					hx-disabled-elt="this"
+					title={ toggle }
+					aria-label={ toggle + ": " + task.Title }
+				>
+					if task.Done {
+						<i class="fa fa-check-square"></i>
+					} else {
+						<i class="fa fa-square-o"></i>
+					}
+				</button>
+			} else if task.Done {
+				<i class="fa fa-check-square text-success" aria-hidden="true"></i>
+			} else {
+				<i class="fa fa-square-o text-muted" aria-hidden="true"></i>
+			}
+		</td>
+		<td>
+			<strong class="task-title">{ task.Title }</strong>
+			if task.Description != "" {
+				<p class="text-muted small task-description">{ task.Description }</p>
+			}
+		</td>
+		<td class="hidden-xs">
+			if task.Assignee != "" {
+				<span class={ templ.KV("text-bold", task.Mine) }>{ task.Assignee }</span>
+			} else {
+				<span class="text-muted">{ p.T("apps.tasks.unassigned") }</span>
+			}
+		</td>
+		<td class="text-mono">
+			switch {
+				case task.DueOn == "":
+					<span class="text-muted">—</span>
+				case task.Overdue:
+					<span class="label label-danger" title={ p.T("apps.tasks.overdue") }>{ task.DueOn }</span>
+				case task.DueToday:
+					<span class="label label-warning" title={ p.T("apps.tasks.due_today") }>{ task.DueOn }</span>
+				default:
+					<span class="text-muted">{ task.DueOn }</span>
+			}
+		</td>
+		<td class="hidden-xs"><span class={ "label " + taskTone(task.Priority) }>{ p.T("apps.tasks.priorities." + task.Priority) }</span></td>
+		<td class="text-right">
+			if d.CanWrite {
+				@rowMenu(p, task.Title) {
+					<li><a href={ templ.SafeURL(url + "/edit") }><i class="fa fa-edit"></i> { p.T("apps.tasks.edit") }</a></li>
+					if task.CanDelete {
+						<li>
+							<a
+								href="#"
+								class="text-danger"
+								x-data
+								x-on:click.prevent={ confirmAction("DELETE", url, p.T("apps.tasks.delete_title"), p.Tf("apps.tasks.delete_body", map[string]string{"title": task.Title}), p.T("apps.tasks.delete")) }
+							><i class="fa fa-trash"></i> { p.T("apps.tasks.delete") }</a>
+						</li>
+					}
+				}
+			}
+		</td>
+	</tr>
+}
+
+// TaskModalForm is the New task modal's form, swapped in place with the
+// errors on a 422.
+templ TaskModalForm(p *Page, form TaskFormData) {
+	<form class="modal-content" id="task-form" hx-post={ p.TeamURL("/tasks") } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+		<div class="modal-header">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+			<h4 class="modal-title" id="task-modal-title">{ p.T("apps.tasks.new") }</h4>
+		</div>
+		<div class="modal-body">
+			@taskFields(p, form)
+		</div>
+		<div class="modal-footer">
+			<button type="button" class="btn btn-default" data-dismiss="modal">{ p.T("apps.cancel") }</button>
+			<button type="submit" class="btn btn-primary"><i class="fa fa-plus"></i> { p.T("apps.tasks.add") }</button>
+		</div>
+	</form>
+}
+
+templ TaskEdit(p *Page, form TaskFormData) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-8">
+					@TaskEditForm(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// TaskEditForm is swapped in place with the errors on a 422.
+templ TaskEditForm(p *Page, form TaskFormData) {
+	<form id="task-form" hx-patch={ p.TeamURL(fmt.Sprintf("/tasks/%d", form.ID)) } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" data-dirty-form novalidate>
+		@Box(BoxProps{Footer: taskEditActions(p)}) {
+			@taskFields(p, form)
+		}
+	</form>
+}
+
+templ taskEditActions(p *Page) {
+	@LinkButton(p.TeamURL("/tasks"), "btn-default", "", p.T("apps.cancel"))
+	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("apps.tasks.save") }</button>
+}
+
+templ taskFields(p *Page, form TaskFormData) {
+	@FormGroup("task-title", p.T("apps.tasks.field_title"), form.Errors["title"], "") {
+		<input
+			type="text"
+			id="task-title"
+			name="title"
+			class="form-control"
+			maxlength="200"
+			required
+			value={ form.Title }
+			placeholder={ p.T("apps.tasks.title_placeholder") }
+			if form.Errors["title"] != "" {
+				aria-invalid="true"
+				aria-describedby="task-title-error"
+			}
+		/>
+	}
+	@FormGroup("task-description", p.T("apps.tasks.field_description"), form.Errors["description"], "") {
+		<textarea id="task-description" name="description" class="form-control" rows="4" maxlength="5000">{ form.Description }</textarea>
+	}
+	<div class="compact-form-pair">
+		@FormGroup("task-assignee", p.T("apps.tasks.field_assignee"), form.Errors["assignee_id"], "") {
+			<select id="task-assignee" name="assignee_id" class="form-control" data-remote={ p.TeamURL("/members/options") } data-minimum-results-for-search="0">
+				<option value="">{ p.T("apps.tasks.unassigned") }</option>
+				if form.AssigneeID != "" {
+					<option value={ form.AssigneeID } selected>{ form.AssigneeName }</option>
+				}
+			</select>
+		}
+		@FormGroup("task-priority", p.T("apps.tasks.field_priority"), form.Errors["priority"], "") {
+			<select id="task-priority" name="priority" class="form-control">
+				for _, priority := range []string{"low", "normal", "high"} {
+					<option value={ priority } selected?={ priority == orDefault(form.Priority, "normal") }>{ p.T("apps.tasks.priorities." + priority) }</option>
+				}
+			</select>
+		}
+	</div>
+	@FormGroup("task-due", p.T("apps.tasks.field_due"), form.Errors["due_on"], p.T("apps.tasks.due_help")) {
+		@DatePicker(p, "task-due", "due_on", form.DueOn, false, "", "", form.Errors["due_on"])
+	}
+}

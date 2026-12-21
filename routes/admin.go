@@ -24,6 +24,7 @@ func Admin() {
 	mailLogController := admin.NewMailLogController()
 	mcpTokenController := admin.NewMcpTokenController()
 	featureController := admin.NewFeatureController()
+	applicationController := admin.NewApplicationController()
 	kycController := admin.NewKYCController()
 	bannerController := admin.NewBannerController()
 	newsController := admin.NewNewsController()
@@ -139,6 +140,11 @@ func Admin() {
 	panel.Patch("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings)
 	panel.Post("/admin/features/billing/gateways/{gateway}", featureController.SaveGatewaySettings) // no-JS form
 	panel.Post("/admin/features/billing/gateways/{gateway}/test", featureController.TestGateway)
+	panel.Get("/admin/applications", applicationController.Index)
+	panel.Patch("/admin/applications/{app}", applicationController.Update)
+	panel.Get("/admin/applications/{app}/settings", applicationController.Settings)
+	panel.Patch("/admin/applications/{app}/settings", applicationController.SaveSettings)
+	panel.Post("/admin/applications/{app}/settings", applicationController.SaveSettings) // no-JS form
 	publicPagesController := admin.PublicPagesController{}
 	panel.Get("/admin/public-pages", publicPagesController.Index)
 	panel.Get("/admin/public-pages/{page}", publicPagesController.Show)

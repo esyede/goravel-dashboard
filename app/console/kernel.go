@@ -22,6 +22,10 @@ func (kernel Kernel) Schedule() []schedule.Event {
 		// Announce news whose publication time has come (D23); each article
 		// is claimed atomically, so several instances never notify twice.
 		facades.Schedule().Command("news:notify").EveryMinute().SkipIfStillRunning().OnOneServer(),
+		// Applications: reminders that are due, and tasks falling due in each
+		// assignee's timezone; rows are claimed atomically.
+		facades.Schedule().Command("reminders:send").EveryMinute().SkipIfStillRunning().OnOneServer(),
+		facades.Schedule().Command("tasks:notify-due").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Billing heartbeat (D25): renewal invoices, reminders, expiries.
 		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Queue jobs left reserved by a worker that died go back to the queue.
@@ -42,6 +46,8 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.AdminRole{},
 		&commands.Prune{},
 		&commands.NewsNotify{},
+		&commands.RemindersSend{},
+		&commands.TasksNotifyDue{},
 		&commands.BillingRun{},
 		&commands.QueueRelease{},
 		&commands.AdminAlerts{},

@@ -10,6 +10,7 @@
 | Mail | `resources/views/mail/templates/{key}.{locale}.tmpl`, sent only via `MailService.Send` |
 | Assets | `public/ui/` (AdminLTE Lite, htmx, Alpine vendored + `app.js` / `app.css`) |
 | Feature switches | register in `app/services/features.go`, guard routes with `middleware.Feature` |
+| Applications | register in `app/services/applications.go`, guard routes with `middleware.TeamApp` (see [Module Plan](plan-modules.md#applications)) |
 
 Conventions: controllers validate → flash → redirect (htmx gets `HX-Location`); invalid htmx
 forms answer `422` with the form; every state-changing request carries the CSRF token; every
@@ -83,6 +84,8 @@ changes. Which provider serves which method is set per **payment channel**
 | `artisan billing:run` | issue renewal invoices, send reminders, expire overdue invoices (runs every 5 minutes) |
 | `artisan news:notify` | notify members of news whose publication time has come (runs every minute) |
 | `artisan queue:release-stale` | requeue jobs left reserved by a worker that died (runs every 5 minutes) |
+| `artisan reminders:send` | send the reminders whose time has come (runs every minute) |
+| `artisan tasks:notify-due` | tell assignees about tasks due today or overdue, once per task (runs every 5 minutes) |
 
 (prefix with `go run .` in development, `./bin/server-linux-<arch>` in production)
 

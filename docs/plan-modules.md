@@ -98,3 +98,51 @@ Logs
 7. ~~PRD log, full QA.~~ Done.
 
 Estimate: ±3 hours.
+
+## Applications
+
+Applications are optional tools each team switches on for itself (Notes,
+Tasks and Reminders ship as samples). They live in `services.Apps`
+(`app/services/applications.go`), next to the code that uses them. An app
+works for a team only when all three of these hold:
+
+1. **The admin offers it.** The switch on Admin › Settings › Applications is
+   the `apps.<key>` setting, and every app starts as offered. Withdrawing an
+   app hides it from every team at once, but keeps its data and the teams'
+   choices.
+2. **The team's plan allows it.** This is the capability `app_<key>` in
+   `TeamCapabilities`.
+3. **The team switched it on.** That is a row in `team_apps`. The owner and
+   admins do this from the team's Apps page. Switching an app off keeps its
+   data.
+
+```go
+{Key: AppNotes, Icon: "sticky-note", Limit: LimitNotes, Settings: []SettingField{
+	{Key: "limits.notes", Kind: KindInt, Default: "200", Min: 1, Max: 100000},
+}},
+```
+
+The app's settings go in the Settings modal beside its switch, the same way
+a feature's do. `Limit` names the plan limit that the app's rows count
+against.
+
+An app's routes sit behind `middleware.TeamApp(key)` after `TeamAccess`: 403
+to someone outside the team, 404 when the app does not work for the team.
+Scheduled work checks `services.AppEnabled` for each team, so a disabled app
+sends nothing.
+
+**Adding an app:**
+
+1. Add an `AppSpec` to `Apps` with its `Limit…` constant.
+2. Add `app_<key>` to `TeamCapabilities` and the limit to `PlanLimitKeys`.
+3. Add a migration with a cascading `team_id`, a model in `app/models/apps.go`,
+   a service, a controller, routes under `/teams/{team}/<key>` (and in
+   `PRD.md` §6).
+4. Add strings to `lang/{en,id}/apps.json`: `apps.<key>.name`,
+   `.description` and `.points.one|two|three`.
+5. Add the plan form labels (`billing.allows.app_<key>`,
+   `billing.admin.limit_<key>`) and the settings field label in `ui.json`.
+6. Write a feature test covering:
+   - the switch, the plan and the team toggle;
+   - the limit;
+   - who may write.

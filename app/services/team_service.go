@@ -454,6 +454,13 @@ func (r *TeamService) dropMembership(tx orm.Query, team *models.Team, member *mo
 	if err := revokeTeamTokens(tx, member.ID, team.ID); err != nil {
 		return err
 	}
+	// Their tasks wait for someone else; their own reminders stop.
+	if err := unassignTasks(tx, team.ID, member.ID); err != nil {
+		return err
+	}
+	if err := stopPersonalReminders(tx, team.ID, member.ID); err != nil {
+		return err
+	}
 
 	// Filtered in SQL, not on the copy in memory: the member may have
 	// switched to this team since it was read.

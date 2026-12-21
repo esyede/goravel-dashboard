@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"goravel/app/services"
 	"goravel/app/support"
 )
 
@@ -57,14 +58,13 @@ type PlanForm struct {
 	Errors       map[string]string
 }
 
-// planLimitKeys / planCapabilities mirror services.PlanLimitKeys and
-// services.TeamCapabilities (the form shows every one).
+// planLimitKeys / planCapabilities: the form shows every one.
 func planLimitKeys() []string {
-	return []string{"team_invites", "api_tokens", "api_team_rate_per_minute"}
+	return services.PlanLimitKeys
 }
 
 func planCapabilities() []string {
-	return []string{"invitations", "api"}
+	return services.TeamCapabilities
 }
 
 templ AdminPlans(p *Page, d AdminPlansData) {
@@ -260,11 +260,9 @@ templ AdminPlanForm(p *Page, form PlanForm) {
 			<h5 class="form-section">{ p.T("billing.admin.entitlements") } <small class="text-muted">{ p.T("billing.admin.entitlements_desc") }</small></h5>
 			<div class="compact-form-pair">
 				for _, key := range planLimitKeys() {
-					<div class={ templ.KV("plan-full-width", key == "api_team_rate_per_minute") }>
-						@FormGroup("limit_"+key, p.T("billing.admin.limit_"+key), form.Errors["limit_"+key], "") {
-							@Input(InputProps{ID: "limit_" + key, Type: "number", Value: form.Limits[key], Err: form.Errors["limit_"+key]})
-						}
-					</div>
+					@FormGroup("limit_"+key, p.T("billing.admin.limit_"+key), form.Errors["limit_"+key], "") {
+						@Input(InputProps{ID: "limit_" + key, Type: "number", Value: form.Limits[key], Err: form.Errors["limit_"+key]})
+					}
 				}
 				for _, key := range planCapabilities() {
 					@FormGroup("allow_"+key, p.T("billing.allows."+key), "", "") {

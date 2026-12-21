@@ -25,11 +25,15 @@ const (
 	LimitTeamInvites = "team_invites"             // invited seats besides the owner
 	LimitAPITokens   = "api_tokens"               // working API tokens at once
 	LimitAPITeamRate = "api_team_rate_per_minute" // API requests a minute across a team's tokens
+	LimitNotes       = "notes"                    // notes of the Notes app
+	LimitOpenTasks   = "open_tasks"               // tasks not done yet in the Tasks app
+	LimitReminders   = "reminders"                // reminders still to be sent in the Reminders app
 )
 
-// TeamCapabilities are the features a provider may grant or withhold per
-// team (feature keys; the global switch still applies).
-var TeamCapabilities = []string{FeatureInvitations, FeatureAPI}
+// TeamCapabilities are what a provider may grant or withhold per team:
+// feature keys (the global switch still applies) and applications
+// (app_<key>; the admin's offer still applies).
+var TeamCapabilities = []string{FeatureInvitations, FeatureAPI, "app_" + AppNotes, "app_" + AppTasks, "app_" + AppReminders}
 
 // EntitlementProvider answers for some teams. ok=false means "no opinion":
 // the next provider, then the admin default, decides.

@@ -67,11 +67,20 @@ func (p *Page) memberNav() []navGroup {
 		team = append(team, p.item(p.TeamURL("/settings/api"), "ui.nav.api", "key"))
 	}
 
-	return []navGroup{
+	groups := []navGroup{
 		{Label: p.T("ui.nav.workspace"), Items: workspace},
 		{Label: p.T("ui.nav.team_group"), Items: team},
-		{Label: p.T("ui.nav.account"), Items: p.accountItems()},
 	}
+	if p.Team.AppsAvailable {
+		var apps []navItem
+		for _, app := range p.Team.Apps {
+			apps = append(apps, p.item(app.URL(p.Team.ID), "apps."+app.Key+".name", app.Icon))
+		}
+		apps = append(apps, p.item(p.TeamURL("/apps"), "ui.nav.app_catalog", "th-large"))
+		groups = append(groups, navGroup{Label: p.T("ui.nav.apps"), Items: apps})
+	}
+
+	return append(groups, navGroup{Label: p.T("ui.nav.account"), Items: p.accountItems()})
 }
 
 func (p *Page) accountItems() []navItem {
@@ -148,6 +157,7 @@ func (p *Page) adminNav() []navGroup {
 		p.group("ui.admin.settings", "cog",
 			p.item("/admin/settings", "ui.admin.settings_system", "circle-o"),
 			p.item("/admin/features", "ui.admin.features", "circle-o"),
+			p.item("/admin/applications", "ui.admin.applications", "circle-o"),
 		),
 	}
 	if p.Feature("backup") {

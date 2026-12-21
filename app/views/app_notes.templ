@@ -1,0 +1,244 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+
+	"goravel/app/support"
+)
+
+// NoteCard is one note in the Notes list.
+type NoteCard struct {
+	ID      uint
+	Title   string
+	Excerpt string
+	By      string // who last edited it
+	Pinned  bool
+	Updated support.Stamp
+}
+
+// NotesIndexData is the Notes list: pinned notes on top, the rest paged.
+type NotesIndexData struct {
+	Count    int64 // every note of the team (the limit counts them)
+	Limit    int64
+	CanWrite bool
+	Query    string
+	Pinned   []NoteCard
+	Notes    []NoteCard
+	Pager    Pager
+}
+
+// NoteView is one note, its body sanitized HTML.
+type NoteView struct {
+	ID      uint
+	Title   string
+	Body    string
+	Pinned  bool
+	Author  string
+	Editor  string
+	Created support.Stamp
+	Updated support.Stamp
+	Edited  bool
+}
+
+// NoteShowData is a note's page.
+type NoteShowData struct {
+	Note      NoteView
+	CanWrite  bool
+	CanDelete bool
+}
+
+// NoteForm is the note editor; Errors are translated messages.
+type NoteForm struct {
+	ID     uint
+	Title  string
+	Body   string
+	Errors map[string]string
+}
+
+// usageLabel is an app's "used of limit".
+func usageLabel(p *Page, key string, used, limit int64) string {
+	return p.Tf(key, map[string]string{"used": strconv.FormatInt(used, 10), "limit": strconv.FormatInt(limit, 10)})
+}
+
+templ NotesIndex(p *Page, d NotesIndexData) {
+	@Shell(p) {
+		@ContentHeader(p, notesActions(p, d))
+		<section class="content">
+			if d.Count == 0 {
+				@Box(BoxProps{}) {
+					@EmptyState("sticky-note", p.T("apps.notes.empty"), "", nil)
+				}
+			} else {
+				<div class="box box-solid">
+					@FilterBar(p, p.TeamURL("/notes"), d.Query != "") {
+						@FilterSearch("q", d.Query, p.T("apps.notes.search"))
+					}
+				</div>
+				if len(d.Pinned) > 0 {
+					<h5 class="form-section">{ p.T("apps.notes.pinned_section") }</h5>
+					<div class="row row-stretch" data-pinned-notes>
+						for _, note := range d.Pinned {
+							@noteCard(p, note)
+						}
+					</div>
+					<h5 class="form-section">{ p.T("apps.notes.other_section") }</h5>
+				}
+				if len(d.Notes) > 0 {
+					<div class="row row-stretch" data-notes>
+						for _, note := range d.Notes {
+							@noteCard(p, note)
+						}
+					</div>
+					<div class="box box-solid">
+						<div class="box-footer">
+							@Pagination(p, d.Pager)
+						</div>
+					</div>
+				} else if d.Query != "" {
+					@Box(BoxProps{}) {
+						@EmptyState("search", p.T("apps.notes.no_results"), "", nil)
+					}
+				}
+			}
+		</section>
+	}
+}
+
+templ notesActions(p *Page, d NotesIndexData) {
+	<span class="text-muted small" data-app-usage>{ usageLabel(p, "apps.usage", d.Count, d.Limit) }</span>
+	if d.CanWrite {
+		if d.Count >= d.Limit {
+			<span tabindex="0" title={ p.Tf("apps.notes.limit_reached", map[string]string{"n": strconv.FormatInt(d.Limit, 10)}) }>
+				<a class="btn btn-primary btn-sm disabled" href={ templ.SafeURL(p.TeamURL("/notes/create")) } aria-disabled="true"><i class="fa fa-plus"></i> { p.T("apps.notes.new") }</a>
+			</span>
+		} else {
+			@LinkButton(p.TeamURL("/notes/create"), "btn-primary btn-sm", "plus", p.T("apps.notes.new"))
+		}
+	}
+}
+
+templ noteCard(p *Page, note NoteCard) {
+	<div class="col-sm-6 col-lg-4">
+		<a class="box note-card" href={ templ.SafeURL(p.TeamURL(fmt.Sprintf("/notes/%d", note.ID))) } data-note={ strconv.FormatUint(uint64(note.ID), 10) }>
+			<div class="box-body">
+				<h4 class="note-card-title">
+					if note.Pinned {
+						<i class="fa fa-thumb-tack text-warning" title={ p.T("apps.notes.pinned_label") } aria-label={ p.T("apps.notes.pinned_label") }></i>
+					}
+					{ note.Title }
+				</h4>
+				<p class="note-card-excerpt text-muted">{ orDefault(note.Excerpt, p.T("apps.notes.no_body")) }</p>
+				<p class="note-card-meta">
+					<small class="text-muted">
+						if note.By != "" {
+							{ note.By + " · " }
+						}
+						@When(note.Updated)
+					</small>
+				</p>
+			</div>
+		</a>
+	</div>
+}
+
+templ NoteShow(p *Page, d NoteShowData) {
+	@Shell(p) {
+		@ContentHeader(p, noteActions(p, d))
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-9">
+					<div class="box">
+						<div class="box-body news-body" data-note-body>
+							if d.Note.Body != "" {
+								@templ.Raw(d.Note.Body)
+							} else {
+								<p class="text-muted">{ p.T("apps.notes.no_body") }</p>
+							}
+						</div>
+						<div class="box-footer text-muted small">
+							if d.Note.Author != "" {
+								{ p.Tf("apps.notes.written_by", map[string]string{"name": d.Note.Author}) + " · " }
+							}
+							@When(d.Note.Created)
+							if d.Note.Edited {
+								{ " · " + p.Tf("apps.notes.edited_by", map[string]string{"name": orDash(d.Note.Editor)}) + " " }
+								@When(d.Note.Updated)
+							}
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+	}
+}
+
+templ noteActions(p *Page, d NoteShowData) {
+	{{ url := p.TeamURL(fmt.Sprintf("/notes/%d", d.Note.ID)) }}
+	if d.CanWrite {
+		if d.Note.Pinned {
+			<button type="button" class="btn btn-default btn-sm" hx-delete={ url + "/pin" } data-pin="DELETE"><i class="fa fa-thumb-tack"></i> { p.T("apps.notes.unpin") }</button>
+		} else {
+			<button type="button" class="btn btn-default btn-sm" hx-post={ url + "/pin" } data-pin="POST"><i class="fa fa-thumb-tack"></i> { p.T("apps.notes.pin") }</button>
+		}
+		@LinkButton(url+"/edit", "btn-primary btn-sm", "edit", p.T("apps.notes.edit"))
+	}
+	if d.CanDelete {
+		<button
+			type="button"
+			class="btn btn-danger btn-sm"
+			x-data
+			x-on:click={ confirmAction("DELETE", url, p.T("apps.notes.delete_title"), p.Tf("apps.notes.delete_body", map[string]string{"title": d.Note.Title}), p.T("apps.notes.delete")) }
+		><i class="fa fa-trash"></i> { p.T("apps.notes.delete") }</button>
+	}
+}
+
+templ NoteFormPage(p *Page, form NoteForm) {
+	@Shell(p) {
+		@ContentHeader(p, nil)
+		<section class="content">
+			<div class="row">
+				<div class="col-lg-9">
+					@NoteFormFields(p, form)
+				</div>
+			</div>
+		</section>
+	}
+}
+
+// NoteFormFields is swapped in place with the errors on a 422.
+templ NoteFormFields(p *Page, form NoteForm) {
+	{{ back := p.TeamURL("/notes") }}
+	if form.ID != 0 {
+		{{ back = p.TeamURL(fmt.Sprintf("/notes/%d", form.ID)) }}
+	}
+	<form
+		id="note-form"
+		data-dirty-form
+		if form.ID == 0 {
+			hx-post={ p.TeamURL("/notes") }
+		} else {
+			hx-patch={ p.TeamURL(fmt.Sprintf("/notes/%d", form.ID)) }
+		}
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		hx-disinherit="*"
+		novalidate
+	>
+		@Box(BoxProps{Footer: noteFormActions(p, back)}) {
+			@FormGroup("title", p.T("apps.notes.field_title"), form.Errors["title"], "") {
+				@Input(InputProps{ID: "title", Value: form.Title, MaxLength: 200, Required: true, Autofocus: true, Err: form.Errors["title"]})
+			}
+			<div class={ "form-group", templ.KV("has-error", form.Errors["body"] != "") }>
+				<label class="control-label">{ p.T("apps.notes.field_body") }</label>
+				@RichEditor(p, "body", form.Body, "", form.Errors["body"])
+			</div>
+		}
+	</form>
+}
+
+templ noteFormActions(p *Page, back string) {
+	@LinkButton(back, "btn-default", "", p.T("apps.cancel"))
+	<button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> { p.T("apps.notes.save") }</button>
+}

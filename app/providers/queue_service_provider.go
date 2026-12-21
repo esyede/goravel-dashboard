@@ -23,5 +23,6 @@ func (receiver *QueueServiceProvider) Jobs() []queue.Job {
 	return []queue.Job{
 		&jobs.SendMail{},
 		&jobs.QueueHeartbeat{},
+		&jobs.DeliverReminder{},
 	}
 }

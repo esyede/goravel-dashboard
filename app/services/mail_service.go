@@ -21,7 +21,7 @@ import (
 var ErrTemplateMissing = errors.New("mail.template_missing")
 
 // TemplateKeys lists every mail template key (D16).
-var TemplateKeys = []string{"auth.magic_link", "auth.signup", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test", "admin.alert_failed_jobs", "admin.alert_queue_stuck", "admin.alert_payments_refused"}
+var TemplateKeys = []string{"auth.magic_link", "auth.signup", "auth.email_change", "auth.email_changed", "admin.magic_link", "invite.member", "account.deleted", "auth.new_device", "billing.reminder", "billing.paid", "mail.test", "admin.alert_failed_jobs", "admin.alert_queue_stuck", "admin.alert_payments_refused", "apps.reminder"}
 
 // templatePlaceholders whitelists the {{placeholders}} allowed per key (I18).
 var templatePlaceholders = map[string][]string{
@@ -39,6 +39,7 @@ var templatePlaceholders = map[string][]string{
 	"admin.alert_failed_jobs":      {"app", "count", "link"},
 	"admin.alert_queue_stuck":      {"app", "count", "link"},
 	"admin.alert_payments_refused": {"app", "count", "link"},
+	"apps.reminder":                {"app", "team", "title", "note", "link"},
 }
 
 var placeholderPattern = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_]+)\s*\}\}`)

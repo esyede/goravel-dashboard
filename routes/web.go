@@ -183,6 +183,47 @@ func Web() {
 	teamInvitations.Delete("/teams/{team}/invitations/{invitation}", invitationController.Destroy)
 	team.Delete("/teams/{team}", teamController.Destroy)
 
+	// Applications: the team's catalog, then each app behind TeamApp (404
+	// unless the admin offers it, the plan allows it and the team switched
+	// it on).
+	appCatalogController := controllers.NewAppCatalogController()
+	team.Get("/teams/{team}/apps", appCatalogController.Index)
+	team.Post("/teams/{team}/apps/{app}", appCatalogController.Store)
+	team.Delete("/teams/{team}/apps/{app}", appCatalogController.Destroy)
+	teamApp := func(key string) route.Router {
+		return facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.TeamApp(key))
+	}
+
+	noteController := controllers.NewNoteController()
+	notes := teamApp(services.AppNotes)
+	notes.Get("/teams/{team}/notes", noteController.Index)
+	notes.Get("/teams/{team}/notes/create", noteController.Create)
+	notes.Post("/teams/{team}/notes", noteController.Store)
+	notes.Get("/teams/{team}/notes/{note}", noteController.Show)
+	notes.Get("/teams/{team}/notes/{note}/edit", noteController.Edit)
+	notes.Patch("/teams/{team}/notes/{note}", noteController.Update)
+	notes.Delete("/teams/{team}/notes/{note}", noteController.Destroy)
+	notes.Post("/teams/{team}/notes/{note}/pin", noteController.Pin)
+	notes.Delete("/teams/{team}/notes/{note}/pin", noteController.Pin)
+
+	taskController := controllers.NewTaskController()
+	tasks := teamApp(services.AppTasks)
+	tasks.Get("/teams/{team}/tasks", taskController.Index)
+	tasks.Post("/teams/{team}/tasks", taskController.Store)
+	tasks.Get("/teams/{team}/tasks/{task}/edit", taskController.Edit)
+	tasks.Patch("/teams/{team}/tasks/{task}", taskController.Update)
+	tasks.Delete("/teams/{team}/tasks/{task}", taskController.Destroy)
+	tasks.Post("/teams/{team}/tasks/{task}/completion", taskController.Complete)
+	tasks.Delete("/teams/{team}/tasks/{task}/completion", taskController.Reopen)
+
+	reminderController := controllers.NewReminderController()
+	reminders := teamApp(services.AppReminders)
+	reminders.Get("/teams/{team}/reminders", reminderController.Index)
+	reminders.Post("/teams/{team}/reminders", reminderController.Store)
+	reminders.Get("/teams/{team}/reminders/{reminder}/edit", reminderController.Edit)
+	reminders.Patch("/teams/{team}/reminders/{reminder}", reminderController.Update)
+	reminders.Delete("/teams/{team}/reminders/{reminder}", reminderController.Destroy)
+
 	// Billing (D25, owner only — checked in the controller and services).
 	billing := facades.Route().Middleware(middleware.Authenticate(), middleware.NeedsOnboarding(), middleware.TeamAccess(), middleware.Feature(services.FeatureBilling))
 	billing.Get("/teams/{team}/billing", billingController.Show)
