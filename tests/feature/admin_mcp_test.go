@@ -11,6 +11,7 @@ import (
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
+	pgquery "github.com/wasilibs/go-pgquery"
 
 	"goravel/app/models"
 	"goravel/app/services"
@@ -187,6 +188,12 @@ func (s *AdminMcpTestSuite) TestAnAiClientReadsThePanelAndChangesNothing() {
 }
 
 func (s *AdminMcpTestSuite) TestOnlyATokenAllowedSQLQueriesTheDatabaseAndSeesNoSecrets() {
+	if facades.Config().GetString("database.default") == "postgres" {
+		// The parser compiles its WebAssembly on first use: under -race that
+		// alone can outlast http.request_timeout.
+		_, err := pgquery.ParseToJSON("SELECT 1")
+		s.Require().Nil(err)
+	}
 	s.switchOn(true)
 	admin := s.Admin("Root", "root@example.com")
 	toolNames := func(bearer string) []string {
