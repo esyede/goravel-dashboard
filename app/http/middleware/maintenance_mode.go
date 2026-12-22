@@ -60,7 +60,8 @@ func maintenanceAllowed(path string) bool {
 // adminTwoFactorChallenge lets an admin finish the /login/2fa step during
 // maintenance — otherwise 2FA admins could never reach the panel (I13).
 func adminTwoFactorChallenge(ctx http.Context) bool {
-	if ctx.Request().Path() != "/login/2fa" || ctx.Request().Session() == nil {
+	path := ctx.Request().Path()
+	if (path != "/login/2fa" && !strings.HasPrefix(path, "/login/2fa/passkey")) || ctx.Request().Session() == nil {
 		return false
 	}
 

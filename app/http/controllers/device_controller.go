@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -31,7 +32,11 @@ func (r *DeviceController) Index(ctx http.Context) http.Response {
 	p.Crumbs = []views.Crumb{{Label: p.T("ui.account.label")}, {Label: p.Title}}
 
 	current := services.CurrentDeviceID(ctx)
-	rows := views.DeviceRows(r.devices.Active(support.User(ctx)), current, support.Zone(ctx))
+	devices, err := r.devices.Active(support.User(ctx))
+	if err != nil {
+		return views.RenderFailure(ctx, "list devices", err)
+	}
+	rows := views.DeviceRows(devices, current, support.Zone(ctx))
 	for i, row := range rows {
 		if row.Current && i > 0 {
 			rows[0], rows[i] = rows[i], rows[0]
@@ -51,8 +56,12 @@ func (r *DeviceController) Destroy(ctx http.Context) http.Response {
 
 	user := support.User(ctx)
 	row, err := r.devices.Revoke(user, uint(id))
-	if err != nil {
+	if errors.Is(err, services.ErrDeviceNotFound) {
 		return views.MemberErrorPage(ctx, http.StatusNotFound)
+	}
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/settings/devices")
 	}
 	r.log(ctx, "device.revoked", user, map[string]any{"device": services.DeviceName(row)})
 	support.FlashSuccess(ctx, "devices.revoked")
@@ -63,7 +72,11 @@ func (r *DeviceController) Destroy(ctx http.Context) http.Response {
 // DestroyOthers signs out every device except this one.
 func (r *DeviceController) DestroyOthers(ctx http.Context) http.Response {
 	user := support.User(ctx)
-	count := r.devices.RevokeOthers(user, services.CurrentDeviceID(ctx))
+	count, err := r.devices.RevokeOthers(user, services.CurrentDeviceID(ctx))
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/settings/devices")
+	}
 	r.log(ctx, "device.revoked_others", user, map[string]any{"count": count})
 	support.FlashSuccess(ctx, "devices.revoked_others")
 
@@ -92,9 +105,14 @@ func (r *DeviceController) ShowRevoke(ctx http.Context) http.Response {
 // being signed in, since the owner may be locked out).
 func (r *DeviceController) Revoke(ctx http.Context) http.Response {
 	row, err := r.devices.RevokeByToken(ctx.Request().Route("token"))
-	if err != nil {
+	if errors.Is(err, services.ErrDeviceNotFound) {
 		support.FlashError(ctx, "devices.email_revoke_missing")
 		return ctx.Response().Redirect(http.StatusFound, "/login")
+	}
+	if err != nil {
+		// The link still works: back to it, to try again.
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, "/devices/revoke/"+ctx.Request().Route("token"))
 	}
 
 	if err := services.Log(ctx, "device.revoked_by_email", "user", &row.UserID, nil, map[string]any{"device": services.DeviceName(row), "ip": row.IP}); err != nil {

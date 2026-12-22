@@ -41,13 +41,18 @@ func (r *NewsController) Index(ctx http.Context) http.Response {
 	page, _ := strconv.Atoi(ctx.Request().Query("page"))
 	page = min(max(page, 1), lastPage)
 
+	rows, err := r.news.Published(newsPerPage, (page-1)*newsPerPage)
+	if err != nil {
+		return views.RenderFailure(ctx, "list news", err)
+	}
+
 	p := views.NewPage(ctx)
 	p.Title = p.T("news.title")
 	p.Subtitle = p.Tf("news.subtitle", map[string]string{"app": p.AppName})
 	p.Crumbs = []views.Crumb{{Label: p.Title}}
 
 	data := views.NewsIndexData{
-		Items: NewsCards(support.User(ctx), r.news.Published(newsPerPage, (page-1)*newsPerPage), 220),
+		Items: NewsCards(support.User(ctx), rows, 220),
 		Pager: views.Pager{Page: page, LastPage: lastPage, Total: total, Base: "/news", Query: url.Values{}, PerPage: newsPerPage},
 	}
 
@@ -79,7 +84,10 @@ func (r *NewsController) Show(ctx http.Context) http.Response {
 			article.Newer = &card
 		}
 	}
-	others := r.news.Published(newsOthers+1, 0)
+	others, err := r.news.Published(newsOthers+1, 0)
+	if err != nil {
+		return views.RenderFailure(ctx, "list news", err)
+	}
 	for _, card := range NewsCards(user, others, 0) {
 		if card.ID != row.ID && len(article.Others) < newsOthers {
 			article.Others = append(article.Others, card)
@@ -110,7 +118,7 @@ func neighbors(rows ...*models.News) []models.News {
 func (r *NewsController) NewsImage(ctx http.Context) http.Response {
 	data, mime, err := services.NewsImage(ctx.Request().Route("file"))
 	if err != nil {
-		return views.RenderError(ctx, http.StatusNotFound)
+		return imageNotFound(ctx)
 	}
 
 	return views.ImmutableImage(ctx, data, mime)
@@ -120,19 +128,25 @@ func (r *NewsController) NewsImage(ctx http.Context) http.Response {
 func (r *NewsController) BannerImage(ctx http.Context) http.Response {
 	id, err := strconv.ParseUint(ctx.Request().Route("banner"), 10, 64)
 	if err != nil {
-		return views.RenderError(ctx, http.StatusNotFound)
+		return imageNotFound(ctx)
 	}
 	row, err := r.banners.Find(uint(id))
 	if err != nil || !row.IsActive {
-		return views.RenderError(ctx, http.StatusNotFound)
+		return imageNotFound(ctx)
 	}
 	data, mime, err := r.banners.Image(row)
 	if err != nil {
 		facades.Log().Error("banner image: " + err.Error())
-		return views.RenderError(ctx, http.StatusNotFound)
+		return imageNotFound(ctx)
 	}
 
 	return views.ImmutableImage(ctx, data, mime)
+}
+
+// imageNotFound answers an <img>: nobody sees a page there, so none of the
+// shell's queries run.
+func imageNotFound(ctx http.Context) http.Response {
+	return ctx.Response().String(http.StatusNotFound, "Not Found")
 }
 
 // NewsCards turns articles into list items with excerpts of excerpt runes,

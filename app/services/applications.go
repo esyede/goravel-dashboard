@@ -207,6 +207,14 @@ func lockTeamRow(tx contractsorm.Query, teamID uint) error {
 	return nil
 }
 
+// rowExists tells a row deleted meanwhile from an update that changed
+// nothing (MySQL reports 0 rows for both).
+func rowExists(query contractsorm.Query, table string, id uint) bool {
+	exists, err := query.Table(table).Where("id", id).Exists()
+
+	return err != nil || exists
+}
+
 // DisplayNames maps user ids to their name, else their email (who wrote,
 // edited or holds an app's rows).
 func DisplayNames(ids []uint) map[uint]string {

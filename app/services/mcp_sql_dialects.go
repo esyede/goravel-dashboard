@@ -258,6 +258,12 @@ func pgColumnRef(node any) ([]any, bool) {
 
 func mysqlShape(query string) *sqlShape {
 	shape := newShape()
+	// The parser and the server read /*! */ and /*M! */ differently, so what
+	// was checked is not what would run. (Inside a string it is refused too.)
+	if strings.Contains(query, "/*") {
+		shape.refuse("Comments are not allowed.")
+		return shape
+	}
 	p := parser.New()
 	// Under ANSI_QUOTES "x" is a name; read it as one either way...
 	p.SetSQLMode(tidbmysql.ModeANSIQuotes)

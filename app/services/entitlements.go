@@ -39,7 +39,8 @@ var TeamCapabilities = []string{FeatureInvitations, FeatureAPI, "app_" + AppNote
 // the next provider, then the admin default, decides.
 type EntitlementProvider interface {
 	TeamLimit(team *models.Team, key string) (value int, ok bool)
-	TeamAllows(team *models.Team, key string) (allowed bool, ok bool)
+	// ctx may be nil outside a request; what is read once can be kept on it.
+	TeamAllows(ctx http.Context, team *models.Team, key string) (allowed bool, ok bool)
 }
 
 var (
@@ -100,7 +101,7 @@ func TeamAllows(ctx http.Context, team *models.Team, key string) bool {
 	}
 	if team != nil {
 		for _, provider := range providers() {
-			if allowed, ok := provider.TeamAllows(team, key); ok {
+			if allowed, ok := provider.TeamAllows(ctx, team, key); ok {
 				return allowed
 			}
 		}

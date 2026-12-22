@@ -174,7 +174,11 @@ func (r *NoteController) Update(ctx http.Context) http.Response {
 	if errs := r.notes.Validate(input); len(errs) > 0 {
 		return r.invalid(ctx, note.ID, input, errs)
 	}
-	if err := r.notes.Save(note, support.User(ctx), input); err != nil {
+	err := r.notes.Save(note, support.User(ctx), input)
+	if errors.Is(err, services.ErrNoteNotFound) {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	if err != nil {
 		facades.Log().Error("note update: " + err.Error())
 		return r.invalid(ctx, note.ID, input, map[string]string{"title": "app.errors.server"})
 	}

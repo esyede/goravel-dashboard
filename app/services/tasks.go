@@ -229,17 +229,28 @@ func (r *TaskService) Create(team *models.Team, actor *models.User, input TaskIn
 	return &task, nil
 }
 
-// Save stores an edit. A new assignee or due day is told again when the
+// Save stores an edit (ErrTaskNotFound once deleted). A new assignee or due day is told again when the
 // task falls due; a new assignee hears about it now.
 func (r *TaskService) Save(team *models.Team, task *models.Task, actor *models.User, input TaskInput) error {
 	before := *task
 	fillTask(task, input)
 	reassigned := !sameID(before.AssigneeID, task.AssigneeID)
+	// Only the form's columns: a whole-row save would undo a completion or a
+	// due notice from meanwhile, and bring a deleted task back.
+	columns := map[string]any{
+		"title": task.Title, "description": task.Description, "priority": task.Priority,
+		"assignee_id": task.AssigneeID, "due_on": task.DueOn, "updated_at": carbon.NewDateTime(carbon.Now()),
+	}
 	if reassigned || !sameDay(before.DueOn, task.DueOn) {
 		task.DueNotifiedAt = nil
+		columns["due_notified_at"] = nil
 	}
-	if err := facades.Orm().Query().Save(task); err != nil {
+	result, err := facades.Orm().Query().Table("tasks").Where("id", task.ID).Update(columns)
+	if err != nil {
 		return fmt.Errorf("save task %d: %w", task.ID, err)
+	}
+	if result.RowsAffected == 0 && !rowExists(facades.Orm().Query(), "tasks", task.ID) {
+		return ErrTaskNotFound
 	}
 	if reassigned {
 		r.tellAssignee(team, task, actor)

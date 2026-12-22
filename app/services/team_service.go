@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/contracts/http"
 	translationcontract "github.com/goravel/framework/contracts/translation"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -68,17 +69,24 @@ func TeamAndRoleOf(user *models.User) (*models.Team, string) {
 
 // TeamsOf lists every team the user owns or belongs to, by name.
 func TeamsOf(user *models.User) []models.Team {
+	teams, _ := ListTeamsOf(user)
+
+	return teams
+}
+
+// ListTeamsOf is TeamsOf with the read error.
+func ListTeamsOf(user *models.User) ([]models.Team, error) {
 	var teams []models.Team
 	if user == nil {
-		return teams
+		return teams, nil
 	}
 	if err := facades.Orm().Query().
 		Where("id IN (SELECT team_id FROM team_user WHERE user_id = ?)", user.ID).
 		OrderByRaw("LOWER(name), id").Get(&teams); err != nil {
-		return nil
+		return nil, err
 	}
 
-	return teams
+	return teams, nil
 }
 
 // HasTeam reports whether the user already owns or belongs to a team.
@@ -99,6 +107,12 @@ func CanCreateTeam(user *models.User) bool {
 // limits.teams_joined_per_user.
 func CanJoinTeam(user *models.User) bool {
 	return joinedTeams(facades.Orm().Query(), user) < int64(NewSettingsService().Int(nil, "limits.teams_joined_per_user"))
+}
+
+// UnderTeamLimit is CanCreateTeam for a caller that already counted the
+// teams the user owns.
+func UnderTeamLimit(ctx http.Context, owned int) bool {
+	return owned < NewSettingsService().Int(ctx, "limits.teams_per_user")
 }
 
 func joinedTeams(query orm.Query, user *models.User) int64 {

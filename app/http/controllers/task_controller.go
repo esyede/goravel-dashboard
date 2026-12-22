@@ -166,7 +166,11 @@ func (r *TaskController) Update(ctx http.Context) http.Response {
 	if errs := r.tasks.Validate(team, input); len(errs) > 0 {
 		return r.invalid(ctx, task.ID, input, errs)
 	}
-	if err := r.tasks.Save(team, task, user, input); err != nil {
+	err := r.tasks.Save(team, task, user, input)
+	if errors.Is(err, services.ErrTaskNotFound) {
+		return views.RenderError(ctx, http.StatusNotFound)
+	}
+	if err != nil {
 		facades.Log().Error("task update: " + err.Error())
 		return r.invalid(ctx, task.ID, input, map[string]string{"title": "app.errors.server"})
 	}

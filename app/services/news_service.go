@@ -140,12 +140,12 @@ func (r *NewsService) List(filter NewsFilter, limit, offset int) ([]models.News,
 }
 
 // Published is one page of what members see: newest publication first.
-func (r *NewsService) Published(limit, offset int) []models.News {
+func (r *NewsService) Published(limit, offset int) ([]models.News, error) {
 	var rows []models.News
-	_ = facades.Orm().Query().Where("published_at <= ?", newsNow()).
+	err := facades.Orm().Query().Where("published_at <= ?", newsNow()).
 		OrderByDesc("published_at").OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows)
 
-	return rows
+	return rows, err
 }
 
 // Latest is the dashboard's newest published articles (cached; see
@@ -163,13 +163,19 @@ func (r *NewsService) Latest(limit int) []models.News {
 	load := func() (any, error) {
 		// Cache the most a dashboard can ask for, so changing the count on
 		// Settings › Features › News needs no cache flush.
-		value := entry{Rows: r.Published(newsDashboardMax, 0)}
+		rows, err := r.Published(newsDashboardMax, 0)
+		if err != nil {
+			return nil, err
+		}
+		value := entry{Rows: rows}
 		for i := range value.Rows {
 			value.Rows[i].Body = NewsExcerpt(NewsRowPlain(&value.Rows[i]), newsExcerptCache)
 			value.Rows[i].Format = NewsFormatText
 		}
 		var next models.News
-		if err := facades.Orm().Query().Where("published_at > ?", newsNow()).OrderBy("published_at").First(&next); err == nil && next.ID != 0 && next.PublishedAt != nil {
+		if err := facades.Orm().Query().Where("published_at > ?", newsNow()).OrderBy("published_at").First(&next); err != nil {
+			return nil, err
+		} else if next.ID != 0 && next.PublishedAt != nil {
 			value.Until = next.PublishedAt.StdTime()
 		}
 
@@ -177,11 +183,12 @@ func (r *NewsService) Latest(limit int) []models.News {
 	}
 
 	var cached entry
-	err := rememberJSON(newsCacheKey, newsCacheTTL, load, &cached)
+	key := contentKey(newsCacheKey)
+	err := rememberJSON(key, newsCacheTTL, load, &cached)
 	if err == nil && !cached.Until.IsZero() && !carbon.Now().StdTime().Before(cached.Until) {
-		facades.Cache().Forget(newsCacheKey)
+		facades.Cache().Forget(key)
 		cached = entry{}
-		err = rememberJSON(newsCacheKey, newsCacheTTL, load, &cached)
+		err = rememberJSON(key, newsCacheTTL, load, &cached)
 	}
 	if err != nil {
 		facades.Log().Error(fmt.Sprintf("latest news: %v", err))

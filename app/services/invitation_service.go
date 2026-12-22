@@ -154,7 +154,23 @@ func (r *InvitationService) Resend(actor *models.User, team *models.Team, invita
 			return err
 		}
 		// An expired invitation no longer holds a seat; reviving it must fit the cap (I4).
+		// The address may have been invited again, or have joined, since (I3).
 		if support.TokenExpired(invitation.ExpiresAt) {
+			pending, err := hasPendingIn(tx.Where("id <> ?", invitation.ID), team, invitation.Email)
+			if err != nil {
+				return err
+			}
+			if pending {
+				return ErrInvitationPending
+			}
+			joined, err := tx.Model(&models.TeamUser{}).Where("team_id", team.ID).
+				Where("user_id IN (SELECT id FROM users WHERE email = ?)", invitation.Email).Exists()
+			if err != nil {
+				return err
+			}
+			if joined {
+				return ErrInvitationAlreadyMember
+			}
 			used, err := slotsUsedIn(tx, team)
 			if err != nil {
 				return err
@@ -223,11 +239,15 @@ func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invita
 		return ErrTeamForbidden
 	}
 
-	if _, err := facades.Orm().Query().
-		Where("id", invitation.ID).WhereNull("accepted_at").
-		Where("token_hash", invitation.TokenHash).Where("expires_at > ?", carbon.NewDateTime(carbon.Now())).
-		Delete(&models.TeamInvitation{}); err != nil {
+	// Expired ones too: the members page lists them with the same button.
+	result, err := facades.Orm().Query().
+		Where("id", invitation.ID).WhereNull("accepted_at").Where("token_hash", invitation.TokenHash).
+		Delete(&models.TeamInvitation{})
+	if err != nil {
 		return fmt.Errorf("revoke invitation: %w", err)
+	}
+	if result.RowsAffected == 0 {
+		return ErrInvitationNotFound
 	}
 
 	return nil

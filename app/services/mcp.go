@@ -72,8 +72,8 @@ var mcpSQLTools = []mcpTool{
 	{"sql_query", "Runs one read-only SELECT (CTEs, joins and aggregates allowed) and returns its rows. Secret " +
 		"columns (token hashes, 2FA secrets, payloads, payment codes) and the sessions and cache tables cannot be " +
 		"named; in results, secrets read [hidden] and names, email addresses, phone numbers and IP addresses are " +
-		"masked (plans and channels: use their code); a name or phone column must keep a name-like alias " +
-		"(lower(name) AS name). Only common functions; no comments or variables. Runs within 5 seconds.",
+		"masked (plans and channels: use their code); a name, phone, email or IP column must keep such an " +
+		"alias (lower(name) AS name). Only common functions; no comments or variables. Runs within 5 seconds.",
 		map[string]any{
 			"sql":   mcpText("The SELECT statement, written for the panel's database."),
 			"limit": mcpInt("At most 500 rows; 100 by default."),

@@ -11,6 +11,7 @@ import (
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type impersonationAudit struct {
@@ -30,7 +31,12 @@ func (r *impersonationAudit) Handle(ctx http.Context) {
 	if session != nil && session.Get(support.ImpersonatorKey) != nil {
 		var admin models.Admin
 		id := cast.ToUint(session.Get(support.ImpersonatorKey))
-		if err := facades.Orm().Query().FindOrFail(&admin, id); err != nil || !admin.IsPlatformOperator() ||
+		err := facades.Orm().Query().FindOrFail(&admin, id)
+		if err != nil && !support.AccountGone(err) {
+			_ = views.RenderFailure(ctx, "load impersonator", err).Render()
+			return
+		}
+		if err != nil || !admin.IsPlatformOperator() ||
 			admin.SuspendedAt != nil || (services.AdminMFARequired(ctx) && admin.TOTPConfirmedAt == nil) {
 			_ = session.Invalidate()
 			goravelsession.WriteCookie(ctx, session)

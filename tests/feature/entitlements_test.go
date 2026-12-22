@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	contractshttp "github.com/goravel/framework/contracts/http"
 	testinghttp "github.com/goravel/framework/contracts/testing/http"
 	"github.com/stretchr/testify/suite"
 
@@ -25,7 +26,7 @@ func (f *fakeEntitlements) TeamLimit(team *models.Team, key string) (int, bool) 
 	return value, ok
 }
 
-func (f *fakeEntitlements) TeamAllows(team *models.Team, key string) (bool, bool) {
+func (f *fakeEntitlements) TeamAllows(_ contractshttp.Context, team *models.Team, key string) (bool, bool) {
 	value, ok := f.allows[team.ID][key]
 	return value, ok
 }

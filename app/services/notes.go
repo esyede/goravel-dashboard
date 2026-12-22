@@ -136,11 +136,19 @@ func (r *NoteService) Create(team *models.Team, author *models.User, input NoteI
 	return &note, nil
 }
 
-// Save stores an edit.
+// Save stores an edit (ErrNoteNotFound once deleted).
 func (r *NoteService) Save(note *models.Note, editor *models.User, input NoteInput) error {
 	note.Title, note.Body, note.UpdatedBy = strings.TrimSpace(input.Title), SanitizeNewsHTML(input.Body), &editor.ID
-	if err := facades.Orm().Query().Save(note); err != nil {
+	// Only the form's columns: a whole-row save would undo a pin from
+	// meanwhile and bring a deleted note back.
+	result, err := facades.Orm().Query().Table("notes").Where("id", note.ID).Update(map[string]any{
+		"title": note.Title, "body": note.Body, "updated_by": editor.ID, "updated_at": carbon.NewDateTime(carbon.Now()),
+	})
+	if err != nil {
 		return fmt.Errorf("save note %d: %w", note.ID, err)
+	}
+	if result.RowsAffected == 0 && !rowExists(facades.Orm().Query(), "notes", note.ID) {
+		return ErrNoteNotFound
 	}
 
 	return nil

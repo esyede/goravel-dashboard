@@ -84,7 +84,7 @@ func (r *BannerService) List(filter BannerFilter, limit, offset int) ([]models.B
 // content_cache.go).
 func (r *BannerService) Active() []models.Banner {
 	var rows []models.Banner
-	err := rememberJSON(bannersCacheKey, bannersCacheTTL, func() (any, error) {
+	err := rememberJSON(contentKey(bannersCacheKey), bannersCacheTTL, func() (any, error) {
 		var fresh []models.Banner
 		err := facades.Orm().Query().Where("is_active", true).OrderBy("sort_order").OrderBy("id").Get(&fresh)
 

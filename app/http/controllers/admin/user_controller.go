@@ -296,13 +296,18 @@ func (r *UserController) Show(ctx http.Context) http.Response {
 		return views.RenderFailure(ctx, "user memberships", err)
 	}
 
+	devices, err := services.NewDeviceService().Active(user)
+	if err != nil {
+		return views.RenderFailure(ctx, "user devices", err)
+	}
+
 	return views.Render(ctx, http.StatusOK, views.AdminUserShow(p, views.UserShowData{
 		User:          r.detail(user),
 		Form:          views.UserForm{Name: user.Name, Email: user.Email, Locale: user.Locale, Errors: p.Errors},
 		Memberships:   memberships,
 		Activity:      activity,
 		ActivityPager: activityPager,
-		Devices:       views.DeviceRows(services.NewDeviceService().Active(user), 0, support.AppZone()),
+		Devices:       views.DeviceRows(devices, 0, support.AppZone()),
 	}))
 }
 
@@ -313,7 +318,11 @@ func (r *UserController) SignOutDevices(ctx http.Context) http.Response {
 		return r.notFound(ctx)
 	}
 
-	count := services.NewDeviceService().RevokeOthers(user, 0)
+	count, err := services.NewDeviceService().RevokeOthers(user, 0)
+	if err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, fmt.Sprintf("/admin/users/%d", user.ID))
+	}
 	if err := services.Log(ctx, "device.revoked_by_admin", "user", &user.ID, nil, map[string]any{"count": count}); err != nil {
 		facades.Log().Error(fmt.Sprintf("activity log: %v", err))
 	}

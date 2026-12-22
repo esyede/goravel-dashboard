@@ -6,6 +6,7 @@ import (
 
 	"goravel/app/models"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type authenticateAdmin struct {
@@ -36,6 +37,10 @@ func (r *authenticateAdmin) Handle(ctx http.Context) {
 
 	var admin models.Admin
 	if err := support.LoadGuardAccount(ctx, support.AdminGuard, &admin); err != nil {
+		if !support.AccountGone(err) {
+			_ = views.RenderFailure(ctx, "load account", err).Render()
+			return
+		}
 		// The account is gone: drop the stale login.
 		support.LogoutGuard(ctx, support.AdminGuard)
 		ctx.Response().Redirect(http.StatusFound, "/admin/login").Render()

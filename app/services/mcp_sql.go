@@ -160,7 +160,7 @@ func McpDescribeTables(map[string]any) (any, error) {
 			switch {
 			case isSecretKey(key):
 				note = " (hidden)"
-			case isNameKey(key) || isPhoneKey(key) || isIPKey(key):
+			case isPersonalKey(key):
 				note = " (masked)"
 			}
 			list = append(list, column.Name+" "+strings.ToLower(column.TypeName)+note)
@@ -294,8 +294,8 @@ func checkSQL(query, driver string) string {
 				continue
 			}
 			if exposesPerson(item.words) {
-				return "A selected expression shows a name or phone number under another column name: alias it as " +
-					"one (such as `AS name`) so it stays masked."
+				return "A selected expression shows a name, phone number, email or IP address under another column " +
+					"name: alias it as one (such as `AS name` or `AS email`) so it stays masked."
 			}
 		}
 	}
@@ -312,7 +312,7 @@ func checkSQL(query, driver string) string {
 				}
 				named := index < len(headers) && isPersonalKey(headers[index])
 				if !named && exposesPerson(item.words) {
-					return "A name or phone number would show under a column of the first SELECT that is not " +
+					return "A name, phone number, email or IP address would show under a column of the first SELECT that is not " +
 						"masked: put it under the same name there."
 				}
 			}
@@ -344,7 +344,7 @@ func checkSQLName(name string) string {
 	return ""
 }
 
-// exposesPerson: the words read a name or phone column, or such a key of a
+// exposesPerson: the words read a name, phone, email or IP column, or such a key of a
 // JSON column.
 func exposesPerson(words []string) bool {
 	for _, word := range words {
@@ -373,7 +373,11 @@ func isSecretKey(key string) bool {
 }
 
 func isPersonalKey(key string) bool {
-	return isNameKey(key) || isPhoneKey(key)
+	return isNameKey(key) || isPhoneKey(key) || isEmailKey(key) || isIPKey(key)
+}
+
+func isEmailKey(key string) bool {
+	return key == "email" || key == "recipient" || strings.HasSuffix(key, "_email")
 }
 
 func isNameKey(key string) bool {
@@ -435,8 +439,11 @@ func maskText(key, text string) any {
 		masked = maskName(text)
 	case isPhoneKey(key) || mcpPhone.MatchString(trimmed):
 		masked = maskPhone(trimmed)
-	case isIPKey(key) || net.ParseIP(trimmed) != nil:
+	case net.ParseIP(trimmed) != nil:
 		masked = MaskIP(trimmed)
+	case isIPKey(key), isEmailKey(key) && mcpEmail.FindString(trimmed) != trimmed:
+		// An expression changed its shape: nothing here to tell apart.
+		masked = maskName(text)
 	default:
 		masked = maskFreeText(text)
 	}

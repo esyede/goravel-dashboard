@@ -245,10 +245,15 @@ func NewPage(ctx http.Context) *Page {
 
 	p.Onboarded = user.Name != "" && user.TermsAcceptedAt != nil
 	if p.Onboarded {
-		for _, own := range services.TeamsOf(user) {
+		teams, err := services.ListTeamsOf(user)
+		owned := 0
+		for _, own := range teams {
+			if own.OwnerID == user.ID {
+				owned++
+			}
 			p.MyTeams = append(p.MyTeams, TeamChoice{ID: own.ID, Name: own.Name, Current: p.Team != nil && p.Team.ID == own.ID})
 		}
-		p.CanCreateTeam = services.CanCreateTeam(user)
+		p.CanCreateTeam = err == nil && services.UnderTeamLimit(ctx, owned)
 	}
 
 	if p.Feature(services.FeatureKYC) {

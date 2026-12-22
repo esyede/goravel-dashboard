@@ -7,6 +7,7 @@ import (
 	"goravel/app/models"
 	"goravel/app/services"
 	"goravel/app/support"
+	"goravel/app/views"
 )
 
 type authenticate struct {
@@ -36,6 +37,10 @@ func (r *authenticate) Handle(ctx http.Context) {
 
 	var user models.User
 	if err := support.LoadGuardAccount(ctx, support.UserGuard, &user); err != nil {
+		if !support.AccountGone(err) {
+			_ = views.RenderFailure(ctx, "load account", err).Render()
+			return
+		}
 		// The account is gone: drop the stale login.
 		support.LogoutGuard(ctx, support.UserGuard)
 		ctx.Response().Redirect(http.StatusFound, "/login").Render()
@@ -54,13 +59,19 @@ func (r *authenticate) Handle(ctx http.Context) {
 	// Devices: a session whose device was signed out (from the devices page,
 	// the new-device email or the admin panel) ends here. Impersonation is an
 	// admin's session, not one of the member's devices.
-	if session.Get(support.ImpersonatorKey) == nil && services.FeatureEnabled(ctx, services.FeatureDevices) &&
-		!services.NewDeviceService().CheckDevice(ctx, &user) {
-		_ = session.Invalidate()
-		support.FlashError(ctx, "devices.signed_out")
-		goravelsession.WriteCookie(ctx, ctx.Request().Session())
-		ctx.Response().Redirect(http.StatusFound, "/login").Render()
-		return
+	if session.Get(support.ImpersonatorKey) == nil && services.FeatureEnabled(ctx, services.FeatureDevices) {
+		active, err := services.NewDeviceService().CheckDevice(ctx, &user)
+		if err != nil {
+			_ = views.RenderFailure(ctx, "check device", err).Render()
+			return
+		}
+		if !active {
+			_ = session.Invalidate()
+			support.FlashError(ctx, "devices.signed_out")
+			goravelsession.WriteCookie(ctx, ctx.Request().Session())
+			ctx.Response().Redirect(http.StatusFound, "/login").Render()
+			return
+		}
 	}
 
 	ctx.WithValue("user", &user)

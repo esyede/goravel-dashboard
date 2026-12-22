@@ -147,3 +147,25 @@ func TestEachDatabaseOwnReadsPass(t *testing.T) {
 		}
 	}
 }
+
+func TestMysqlCommentsAndHiddenContactsAreRefused(t *testing.T) {
+	for _, query := range []string{
+		"SELECT id /*M! , token_hash */ FROM api_tokens",
+		"SELECT id /*!99999 , token_hash */ FROM api_tokens",
+	} {
+		if checkSQL(query, mysql.Name) == "" {
+			t.Errorf("%s should be refused", query)
+		}
+	}
+	for _, query := range []string{
+		"SELECT replace(email, '@', ' ') AS x FROM users",
+		"SELECT replace(ip, '.', ' ') AS x FROM user_devices",
+	} {
+		assertRefusedEverywhere(t, query)
+	}
+	for _, key := range []string{"email", "ip"} {
+		if got := maskValue(key, "taylor example 203"); got == "taylor example 203" {
+			t.Errorf("%s not masked", key)
+		}
+	}
+}

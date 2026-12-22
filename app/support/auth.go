@@ -6,6 +6,7 @@ import (
 
 	contractsauth "github.com/goravel/framework/contracts/auth"
 	"github.com/goravel/framework/contracts/http"
+	goravelerrors "github.com/goravel/framework/errors"
 	"github.com/goravel/framework/facades"
 
 	"goravel/app/models"
@@ -64,6 +65,12 @@ func LoadGuardAccount(ctx http.Context, name string, dest any) error {
 	}
 
 	return facades.Orm().Query().Where("id", id).FirstOrFail(dest)
+}
+
+// AccountGone tells a login whose account no longer exists from a database
+// that did not answer: only the first ends the session.
+func AccountGone(err error) bool {
+	return errors.Is(err, errNoGuardAccount) || errors.Is(err, goravelerrors.OrmRecordNotFound)
 }
 
 var errNoGuardAccount = errors.New("auth: no account in session")

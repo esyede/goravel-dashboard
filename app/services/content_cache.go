@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/goravel/framework/facades"
@@ -13,14 +14,17 @@ import (
 
 // Dashboard content cache (D22, D23): the active banners and the latest
 // published news are read on every member dashboard but change rarely.
-// Every admin write (create, update, delete) forgets the key, so the next
-// request reads the new data; the news entry also expires when the next
+// Every admin write (create, update, delete) bumps the version in the keys,
+// so the next request reads the new data and a reader that loaded just
+// before the write stores its copy where nobody looks; the news entry also expires when the next
 // scheduled article goes live. Values are JSON, so any cache store works.
 const (
 	bannersCacheKey = "content.banners.active"
 	bannersCacheTTL = 10 * time.Minute
 	newsCacheKey    = "content.news.latest"
 	newsCacheTTL    = 5 * time.Minute
+
+	contentVersionKey = "content.version"
 )
 
 // rememberJSON returns key's cached value decoded into out, or runs load,
@@ -89,8 +93,14 @@ func TeamDashboardSeries(teamID uint, zone *time.Location) TeamSeries {
 	return out
 }
 
+// contentKey is key under the current content version.
+func contentKey(key string) string {
+	return key + "." + facades.Cache().GetString(contentVersionKey, "0")
+}
+
 // ForgetContentCache drops both entries (admin writes, tests).
 func ForgetContentCache() {
-	facades.Cache().Forget(bannersCacheKey)
-	facades.Cache().Forget(newsCacheKey)
+	if !facades.Cache().Forever(contentVersionKey, strconv.FormatInt(time.Now().UnixNano(), 36)) {
+		facades.Log().Error("content cache: version not stored")
+	}
 }

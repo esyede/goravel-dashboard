@@ -221,8 +221,17 @@ func (r *ReminderService) Save(team *models.Team, reminder *models.Reminder, edi
 		if stopped && edited.NextRunAt != nil && countActiveReminders(tx, team.ID) >= limit {
 			return ErrAppLimitReached
 		}
-		if err := tx.Save(&edited); err != nil {
+		// Only the form's columns, and never an insert: Delete takes no lock.
+		result, err := tx.Table("reminders").Where("id", reminder.ID).Update(map[string]any{
+			"title": edited.Title, "note": edited.Note, "audience": edited.Audience, "frequency": edited.Frequency,
+			"timezone": edited.Timezone, "starts_at": edited.StartsAt, "next_run_at": edited.NextRunAt,
+			"updated_at": carbon.NewDateTime(carbon.Now()),
+		})
+		if err != nil {
 			return fmt.Errorf("save reminder %d: %w", reminder.ID, err)
+		}
+		if result.RowsAffected == 0 && !rowExists(tx, "reminders", reminder.ID) {
+			return ErrReminderNotFound
 		}
 		return nil
 	})
@@ -340,6 +349,7 @@ func (r *ReminderService) SendDue() (int, error) {
 	}
 
 	sent := 0
+	var failed error
 	for i := range due {
 		reminder := &due[i]
 		if reminder.NextRunAt == nil || reminder.StartsAt == nil {
@@ -349,45 +359,53 @@ func (r *ReminderService) SendDue() (int, error) {
 		if at := NextReminderRun(reminder.StartsAt.StdTime(), reminder.Timezone, reminder.Frequency, now); at != nil {
 			next = carbon.NewDateTime(carbon.New(*at))
 		}
+		// Read before the claim: once claimed, this occurrence is not retried.
+		recipients, err := reminderRecipients(reminder)
+		if err != nil {
+			return sent, errors.Join(failed, err)
+		}
 		// The next occurrence is always after now, so a run that took the
 		// reminder first leaves nothing due for this one to claim.
 		claimed, err := facades.Orm().Query().Table("reminders").Where("id", reminder.ID).Where("next_run_at <= ?", stamp).
 			Update(map[string]any{"next_run_at": next, "last_sent_at": stamp})
 		if err != nil {
-			return sent, fmt.Errorf("claim reminder %d: %w", reminder.ID, err)
+			return sent, errors.Join(failed, fmt.Errorf("claim reminder %d: %w", reminder.ID, err))
 		}
 		team := teamByID(reminder.TeamID)
 		// Switched off meanwhile: the occurrence passes unsent.
 		if claimed.RowsAffected == 0 || team == nil || !AppEnabled(nil, team, AppReminders) {
 			continue
 		}
-		for _, userID := range reminderRecipients(team, reminder) {
+		for _, userID := range recipients {
 			if err := facades.Queue().Job(&jobs.DeliverReminder{}, []queue.Arg{
 				{Type: "uint", Value: reminder.ID},
 				{Type: "uint", Value: userID},
 			}).OnConnection(facades.Config().GetString("queue.default", "sync")).Dispatch(); err != nil {
-				return sent, fmt.Errorf("queue reminder %d: %w", reminder.ID, err)
+				// The others still get theirs.
+				failed = errors.Join(failed, fmt.Errorf("queue reminder %d for user %d: %w", reminder.ID, userID, err))
 			}
 		}
 		sent++
 	}
 
-	return sent, nil
+	return sent, failed
 }
 
 // reminderRecipients: the author while still in the team, or every member.
-func reminderRecipients(team *models.Team, reminder *models.Reminder) []uint {
-	members := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", team.ID)
+func reminderRecipients(reminder *models.Reminder) ([]uint, error) {
+	members := facades.Orm().Query().Model(&models.TeamUser{}).Where("team_id", reminder.TeamID)
 	if reminder.Audience == AudienceMe {
 		if reminder.UserID == nil {
-			return nil
+			return nil, nil
 		}
 		members = members.Where("user_id", *reminder.UserID)
 	}
 	var ids []uint
-	_ = members.OrderBy("user_id").Pluck("user_id", &ids)
+	if err := members.OrderBy("user_id").Pluck("user_id", &ids); err != nil {
+		return nil, fmt.Errorf("reminder %d recipients: %w", reminder.ID, err)
+	}
 
-	return ids
+	return ids, nil
 }
 
 func deliverReminder(reminderID, userID uint) error {

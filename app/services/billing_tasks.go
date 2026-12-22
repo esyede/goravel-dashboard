@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/goravel/framework/contracts/database/orm"
+	"github.com/goravel/framework/contracts/http"
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
 
@@ -35,13 +36,30 @@ func (billingEntitlements) TeamLimit(team *models.Team, key string) (int, bool) 
 	return value, ok
 }
 
-func (billingEntitlements) TeamAllows(team *models.Team, key string) (bool, bool) {
-	if !FeatureEnabled(nil, FeatureBilling) {
+func (billingEntitlements) TeamAllows(ctx http.Context, team *models.Team, key string) (bool, bool) {
+	if !FeatureEnabled(ctx, FeatureBilling) {
 		return false, false
 	}
-	value, ok := teamPlanEntitlements(team).Allows[key]
+	value, ok := requestPlanEntitlements(ctx, team).Allows[key]
 
 	return value, ok
+}
+
+// requestPlanEntitlements is teamPlanEntitlements read once per request: a
+// page asks for every capability, each two cache reads (round trips on
+// redis) otherwise.
+func requestPlanEntitlements(ctx http.Context, team *models.Team) PlanEntitlements {
+	if ctx == nil {
+		return teamPlanEntitlements(team)
+	}
+	key := "billing.entitlements." + strconv.FormatUint(uint64(team.ID), 10)
+	if cached, ok := ctx.Value(key).(PlanEntitlements); ok {
+		return cached
+	}
+	out := teamPlanEntitlements(team)
+	ctx.WithValue(key, out)
+
+	return out
 }
 
 // teamPlanEntitlements is the effective plan's entitlements, cached a

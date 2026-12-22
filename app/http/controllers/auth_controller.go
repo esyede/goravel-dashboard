@@ -178,7 +178,11 @@ func (r *AuthController) ConsumeMagic(ctx http.Context) http.Response {
 		}
 		// Sign out every other device: a session that requested the change
 		// is the only one trusted with the new address.
-		services.NewDeviceService().RevokeOthers(&user, services.CurrentDeviceID(ctx))
+		if _, err := services.NewDeviceService().RevokeOthers(&user, services.CurrentDeviceID(ctx)); err != nil {
+			// The address did change; the devices page can sign them out.
+			support.FlashServiceError(ctx, err)
+			return ctx.Response().Redirect(http.StatusFound, "/settings/devices")
+		}
 
 		support.FlashSuccess(ctx, "auth.email_change.changed")
 
@@ -252,7 +256,9 @@ func (r *AuthController) Logout(ctx http.Context) http.Response {
 	// Logging out takes this device off the devices list.
 	if user := support.User(ctx); user != nil && ctx.Request().Session().Get(support.ImpersonatorKey) == nil {
 		if id := services.CurrentDeviceID(ctx); id > 0 {
-			_, _ = services.NewDeviceService().Revoke(user, id)
+			if _, err := services.NewDeviceService().Revoke(user, id); err != nil && !errors.Is(err, services.ErrDeviceNotFound) {
+				facades.Log().Error("logout: " + err.Error())
+			}
 		}
 	}
 

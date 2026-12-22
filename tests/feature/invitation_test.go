@@ -482,3 +482,31 @@ func (s *InvitationFlowTestSuite) TestResendOfAcceptedInvitationSendsNoMail() {
 	s.Nil(facades.Orm().Query().Where("id", stale.ID).FirstOrFail(&row))
 	s.Equal(support.HashToken(raw), row.TokenHash)
 }
+
+// An expired invitation can be removed, and is not revived next to a newer
+// one or for someone who joined meanwhile.
+func (s *InvitationFlowTestSuite) TestExpiredInvitationIsRemovedNotDuplicated() {
+	cookie := s.MemberLogin("ayu@example.com")
+	service := services.NewInvitationService()
+	var ayu models.User
+	s.Nil(facades.Orm().Query().Where("email", "ayu@example.com").FirstOrFail(&ayu))
+
+	s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+	var old models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("team_id", s.team.ID).FirstOrFail(&old))
+	_, err := facades.Orm().Query().Model(&models.TeamInvitation{}).Where("id", old.ID).
+		Update("expires_at", carbon.NewDateTime(carbon.Now().SubDay()))
+	s.Nil(err)
+	s.inviteViaHTTP(cookie, "budi@example.com", services.RoleEditor)
+
+	path := fmt.Sprintf("/teams/%d/invitations/%d", s.team.ID, old.ID)
+	res, err := s.Http(s.T()).WithCookie(cookie).Post(path+"/resend", nil)
+	s.Nil(err)
+	res.AssertFound()
+	var after models.TeamInvitation
+	s.Nil(facades.Orm().Query().Where("id", old.ID).FirstOrFail(&after))
+	s.Equal(old.TokenHash, after.TokenHash, "not revived")
+
+	s.Nil(service.Revoke(&ayu, s.team, &after))
+	s.ErrorIs(service.Revoke(&ayu, s.team, &after), services.ErrInvitationNotFound)
+}

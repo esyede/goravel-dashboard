@@ -122,12 +122,11 @@ func (r *ReminderController) Edit(ctx http.Context) http.Response {
 		return views.RenderError(ctx, http.StatusNotFound)
 	}
 	zone := support.UserZone(support.User(ctx))
+	// The start, not the next run: repeats count from it, and February would
+	// turn a monthly 31st into the 28th for good.
 	form := views.ReminderFormData{
 		ID: reminder.ID, Title: reminder.Title, Audience: reminder.Audience, Frequency: reminder.Frequency,
-		StartsAt: services.FormatReminderTime(zone, reminder.NextRunAt), Stopped: reminder.NextRunAt == nil, Errors: map[string]string{},
-	}
-	if form.StartsAt == "" {
-		form.StartsAt = services.FormatReminderTime(zone, reminder.StartsAt)
+		StartsAt: services.FormatReminderTime(zone, reminder.StartsAt), Stopped: reminder.NextRunAt == nil, Errors: map[string]string{},
 	}
 	if reminder.Note != nil {
 		form.Note = *reminder.Note
@@ -150,6 +149,9 @@ func (r *ReminderController) Update(ctx http.Context) http.Response {
 	if errors.Is(err, services.ErrAppLimitReached) {
 		support.FlashError(ctx, limitMessage(ctx, "apps.reminders.limit_reached", services.AppLimit(team, services.AppReminders)))
 		return views.Redirect(ctx, remindersPath(team))
+	}
+	if errors.Is(err, services.ErrReminderNotFound) {
+		return views.RenderError(ctx, http.StatusNotFound)
 	}
 	if err != nil {
 		facades.Log().Error("reminder update: " + err.Error())

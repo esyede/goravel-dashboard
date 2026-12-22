@@ -147,18 +147,21 @@ func enforceDeviceLimit(tx orm.Query, user *models.User, keep uint) error {
 }
 
 // CheckDevice runs on every member request: false means the device was
-// signed out (the caller ends the session). A session from before devices
+// signed out (the caller ends the session); an error says nothing about it. A session from before devices
 // were tracked is registered quietly.
-func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
+func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) (bool, error) {
 	id, ok := sessionDeviceID(ctx)
 	if !ok {
 		r.registerSession(ctx, user)
-		return true
+		return true, nil
 	}
 
 	var row models.UserDevice
-	if err := facades.Orm().Query().Where("id", id).Where("user_id", user.ID).First(&row); err != nil || row.ID == 0 || row.RevokedAt != nil {
-		return false
+	if err := facades.Orm().Query().Where("id", id).Where("user_id", user.ID).First(&row); err != nil {
+		return false, fmt.Errorf("check device %d: %w", id, err)
+	}
+	if row.ID == 0 || row.RevokedAt != nil {
+		return false, nil
 	}
 	if row.LastSeenAt == nil || row.LastSeenAt.Lt(carbon.Now().SubSeconds(deviceSeenEvery)) {
 		if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
@@ -167,7 +170,7 @@ func (r *DeviceService) CheckDevice(ctx http.Context, user *models.User) bool {
 		}
 	}
 
-	return true
+	return true, nil
 }
 
 // registerSession registers a session that has no device yet.
@@ -280,47 +283,34 @@ func sessionDeviceID(ctx http.Context) (uint, bool) {
 }
 
 // Active lists the user's signed-in devices, most recently used first.
-func (r *DeviceService) Active(user *models.User) []models.UserDevice {
+func (r *DeviceService) Active(user *models.User) ([]models.UserDevice, error) {
 	var rows []models.UserDevice
-	_ = facades.Orm().Query().Where("user_id", user.ID).WhereNull("revoked_at").
+	err := facades.Orm().Query().Where("user_id", user.ID).WhereNull("revoked_at").
 		OrderByDesc("last_seen_at").OrderByDesc("id").Get(&rows)
 
-	return rows
+	return rows, err
 }
 
 // Revoke signs one of the user's devices out.
 func (r *DeviceService) Revoke(user *models.User, id uint) (*models.UserDevice, error) {
-	var row models.UserDevice
-	if err := facades.Orm().Query().Where("id", id).Where("user_id", user.ID).WhereNull("revoked_at").First(&row); err != nil || row.ID == 0 {
-		return nil, ErrDeviceNotFound
-	}
-	r.revoke(&row)
-
-	return &row, nil
+	return r.revokeFirst(facades.Orm().Query().Where("id", id).Where("user_id", user.ID))
 }
 
 // RevokeOthers signs out every device of the user but keep; returns how many.
-func (r *DeviceService) RevokeOthers(user *models.User, keep uint) int {
-	count := 0
-	for _, row := range r.Active(user) {
-		if row.ID != keep {
-			r.revoke(&row)
-			count++
-		}
+func (r *DeviceService) RevokeOthers(user *models.User, keep uint) (int, error) {
+	result, err := facades.Orm().Query().Model(&models.UserDevice{}).
+		Where("user_id", user.ID).WhereNull("revoked_at").Where("id <> ?", keep).
+		Update(map[string]any{"revoked_at": carbon.NewDateTime(carbon.Now()), "revoke_token_hash": nil})
+	if err != nil {
+		return 0, fmt.Errorf("revoke devices: %w", err)
 	}
 
-	return count
+	return int(result.RowsAffected), nil
 }
 
 // RevokeByToken handles the "this wasn't me" email link (one use).
 func (r *DeviceService) RevokeByToken(raw string) (*models.UserDevice, error) {
-	var row models.UserDevice
-	if err := facades.Orm().Query().Where("revoke_token_hash", support.HashToken(raw)).WhereNull("revoked_at").First(&row); err != nil || row.ID == 0 {
-		return nil, ErrDeviceNotFound
-	}
-	r.revoke(&row)
-
-	return &row, nil
+	return r.revokeFirst(facades.Orm().Query().Where("revoke_token_hash", support.HashToken(raw)))
 }
 
 // FindByToken loads the device behind a "this wasn't me" link, if still active.
@@ -333,12 +323,21 @@ func (r *DeviceService) FindByToken(raw string) (*models.UserDevice, error) {
 	return &row, nil
 }
 
-func (r *DeviceService) revoke(row *models.UserDevice) {
+// revokeFirst signs out the active device query finds (ErrDeviceNotFound).
+func (r *DeviceService) revokeFirst(query orm.Query) (*models.UserDevice, error) {
+	var row models.UserDevice
+	if err := query.WhereNull("revoked_at").First(&row); err != nil {
+		return nil, fmt.Errorf("find device: %w", err)
+	}
+	if row.ID == 0 {
+		return nil, ErrDeviceNotFound
+	}
 	now := carbon.NewDateTime(carbon.Now())
 	if _, err := facades.Orm().Query().Model(&models.UserDevice{}).Where("id", row.ID).
 		Update(map[string]any{"revoked_at": now, "revoke_token_hash": nil}); err != nil {
-		facades.Log().Error("revoke device: " + err.Error())
-		return
+		return nil, fmt.Errorf("revoke device %d: %w", row.ID, err)
 	}
 	row.RevokedAt = now
+
+	return &row, nil
 }
