@@ -181,9 +181,12 @@ func loadSettings() *settingsSnapshot {
 	if ttl <= 0 {
 		stored, err := load()
 		if err != nil {
-			facades.Log().Error("load settings: " + err.Error())
+			return settingsFallback(err)
 		}
-		return newSettingsSnapshot("", stored)
+		snapshot := newSettingsSnapshot("", stored)
+		lastSettings.Store(snapshot)
+
+		return snapshot
 	}
 
 	// Cached as JSON text: a string survives any cache store (redis, file),
@@ -193,8 +196,7 @@ func loadSettings() *settingsSnapshot {
 		return load()
 	})
 	if err != nil {
-		facades.Log().Error("load settings: " + err.Error())
-		return newSettingsSnapshot("", nil)
+		return settingsFallback(err)
 	}
 	if last := lastSettings.Load(); last != nil && last.raw == raw {
 		return last
@@ -208,6 +210,17 @@ func loadSettings() *settingsSnapshot {
 	lastSettings.Store(snapshot)
 
 	return snapshot
+}
+
+// settingsFallback answers a failed read with the last settings this process
+// saw: the defaults would switch maintenance and required admin 2FA off.
+func settingsFallback(err error) *settingsSnapshot {
+	facades.Log().Error("load settings: " + err.Error())
+	if last := lastSettings.Load(); last != nil {
+		return last
+	}
+
+	return newSettingsSnapshot("", nil)
 }
 
 func newSettingsSnapshot(raw string, stored map[string]string) *settingsSnapshot {

@@ -393,3 +393,42 @@ func (s *ApplicationsTestSuite) TestAMemberWhoLeavesStopsTheirOwnReminders() {
 	s.Equal(int64(1), s.count("reminders", "id", mine.ID, "next_run_at", nil))
 	s.Get(s.editorC, s.url("/reminders")).AssertStatus(nethttp.StatusForbidden)
 }
+
+// The edit form shows the start, not the next run: saving it unchanged in
+// February must not move a reminder off the 31st.
+func (s *ApplicationsTestSuite) TestEditingAMonthlyReminderKeepsItsDay() {
+	s.switchOn(s.team, s.owner, services.AppReminders)
+	reminder, err := services.NewReminderService().Create(s.team, s.owner, services.RoleOwner, services.ReminderInput{
+		Title: "Rent", Audience: services.AudienceMe, Frequency: "monthly", StartsAt: "2001-01-31T09:00",
+	})
+	s.Require().Nil(err)
+	s.Contains(s.Content(s.Get(s.ownerC, s.url(fmt.Sprintf("/reminders/%d/edit", reminder.ID)))), `value="2001-01-31T09:00"`)
+}
+
+// Recipients that cannot be read leave the reminder due; one that cannot be
+// queued does not keep the others from being tried.
+func (s *ApplicationsTestSuite) TestReminderFailuresAreRetriedOrReported() {
+	s.switchOn(s.team, s.owner, services.AppReminders)
+	at := carbon.NewDateTime(carbon.Now().SubMinute())
+	reminder := &models.Reminder{
+		TeamID: s.team.ID, UserID: &s.owner.ID, Title: "Standup", Audience: "team", Frequency: services.ReminderOnce,
+		Timezone: "UTC", StartsAt: at, NextRunAt: at,
+	}
+	s.Require().Nil(facades.Orm().Query().Create(reminder))
+	reminders := services.NewReminderService()
+
+	s.WithoutTable("team_user", func() {
+		_, err := reminders.SendDue()
+		s.NotNil(err)
+	})
+	s.Equal(int64(0), s.count("reminders", "id", reminder.ID, "next_run_at", nil), "still due")
+
+	s.QueueMails()
+	s.WithoutTable("jobs", func() {
+		_, err := reminders.SendDue()
+		s.Require().NotNil(err)
+		for _, user := range []*models.User{s.owner, s.editor, s.viewer} {
+			s.Contains(err.Error(), fmt.Sprintf("for user %d:", user.ID))
+		}
+	})
+}

@@ -258,7 +258,7 @@ func NewPage(ctx http.Context) *Page {
 
 	if p.Feature(services.FeatureKYC) {
 		p.KYCStatus = services.NewKYCService().Status(user)
-		p.KYCMaxMB = services.KYCMaxFileBytes() >> 20
+		p.KYCMaxMB = services.NewSettingsService().Int(ctx, "kyc.max_upload_mb")
 	}
 
 	if p.Feature(services.FeatureNotifications) {

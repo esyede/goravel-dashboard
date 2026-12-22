@@ -2,6 +2,7 @@ package feature
 
 import (
 	"testing"
+	"time"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
@@ -112,4 +113,26 @@ func (s *StaleWritesTestSuite) TestContentVersionChangesOnWrite() {
 	s.Empty(news.Latest(3), "still cached")
 	services.ForgetContentCache()
 	s.Len(news.Latest(3), 1)
+
+	// A reader that loaded before the write stores its copy after it.
+	old := "content.news.latest." + facades.Cache().GetString("content.version")
+	services.ForgetContentCache()
+	s.Nil(facades.Cache().Put(old, `{"Rows":[]}`, time.Minute))
+	s.Len(news.Latest(3), 1)
+
+	// A failed read is not cached as "no news".
+	services.ForgetContentCache()
+	s.WithoutTable("news", func() { s.Empty(news.Latest(3)) })
+	s.Len(news.Latest(3), 1)
+}
+
+// Settings that cannot be read keep their last values: the defaults would
+// end maintenance.
+func (s *StaleWritesTestSuite) TestUnreadableSettingsKeepTheirLastValues() {
+	settings := services.NewSettingsService()
+	s.Empty(settings.Update(map[string]string{"app.maintenance": "true"}))
+	s.True(settings.Bool(nil, "app.maintenance"))
+	services.ForgetSettingsCache()
+	s.WithoutTable("settings", func() { s.True(settings.Bool(nil, "app.maintenance")) })
+	s.True(settings.Bool(nil, "app.maintenance"))
 }

@@ -69,6 +69,17 @@ func (s *FeatureSuite) QueueMails() func() []string {
 	}
 }
 
+// WithoutTable runs fn while the database cannot answer for table.
+func (s *FeatureSuite) WithoutTable(table string, fn func()) {
+	rename := func(from, to string) {
+		_, err := facades.Orm().Query().Exec("ALTER TABLE " + from + " RENAME TO " + to)
+		s.Require().Nil(err)
+	}
+	rename(table, table+"_gone")
+	defer rename(table+"_gone", table)
+	fn()
+}
+
 // Admin creates a platform admin.
 func (s *FeatureSuite) Admin(name, email string) *models.Admin {
 	admin := &models.Admin{Name: name, Email: email, Locale: "en"}

@@ -182,6 +182,10 @@ func (s *PasskeyTestSuite) TestAdminPasskey() {
 	count, _ := facades.Orm().Query().Model(&models.Passkey{}).Where("admin_id", admin.ID).Count()
 	s.Equal(int64(1), count)
 
+	// It works during maintenance too (I13), for a pending admin only.
+	s.Empty(services.NewSettingsService().Update(map[string]string{"app.maintenance": "true"}))
+	s.PostForm(nil, "/login/2fa/passkey/options", "").AssertStatus(nethttp.StatusServiceUnavailable)
+
 	raw, err = services.NewAdminAuthService().RequestMagicLink(admin.Email)
 	s.Nil(err)
 	pending = s.SessionCookie(s.ConsumeMagic(nil, "/admin/login/magic/"+raw).Cookies())

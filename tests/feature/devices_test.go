@@ -329,3 +329,33 @@ func (s *DevicesTestSuite) TestOverlappingFirstRequestsRegisterOneDevice() {
 	s.True(ok)
 	s.Equal(uint(2), other)
 }
+
+// A database that does not answer is no sign-out, and a sign-out it did not
+// take is not reported as done.
+func (s *DevicesTestSuite) TestDatabaseErrorsNeitherSignOutNorPretendTo() {
+	budi := s.User("Budi", "budi@example.com")
+	s.Admin("Root", "admin@saas.test")
+	member := s.login("budi@example.com", uaMacChrome)
+	admin := s.adminLogin("admin@saas.test")
+
+	for _, table := range []string{"user_devices", "users"} {
+		s.WithoutTable(table, func() {
+			s.get(member, uaMacChrome, "/settings/profile").AssertStatus(http.StatusInternalServerError)
+		})
+		s.get(member, uaMacChrome, "/settings/profile").AssertOk()
+	}
+	s.WithoutTable("admins", func() {
+		s.get(admin, uaMacChrome, "/admin/dashboard").AssertStatus(http.StatusInternalServerError)
+	})
+	s.get(admin, uaMacChrome, "/admin/dashboard").AssertOk()
+
+	devices := services.NewDeviceService()
+	s.WithoutTable("user_devices", func() {
+		_, err := devices.RevokeOthers(budi, 0)
+		s.NotNil(err)
+		_, err = devices.Revoke(budi, 1)
+		s.NotNil(err)
+		s.NotErrorIs(err, services.ErrDeviceNotFound)
+	})
+	s.Equal(int64(1), s.activeDevices(budi))
+}
