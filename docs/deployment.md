@@ -19,9 +19,9 @@ keys first. On every release:
 Or as a container image (distroless, non-root, the same static binary):
 
 ```bash
-docker build --build-arg VERSION=$(git describe --tags --always) -t saas-starter .
-docker run --rm --env-file prod.env -v app-storage:/app/storage saas-starter artisan migrate
-docker run -d --env-file prod.env -v app-storage:/app/storage -p 3000:3000 --stop-timeout 75 saas-starter
+docker build --build-arg VERSION=$(git describe --tags --always) -t goravel-dashboard .
+docker run --rm --env-file prod.env -v app-storage:/app/storage goravel-dashboard artisan migrate
+docker run -d --env-file prod.env -v app-storage:/app/storage -p 3000:3000 --stop-timeout 75 goravel-dashboard
 ```
 
 The image is configured through environment variables (the keys below; no `.env` file inside) and

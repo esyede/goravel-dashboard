@@ -244,7 +244,7 @@ func TestGDriveStream(t *testing.T) {
 // the app creates in My Drive once.
 func TestGDriveAppFolder(t *testing.T) {
 	_, _, fake, server := gdriveTestDisk(t)
-	core := newGDriveWith(gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1", FolderName: "saas_starter_backup"},
+	core := newGDriveWith(gdriveCredentials{ClientID: "cid", ClientSecret: "sec", RefreshToken: "rt-1", FolderName: "goravel_dashboard_backup"},
 		server.URL+"/token", server.URL+"/api", server.URL+"/upload")
 	disk := &gdriveDisk{core}
 
@@ -255,7 +255,7 @@ func TestGDriveAppFolder(t *testing.T) {
 	assert.NoError(t, disk.Put("y.zip", "w"))
 	folders := 0
 	for _, file := range fake.children("root") {
-		if file.name == "saas_starter_backup" && file.mime == gdriveFolderMime {
+		if file.name == "goravel_dashboard_backup" && file.mime == gdriveFolderMime {
 			folders++
 		}
 	}

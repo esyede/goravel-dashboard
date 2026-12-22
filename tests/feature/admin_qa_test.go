@@ -79,7 +79,7 @@ func (s *AdminQATestSuite) TestEveryAdminRouteClicksThrough() {
 
 	// Write routes from the §6 map.
 	settings := url.Values{
-		"name": {"SaaS Starter"}, "support_email": {"help@saas.test"},
+		"name": {"Goravel Dashboard"}, "support_email": {"help@saas.test"},
 		"default_locale": {"en"}, "signup_enabled": {"true"},
 		"maintenance": {"false"}, "require_admin_2fa": {"false"},
 	}.Encode()

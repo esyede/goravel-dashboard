@@ -65,7 +65,7 @@ func cacheCompiledSQLite() {
 	if err != nil {
 		return
 	}
-	cache, err := wazero.NewCompilationCacheWithDir(filepath.Join(base, "goravel-starter-kit", "wazero"))
+	cache, err := wazero.NewCompilationCacheWithDir(filepath.Join(base, "goravel-dashboard", "wazero"))
 	if err != nil {
 		return
 	}

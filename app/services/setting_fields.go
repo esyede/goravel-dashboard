@@ -17,7 +17,7 @@ var MailSettings = []SettingField{
 	{Key: "mail.username", Kind: KindString},
 	{Key: "mail.password", Kind: KindSecret},
 	{Key: "mail.from_address", Kind: KindString, Default: "noreply@saas.test", Email: true},
-	{Key: "mail.from_name", Kind: KindString, Default: "SaaS Starter"},
+	{Key: "mail.from_name", Kind: KindString, Default: "Goravel Dashboard"},
 }
 
 // TeamSettings: how many teams one member may start, and how many others

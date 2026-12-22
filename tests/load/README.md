@@ -25,7 +25,7 @@ k6 run -e THINK=0 --vus 100 --duration 30s tests/load/k6.js
 
 Member pages are the ones that query the database. To include them, sign
 in as a member in the browser and copy the value of the
-`saa_s_starter_session` cookie (DevTools → Application → Cookies):
+`goravel_dashboard_session` cookie (DevTools → Application → Cookies):
 
 ```sh
 k6 run -e SESSION=<cookie value> -e PROFILE=load tests/load/k6.js
@@ -42,7 +42,7 @@ some calls answer 429; those are counted as expected, not as failures.
 | `PROFILE` | `smoke` | `smoke`, `load`, `stress`, `spike` |
 | `THINK` | `1` | seconds each VU waits between iterations |
 | `SESSION` | | member session cookie value |
-| `SESSION_COOKIE` | `saa_s_starter_session` | cookie name, if `SESSION_COOKIE` is set in `.env` |
+| `SESSION_COOKIE` | `goravel_dashboard_session` | cookie name, if `SESSION_COOKIE` is set in `.env` |
 | `API_TOKEN` | | bearer token for the API group |
 
 ## Thresholds

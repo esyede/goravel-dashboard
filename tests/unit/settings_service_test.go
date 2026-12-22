@@ -46,10 +46,10 @@ func (s *SettingsServiceTestSuite) TestDefaultsWhenRowsMissing() {
 }
 
 func (s *SettingsServiceTestSuite) TestTypedGettersReadRows() {
-	s.set("app.name", "SaaS Starter")
+	s.set("app.name", "Goravel Dashboard")
 	s.set("app.maintenance", "true")
 
-	s.Equal("SaaS Starter", s.settings.String(nil, "app.name"))
+	s.Equal("Goravel Dashboard", s.settings.String(nil, "app.name"))
 	s.True(s.settings.Bool(nil, "app.maintenance"))
 }
 

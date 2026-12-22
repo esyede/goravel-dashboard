@@ -1,16 +1,16 @@
-<h1 align="center">SaaS Starter Kit</h1>
+<h1 align="center">Goravel Dashboard</h1>
 <p align="center">
-  <img src="https://github.com/esyede/goravel-starter-kit/actions/workflows/ci.yml/badge.svg" alt="build"/>
-  <img src="https://img.shields.io/github/go-mod/go-version/esyede/goravel-starter-kit" alt="go"/>
-  <img src="https://img.shields.io/github/languages/top/esyede/goravel-starter-kit" alt="language"/>
-  <img src="https://img.shields.io/github/license/esyede/goravel-starter-kit" alt="license"/>
-  <img src="https://img.shields.io/github/languages/code-size/esyede/goravel-starter-kit" alt="size"/>
+  <img src="https://github.com/esyede/goravel-dashboard/actions/workflows/ci.yml/badge.svg" alt="build"/>
+  <img src="https://img.shields.io/github/go-mod/go-version/esyede/goravel-dashboard" alt="go"/>
+  <img src="https://img.shields.io/github/languages/top/esyede/goravel-dashboard" alt="language"/>
+  <img src="https://img.shields.io/github/license/esyede/goravel-dashboard" alt="license"/>
+  <img src="https://img.shields.io/github/languages/code-size/esyede/goravel-dashboard" alt="size"/>
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="pulls"/>
 </p>
 
-## What is SaaS Starter Kit?
+## What is Goravel Dashboard?
 
-SaaS Starter Kit is a multi-tenant SaaS starter kit in Go, built on [Goravel](https://www.goravel.dev).
+Goravel Dashboard is a multi-tenant SaaS dashboard in Go, built on [Goravel](https://www.goravel.dev).
 Its UI is server-rendered with templ on AdminLTE Lite, made interactive with htmx and Alpine.js,
 with **no Node.js** anywhere: the whole app, assets included, ships as a single binary.
 Start your next SaaS with teams, billing, an admin panel and an API already in place.
@@ -55,12 +55,12 @@ Every topic lives in the [`docs`](./docs) folder. The product spec, [`PRD.md`](.
 
 ## Get Involved
 
-Help shape SaaS Starter Kit! Submit pull requests to the [official repository](https://github.com/esyede/goravel-starter-kit)
-or open an [issue](https://github.com/esyede/goravel-starter-kit/issues) to report a bug or suggest an idea.
+Help shape Goravel Dashboard! Submit pull requests to the [official repository](https://github.com/esyede/goravel-dashboard)
+or open an [issue](https://github.com/esyede/goravel-dashboard/issues) to report a bug or suggest an idea.
 A Rust port with the same features lives at [laravel-rust-dashboard](https://github.com/esyede/laravel-rust-dashboard).
 
 ## License
 
-SaaS Starter Kit is released under the [MIT License](LICENSE). This means,
+Goravel Dashboard is released under the [MIT License](LICENSE). This means,
 you can modify, redistribute, and use it for personal or commercial purposes, as long as the original attribution is included.
 No warranties or liabilities are provided for any damages.

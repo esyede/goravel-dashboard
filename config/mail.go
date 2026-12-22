@@ -40,7 +40,7 @@ func init() {
 		// used globally for all e-mails that are sent by your application.
 		"from": map[string]any{
 			"address": config.Env("MAIL_FROM_ADDRESS", "noreply@saas.test"),
-			"name":    config.Env("MAIL_FROM_NAME", "SaaS Starter"),
+			"name":    config.Env("MAIL_FROM_NAME", "Goravel Dashboard"),
 		},
 
 		// SMTP Server Username

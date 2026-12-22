@@ -119,7 +119,7 @@ func (s *TwoFactorToggleTestSuite) TestSwitchSavedFromAdminForm() {
 	cookie := s.AdminLogin("admin@saas.test")
 
 	form := url.Values{
-		"name":               {"SaaS Starter"},
+		"name":               {"Goravel Dashboard"},
 		"support_email":      {"help@saas.test"},
 		"default_locale":     {"en"},
 		"signup_enabled":     {"true"},
@@ -145,7 +145,7 @@ func (s *TwoFactorToggleTestSuite) TestRequireAdminTwoFANeverStoredWhileFeatureO
 	cookie := s.AdminLogin("admin@saas.test")
 
 	form := url.Values{
-		"name":               {"SaaS Starter"},
+		"name":               {"Goravel Dashboard"},
 		"support_email":      {"help@saas.test"},
 		"default_locale":     {"en"},
 		"signup_enabled":     {"true"},

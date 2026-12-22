@@ -1,5 +1,5 @@
 {
-  "name": "SaaS Starter",
+  "name": "Goravel Dashboard",
   "footer": {
     "terms": "Ketentuan",
     "privacy": "Privasi"
@@ -17,7 +17,7 @@
     "maintenance_title": "Sedang dalam pemeliharaan",
     "maintenance_body": "Kami akan segera kembali. Silakan coba lagi dalam beberapa menit."
   },
-  "brand": "SaaS Starter",
+  "brand": "Goravel Dashboard",
   "nav": {
     "dashboard": "Dasbor",
     "teams": "Tim",

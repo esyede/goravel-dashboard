@@ -8,7 +8,7 @@ import { check, group, sleep } from 'k6';
 
 const BASE = (__ENV.BASE_URL || 'http://127.0.0.1:3100').replace(/\/$/, '');
 const SESSION = __ENV.SESSION || '';           // member session cookie value
-const COOKIE = __ENV.SESSION_COOKIE || 'saa_s_starter_session';
+const COOKIE = __ENV.SESSION_COOKIE || 'goravel_dashboard_session';
 const API_TOKEN = __ENV.API_TOKEN || '';       // 60 req/min per token: kept light
 const THINK = Number(__ENV.THINK || 1);        // seconds between iterations
 

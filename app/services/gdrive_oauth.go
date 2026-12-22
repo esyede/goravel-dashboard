@@ -145,7 +145,7 @@ func GDriveExchange(clientID, clientSecret, code, verifier string) (string, erro
 }
 
 // GDriveFolderName is the folder the app makes in My Drive: the app name
-// as a slug, e.g. "saas_starter_backup".
+// as a slug, e.g. "goravel_dashboard_backup".
 func GDriveFolderName() string {
 	slug := strings.Trim(gdriveFolderStrips.ReplaceAllString(strings.ToLower(NewSettingsService().String(nil, "app.name")), "_"), "_")
 	if slug == "" {

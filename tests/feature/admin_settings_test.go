@@ -37,7 +37,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 	s.Contains(body, `name="lock_timezone"`)
 
 	form := url.Values{
-		"name":               {"SaaS Starter"},
+		"name":               {"Goravel Dashboard"},
 		"support_email":      {"help@saas.test"},
 		"default_locale":     {"id"},
 		"signup_enabled":     {"true"},
@@ -55,7 +55,7 @@ func (s *AdminSettingsTestSuite) TestFormRendersAndSavesWithFlash() {
 
 	var name models.Setting
 	s.Nil(facades.Orm().Query().Where("key", "app.name").FirstOrFail(&name))
-	s.Equal("SaaS Starter", strings.Trim(string(name.Value), `"`))
+	s.Equal("Goravel Dashboard", strings.Trim(string(name.Value), `"`))
 	s.True(services.NewSettingsService().Bool(nil, "app.lock_timezone"))
 
 	// require_admin_2fa is now enforced (I16): the panel bounces to the setup
@@ -122,10 +122,10 @@ func (s *AdminSettingsTestSuite) TestAccessCardSetsTeamsPerMember() {
 	s.Contains(body, `data-card="teams"`)
 	s.Contains(body, `name="limits__teams_per_user" value="1"`)
 
-	s.PatchForm(cookie, "/admin/settings", "name=SaaS+Starter&default_locale=en&limits__teams_per_user=3").AssertFound()
+	s.PatchForm(cookie, "/admin/settings", "name=Goravel+Dashboard&default_locale=en&limits__teams_per_user=3").AssertFound()
 	s.Equal(3, services.NewSettingsService().Int(nil, "limits.teams_per_user"))
 
-	s.PatchForm(cookie, "/admin/settings", "name=SaaS+Starter&default_locale=en&limits__teams_per_user=0")
+	s.PatchForm(cookie, "/admin/settings", "name=Goravel+Dashboard&default_locale=en&limits__teams_per_user=0")
 	s.Equal(3, services.NewSettingsService().Int(nil, "limits.teams_per_user"))
 }
 
@@ -166,7 +166,7 @@ func (s *AdminSettingsTestSuite) TestDashboardStatusStripReflectsToggles() {
 	s.Regexp(`data-stat="signup">\s*Open`, body)
 
 	form := url.Values{
-		"name":               {"SaaS Starter"},
+		"name":               {"Goravel Dashboard"},
 		"support_email":      {""},
 		"default_locale":     {"en"},
 		"signup_enabled":     {"false"},

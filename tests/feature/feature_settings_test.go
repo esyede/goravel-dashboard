@@ -260,14 +260,14 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 			_, _ = w.Write([]byte(`{"access_token":"at","expires_in":3600,"refresh_token":"rt-1"}`))
 		case r.Method == nethttp.MethodGet && r.URL.Path == "/api/files":
 			if q := r.URL.Query().Get("q"); strings.Contains(q, "'root' in parents") {
-				s.Contains(q, "name = 'saas_starter_backup'")
+				s.Contains(q, "name = 'goravel_dashboard_backup'")
 			}
 			_, _ = w.Write([]byte(`{"files":[]}`))
 		case r.Method == nethttp.MethodPost && r.URL.Path == "/api/files":
 			var folder struct{ Name string }
 			_ = json.NewDecoder(r.Body).Decode(&folder)
 			made = append(made, folder.Name)
-			_, _ = w.Write([]byte(`{"id":"folder-1","name":"saas_starter_backup"}`))
+			_, _ = w.Write([]byte(`{"id":"folder-1","name":"goravel_dashboard_backup"}`))
 		default:
 			w.WriteHeader(nethttp.StatusNotFound)
 		}
@@ -276,7 +276,7 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	token, api, upload := services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL
 	services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL = google.URL+"/token", google.URL+"/api", google.URL+"/upload"
 	defer func() { services.GDriveTokenURL, services.GDriveAPIURL, services.GDriveUploadURL = token, api, upload }()
-	s.Empty(s.settings.Update(map[string]string{"app.name": "SaaS Starter"}))
+	s.Empty(s.settings.Update(map[string]string{"app.name": "Goravel Dashboard"}))
 
 	admin := s.AdminLogin("admin@saas.test")
 	modal := s.Content(s.Get(admin, "/admin/features/backup/settings"))
@@ -317,14 +317,14 @@ func (s *FeatureSettingsTestSuite) TestGoogleDriveConnection() {
 	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code&scope=https://www.googleapis.com/auth/drive.file").AssertFound()
 	s.Equal("rt-1", s.settings.String(nil, "gdrive.refresh_token"))
 	s.Equal("folder-1", s.settings.String(nil, "gdrive.folder_id"))
-	s.Equal([]string{"saas_starter_backup", "backups", "blobs"}, made, "the backup folders are made once, at connect")
+	s.Equal([]string{"goravel_dashboard_backup", "backups", "blobs"}, made, "the backup folders are made once, at connect")
 	s.Equal("gdrive", s.settings.String(nil, "backup.disk"))
 	s.True(services.FeatureEnabled(nil, services.FeatureBackup))
 	verify("http://127.0.0.1/?state=" + url.QueryEscape(state) + "&code=4/code").AssertStatus(422) // a state is used once
 
 	modal = s.Content(s.Get(admin, "/admin/features/backup/settings"))
 	s.Contains(modal, "data-gdrive-connected")
-	s.Contains(modal, "saas_starter_backup")
+	s.Contains(modal, "goravel_dashboard_backup")
 	s.Contains(modal, `data-backup-test="gdrive"`)
 	s.PostForm(admin, "/admin/settings/gdrive/disconnect", "").AssertFound()
 	s.Empty(s.settings.String(nil, "gdrive.refresh_token"))

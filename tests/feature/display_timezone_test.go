@@ -59,7 +59,7 @@ func (s *DisplayTimezoneTestSuite) TestAdminSavesTheZone() {
 	s.Contains(body, `<option value="UTC" selected>UTC (UTC+00:00)</option>`)
 	s.Contains(body, `<option value="Asia/Jakarta">Asia/Jakarta (UTC+07:00)</option>`)
 
-	form := url.Values{"name": {"SaaS Starter"}, "default_locale": {"en"}, "timezone": {"Asia/Jakarta"}, "signup_enabled": {"true"}}
+	form := url.Values{"name": {"Goravel Dashboard"}, "default_locale": {"en"}, "timezone": {"Asia/Jakarta"}, "signup_enabled": {"true"}}
 	s.PatchForm(cookie, "/admin/settings", form.Encode()).AssertFound()
 	s.Equal("Asia/Jakarta", services.NewSettingsService().String(nil, "app.display_timezone"))
 	body = s.Content(s.Get(cookie, "/admin/settings"))

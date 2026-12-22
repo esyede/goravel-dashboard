@@ -50,7 +50,7 @@ func init() {
 		// This value is the name of your application. This value is used when the
 		// framework needs to place the application's name in a notification or
 		// any other location as required by the application or its packages.
-		"name":              config.Env("APP_NAME", "Goravel"),
+		"name":              config.Env("APP_NAME", "Goravel Dashboard"),
 		"admin_require_mfa": config.Env("ADMIN_REQUIRE_MFA", config.EnvString("APP_ENV", "production") == "production"),
 		"audit_log_export":  config.Env("AUDIT_LOG_EXPORT", false),
 

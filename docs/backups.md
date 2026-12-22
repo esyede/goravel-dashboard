@@ -31,7 +31,7 @@ backup still restores on its own, and **Download** builds a self-contained zip w
 inside.
 
 **Google Drive** (the aaPanel way). Google requires every app that reaches Drive to have its own
-OAuth client, and its name is what Google's sign-in page shows. The starter kit ships none: as
+OAuth client, and its name is what Google's sign-in page shows. This project ships none: as
 the developer of your app, make one once (free, about 5 minutes) with the app owner's Google
 account:
 
