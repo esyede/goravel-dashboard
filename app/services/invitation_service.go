@@ -60,10 +60,12 @@ func (r *InvitationService) Invite(actor *models.User, team *models.Team, email 
 
 	email = NormalizeEmail(email)
 
-	if invitee, err := FindUserByEmail(email); err == nil {
-		if IsMember(team, invitee) {
-			return "", ErrInvitationAlreadyMember
-		}
+	var invitee models.User
+	if err := facades.Orm().Query().Where("email", email).First(&invitee); err != nil {
+		return "", fmt.Errorf("find invitee: %w", err)
+	}
+	if invitee.ID != 0 && IsMember(team, &invitee) {
+		return "", ErrInvitationAlreadyMember
 	}
 
 	raw, hash, err := support.GenerateToken()
@@ -257,7 +259,10 @@ func (r *InvitationService) Revoke(actor *models.User, team *models.Team, invita
 // link is the credential (I5). The inviter hears back (M11-1).
 func (r *InvitationService) Decline(raw string) (*models.TeamInvitation, error) {
 	var invitation models.TeamInvitation
-	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&invitation); err != nil {
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&invitation); err != nil {
+		return nil, fmt.Errorf("find invitation: %w", err)
+	}
+	if invitation.ID == 0 {
 		return nil, ErrInvitationNotFound
 	}
 
@@ -272,7 +277,10 @@ func ReceivedInvitationURL(id uint) string {
 // Received loads an invitation addressed to user, by id (the in-app link).
 func (r *InvitationService) Received(user *models.User, id uint) (*models.TeamInvitation, error) {
 	var invitation models.TeamInvitation
-	if err := facades.Orm().Query().Where("id", id).FirstOrFail(&invitation); err != nil {
+	if err := facades.Orm().Query().Where("id", id).First(&invitation); err != nil {
+		return nil, fmt.Errorf("find invitation: %w", err)
+	}
+	if invitation.ID == 0 {
 		return nil, ErrInvitationNotFound
 	}
 	if user == nil || NormalizeEmail(user.Email) != NormalizeEmail(invitation.Email) {
@@ -346,7 +354,10 @@ func (r *InvitationService) dropInvitation(invitation *models.TeamInvitation) er
 // Accept joins the logged-in user to the team with the invitation's captured permissions (I3).
 func (r *InvitationService) Accept(user *models.User, raw string) (*models.Team, error) {
 	var invitation models.TeamInvitation
-	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&invitation); err != nil {
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&invitation); err != nil {
+		return nil, fmt.Errorf("find invitation: %w", err)
+	}
+	if invitation.ID == 0 {
 		return nil, ErrInvitationNotFound
 	}
 

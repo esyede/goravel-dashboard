@@ -235,11 +235,9 @@ func (s *ApiTokensUITestSuite) TestTeamHoldsUpToItsLimitOfWorkingTokens() {
 	s.Equal(int64(1), s.tokens.ActiveCount(s.team))
 
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): "true"}))
-	s.T().Cleanup(services.ForgetBillingCache)
 	_, err = services.NewPlanService().Create(services.PlanInput{Code: "free", Name: "Free", Active: true, Default: true,
 		Entitlements: services.PlanEntitlements{Limits: map[string]int{services.LimitAPITokens: 3}}})
 	s.Require().Nil(err)
-	services.ForgetBillingCache()
 
 	_, _, err = s.tokens.Create(s.owner, s.team, "Four", nil)
 	s.Nil(err)

@@ -144,16 +144,22 @@ func (s *PasskeyTestSuite) TestRemoveAndDisable() {
 
 	var first models.Passkey
 	s.Nil(facades.Orm().Query().Where("name", "One").FirstOrFail(&first))
-	s.PostForm(cookie, "/settings/two-factor/passkeys/"+itoaID(first.ID)+"/delete", "").AssertFound()
+	remove := "/settings/two-factor/passkeys/" + itoaID(first.ID) + "/delete"
+	// A session alone removes nothing.
+	s.PostForm(cookie, remove, url.Values{"code": {"000000"}}.Encode()).AssertFound()
 	count, _ := facades.Orm().Query().Model(&models.Passkey{}).Where("user_id", budi.ID).Count()
+	s.Equal(int64(2), count)
+	s.PostForm(cookie, remove, url.Values{"code": {s.freshCode(secret)}}.Encode()).AssertFound()
+	count, _ = facades.Orm().Query().Model(&models.Passkey{}).Where("user_id", budi.ID).Count()
 	s.Equal(int64(1), count)
 
 	// Someone else's passkey id is not found.
 	other := s.User("Ani", "ani@example.com")
-	otherCookie := s.signIn(other.Email, s.armTwoFactor(other))
+	otherSecret := s.armTwoFactor(other)
+	otherCookie := s.signIn(other.Email, otherSecret)
 	var second models.Passkey
 	s.Nil(facades.Orm().Query().Where("name", "Two").FirstOrFail(&second))
-	s.PostForm(otherCookie, "/settings/two-factor/passkeys/"+itoaID(second.ID)+"/delete", "").AssertFound()
+	s.PostForm(otherCookie, "/settings/two-factor/passkeys/"+itoaID(second.ID)+"/delete", url.Values{"code": {s.freshCode(otherSecret)}}.Encode()).AssertFound()
 	count, _ = facades.Orm().Query().Model(&models.Passkey{}).Where("user_id", budi.ID).Count()
 	s.Equal(int64(1), count)
 

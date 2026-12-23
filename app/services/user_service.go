@@ -160,13 +160,25 @@ func (r *UserService) Export(user *models.User) (map[string]any, error) {
 		return nil, fmt.Errorf("export memberships: %w", err)
 	}
 
+	teamIDs := make([]uint, 0, len(memberships))
+	for _, membership := range memberships {
+		teamIDs = append(teamIDs, membership.TeamID)
+	}
+	teams := map[uint]models.Team{}
+	if len(teamIDs) > 0 {
+		var rows []models.Team
+		if err := facades.Orm().Query().WhereIn("id", toAny(teamIDs)).Get(&rows); err != nil {
+			return nil, fmt.Errorf("export teams: %w", err)
+		}
+		for _, team := range rows {
+			teams[team.ID] = team
+		}
+	}
+
 	memberRows := make([]map[string]any, 0, len(memberships))
 	for _, membership := range memberships {
-		var team models.Team
-		if err := facades.Orm().Query().Where("id", membership.TeamID).First(&team); err != nil {
-			return nil, fmt.Errorf("export team %d: %w", membership.TeamID, err)
-		}
-		if team.ID == 0 {
+		team, ok := teams[membership.TeamID]
+		if !ok {
 			continue // deleted since the memberships were read
 		}
 

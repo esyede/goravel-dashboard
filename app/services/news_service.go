@@ -132,9 +132,14 @@ func (r *NewsService) List(filter NewsFilter, limit, offset int) ([]models.News,
 		query = query.Where("LOWER(title) LIKE LOWER(?) ESCAPE '!'", "%"+support.EscapeLike(q)+"%")
 	}
 
-	total, _ := query.Count()
+	total, err := query.Count()
+	if err != nil {
+		facades.Log().Error("count news: " + err.Error())
+	}
 	var rows []models.News
-	_ = query.OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows)
+	if err := query.OrderByDesc("id").Limit(limit).Offset(offset).Get(&rows); err != nil {
+		facades.Log().Error("list news: " + err.Error())
+	}
 
 	return rows, total
 }
@@ -211,7 +216,10 @@ func DashboardNewsCount() int {
 
 // PublishedCount counts the articles members can see.
 func (r *NewsService) PublishedCount() int64 {
-	count, _ := facades.Orm().Query().Model(&models.News{}).Where("published_at <= ?", newsNow()).Count()
+	count, err := facades.Orm().Query().Model(&models.News{}).Where("published_at <= ?", newsNow()).Count()
+	if err != nil {
+		facades.Log().Error("count news: " + err.Error())
+	}
 
 	return count
 }
@@ -332,7 +340,9 @@ func (r *NewsService) ReadIDs(user *models.User, ids []uint) map[uint]bool {
 		return read
 	}
 	var rows []models.NewsRead
-	_ = facades.Orm().Query().Where("user_id", user.ID).WhereIn("news_id", toAny(ids)).Get(&rows)
+	if err := facades.Orm().Query().Where("user_id", user.ID).WhereIn("news_id", toAny(ids)).Get(&rows); err != nil {
+		facades.Log().Error("news reads: " + err.Error())
+	}
 	for _, row := range rows {
 		read[row.NewsID] = true
 	}
@@ -350,12 +360,16 @@ func (r *NewsService) Neighbors(row *models.News) (older, newer *models.News) {
 	// in the same second are neighbours too, not skipped.
 	var before, after models.News
 	if err := facades.Orm().Query().Where("(published_at < ? OR (published_at = ? AND id < ?))", row.PublishedAt, row.PublishedAt, row.ID).
-		OrderByDesc("published_at").OrderByDesc("id").First(&before); err == nil && before.ID != 0 {
+		OrderByDesc("published_at").OrderByDesc("id").First(&before); err != nil {
+		facades.Log().Error("older news: " + err.Error())
+	} else if before.ID != 0 {
 		older = &before
 	}
 	if err := facades.Orm().Query().Where("(published_at > ? OR (published_at = ? AND id > ?))", row.PublishedAt, row.PublishedAt, row.ID).
 		Where("published_at <= ?", newsNow()).
-		OrderBy("published_at").OrderBy("id").First(&after); err == nil && after.ID != 0 {
+		OrderBy("published_at").OrderBy("id").First(&after); err != nil {
+		facades.Log().Error("newer news: " + err.Error())
+	} else if after.ID != 0 {
 		newer = &after
 	}
 

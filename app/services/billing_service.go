@@ -141,7 +141,6 @@ func (r *BillingService) mutateSubscriptionIn(teamID uint, change func(tx orm.Qu
 	if err != nil {
 		return err
 	}
-	ForgetBillingCache()
 
 	return nil
 }
@@ -348,10 +347,6 @@ func (r *BillingService) Checkout(actor *models.User, team *models.Team, planID 
 	if err != nil {
 		return nil, err
 	}
-	if invoice == nil {
-		ForgetBillingCache()
-	}
-
 	return invoice, nil
 }
 
@@ -912,7 +907,6 @@ func (r *BillingService) markPaid(invoice *models.Invoice, gatewayName string, e
 	}
 	record.persisted = true
 	if outcome == PaymentOutcomePaid {
-		ForgetBillingCache()
 		if err := deliverBillingMail(&invoice.ID); err != nil {
 			facades.Log().Error("billing mail will be retried: " + err.Error())
 		}

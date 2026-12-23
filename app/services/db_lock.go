@@ -8,6 +8,8 @@ import (
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/support/carbon"
+
+	"goravel/app/support"
 )
 
 // DBLock is a named lock in the locks table, held by one owner until it is
@@ -46,6 +48,10 @@ func (l *DBLock) Get() bool {
 		"owner":      l.owner,
 		"expires_at": carbon.NewDateTime(now.Copy().AddSeconds(int(l.ttl.Seconds()))),
 	})
+
+	if err != nil && !support.UniqueViolation(err) {
+		facades.Log().Error("lock " + l.name + ": " + err.Error())
+	}
 
 	return err == nil
 }

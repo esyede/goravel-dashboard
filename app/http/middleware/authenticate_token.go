@@ -35,6 +35,15 @@ func (r *authenticateToken) Handle(ctx http.Context) {
 	}
 
 	token, user, err := services.NewApiTokenService().Authenticate(raw)
+	if err != nil && !support.IsLangKey(err.Error()) {
+		// The database, not the token: a client must not drop a good token.
+		facades.Log().Error("api token: " + err.Error())
+		ctx.Response().Header("Retry-After", "5")
+		ctx.Response().Json(http.StatusServiceUnavailable, support.APIErrorBody(
+			"server_error", facades.Lang(ctx).Get("api.errors.server_error"), nil,
+		)).Render()
+		return
+	}
 	if err != nil {
 		ctx.Response().Json(http.StatusUnauthorized, support.APIErrorBody(
 			"unauthorized", facades.Lang(ctx).Get("api.errors.unauthorized"), nil,
@@ -88,6 +97,7 @@ func takeTeamRate(ctx http.Context, team *models.Team) bool {
 	tokens, remaining, reset, ok, err := limit.PerMinute(perMinute).GetStore().Take(ctx, key)
 	if err != nil {
 		facades.Log().Error("api team rate: " + err.Error())
+		ctx.Response().Header("Retry-After", "5")
 		ctx.Response().Json(http.StatusServiceUnavailable, support.APIErrorBody(
 			"server_error", facades.Lang(ctx).Get("api.errors.server_error"), nil,
 		)).Render()

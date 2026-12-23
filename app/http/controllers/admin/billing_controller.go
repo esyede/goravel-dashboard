@@ -47,10 +47,11 @@ func (r *BillingController) Plans(ctx http.Context) http.Response {
 		data.Gateways = append(data.Gateways, gatewayRow(gateway))
 		data.AnyGateway = data.AnyGateway || gateway.Configured()
 	}
+	subscribers := r.plans.Subscribers(plans)
 	for _, plan := range plans {
 		data.Plans = append(data.Plans, views.AdminPlanRow{
 			ID: plan.ID, Code: plan.Code, Name: plan.Name, Active: plan.IsActive, Default: plan.IsDefault,
-			Monthly: priceOrDash(plan.PriceMonthly), Yearly: priceOrDash(plan.PriceYearly), Subscribers: r.plans.Subscribers(&plan),
+			Monthly: priceOrDash(plan.PriceMonthly), Yearly: priceOrDash(plan.PriceYearly), Subscribers: subscribers[plan.ID],
 		})
 	}
 

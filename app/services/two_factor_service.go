@@ -236,6 +236,17 @@ func (r *TwoFactorService) acceptCode(account TwoFactorAccount, raw, code string
 	return nil
 }
 
+// VerifyAny accepts a current app code or a recovery code. A failure that is
+// not about the code (the database) is returned as it is.
+func (r *TwoFactorService) VerifyAny(account TwoFactorAccount, code string) error {
+	err := r.Verify(account, code)
+	if errors.Is(err, ErrTwoFactorInvalidCode) {
+		return r.VerifyRecovery(account, code)
+	}
+
+	return err
+}
+
 // VerifyRecovery consumes one single-use recovery code (I5, I16).
 func (r *TwoFactorService) VerifyRecovery(account TwoFactorAccount, code string) error {
 	secret, confirmedAt, codes := account.TOTPState()
@@ -305,7 +316,7 @@ func (r *TwoFactorService) RegenerateRecovery(account TwoFactorAccount, code str
 		return nil, ErrTwoFactorNotEnabled
 	}
 	if err := r.Verify(account, code); err != nil {
-		return nil, ErrTwoFactorInvalidCode
+		return nil, err
 	}
 
 	raws, hashes := mintRecoveryCodes()
@@ -334,8 +345,8 @@ func (r *TwoFactorService) Disable(account TwoFactorAccount, code string) error 
 		return ErrTwoFactorNotEnabled
 	}
 
-	if r.Verify(account, code) != nil && r.VerifyRecovery(account, code) != nil {
-		return ErrTwoFactorInvalidCode
+	if err := r.VerifyAny(account, code); err != nil {
+		return err
 	}
 
 	// Passkeys stand in for the app code only while 2FA is armed: they go

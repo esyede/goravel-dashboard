@@ -46,8 +46,7 @@ func (billingEntitlements) TeamAllows(ctx http.Context, team *models.Team, key s
 }
 
 // requestPlanEntitlements is teamPlanEntitlements read once per request: a
-// page asks for every capability, each two cache reads (round trips on
-// redis) otherwise.
+// page asks for every capability.
 func requestPlanEntitlements(ctx http.Context, team *models.Team) PlanEntitlements {
 	if ctx == nil {
 		return teamPlanEntitlements(team)
@@ -62,30 +61,10 @@ func requestPlanEntitlements(ctx http.Context, team *models.Team) PlanEntitlemen
 	return out
 }
 
-// teamPlanEntitlements is the effective plan's entitlements, cached a
-// minute per team (and dropped by every billing change).
+// teamPlanEntitlements is the effective plan's entitlements, read live: a
+// cache would leave the other instances on the old plan after a payment.
 func teamPlanEntitlements(team *models.Team) PlanEntitlements {
-	var out PlanEntitlements
-	key := "billing.team." + billingCacheVersion() + "." + strconv.FormatUint(uint64(team.ID), 10)
-	err := rememberJSON(key, time.Minute, func() (any, error) {
-		return NewPlanService().Entitlements(NewBillingService().Status(team).Plan), nil
-	}, &out)
-	if err != nil {
-		facades.Log().Error(fmt.Sprintf("team plan entitlements: %v", err))
-	}
-
-	return out
-}
-
-const billingVersionKey = "billing.cache_version"
-
-func billingCacheVersion() string {
-	return facades.Cache().GetString(billingVersionKey, "0")
-}
-
-// ForgetBillingCache invalidates every cached team plan (a new version key).
-func ForgetBillingCache() {
-	_ = facades.Cache().Forever(billingVersionKey, strconv.FormatInt(time.Now().UnixNano(), 36))
+	return NewPlanService().Entitlements(NewBillingService().Status(team).Plan)
 }
 
 // ---- Scheduled work -------------------------------------------------------
@@ -168,10 +147,6 @@ func (r *BillingService) Run() BillingRunResult {
 			notify(owner, "billing.ended", map[string]string{"plan": planName(plan), "team": team.Name}, map[string]any{"url": billingURL(team)})
 		}
 	})
-	if result.Ended > 0 {
-		ForgetBillingCache()
-	}
-
 	return result
 }
 
@@ -279,16 +254,6 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 	if stage == 0 || (sub.ReminderStage != 0 && sub.ReminderStage <= stage) {
 		return false
 	}
-	// Claim the stage atomically and touch only that column: a full Save
-	// of this (possibly stale) row could undo a payment made meanwhile.
-	claimed, err := facades.Orm().Query().Model(&models.Subscription{}).Where("id", sub.ID).
-		Where("ends_at = ?", sub.EndsAt).WhereNull("canceled_at").Where("cancel_at_period_end", false).Where("(reminder_stage = 0 OR reminder_stage > ?)", stage).
-		Update("reminder_stage", stage)
-	if err != nil || claimed.RowsAffected == 0 {
-		return false
-	}
-	sub.ReminderStage = stage
-
 	team, owner := billingTeam(sub.TeamID)
 	if team == nil || owner == nil {
 		return false
@@ -296,8 +261,7 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 	plan, _ := r.plans.Find(sub.PlanID)
 	replaces := map[string]string{"plan": planName(plan), "team": team.Name, "days": strconv.Itoa(left), "date": formatDate(owner, sub.EndsAt)}
 	if sub.Period == models.PeriodTrial {
-		notify(owner, "billing.trial_ending", replaces, map[string]any{"url": billingURL(team)})
-		return true
+		return claimReminder(sub, stage, owner, "billing.trial_ending", replaces, billingURL(team))
 	}
 
 	link := billingURL(team)
@@ -306,13 +270,46 @@ func (r *BillingService) remind(sub *models.Subscription) bool {
 		link = invoiceURL(team, invoice)
 		amount = support.FormatIDR(invoice.Amount)
 	}
-	notify(owner, "billing.reminder", replaces, map[string]any{"url": link})
+	if !claimReminder(sub, stage, owner, "billing.reminder", replaces, link) {
+		return false
+	}
 	r.mail("billing.reminder", owner, map[string]string{
 		"team": team.Name, "plan": replaces["plan"], "days": replaces["days"], "date": replaces["date"],
 		"amount": amount, "link": absoluteURL(link),
 	})
 
 	return true
+}
+
+// claimReminder takes the stage and writes its notification together: a
+// failure between them would skip the reminder for good. Only that column is
+// touched: a full Save of this (possibly stale) row could undo a payment
+// made meanwhile.
+func claimReminder(sub *models.Subscription, stage int, owner *models.User, kind string, replaces map[string]string, url string) bool {
+	notifies := FeatureEnabled(nil, FeatureNotifications)
+	taken := false
+	err := facades.Orm().Transaction(func(tx orm.Query) error {
+		claimed, err := tx.Model(&models.Subscription{}).Where("id", sub.ID).
+			Where("ends_at = ?", sub.EndsAt).WhereNull("canceled_at").Where("cancel_at_period_end", false).Where("(reminder_stage = 0 OR reminder_stage > ?)", stage).
+			Update("reminder_stage", stage)
+		if err != nil || claimed.RowsAffected == 0 {
+			return err
+		}
+		taken = true
+		if !notifies {
+			return nil
+		}
+		return NewNotificationService().notifyTextIn(tx, owner, kind, replaces, map[string]any{"url": url})
+	})
+	if err != nil {
+		facades.Log().Error(fmt.Sprintf("reminder of team %d: %v", sub.TeamID, err))
+		return false
+	}
+	if taken {
+		sub.ReminderStage = stage
+	}
+
+	return taken
 }
 
 func recordPaidNotice(tx orm.Query, team *models.Team, invoice *models.Invoice, notificationsEnabled bool) error {

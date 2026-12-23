@@ -372,14 +372,19 @@ func (r *Tripay) call(method, path string, form url.Values, out any) error {
 	}
 
 	var envelope struct {
-		Success bool            `json:"success"`
+		Success *bool           `json:"success"`
 		Message string          `json:"message"`
 		Data    json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return fmt.Errorf("%w: status %d, unreadable answer", ErrGatewayRequest, response.StatusCode)
 	}
-	if !envelope.Success {
+	// Only a clear "no" is a refusal: after any other answer the payment may
+	// exist, so the invoice keeps its claim.
+	if envelope.Success == nil {
+		return fmt.Errorf("%w: status %d, unclear answer", ErrGatewayRequest, response.StatusCode)
+	}
+	if !*envelope.Success {
 		switch response.StatusCode {
 		case 400, 401, 403, 422:
 			return ErrGatewayRejected
@@ -387,5 +392,9 @@ func (r *Tripay) call(method, path string, form url.Values, out any) error {
 		return fmt.Errorf("%w: %s", ErrGatewayRequest, envelope.Message)
 	}
 
-	return json.Unmarshal(envelope.Data, out)
+	if err := json.Unmarshal(envelope.Data, out); err != nil {
+		return fmt.Errorf("%w: %v", ErrGatewayRequest, err)
+	}
+
+	return nil
 }

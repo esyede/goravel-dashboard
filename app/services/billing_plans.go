@@ -120,11 +120,29 @@ func (r *PlanService) Find(id uint) (*models.Plan, error) {
 	return &row, nil
 }
 
-// Subscribers counts the teams whose subscription is on a plan.
-func (r *PlanService) Subscribers(plan *models.Plan) int64 {
-	count, _ := facades.Orm().Query().Model(&models.Subscription{}).Where("plan_id", plan.ID).WhereNull("canceled_at").Count()
+// Subscribers counts, per plan, the teams whose subscription is on it.
+func (r *PlanService) Subscribers(plans []models.Plan) map[uint]int64 {
+	counts := map[uint]int64{}
+	if len(plans) == 0 {
+		return counts
+	}
+	ids := make([]uint, 0, len(plans))
+	for _, plan := range plans {
+		ids = append(ids, plan.ID)
+	}
+	var rows []struct {
+		PlanID uint
+		Total  int64
+	}
+	if err := facades.Orm().Query().Table("subscriptions").Select("plan_id", "COUNT(*) AS total").
+		WhereIn("plan_id", toAny(ids)).WhereNull("canceled_at").GroupBy("plan_id").Scan(&rows); err != nil {
+		facades.Log().Error("plan subscribers: " + err.Error())
+	}
+	for _, row := range rows {
+		counts[row.PlanID] = row.Total
+	}
 
-	return count
+	return counts
 }
 
 // Entitlements decodes a plan's entitlements (empty when unset or broken).
@@ -216,7 +234,6 @@ func (r *PlanService) save(row *models.Plan, create bool) error {
 	if err != nil {
 		return fmt.Errorf("save plan: %w", err)
 	}
-	ForgetBillingCache()
 
 	return nil
 }

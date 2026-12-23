@@ -65,7 +65,13 @@ func PasskeyStore(ctx http.Context, account services.TwoFactorAccount, actorType
 }
 
 // PasskeyDestroy removes one passkey; the app code stays the second factor.
+// It takes a current code too: a stolen session alone must not strip the
+// owner's factors.
 func PasskeyDestroy(ctx http.Context, account services.TwoFactorAccount, actorType string, actorID uint, page string) http.Response {
+	if err := services.NewTwoFactorService().VerifyAny(account, ctx.Request().Input("code")); err != nil {
+		support.FlashServiceError(ctx, err)
+		return ctx.Response().Redirect(http.StatusFound, page)
+	}
 	passkey, err := services.NewPasskeyService().Delete(account, uint(ctx.Request().RouteInt("id")))
 	if err != nil {
 		support.FlashServiceError(ctx, err)

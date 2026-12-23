@@ -45,7 +45,8 @@ database) → default. Secrets are encrypted with `APP_KEY` (see "Rotating APP_K
 **2FA and passkeys** are switched on in Admin → Settings → System → Security (both off by default).
 Once an account has 2FA, it can add passkeys (Touch ID, Windows Hello, a phone or a security key)
 on its 2FA page with a current app code; the login challenge then offers "Use a passkey" before
-the code. Recovery codes stay the fallback, and turning 2FA off removes the passkeys. Browsers
+the code. Removing a passkey takes a current code too. Recovery codes stay the fallback, and turning
+2FA off removes the passkeys. Browsers
 only allow passkeys over HTTPS (or `localhost`), and a passkey only works on the `APP_URL` domain
 it was created for: moving the app to another domain means adding passkeys again.
 

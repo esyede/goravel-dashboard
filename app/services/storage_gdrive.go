@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/goravel/framework/contracts/filesystem"
+	"github.com/goravel/framework/facades"
 )
 
 // Google Drive as a filesystem disk ("gdrive"): the admin's Google account
@@ -650,6 +651,9 @@ func (r *gdriveDisk) Directories(dir string) ([]string, error) {
 
 func (r *gdriveDisk) Exists(file string) bool {
 	entry, _, err := r.resolve(file)
+	if err != nil && !errors.Is(err, errUploadMissing) {
+		facades.Log().Error("google drive: " + err.Error())
+	}
 
 	return err == nil && entry.ID != ""
 }

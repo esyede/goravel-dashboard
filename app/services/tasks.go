@@ -367,9 +367,23 @@ func (r *TaskService) NotifyDue() (int, error) {
 
 	told := 0
 	teams := map[uint]*models.Team{}
+	assignees := map[uint]*models.User{}
+	if len(due) > 0 {
+		ids := make([]uint, 0, len(due))
+		for i := range due {
+			ids = append(ids, *due[i].AssigneeID)
+		}
+		var rows []models.User
+		if err := facades.Orm().Query().WhereIn("id", toAny(ids)).Get(&rows); err != nil {
+			return 0, fmt.Errorf("due task assignees: %w", err)
+		}
+		for i := range rows {
+			assignees[rows[i].ID] = &rows[i]
+		}
+	}
 	for i := range due {
 		task := &due[i]
-		assignee := userByID(*task.AssigneeID)
+		assignee := assignees[*task.AssigneeID]
 		if assignee == nil {
 			continue
 		}

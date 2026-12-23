@@ -142,11 +142,11 @@ func (r *ApiTokenService) Authenticate(raw string) (*models.ApiToken, *models.Us
 	var token models.ApiToken
 	if err := facades.Orm().Query().
 		Where("token_hash", support.HashToken(raw)).
-		FirstOrFail(&token); err != nil {
-		return nil, nil, ErrTokenInvalid
+		First(&token); err != nil {
+		return nil, nil, fmt.Errorf("find api token: %w", err)
 	}
 
-	if token.RevokedAt != nil {
+	if token.ID == 0 || token.RevokedAt != nil {
 		return nil, nil, ErrTokenInvalid
 	}
 	if token.ExpiresAt != nil && token.ExpiresAt.Lt(carbon.Now()) {
@@ -154,10 +154,10 @@ func (r *ApiTokenService) Authenticate(raw string) (*models.ApiToken, *models.Us
 	}
 
 	var user models.User
-	if err := facades.Orm().Query().Where("id", token.UserID).FirstOrFail(&user); err != nil {
-		return nil, nil, ErrTokenInvalid
+	if err := facades.Orm().Query().Where("id", token.UserID).First(&user); err != nil {
+		return nil, nil, fmt.Errorf("find api token owner: %w", err)
 	}
-	if user.SuspendedAt != nil {
+	if user.ID == 0 || user.SuspendedAt != nil {
 		return nil, nil, ErrTokenInvalid
 	}
 

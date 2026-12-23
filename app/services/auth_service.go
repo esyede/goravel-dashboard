@@ -84,7 +84,10 @@ func (r *AuthService) storeLink(email, purpose string, name *string) (string, er
 	}
 
 	var user models.User
-	if err := facades.Orm().Query().Where("email", email).FirstOrFail(&user); err == nil {
+	if err := facades.Orm().Query().Where("email", email).First(&user); err != nil {
+		return "", fmt.Errorf("find link account: %w", err)
+	}
+	if user.ID != 0 {
 		token.UserID = &user.ID
 	}
 
@@ -106,10 +109,10 @@ func (r *AuthService) ConsumeMagicLink(raw, locale string) (models.User, bool, e
 func (r *AuthService) consumeMagicLink(raw, locale string, retried bool) (models.User, bool, error) {
 	var token models.AuthToken
 
-	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
-		return models.User{}, false, ErrInvalidLink
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&token); err != nil {
+		return models.User{}, false, fmt.Errorf("find sign-in link: %w", err)
 	}
-	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || (token.Purpose != PurposeLogin && token.Purpose != PurposeSignup) {
+	if token.ID == 0 || token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || (token.Purpose != PurposeLogin && token.Purpose != PurposeSignup) {
 		return models.User{}, false, ErrInvalidLink
 	}
 
@@ -258,8 +261,8 @@ func (r *AuthService) PreviewMagicLink(raw string) (purpose, email string, ok bo
 // Purpose reports a raw token's purpose, empty when unknown (M5-1).
 func (r *AuthService) Purpose(raw string) string {
 	var token models.AuthToken
-	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
-		return ""
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&token); err != nil {
+		facades.Log().Error("find link purpose: " + err.Error())
 	}
 
 	return token.Purpose
@@ -268,10 +271,10 @@ func (r *AuthService) Purpose(raw string) string {
 // ConsumeEmailChange applies a confirmed address change for the session user (I6, M5-1).
 func (r *AuthService) ConsumeEmailChange(raw string, actorID uint) (models.User, error) {
 	var token models.AuthToken
-	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).FirstOrFail(&token); err != nil {
-		return models.User{}, ErrInvalidLink
+	if err := facades.Orm().Query().Where("token_hash", support.HashToken(raw)).First(&token); err != nil {
+		return models.User{}, fmt.Errorf("find email change link: %w", err)
 	}
-	if token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || token.Purpose != PurposeEmailChange {
+	if token.ID == 0 || token.UsedAt != nil || support.TokenExpired(token.ExpiresAt) || token.Purpose != PurposeEmailChange {
 		return models.User{}, ErrInvalidLink
 	}
 

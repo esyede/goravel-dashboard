@@ -792,19 +792,30 @@ func (r *BackupService) Restore(path string, allowPlain bool) (*RestoreResult, e
 	}
 	diskName := UploadDiskName()
 	staged := make(map[string]bool, len(uploads))
+	var absent []stagedUpload
 	for _, upload := range uploads {
 		expected, listed := manifest.Files[upload.key]
 		if staged[upload.key] || (len(manifest.Files) != 0 && !listed) {
 			return nil, fmt.Errorf("restore %s: unexpected or duplicate upload", upload.key)
 		}
 		staged[upload.key] = true
-		if err := restoreUpload(diskName, upload, expected); err != nil {
+		missing, err := checkUpload(diskName, upload, expected)
+		if err != nil {
 			return nil, fmt.Errorf("restore %s: %w", upload.key, err)
+		}
+		if missing {
+			absent = append(absent, upload)
 		}
 	}
 	for key := range manifest.Files {
 		if !staged[key] {
 			return nil, fmt.Errorf("restore %s: upload listed in manifest is missing", key)
+		}
+	}
+	// Only now, with every upload checked, is anything written.
+	for _, upload := range absent {
+		if err := putFileStream(diskName, upload.key, upload.path); err != nil {
+			return nil, fmt.Errorf("restore %s: %w", upload.key, err)
 		}
 	}
 	tables, err := restoreDatabase(&archive.Reader)
@@ -836,31 +847,33 @@ func CurrentRestoreSessionEpoch() (string, error) {
 	return epoch, err
 }
 
-func restoreUpload(diskName string, upload stagedUpload, expected string) error {
+// checkUpload compares a staged upload with the manifest and the target disk,
+// and reports whether the target lacks it.
+func checkUpload(diskName string, upload stagedUpload, expected string) (missing bool, err error) {
 	file, err := os.Open(upload.path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer file.Close()
 	staged := sha256.New()
 	if _, err := io.Copy(staged, file); err != nil {
-		return err
+		return false, err
 	}
 	digest := hex.EncodeToString(staged.Sum(nil))
 	if expected != "" && digest != expected {
-		return errors.New("upload does not match the manifest")
+		return false, errors.New("upload does not match the manifest")
 	}
 	hash, err := hashUpload(diskName, upload.key)
 	if errors.Is(err, errUploadMissing) {
-		return putFileStream(diskName, upload.key, upload.path)
+		return true, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if digest != hash {
-		return errors.New("upload conflicts with the target; use isolated upload storage")
+		return false, errors.New("upload conflicts with the target; use isolated upload storage")
 	}
-	return nil
+	return false, nil
 }
 
 // removeUnreferencedUploads deletes the uploads no restored row refers to:

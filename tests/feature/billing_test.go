@@ -161,7 +161,6 @@ func (s *BillingTestSuite) SetupTest() {
 		services.FeatureSettingKey(services.FeatureBilling): "true",
 		"tripay.merchant_code":                              tripayMerchant, "tripay.api_key": tripayKey, "tripay.private_key": tripayPrivate,
 	}))
-	services.ForgetBillingCache()
 
 	s.owner = s.User("Budi", "budi@example.com")
 	s.member = s.User("Citra", "citra@example.com")
@@ -215,7 +214,6 @@ func (s *BillingTestSuite) TestEntitlementsFollowThePlan() {
 
 	// The trial ends: back to Free; a second trial is refused.
 	carbon.SetTestNow(carbon.Now().AddDays(15))
-	services.ForgetBillingCache()
 	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
 	s.Equal(2, services.TeamLimit(s.team, services.LimitTeamInvites))
 	s.ErrorIs(s.billing.StartTrial(s.owner, s.team, s.pro.ID), services.ErrBillingTrialUsed)
@@ -266,7 +264,6 @@ func (s *BillingTestSuite) TestLateCallbackOfCancelledInvoiceKeepsNewerPlan() {
 	var late models.Invoice
 	s.Nil(facades.Orm().Query().Where("id", first.ID).FirstOrFail(&late))
 	s.Equal(models.InvoicePaid, late.Status, "the money is recorded")
-	services.ForgetBillingCache()
 	status := s.billing.Status(s.team)
 	s.Equal(services.BillingActive, status.State)
 	s.Equal(s.lite.ID, status.Subscription.PlanID, "the newer paid plan stays")
@@ -276,13 +273,11 @@ func (s *BillingTestSuite) TestLateCallbackOfCancelledInvoiceKeepsNewerPlan() {
 func (s *BillingTestSuite) TestNoGraceAfterCancellingRenewal() {
 	s.Nil(s.billing.Grant(s.team, s.pro.ID, 30, nil))
 	carbon.SetTestNow(carbon.Now().AddDays(31))
-	services.ForgetBillingCache()
 	s.Equal(services.BillingGrace, s.billing.Status(s.team).State, "late renewal: grace")
 	carbon.ClearTestNow()
 
 	s.Nil(s.billing.CancelRenewal(s.owner, s.team, true))
 	carbon.SetTestNow(carbon.Now().AddDays(31))
-	services.ForgetBillingCache()
 	status := s.billing.Status(s.team)
 	s.Equal(services.BillingFree, status.State, "cancelled: ends with the period")
 	s.Nil(status.GraceEndsAt)
@@ -391,7 +386,6 @@ func (s *BillingTestSuite) TestRenewalGraceAndEnd() {
 
 	end := s.billing.Status(s.team).Subscription.EndsAt.StdTime()
 	carbon.SetTestNow(carbon.FromStdTime(end).AddDay())
-	services.ForgetBillingCache()
 	s.Equal(services.BillingGrace, s.billing.Status(s.team).State)
 	s.Equal(10, services.TeamLimit(s.team, services.LimitTeamInvites), "grace keeps the plan")
 	s.Zero(s.billing.Run().Ended)
@@ -406,7 +400,6 @@ func (s *BillingTestSuite) TestRenewalGraceAndEnd() {
 
 	// Next time nobody pays: grace runs out, the plan ends.
 	carbon.SetTestNow(carbon.FromStdTime(status.Subscription.EndsAt.StdTime()).AddDays(4))
-	services.ForgetBillingCache()
 	result = s.billing.Run()
 	s.Equal(1, result.Ended)
 	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
@@ -750,7 +743,6 @@ func (s *BillingTestSuite) plan(plans *services.PlanService, input services.Plan
 
 func (s *BillingTestSuite) switchBilling(on bool) {
 	s.Empty(services.NewSettingsService().Update(map[string]string{services.FeatureSettingKey(services.FeatureBilling): fmt.Sprint(on)}))
-	services.ForgetBillingCache()
 }
 
 func (s *BillingTestSuite) url(path string) string {
@@ -1003,12 +995,10 @@ func (s *BillingTestSuite) TestAdminBillingChangesNeedTheirAuditRow() {
 	s.Equal(models.InvoiceUnpaid, s.lastInvoice().Status)
 
 	s.ErrorIs(s.billing.Grant(s.team, s.pro.ID, 30, fail), lost)
-	services.ForgetBillingCache()
 	s.Equal(services.BillingFree, s.billing.Status(s.team).State)
 
 	s.Require().Nil(s.billing.Grant(s.team, s.pro.ID, 30, nil))
 	s.ErrorIs(s.billing.End(s.team, fail), lost)
-	services.ForgetBillingCache()
 	s.Equal(services.BillingActive, s.billing.Status(s.team).State)
 }
 
@@ -1050,7 +1040,6 @@ func (s *BillingTestSuite) TestSimultaneousCallbacksPayOnce() {
 	}
 	s.Equal(1, paid, events)
 	s.Equal(models.InvoicePaid, s.lastInvoice().Status)
-	services.ForgetBillingCache()
 	ends := s.billing.Status(s.team).Subscription.EndsAt.StdTime()
 	s.InDelta(30, ends.Sub(carbon.Now().StdTime()).Hours()/24, 1.5, "one month, not eight")
 	count, err := facades.Orm().Query().Model(&models.Notification{}).Where("type", "billing.paid").Count()

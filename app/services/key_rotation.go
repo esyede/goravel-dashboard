@@ -146,11 +146,18 @@ func (r *KeyRotation) probe() error {
 		var row struct {
 			TOTPSecret string `gorm:"column:totp_secret"`
 		}
-		if err := facades.Orm().Query().Table(table).Select("totp_secret").Where("totp_secret <> ''").OrderBy("id").Limit(1).Scan(&row); err == nil && row.TOTPSecret != "" {
+		if err := facades.Orm().Query().Table(table).Select("totp_secret").Where("totp_secret <> ''").OrderBy("id").Limit(1).Scan(&row); err != nil {
+			return fmt.Errorf("read %s: %w", table, err)
+		}
+		if row.TOTPSecret != "" {
 			return check(row.TOTPSecret)
 		}
 	}
-	for _, row := range r.secretRows() {
+	rows, err := r.secretRows()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
 		if value := decodeSettingValue(row.Value); value != "" {
 			return check(value)
 		}
@@ -159,7 +166,7 @@ func (r *KeyRotation) probe() error {
 	return nil
 }
 
-func (r *KeyRotation) secretRows() []models.Setting {
+func (r *KeyRotation) secretRows() ([]models.Setting, error) {
 	keys := []string{}
 	for key, field := range settingSpecs {
 		if field.Kind == KindSecret {
@@ -168,15 +175,21 @@ func (r *KeyRotation) secretRows() []models.Setting {
 	}
 	var rows []models.Setting
 	if len(keys) > 0 {
-		_ = facades.Orm().Query().WhereIn("key", stringsToAny(keys)).OrderBy("id").Get(&rows)
+		if err := facades.Orm().Query().WhereIn("key", stringsToAny(keys)).OrderBy("id").Get(&rows); err != nil {
+			return nil, fmt.Errorf("read secret settings: %w", err)
+		}
 	}
 
-	return rows
+	return rows, nil
 }
 
 // settings: the few secret rows (one query).
 func (r *KeyRotation) settings(count *RotationCount) error {
-	for _, row := range r.secretRows() {
+	rows, err := r.secretRows()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
 		sealed := decodeSettingValue(row.Value)
 		if sealed == "" {
 			continue
