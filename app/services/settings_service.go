@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/mail"
 	"slices"
 	"strconv"
@@ -410,7 +411,9 @@ func (r *SettingsService) Update(values map[string]string) map[string]string {
 	defer ForgetSettingsCache()
 	failed := ""
 	save := func(tx orm.Query) error {
-		for key, value := range safe {
+		// In one order: two saves at once never wait on each other's rows.
+		for _, key := range slices.Sorted(maps.Keys(safe)) {
+			value := safe[key]
 			encoded, err := json.Marshal(value)
 			if err != nil {
 				failed = key
