@@ -81,28 +81,7 @@ jobs:
         with:
           go-version: "1.27.x"
           check-latest: true
-      # Fails on any advisory the code reaches except the known ones: their
-      # OpenTelemetry fixes need otel/log v1, which Goravel v1.18.1 cannot
-      # build with, and the app registers no telemetry provider, so none of
-      # that code runs. Drop the list once Goravel moves to otel/log v1.
+      # Fails on any advisory the code reaches.
       - name: govulncheck
-        env:
-          KNOWN: GO-2026-6974 GO-2026-6615 GO-2026-6508
         run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -format json ./... > vuln.json
-          reached=$(jq -r 'select(.finding) | .finding | select(.trace[0].function) | .osv' vuln.json | sort -u)
-          echo "Advisories the code reaches: $(echo $reached)"
-          status=0
-          for id in $reached; do
-            case " $KNOWN " in
-              *" $id "*) echo "known: $id" ;;
-              *) echo "::error::new advisory $id: https://pkg.go.dev/vuln/$id"; status=1 ;;
-            esac
-          done
-          for id in $KNOWN; do
-            case " $(echo $reached) " in
-              *" $id "*) ;;
-              *) echo "::notice::$id no longer reached: remove it from KNOWN" ;;
-            esac
-          done
-          exit $status
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 
+	"github.com/goravel/fiber"
 	fiberfacades "github.com/goravel/fiber/facades"
 	"github.com/goravel/framework/contracts/route"
 	"github.com/goravel/framework/facades"
@@ -37,8 +38,12 @@ func init() {
 				"route": func() (route.Route, error) {
 					return fiberfacades.Route("fiber"), nil
 				},
-				// No "template" engine: pages are templ components rendered by
+				// An empty engine: pages are templ components rendered by
 				// app/views (compiled into the binary), not ctx.Response().View().
+				// Without it the driver parses every .tmpl in resources/views as
+				// a Go template; the mail and legal texts there are not, and the
+				// server would not start.
+				"template": &fiber.Template{},
 			},
 		},
 		// Client IP behind a reverse proxy (support.ClientIP): the header the

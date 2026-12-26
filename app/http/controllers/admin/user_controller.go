@@ -170,7 +170,7 @@ func (r *UserController) Export(ctx http.Context) http.Response {
 		Header("Content-Type", "text/csv; charset=utf-8").
 		Header("Content-Disposition", `attachment; filename="users.csv"`)
 
-	return support.Stream(ctx, http.StatusOK, "users.csv", func(w http.StreamWriter) error {
+	return ctx.Response().Stream(http.StatusOK, func(w http.StreamWriter) error {
 		writer := csv.NewWriter(w)
 		defer writer.Flush()
 

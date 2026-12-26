@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/goravel/framework/contracts/queue"
 	"github.com/goravel/framework/facades"
 	"github.com/spf13/cast"
 )
@@ -64,8 +65,13 @@ func (r *SendMail) Handle(args ...any) error {
 	return err
 }
 
-// ShouldRetry retries SMTP failures with backoff (queue.JobWithShouldRetry).
-func (r *SendMail) ShouldRetry(err error, attempt int) (bool, time.Duration) {
+// The worker finds ShouldRetry by a type assertion: a signature that no
+// longer matches would drop the backoff without a compile error.
+var _ queue.JobWithShouldRetry = (*SendMail)(nil)
+
+// ShouldRetry retries SMTP failures with backoff; the job's own limit
+// replaces the worker's tries.
+func (r *SendMail) ShouldRetry(err error, attempt, _ int) (bool, time.Duration) {
 	if attempt >= SendMailMaxAttempts {
 		return false, 0
 	}

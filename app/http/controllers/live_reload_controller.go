@@ -21,10 +21,9 @@ const liveReloadPing = 15 * time.Second
 // logged a request line a second per tab in the air terminal. Off, it is
 // a plain 404.
 //
-// The stream is set on fasthttp directly: Goravel's Response().Stream
-// returns an error variable its stream goroutine writes (a data race in
-// goravel/fiber v1.18.1). The writer below touches no request context,
-// which Goravel releases as soon as this handler returns.
+// The stream is set on fasthttp directly: a browser that leaves is no error,
+// and Goravel's Response().Stream would log one. The writer below touches no
+// request context, which Goravel releases as soon as this handler returns.
 func LiveReload(ctx http.Context) http.Response {
 	native, ok := ctx.(interface{ Instance() fiber.Ctx })
 	if !support.LiveReload() || !ok {

@@ -35,12 +35,8 @@ func warnProcessLocalCache() {
 	}
 }
 
-// preloadTranslations loads every lang/{locale}/{group}.json once at boot.
-// The framework keeps loaded groups in one package-level map guarded only
-// by a per-translator mutex, and facades.Lang builds a new translator per
-// call: two requests loading a group at the same time could write that map
-// concurrently (fatal "concurrent map writes"). With every group loaded
-// before serving, requests only ever read it.
+// preloadTranslations loads every lang/{locale}/{group}.json once at boot,
+// so no request waits for a file to be read.
 //
 // Every Get first looks in the locale's JSON file (lang/{locale}.json) and
 // the framework does not remember a file that is missing: without

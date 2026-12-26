@@ -338,7 +338,7 @@ func (s *LoginGuardTestSuite) TestRecipientRejectionSuppresses() {
 	s.Equal("nobody@example.com", rows[0].Email)
 	s.Equal("550 5.1.1 user unknown", rows[0].Reason)
 
-	retry, _ := (&jobs.SendMail{}).ShouldRetry(errors.New("dial"), 1)
+	retry, _ := (&jobs.SendMail{}).ShouldRetry(errors.New("dial"), 1, 3)
 	s.True(retry, "other errors are still retried")
 }
 

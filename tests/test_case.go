@@ -6,16 +6,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"math/bits"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/goravel/framework/facades"
 	"github.com/goravel/framework/testing"
-	sqlite3 "github.com/ncruces/go-sqlite3"
-	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 
 	"goravel/app/support"
 	"goravel/bootstrap"
@@ -23,7 +17,6 @@ import (
 )
 
 func init() {
-	cacheCompiledSQLite()
 	bootstrap.Boot()
 
 	if facades.Config().GetString("app.env") == "testing" {
@@ -52,31 +45,6 @@ func init() {
 			panic(err)
 		}
 	}
-}
-
-// cacheCompiledSQLite keeps the SQLite driver's compiled WebAssembly on
-// disk. Every test binary compiled it again on its first connection: a few
-// seconds each under -race. The settings are the driver's defaults (see
-// go-sqlite3's compileSQLite) plus the cache; wazero keys the cache by its
-// version, the CPU and the module, and writes entries atomically, so runs
-// side by side share it safely. Without a cache directory nothing changes.
-func cacheCompiledSQLite() {
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return
-	}
-	cache, err := wazero.NewCompilationCacheWithDir(filepath.Join(base, "goravel-dashboard", "wazero"))
-	if err != nil {
-		return
-	}
-	pages := uint32(4096) // 256MB
-	if bits.UintSize < 64 {
-		pages = 512 // 32MB
-	}
-	sqlite3.RuntimeConfig = wazero.NewRuntimeConfig().
-		WithMemoryLimitPages(pages).
-		WithCoreFeatures(api.CoreFeaturesV2).
-		WithCompilationCache(cache)
 }
 
 // testAppKey is a random 32-character APP_KEY for one test run.

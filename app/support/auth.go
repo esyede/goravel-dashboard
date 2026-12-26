@@ -53,11 +53,8 @@ func GuardID(ctx http.Context, name string) (uint, bool) {
 }
 
 // LoadGuardAccount loads the account the named guard holds into dest (a
-// *models.User or *models.Admin). It replaces guard.User: Goravel's guard
-// runs that query with the pooled request context, which database/sql
-// keeps reading from a goroutine after the middleware has handed the
-// context back to the pool (a data race in goravel/fiber v1.18.1). The
-// query here takes no request context.
+// *models.User or *models.Admin). Unlike guard.User it tells a session
+// without an account apart (AccountGone).
 func LoadGuardAccount(ctx http.Context, name string, dest any) error {
 	id, ok := GuardID(ctx, name)
 	if !ok {

@@ -41,6 +41,8 @@ fi
 go vet ./...
 
 # 4) tests under the race detector (migrations run fresh in the test
-#    bootstrap), the packages side by side: each has its own database
+#    bootstrap), the packages side by side: each has its own database.
+#    -count=1: Go does not see the DB_* read at init, so it would answer one
+#    engine with the cached result of another
 APP_ENV=testing DB_CONNECTION=$DB_CONNECTION DB_HOST=$DB_HOST DB_PORT=$DB_PORT DB_USERNAME=$DB_USER DB_DATABASE=$DB_NAME \
-	go test -race ./...
+	go test -race -count=1 ./...

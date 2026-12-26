@@ -17,7 +17,8 @@ import (
 // SMTP deadlines. The framework's SMTP sender dials and talks without any:
 // a server that accepts the connection and then stalls held the queue slot
 // for good, and a shutdown waiting on it ended in SIGKILL with the job still
-// reserved (the database queue never hands a reserved job out again).
+// reserved. Together they must stay below the queue's retry_after
+// (config/queue.go), or a mail being sent is handed out twice.
 var (
 	SMTPDialTimeout = 10 * time.Second
 	SMTPSendTimeout = 60 * time.Second

@@ -28,8 +28,6 @@ func (kernel Kernel) Schedule() []schedule.Event {
 		facades.Schedule().Command("tasks:notify-due").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Billing heartbeat (D25): renewal invoices, reminders, expiries.
 		facades.Schedule().Command("billing:run").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
-		// Queue jobs left reserved by a worker that died go back to the queue.
-		facades.Schedule().Command("queue:release-stale").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Admin alerts (feature "alerts"); each kind waits out its cooldown.
 		facades.Schedule().Command("admin:alerts").EveryFiveMinutes().SkipIfStillRunning().OnOneServer(),
 		// Backups (feature "backup"); a no-op while the feature is off. Runs,
@@ -49,7 +47,6 @@ func (kernel Kernel) Commands() []console.Command {
 		&commands.RemindersSend{},
 		&commands.TasksNotifyDue{},
 		&commands.BillingRun{},
-		&commands.QueueRelease{},
 		&commands.AdminAlerts{},
 		&commands.RotateKey{},
 		&commands.Backup{},

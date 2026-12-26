@@ -80,7 +80,7 @@ func (r *BackupController) Download(ctx http.Context) http.Response {
 		Header("Cache-Control", "no-store")
 
 	backups := r.backups
-	return support.Stream(ctx, http.StatusOK, "backup "+name, func(w http.StreamWriter) error {
+	return ctx.Response().Stream(http.StatusOK, func(w http.StreamWriter) error {
 		return backups.Export(name, w)
 	})
 }

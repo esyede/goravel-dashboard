@@ -105,7 +105,7 @@ func (r *LogController) Download(ctx http.Context) http.Response {
 		Header("Content-Type", "text/plain; charset=utf-8").
 		Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 
-	return support.Stream(ctx, http.StatusOK, "log "+name, func(w http.StreamWriter) error {
+	return ctx.Response().Stream(http.StatusOK, func(w http.StreamWriter) error {
 		defer file.Close()
 		_, err := io.Copy(w, file)
 		return err

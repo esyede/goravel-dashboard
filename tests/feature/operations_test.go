@@ -1,13 +1,19 @@
 package feature
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/goravel/framework/contracts/queue"
+	frameworkerrors "github.com/goravel/framework/errors"
 	"github.com/goravel/framework/facades"
+	frameworkqueue "github.com/goravel/framework/queue"
 	"github.com/goravel/framework/support/carbon"
 	"github.com/stretchr/testify/suite"
 
@@ -202,40 +208,143 @@ func (s *OperationsTestSuite) TestSendMailRetryPolicy() {
 
 	var last time.Duration
 	for attempt := 1; attempt < jobs.SendMailMaxAttempts; attempt++ {
-		retry, delay := job.ShouldRetry(smtpDown, attempt)
+		retry, delay := job.ShouldRetry(smtpDown, attempt, 3)
 		s.True(retry)
 		s.Greater(delay, last)
 		last = delay
 	}
 
-	retry, _ := job.ShouldRetry(smtpDown, jobs.SendMailMaxAttempts)
+	retry, _ := job.ShouldRetry(smtpDown, jobs.SendMailMaxAttempts, 3)
 	s.False(retry)
 }
 
-// A job left reserved by a worker that died goes back to the queue; one
-// reserved recently (still being worked on) stays reserved.
-func (s *OperationsTestSuite) TestStaleReservedJobsAreReleased() {
-	insert := func(name string, reserved *carbon.Carbon) string {
-		at := carbon.NewDateTime(carbon.Now())
-		_, err := facades.DB().Table("jobs").Insert(map[string]any{
-			"queue": "default", "payload": name, "attempts": 1,
-			"reserved_at": carbon.NewDateTime(reserved), "available_at": at, "created_at": at,
-		})
-		s.Nil(err)
-		return name
-	}
-	dead := insert("dead", carbon.Now().SubMinutes(40))
-	busy := insert("busy", carbon.Now().SubMinutes(2))
+// queueMail puts one mail on the database queue and returns its driver.
+func (s *OperationsTestSuite) queueMail() queue.Driver {
+	s.Nil(facades.Queue().Job(&jobs.SendMail{}, []queue.Arg{
+		{Type: "string", Value: "ayu@example.com"},
+		{Type: "string", Value: "Hi"},
+		{Type: "string", Value: "<p>Hi</p>"},
+	}).OnConnection("database").Dispatch())
+	// Due already: MySQL rounds available_at up to the next second.
+	s.makeJobsDue()
+	driver, err := facades.Queue().Connection("database")
+	s.Require().Nil(err)
 
-	released, err := services.ReleaseStaleJobs(services.StaleJobAfter)
+	return driver
+}
+
+func (s *OperationsTestSuite) makeJobsDue() {
+	_, err := facades.DB().Table("jobs").Where("queue", "default").
+		Update(map[string]any{"available_at": carbon.NewDateTime(carbon.Now().SubMinute())})
 	s.Nil(err)
-	s.Equal(int64(1), released)
+}
 
-	reserved := func(payload string) bool {
-		count, err := facades.Orm().Query().Table("jobs").Where("payload", payload).WhereNotNull("reserved_at").Count()
+// A job left reserved by a worker that died is handed out again after
+// retry_after; one reserved recently (still being worked on) is not.
+func (s *OperationsTestSuite) TestJobOfDeadWorkerIsRecovered() {
+	driver := s.queueMail()
+	_, err := driver.Pop("default")
+	s.Require().Nil(err)
+
+	reservedAgo := func(seconds int) {
+		_, err := facades.DB().Table("jobs").Where("queue", "default").
+			Update(map[string]any{"reserved_at": carbon.NewDateTime(carbon.Now().SubSeconds(seconds))})
 		s.Nil(err)
-		return count == 1
 	}
-	s.False(reserved(dead))
-	s.True(reserved(busy))
+	retryAfter := facades.Config().GetInt("queue.connections.database.retry_after")
+	s.Greater(retryAfter, int((jobs.SMTPDialTimeout + jobs.SMTPSendTimeout).Seconds()))
+
+	reservedAgo(retryAfter - 30)
+	_, err = driver.Pop("default")
+	s.ErrorIs(err, frameworkerrors.QueueDriverNoJobFound)
+
+	reservedAgo(retryAfter + 30)
+	job, err := driver.Pop("default")
+	s.Require().Nil(err)
+	s.Equal(2, job.Attempts())
+}
+
+// Workers popping side by side each get their own job, and deleting it never
+// fails (a deadlock on MySQL would run the job again after retry_after).
+func (s *OperationsTestSuite) TestWorkersNeverShareAJob() {
+	const total = 40
+	var driver queue.Driver
+	for range total {
+		driver = s.queueMail()
+	}
+
+	var taken atomic.Int64
+	var workers sync.WaitGroup
+	for range 8 {
+		workers.Go(func() {
+			for {
+				job, err := driver.Pop("default")
+				if errors.Is(err, frameworkerrors.QueueDriverNoJobFound) {
+					return
+				}
+				if !s.NoError(err) {
+					return
+				}
+				taken.Add(1)
+				s.Equal(1, job.Attempts())
+				s.NoError(job.Delete())
+			}
+		})
+	}
+	workers.Wait()
+	s.Equal(int64(total), taken.Load())
+}
+
+// Fails once Goravel's own database driver recovers expired reservations:
+// then drop support.QueueDatabase.
+func (s *OperationsTestSuite) TestFrameworkDatabaseQueueIsStillBroken() {
+	s.queueMail()
+	_, err := facades.DB().Table("jobs").Where("queue", "default").
+		Update(map[string]any{"reserved_at": carbon.NewDateTime(carbon.Now().SubDays(1))})
+	s.Nil(err)
+	driver, err := frameworkqueue.NewDatabase(frameworkqueue.NewConfig(facades.Config()), facades.DB(),
+		facades.Queue().JobStorer(), facades.App().GetJson(), "database")
+	s.Require().Nil(err)
+	_, err = driver.Pop("default")
+	s.Error(err)
+}
+
+// The worker puts a failed mail back on the queue with the job's backoff,
+// tries it SendMailMaxAttempts times (not the worker's own tries), then
+// records it in failed_jobs.
+func (s *OperationsTestSuite) TestFailedMailIsReleasedThenRecorded() {
+	// Nothing listens on port 1: every delivery fails.
+	config, settings := facades.Config(), jobs.SMTPSettings
+	mailDriver := config.GetString("mail.driver")
+	config.Add("mail.driver", "smtp")
+	jobs.SMTPSettings = func() jobs.SMTP { return jobs.SMTP{Host: "127.0.0.1", Port: 1} }
+	defer func() {
+		config.Add("mail.driver", mailDriver)
+		jobs.SMTPSettings = settings
+	}()
+
+	driver := s.queueMail()
+	worker := facades.Queue().Worker(queue.Args{Connection: "database", Tries: 3})
+	for attempt := 1; attempt <= jobs.SendMailMaxAttempts; attempt++ {
+		job, err := driver.Pop("default")
+		s.Require().Nil(err)
+		released, err := worker.Process(context.Background(), job)
+		if attempt == jobs.SendMailMaxAttempts {
+			s.False(released)
+			s.ErrorIs(err, frameworkerrors.QueueFailedToCallJob)
+			break
+		}
+		s.Nil(err)
+		s.True(released)
+		_, err = driver.Pop("default")
+		s.ErrorIs(err, frameworkerrors.QueueDriverNoJobFound, "the retry waits for its backoff")
+
+		s.makeJobsDue()
+	}
+
+	for table, want := range map[string]int64{"jobs": 0, "failed_jobs": 1} {
+		count, err := facades.DB().Table(table).Count()
+		s.Nil(err)
+		s.Equal(want, count, table)
+	}
 }

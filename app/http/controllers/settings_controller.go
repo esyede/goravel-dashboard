@@ -292,8 +292,7 @@ func (r *SettingsController) Export(ctx http.Context) http.Response {
 		return ctx.Response().Redirect(http.StatusFound, "/settings/profile")
 	}
 
-	// Data, not Stream: goravel/fiber v1.18.1's StreamResponse races on its
-	// error (goravel/goravel#1039), and the payload is in memory anyway.
+	// Data, not Stream: the payload is in memory anyway.
 	return ctx.Response().
 		Header("Content-Disposition", `attachment; filename="user-data.json"`).
 		Data(http.StatusOK, "application/json; charset=utf-8", payload)

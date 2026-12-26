@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Go 1.26+ · no database to install: development runs on SQLite (`go run . artisan serve`);
+Go 1.27+ · no database to install: development runs on SQLite (`go run . artisan serve`);
 production uses MySQL/MariaDB (`DB_CONNECTION=mysql`), PostgreSQL or SQLite · no mail catcher to install:
 development stores every mail as an HTML file in `storage/mail/` (open it in a browser,
 links work) · optional: [air](https://github.com/air-verse/air) for hot reload.

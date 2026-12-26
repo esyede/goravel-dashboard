@@ -150,7 +150,7 @@ func (r *FailedJobService) Delete(job *FailedJob) error {
 // database queue (its jobs are elsewhere).
 func (r *FailedJobService) Depth() *QueueDepth {
 	connection := facades.Config().GetString("queue.default")
-	if facades.Config().GetString("queue.connections."+connection+".driver") != "database" {
+	if connection != "database" {
 		return nil
 	}
 	queue := facades.Config().GetString("queue.connections."+connection+".queue", "default")

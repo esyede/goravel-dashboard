@@ -84,7 +84,6 @@ changes. Which provider serves which method is set per **payment channel**
 | `artisan app:prune` | delete expired tokens, old notifications and failed jobs (runs daily) |
 | `artisan billing:run` | issue renewal invoices, send reminders, expire overdue invoices (runs every 5 minutes) |
 | `artisan news:notify` | notify members of news whose publication time has come (runs every minute) |
-| `artisan queue:release-stale` | requeue jobs left reserved by a worker that died (runs every 5 minutes) |
 | `artisan reminders:send` | send the reminders whose time has come (runs every minute) |
 | `artisan tasks:notify-due` | tell assignees about tasks due today or overdue, once per task (runs every 5 minutes) |
 

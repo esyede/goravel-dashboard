@@ -72,7 +72,7 @@ func main() {
 
 	runScheduler := facades.Config().EnvBool("RUN_SCHEDULER", true) && len(facades.Schedule().Events()) > 0
 	if runScheduler {
-		go facades.Schedule().Run()
+		go facades.Schedule().Work()
 	}
 
 	// goravel/fiber serves without connection deadlines; set them first.
@@ -118,8 +118,8 @@ func main() {
 
 	// Then let running cron jobs and in-flight queue jobs finish, both within
 	// one budget: a job still running after it is left to the supervisor's
-	// kill, and a job left reserved that way is handed out again by
-	// queue:release-stale.
+	// kill, and a job left reserved that way is handed out again after the
+	// queue connection's retry_after.
 	background, cancelBackground := context.WithTimeout(context.Background(), backgroundShutdownTimeout)
 	defer cancelBackground()
 	var stopped sync.WaitGroup
